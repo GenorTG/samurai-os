@@ -57,6 +57,11 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
   argument. Dynamic text in QML is `Plain`/`Text.PlainText`. Run `ci/test-gui.sh` after QML edits.
 - GUI VM tests read the screen with tesseract: set `OMP_THREAD_LIMIT=1` (OpenMP spins for minutes next to a
   busy VM), click dialog buttons relative to Cancel, and expect small grey text to be missed.
+- VM tests skip (exit 0) when their package variables are unset: `hw` needs `SAMURAI_TEST_HW_PKGS`, the
+  `security*` tests `SAMURAI_TEST_SEC_PKGS`. A release gate must fail on "skipped", not just rc (2026-11-28:
+  four scenarios "passed" in 0.5 s).
+- GUI VM tests: before blaming the app, screenshot at page open and OCR that file; tesseract drops the
+  letter before a button's ellipsis ("Create bundl...").
 - `samurai apps` must never spawn pacman once per package name (55 calls = 31 s in a VM).
 - Package selection for an install lives only in `installer/samurai-profile-plan` (postinstall, the
   wizard's lists and the offline ISO closure read it). A new choice = planner + `validate-profile.py`
