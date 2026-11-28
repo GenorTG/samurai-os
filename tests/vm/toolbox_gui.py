@@ -140,21 +140,31 @@ class Desktop:
 
         want = norm(phrase)
         png = self.shot("ocr")
+        passes = [self.lines(png, mode) for mode in ("", ",negate")]
+        # tesseract drops the letter before a button's ellipsis ("Create bundl..."), so a
+        # long phrase may also match without its last letter, only when nothing is exact
+        wanted = [want] + ([want[:-1]] if len(want) >= 10 else [])
+        for target in wanted:
+            for rows in passes:
+                hits = self.match(rows, target)
+                if hits:
+                    return sorted(hits, key=lambda p: (p[1], p[0]))
+        return []
+
+    @staticmethod
+    def match(rows: list, want: str) -> list[tuple[int, int]]:
         hits: list[tuple[int, int]] = []
-        for mode in ("", ",negate"):
-            for words in self.lines(png, mode):
-                for i in range(len(words)):
-                    text = ""
-                    for j in range(i, len(words)):
-                        text += norm(words[j][0])
-                        if text == want:
-                            left, right = words[i][1], words[j][1] + words[j][3]
-                            hits.append(((left + right) // 2, words[i][2] + words[i][4] // 2))
-                        if not want.startswith(text):
-                            break
-            if hits:
-                break
-        return sorted(hits, key=lambda p: (p[1], p[0]))
+        for words in rows:
+            for i in range(len(words)):
+                text = ""
+                for j in range(i, len(words)):
+                    text += re.sub(r"[^a-z0-9]", "", words[j][0].lower())
+                    if text == want:
+                        left, right = words[i][1], words[j][1] + words[j][3]
+                        hits.append(((left + right) // 2, words[i][2] + words[i][4] // 2))
+                    if not want.startswith(text):
+                        break
+        return hits
 
     def wheel(self, clicks: int, direction: str = "down") -> None:
         """Scroll the content under the pointer (QEMU rel wheel events)."""
