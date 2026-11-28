@@ -345,7 +345,7 @@ usage: samurai &lt;command&gt; [args]
           <p class="lead">Two installers, both x86_64 UEFI. Both are on the
             <a class="w-link" href="https://github.com/GenorTG/samurai-os/releases/latest" rel="noopener">latest GitHub release</a>,
             next to a <code>SHA256SUMS</code> file and its signature. Releases are tagged
-            <code>v&lt;major.minor.patch.build&gt;</code>, for example <code>v0.0.1.75</code>; the ISO file names
+            <code>v&lt;major.minor.patch.build&gt;</code>, for example <code>v0.0.1.94</code>; the ISO file names
             carry the build date.</p>
         </div>
 
@@ -553,16 +553,16 @@ gpg --verify SHA256SUMS.sig SHA256SUMS</code></pre>
             </ul>
           </article>
           <article class="w-card" aria-labelledby="sec-next">
-            <div class="card-head"><p class="kind">Specified</p><span class="w-seal quiet">roadmap · M8</span></div>
-            <h3 id="sec-next" class="w-display">Coming next</h3>
-            <ul class="w-dash no">
-              <li>One-click firewall presets for KDE Connect, Steam, Sunshine and more.</li>
-              <li>Secure Boot with your own keys (sbctl, Microsoft keys kept for option ROMs) and Limine's config checksum enrolled.</li>
-              <li>Optional TPM2 unlock with a PIN by default, plus a one-time recovery key.</li>
-              <li>Kernel and sysctl hardening; AppArmor at boot; unprivileged user namespaces kept for Flatpak, Steam and browser sandboxes.</li>
-              <li>Tailscale in its own firewall zone, so joining a tailnet exposes nothing by itself.</li>
-              <li>An opt-in <code>paranoid</code> profile and <code>samurai security status</code>.</li>
+            <div class="card-head"><p class="kind">Built</p><span class="w-seal">today</span></div>
+            <h3 id="sec-next" class="w-display">Also in the box</h3>
+            <ul class="w-dash">
+              <li>Firewall presets: one command opens what KDE Connect, Steam, Sunshine, Syncthing or a dev server needs, and closes it again.</li>
+              <li>Tailscale in its own firewall zone: joining a tailnet exposes nothing by itself.</li>
+              <li>Optional TPM2 unlock with a PIN, plus a one-time recovery key.</li>
+              <li>Kernel and sysctl hardening and AppArmor at boot; unprivileged user namespaces stay on for Flatpak, Steam and browser sandboxes.</li>
+              <li><code>samurai security status</code> reports every item as pass, warn or fail. <code>samurai welcome</code> offers the first-boot steps.</li>
             </ul>
+            <p class="mt-s">Still ahead: Secure Boot with your own keys (<code>sbctl</code>), and an opt-in <code>paranoid</code> profile.</p>
           </article>
         </div>
       </div>
@@ -702,11 +702,11 @@ gpg --verify SHA256SUMS.sig SHA256SUMS</code></pre>
           <ol class="road">
             <li>
               <div class="meta"><h3 class="w-display">Toolbox CLI</h3><span class="w-seal quiet">in progress</span></div>
-              <p>Available now: health checks and fixes, diagnostics, cleanup, repairs, mirrors, boot entries, kernel management and the Toolbox app. Still ahead: firewall and Tailscale commands, a task queue and a privileged background service.</p>
+              <p>Available now: health checks and fixes, diagnostics, cleanup, repairs, mirrors, boot entries, kernel management, drivers, firewall and Tailscale commands, and the Toolbox app. Still ahead: a task queue and a privileged background service.</p>
             </li>
             <li>
-              <div class="meta"><h3 class="w-display">Drivers</h3><span class="w-seal quiet">planned</span></div>
-              <p>chwd hardware profiles, CUDA and a local-only gpu-unlock builder.</p>
+              <div class="meta"><h3 class="w-display">Drivers</h3><span class="w-seal quiet">in progress</span></div>
+              <p><code>samurai hw</code> detects the card and installs the matching driver profile (CachyOS <code>chwd</code> profiles, one NVIDIA branch at a time); CUDA is an install toggle on Turing and newer. Still ahead: the local-only gpu-unlock builder.</p>
             </li>
             <li>
               <div class="meta"><h3 class="w-display">Installer and boot polish</h3><span class="w-seal quiet">planned</span></div>
