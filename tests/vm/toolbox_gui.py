@@ -181,8 +181,11 @@ class Desktop:
             if time.time() > deadline:
                 self.shot("missing-text")
                 raise AssertionError(f"the screen never showed {phrase!r}")
-            if time.time() > deadline - timeout + 6 and scrolled < SCROLL_STEPS:
-                self.wheel(4, "down")
+            if time.time() > deadline - timeout + 6:
+                # sweep to the bottom, then to the top, and again: the control may be
+                # above the current position (a page that opens or ends up scrolled down)
+                down = (scrolled // SCROLL_STEPS) % 2 == 0
+                self.wheel(4, "down" if down else "up")
                 scrolled += 1
             time.sleep(2)
 
