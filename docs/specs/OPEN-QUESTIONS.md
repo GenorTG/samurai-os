@@ -28,12 +28,14 @@ None. Every Q1–Q16 has a decision above. New questions go here when they appea
 | Q13 | Python versions | **All versions 3.10–3.14 selectable per-version during install — confirmed (Genor 2026-11-17)** | spec 13: change default-all to a per-version checkbox list |
 | Q14 | Docker mode | **Both offered; choice made during install — confirmed (Genor 2026-11-17)** | group vs rootless becomes an installer option, not a global default |
 | Q15 | AI CLIs | **All unticked by default — confirmed (Genor 2026-11-17)** | spec 13 as written |
-| Q16 | gpu-unlock scope | **Include forks for RTX 20 + non-4090 RTX 40 — confirmed (Genor 2026-11-17)** | ALL recipes (upstream included) marked "untested / potentially unstable" until we validate on real hardware; spec 07 + ADR-0008 updated |
+| Q16 | gpu-unlock scope | **Optional, off by default, toolbox-only — confirmed (owner 2026-11-29); include a fork for RTX 20 — confirmed (Genor 2026-11-17)** | ALL recipes (upstream included) marked "untested / potentially unstable" until we validate on real hardware; built (`samurai hw gpu-unlock`, `samurai-gpu-unlock`); spec 07 + ADR-0008 updated |
 
 ## Decided at the 2026-11-28 integration
 - The hardware engine package is `samurai-chwd`, with the patch that removes its `pacman -Sy` (spec 07).
 - No unattended driver install on first boot (spec 07).
-- gpu-unlock is deferred; no catalog toggle until the package exists (spec 07, ADR-0008).
+- gpu-unlock is built (2026-11-29): `samurai hw gpu-unlock status|enable|disable`, `samurai-gpu-unlock`
+  package + builder, health check `drivers.gpu-unlock`. Optional, off by default; offered only in
+  the toolbox's Hardware settings, never the installer, never the app catalog (spec 07, ADR-0008).
 - Plasma's Welcome Center does not start by itself; the Samurai welcome does (spec 14).
 - mDNS stays closed in the default firewall zone (spec 09).
 - `samurai adopt` applies the KDE system defaults and turns AppArmor on (kernel parameter, previewed).

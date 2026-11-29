@@ -87,7 +87,7 @@ means: CLI command, helper method with polkit action, GUI control, VM test.
 | **Firewall page**: switch firewalld/ufw, zones per network, open/close ports and one-click service presets, Docker-published ports, live listening + connection view, per-interface traffic (vnstat), stale-hole warnings | no (component toggle only) | **ours** (spec 09) | `samurai firewall ...` |
 | **Reverse proxy page**: site list/add/disable, engine choice (Caddy/nginx/traefik), config test + reload, cert status | no | **ours** (spec 09), installable at install or later | `samurai proxy ...` |
 | **Tailscale page**: on/off, login, exit node, tailnet zone services | no | **ours** (spec 09) | `samurai tailscale ...` |
-| **GPU page**: driver profile, CUDA, gpu-unlock per card (state, toggle, last boot result) | no | **ours** (spec 07) | `samurai hw gpu` |
+| **GPU page**: driver profile, CUDA, and — **only when a compatible RTX card is detected** — a gpu-unlock section per card (recipe source, "untested, potentially unstable" label, toggle, Secure Boot note, last boot result) | no | **ours** (spec 07, ADR-0008) | `samurai hw gpu-unlock status\|enable\|disable` |
 | **Python page**: installed versions (EOL badges), uv config, conda on/off | no | **ours** (spec 13) | `samurai python ...` |
 | **Desktop page** (KDE): theme switch, rebuild panel widgets, reduced effects on/off | no | **ours** (spec 14) | `samurai desktop ...` |
 
