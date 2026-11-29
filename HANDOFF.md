@@ -22,20 +22,23 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Merge: `feat/gpu-unlock` may also bump `samurai-tools` / GUI pkgrel; resolve and rerun
   `ci/update-pkg-sums.py` + sums of `samurai-tools` (tests/unit/test_installer_apps.py).
 
-## Released (2026-11-28): drivers, security and adopt
-- GitHub release `v0.0.1.101` (latest): online ISO, offline ISO in 4 parts, signed `SHA256SUMS`; asset
-  digests match. Stable and testing repos carry the same 22 packages (`samurai-tools` 0.4.0-18; new
-  `samurai-chwd`, `samurai-hardware`, `samurai-settings-security`).
-- New: `samurai adopt`, `samurai hw`, `samurai security|firewall|welcome`, Hardware + Welcome toolbox
-  pages, CUDA toggle. Decisions: `docs/specs/OPEN-QUESTIONS.md`, last section.
-- What was tested and what was not: `docs/releases/2026-11-28-verified.md` (all VM, all passed).
-- `v0.0.1.90` installs NVIDIA open modules on any NVIDIA card (pre-Turing gets no driver; from code
-  reading, no hardware test). Use the new release.
-- Local copies: `build/rel-online-17` (released online ISO), `build/repo` (published packages).
+## Released (2026-11-29): Secure Boot and optional gpu-unlock
+- GitHub release `v0.0.1.113` (latest): online ISO, offline ISO in 4 parts, signed `SHA256SUMS`; asset
+  digests match. Stable and testing carry 23 packages (`samurai-tools` 0.4.0-19, `samurai-toolbox-gui`
+  0.1.0-3, `samurai-chwd` 1.25.0-2, new `samurai-gpu-unlock` 2.0.0-1).
+- Secure Boot (ADR-0010): firmware boots signed UKIs, no boot menu. `docs/security/secure-boot.md`.
+- gpu-unlock (ADR-0008): off by default; toolbox Hardware page or `samurai hw gpu-unlock
+  build|enable`. Pins and review: `pkgbuilds/samurai-gpu-unlock/REVIEW.md`.
+- Tested / not tested: `docs/releases/2026-11-29-verified.md`.
+- Local copies: `build/rel-online-18` (released online ISO), `build/repo` (published packages).
   `repo.smart-samurai.pl` fallback mirror: not checked/synced.
 - Website: Pages from `pages.yml` on changes under `site/`; keep its claims true on each release.
 
 ## Open / unverified
+- Secure Boot: `rescue rollback` with it on never run; no real firmware; Microsoft-signed media could
+  probably start our image with an extra initramfs (untested); no module signature enforcement or
+  lockdown; no independent security review.
+- gpu-unlock: never loaded on a card by this project; CachyOS kernel build untested.
 - VM only: no real hardware, TPM or NVIDIA GPU, no game launched; installer keyboard layout verified
   for `us` only; CachyOS kernel switching, systemd-boot and GRUB covered by unit tests only.
 - `nl.cachyos.org` no longer resolves (2026-11-28). v0.0.1.75 installs list it first, newer configs
@@ -68,12 +71,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   VM harness HTTP mirror binds 127.0.0.1.
 
 ## Next
-1. Review and merge feat/secure-boot, then publish (see its section above).
+1. Hardware checks: Secure Boot on a spare machine; gpu-unlock on a 3090 (Genor's machine, with OK).
 2. Installer: Expert mode, geo-IP, size estimate, chwd step, manual/dual-boot disks, translations,
    NVIDIA live entry. Defaults: Plymouth/branding.
 3. CLI/GUI: more spec-05 checks, `fix audio|pacman|reinstall-all`, `queue`, D-Bus helper,
    `firewall watch`.
-4. gpu-unlock (spec 07, branch feat/gpu-unlock).
+4. Module signing + lockdown for Secure Boot; independent review of the boot chain.
 - Signing key backup: Vaultwarden, restore-tested 2026-11-27 (docs/KEYS.md).
 
 ## Commands
@@ -82,7 +85,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - `python3 -m pytest -q tests/unit`; `bash ci/test-gui.sh`; `bash ci/test-hw.sh [--e2e]`; VM:
   `SAMURAI_TEST_ISO=<iso> SAMURAI_VM_RUN_ID=<id> pytest -q -s tests/vm/test_<x>.py` under
   `/tmp/samurai-vm.lock`. Host has no cargo: `.tmp/cargo.sh` (container).
-- Release gate (local, `.tmp/`): `rel17.sh`, `rel17-sec.sh`, `rel17-release.sh`; `suite.sh` does not set
+- Release gate (local, `.tmp/`): `rel18.sh` (fails on skips), `rel18-release.sh`; `suite.sh` does not set
   `SAMURAI_TEST_HW_PKGS` / `SAMURAI_TEST_SEC_PKGS`.
 - `test_adopt` needs the v0.0.1.75 online ISO, `SAMURAI_TEST_PROFILE_REF=v0.0.1.75`, the new tools
   package and `SAMURAI_TEST_EXTRA_PKGS` (the other unpublished packages).
