@@ -345,7 +345,7 @@ usage: samurai &lt;command&gt; [args]
           <p class="lead">Two installers, both x86_64 UEFI. Both are on the
             <a class="w-link" href="https://github.com/GenorTG/samurai-os/releases/latest" rel="noopener">latest GitHub release</a>,
             next to a <code>SHA256SUMS</code> file and its signature. Releases are tagged
-            <code>v&lt;major.minor.patch.build&gt;</code>, for example <code>v0.0.1.101</code>; the ISO file names
+            <code>v&lt;major.minor.patch.build&gt;</code>, for example <code>v0.0.1.113</code>; the ISO file names
             carry the build date.</p>
         </div>
 
@@ -562,7 +562,7 @@ gpg --verify SHA256SUMS.sig SHA256SUMS</code></pre>
               <li>Kernel and sysctl hardening and AppArmor at boot; unprivileged user namespaces stay on for Flatpak, Steam and browser sandboxes.</li>
               <li><code>samurai security status</code> reports every item as pass, warn or fail. <code>samurai welcome</code> offers the first-boot steps.</li>
             </ul>
-            <p class="mt-s">Still ahead: Secure Boot with your own keys (<code>sbctl</code>), and an opt-in <code>paranoid</code> profile.</p>
+            <p class="mt-s">Optional Secure Boot with your own keys: the firmware starts signed kernel images and refuses changed ones (<code>samurai security secureboot</code>). It replaces the boot menu with firmware boot entries. Still ahead: an opt-in <code>paranoid</code> profile.</p>
           </article>
         </div>
       </div>
@@ -632,7 +632,7 @@ gpg --verify SHA256SUMS.sig SHA256SUMS</code></pre>
             <summary>Does it support BIOS or Secure Boot?</summary>
             <div class="answer">
               <p>BIOS/MBR boot is not supported: x86_64 UEFI only. The live ISO boots with Secure Boot off, like
-                Arch's. Secure Boot with your own keys after install is on the roadmap.</p>
+                Arch's. After install you can turn on Secure Boot with your own keys (<code>samurai security secureboot setup</code>, or the Toolbox). Tested in virtual machines only.</p>
             </div>
           </details>
           <details>
@@ -706,7 +706,7 @@ gpg --verify SHA256SUMS.sig SHA256SUMS</code></pre>
             </li>
             <li>
               <div class="meta"><h3 class="w-display">Drivers</h3><span class="w-seal quiet">in progress</span></div>
-              <p><code>samurai hw</code> detects the card and installs the matching driver profile (CachyOS <code>chwd</code> profiles, one NVIDIA branch at a time); CUDA is an install toggle on Turing and newer. Still ahead: the local-only gpu-unlock builder.</p>
+              <p><code>samurai hw</code> detects the card and installs the matching driver profile (CachyOS <code>chwd</code> profiles, one NVIDIA branch at a time); CUDA is an install toggle on Turing and newer. On compatible RTX cards the Toolbox also offers an optional gpu-unlock, off by default, built on your own machine; it is untested on real hardware by this project.</p>
             </li>
             <li>
               <div class="meta"><h3 class="w-display">Installer and boot polish</h3><span class="w-seal quiet">planned</span></div>
