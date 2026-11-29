@@ -368,4 +368,52 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">hw-accept</annotate>
   </action>
+  <action id="org.samurai.toolbox.gpu-unlock-enable-all">
+    <description>Enable the tensor-throughput unlock on every compatible card</description>
+    <message>Authentication is required to enable the gpu-unlock kernel parameter</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">gpu-unlock-enable-all</annotate>
+  </action>
+  <action id="org.samurai.toolbox.gpu-unlock-enable-card">
+    <description>Enable the tensor-throughput unlock on one card</description>
+    <message>Authentication is required to enable the gpu-unlock kernel parameter</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">gpu-unlock-enable-card</annotate>
+  </action>
+  <action id="org.samurai.toolbox.gpu-unlock-disable-all">
+    <description>Disable the tensor-throughput unlock on every card</description>
+    <message>Authentication is required to disable the gpu-unlock kernel parameter</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">gpu-unlock-disable-all</annotate>
+  </action>
+  <action id="org.samurai.toolbox.gpu-unlock-disable-card">
+    <description>Disable the tensor-throughput unlock on one card</description>
+    <message>Authentication is required to disable the gpu-unlock kernel parameter</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">gpu-unlock-disable-card</annotate>
+  </action>
 </policyconfig>

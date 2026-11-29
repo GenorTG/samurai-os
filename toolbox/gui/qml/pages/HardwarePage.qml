@@ -10,6 +10,8 @@ Kirigami.ScrollablePage {
     property var report: null
     property string errorText: ""
     property bool loading: false
+    // spec 07 / ADR-0008: optional, shown only when a compatible card is present
+    property var gpuUnlock: null
 
     readonly property var win: applicationWindow()
     readonly property var pending: report ? report.steps.filter(s => s.status !== "ok") : []
@@ -25,6 +27,46 @@ Kirigami.ScrollablePage {
             loading = false
             report = win.parse(out)
             errorText = report ? "" : "Cannot detect the hardware: " + err.trim()
+        })
+        Backend.query(["hw", "gpu-unlock", "status", "--json"], (code, out, err) => {
+            gpuUnlock = win.parse(out)
+        })
+    }
+    function gpuUnlockBlocked() {
+        if (!page.gpuUnlock.package_installed || !page.gpuUnlock.built) {
+            return "Not built yet: run sudo samurai-gpu-unlock-build in a terminal first."
+        }
+        if (!page.gpuUnlock.nvidia_managed) {
+            return "Apply a managed driver profile above first."
+        }
+        if (!page.gpuUnlock.boot_editable) {
+            return "The boot menu is GRUB: edit GRUB_CMDLINE_LINUX_DEFAULT by hand."
+        }
+        return ""
+    }
+    function toggleCard(card) {
+        const blocked = page.gpuUnlockBlocked()
+        if (blocked !== "") {
+            page.win.inform("gpu-unlock is not ready", blocked, "")
+            return
+        }
+        const turningOn = !card.targeted
+        page.win.confirmRun("gpu-unlock", {
+            title: turningOn ? "Enable gpu-unlock on this card" : "Disable gpu-unlock on this card",
+            message: (turningOn
+                ? "Untested, potentially unstable. The display may blank for about a second "
+                  + "at boot and resume may take slightly longer."
+                  + (page.gpuUnlock.secure_boot === true
+                     ? "\n\nSecure Boot is on: the unsigned module will not load until it is "
+                       + "off, or signed by hand." : "")
+                : "Removes just this card from the kernel parameter; other targeted cards "
+                  + "are kept.")
+                + "\n\n" + card.addr + "  " + card.label,
+            confirmText: turningOn ? "Enable" : "Disable",
+            destructive: !turningOn,
+            steps: [{ title: turningOn ? "Enable gpu-unlock" : "Disable gpu-unlock",
+                      verb: turningOn ? "gpu-unlock-enable-card" : "gpu-unlock-disable-card",
+                      args: [card.addr] }]
         })
     }
     function statusText(status) {
@@ -197,6 +239,75 @@ Kirigami.ScrollablePage {
                 visible: page.report !== null && page.pending.length === 0
                     && page.report.steps.length > 0
                 text: "The installed drivers match the hardware."
+            }
+        }
+
+        Card {
+            // spec 07 / ADR-0008: offered only when a compatible card is present, off by default
+            heading: "GPU tensor-throughput unlock (gpu-unlock)"
+            visible: page.gpuUnlock !== null && page.gpuUnlock.any_compatible
+
+            Plain {
+                text: "Optional, off by default. Every recipe is untested and potentially "
+                    + "unstable until validated on real hardware."
+                opacity: 0.7
+                font: Kirigami.Theme.smallFont
+            }
+            Plain {
+                visible: page.gpuUnlock !== null && page.gpuUnlockBlocked() !== ""
+                text: page.gpuUnlock ? page.gpuUnlockBlocked() : ""
+                color: Kirigami.Theme.neutralTextColor
+            }
+            Plain {
+                visible: page.gpuUnlock !== null && page.gpuUnlock.secure_boot === true
+                text: "Secure Boot is on: the unsigned module will not load until it is off, "
+                    + "or signed by hand."
+                color: Kirigami.Theme.neutralTextColor
+            }
+
+            Repeater {
+                model: page.gpuUnlock
+                    ? page.gpuUnlock.cards.filter(c => c.family !== null) : []
+
+                RowLayout {
+                    id: gpuCard
+                    required property var modelData
+                    Layout.fillWidth: true
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+                            Plain {
+                                text: gpuCard.modelData.label
+                                font.bold: true
+                            }
+                            Badge {
+                                text: "untested, potentially unstable"
+                                kind: "warning"
+                            }
+                            Badge {
+                                text: "source: " + gpuCard.modelData.source
+                                kind: "info"
+                            }
+                        }
+                        Plain {
+                            text: "PCI " + gpuCard.modelData.addr + "  ·  " + gpuCard.modelData.family
+                                + (gpuCard.modelData.boot_vga ? "  ·  boot display" : "")
+                            opacity: 0.7
+                            font: Kirigami.Theme.smallFont
+                        }
+                    }
+                    QQC2.Switch {
+                        checked: gpuCard.modelData.targeted
+                        enabled: !Backend.busy
+                        onToggled: {
+                            checked = gpuCard.modelData.targeted
+                            page.toggleCard(gpuCard.modelData)
+                        }
+                    }
+                }
             }
         }
     }
