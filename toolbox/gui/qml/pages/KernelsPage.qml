@@ -10,13 +10,19 @@ Kirigami.ScrollablePage {
     property var kernels: null
     property var boot: null
     property string bootError: ""
+    property var secure: null
     property string errorText: ""
     property int pending: 0
 
     readonly property var win: applicationWindow()
 
     function reload() {
-        pending += 2
+        pending += 3
+        win.readSystem("secureboot-status", ["security", "secureboot", "status", "--json"],
+                       (code, out, err) => {
+            pending--
+            secure = win.parse(out)
+        })
         win.readSystem("kernel-list", ["kernel", "list", "--json"], (code, out, err) => {
             pending--
             kernels = win.parse(out)
@@ -35,6 +41,25 @@ Kirigami.ScrollablePage {
             confirmText: "Apply",
             destructive: destructive,
             steps: [{ title: title, verb: verb, args: args }]
+        })
+    }
+    // the preview comes from the CLI, so the dialog shows exactly what setup will do
+    function setUpSecureBoot() {
+        Backend.privilegedQuery("secureboot-plan", [], (code, out, err) => {
+            if (code !== 0) {
+                win.inform("Secure Boot cannot be set up now", "Nothing was changed.",
+                           (out + err).trim())
+                return
+            }
+            win.confirmRun("kernels", {
+                title: "Set up Secure Boot",
+                message: "A snapshot is taken first. Turn Secure Boot on in the firmware setup "
+                    + "afterwards.",
+                details: out,
+                confirmText: "Set up",
+                destructive: true,
+                steps: [{ title: "Set up Secure Boot", verb: "secureboot-setup", args: [] }]
+            })
         })
     }
     function install(kernel) {
@@ -165,6 +190,50 @@ Kirigami.ScrollablePage {
             type: Kirigami.MessageType.Warning
             visible: page.bootError !== ""
             text: page.win.escapeHtml(page.bootError)
+        }
+
+        Card {
+            heading: "Secure Boot"
+            visible: page.secure !== null && page.secure.uefi
+
+            Plain {
+                text: page.secure ? "Secure Boot: " + page.secure.summary : ""
+            }
+            Repeater {
+                model: page.secure && page.secure.problems ? page.secure.problems : []
+
+                Plain {
+                    required property var modelData
+                    text: modelData
+                    color: Kirigami.Theme.negativeTextColor
+                }
+            }
+            RowLayout {
+                QQC2.Button {
+                    text: "Set up Secure Boot…"
+                    icon.name: "security-high"
+                    visible: page.secure !== null && !page.secure.managed
+                    enabled: !Backend.busy && page.secure !== null && page.secure.setup_mode === true
+                    onClicked: page.setUpSecureBoot()
+                }
+                QQC2.Button {
+                    text: "Sign boot files again…"
+                    icon.name: "view-refresh"
+                    visible: page.secure !== null && page.secure.managed
+                    enabled: !Backend.busy
+                    onClicked: page.change("Sign the boot files again",
+                        "Signs every kernel image and the boot loader that is out of date.",
+                        "secureboot-sync", [], false)
+                }
+            }
+            Plain {
+                visible: page.secure !== null && !page.secure.managed
+                    && page.secure.setup_mode !== true
+                opacity: 0.6
+                font: Kirigami.Theme.smallFont
+                text: "To set it up, first put the firmware into setup mode: in the firmware "
+                    + "setup, delete or reset the Secure Boot keys, then start this system again."
+            }
         }
 
         Card {

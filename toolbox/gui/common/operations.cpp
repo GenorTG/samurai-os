@@ -138,6 +138,10 @@ const std::vector<Operation> &table()
         {"kernel-list", Arity::None, nullptr, {"kernel", "list", "--json"}, {}},
         {"boot-get", Arity::None, nullptr, {"boot", "get", "--json"}, {}},
         {"snap-list", Arity::None, nullptr, {"snap", "list", "--json"}, {}},
+        {"secureboot-status", Arity::None, nullptr,
+         {"security", "secureboot", "status", "--json"}, {}},
+        {"secureboot-plan", Arity::None, nullptr,
+         {"security", "secureboot", "setup", "--dry-run"}, {}},
         {"diag-bundle", Arity::None, nullptr, {"diag", "bundle", "--out", "-"}, {}},
         // health
         {"health-fix", Arity::One, check_id, {"health", "--fix", "--yes", "--id"}, {}},
@@ -162,6 +166,10 @@ const std::vector<Operation> &table()
         {"boot-param-add", Arity::One, added_parameter, {"boot", "set", "param", "add"}, {}},
         {"boot-param-remove", Arity::One, parameter_text,
          {"boot", "set", "param", "remove"}, {}},
+        // Secure Boot: no values from the GUI at all
+        {"secureboot-setup", Arity::None, nullptr,
+         {"security", "secureboot", "setup", "--yes"}, {}},
+        {"secureboot-sync", Arity::None, nullptr, {"security", "secureboot", "sync"}, {}},
         // snapshots
         {"snap-create", Arity::One, snapshot_label, {"snap", "create"}, {}},
         {"snap-delete", Arity::One, snapshot_id, {"snap", "delete"}, {}},

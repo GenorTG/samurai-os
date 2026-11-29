@@ -421,6 +421,19 @@ pub fn sync(sys: &dyn System, initramfs: Option<&str>, apply: bool) -> Result<Ve
     if initramfs.is_some() {
         return Ok(changes);
     }
+    // a damaged or lost fallback is replaced by the current default image
+    let lkg = format!("{ESP_DIR}/{LAST_GOOD}");
+    if !signed(sys, &lkg) {
+        let current = settings(sys).default;
+        let source = wanted
+            .iter()
+            .find(|i| i.kernel == current && !i.fallback)
+            .unwrap_or(&wanted[0]);
+        changes.push(format!("restore the fallback {LAST_GOOD}"));
+        if apply {
+            replace(sys, &source.path(), &lkg)?;
+        }
+    }
     if loader_stale(sys) {
         changes.push("sign and install systemd-boot".into());
         if apply {
@@ -756,6 +769,7 @@ fn firmware_entries(sys: &dyn System) -> Result<(), String> {
 /// leaves a bootable machine and `setup` can simply be run again.
 pub fn setup(sys: &dyn System, plan: &Plan) -> Result<Vec<String>, String> {
     let again = managed(sys);
+    must(sys, "mkdir", &["-p", "/etc/samurai"])?;
     write_settings(sys, &plan.settings)?;
     if let Err(e) = prepare(sys, plan) {
         if !again {

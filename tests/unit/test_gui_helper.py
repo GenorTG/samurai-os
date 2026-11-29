@@ -225,7 +225,8 @@ def test_cli_accepts_the_argument_vectors(apps, catalog, tmp_path):
 
 
 # ------------------------------------------------------------------ polkit policy
-READ_ONLY = {"health-read", "kernel-list", "boot-get", "snap-list"}
+READ_ONLY = {"health-read", "kernel-list", "boot-get", "snap-list", "secureboot-status",
+             "secureboot-plan"}   # the plan is `setup --dry-run`: it changes nothing
 
 
 def operation_verbs() -> list[str]:

@@ -137,7 +137,7 @@ def _scenario(g: Guest, names: list[str]) -> None:
     rc, out = g.sh("samurai-update --noconfirm >/tmp/up.log 2>&1; rc=$?; tail -15 /tmp/up.log; exit $rc", 1500)
     assert rc in (0, 2), out
     out = g.ok("pacman -Q samurai-tools; samurai help | grep adopt; pacman -Qo /usr/lib/samurai/samurai-profile-plan")
-    assert "0.4.0-18" in out and "owned by samurai-tools" in out, out
+    assert "0.4.0-19" in out and "owned by samurai-tools" in out, out
 
     # preview: shows the plan, changes nothing
     before = g.state()

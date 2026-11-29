@@ -82,7 +82,7 @@ def test_new_install_is_hardened(mirror):
         run("sysctl", "sysctl -n kernel.kptr_restrict kernel.kexec_load_disabled fs.suid_dumpable | tr '\\n' ' '",
             "2 1 0")
         run("sudo", "visudo -c", "50-samurai-security: parsed OK")
-        run("version", "samurai version; command -v samurai; ls /etc/xdg/autostart/samurai-welcome.desktop", "0.4.0-18")
+        run("version", "samurai version; command -v samurai; ls /etc/xdg/autostart/samurai-welcome.desktop", "0.4.0-19")
         out = run("status", "samurai security status --json", '"schema":1')
         items = {i["id"]: i["status"] for i in json.loads(out.strip().splitlines()[-1])["items"]}
         wanted = ("disk.encryption", "apps.apparmor", "kernel.sysctl", "net.firewall", "net.tailnet",

@@ -141,6 +141,11 @@ elif a[:1] == ["diag"]:
         print(f"== {' '.join(a[1:])} ==")
         for i in range(60):
             print(f"line {i}: Linux samurai 6.18.0-cachyos <user1> " + "x" * (i % 7) * 30)
+elif a[:3] == ["security", "secureboot", "status"]:
+    out({"schema": 1, "uefi": True, "enabled": False, "setup_mode": True, "managed": False,
+         "summary": "off; the firmware is in setup mode, ready for setup", "problems": None})
+elif a[:3] == ["security", "secureboot", "setup"]:
+    print("Create this machine's own Secure Boot keys.\ndry run: nothing changed")
 elif a[:1] == ["apps"] and ("--dry-run" in a):
     print("Installing 1 app(s): htop\n  pacman packages (1): htop\ncommands:\n"
           "  $ sudo pacman -S --needed --noconfirm htop\n(dry run: nothing changed)")

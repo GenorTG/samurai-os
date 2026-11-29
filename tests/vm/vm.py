@@ -44,6 +44,10 @@ OVMF_CODE_CANDIDATES = [
 ]
 
 
+SECBOOT_CODE = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"
+SECBOOT_EMPTY_VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
+
+
 def _find_ovmf() -> tuple[str, str]:
     for code in OVMF_CODE_CANDIDATES:
         if os.path.exists(code):
@@ -55,7 +59,7 @@ class VM:
     def __init__(self, name: str, iso: str | None = None, disk: str | None = None,
                  disk_size: str = "40G", ram: str = "4096", smp: str = "4",
                  pointer: bool = False, graphical: bool = False, tpm: bool = False,
-                 display: tuple[int, int] = (1280, 800)):
+                 display: tuple[int, int] = (1280, 800), secure_vars: str | None = None):
         name = _artifact_name(name)
         self.name = name
         WORK.mkdir(parents=True, exist_ok=True)
@@ -72,6 +76,9 @@ class VM:
         self.graphical = graphical   # KMS-capable display + absolute pointer for GUI tests
         self.display = display             # preferred guest resolution for graphical runs
         self.extra_args: list[str] = []   # further QEMU arguments (e.g. a hot-added device)
+        # Secure Boot firmware (SMM) with a variable store that persists across VM objects:
+        # created empty (setup mode) when the file does not exist yet
+        self.secure_vars = secure_vars
         # an emulated TPM 2.0 whose state survives restarts until the test deletes it
         self.tpm_state = WORK / f"{name}-tpm" if tpm else None
         self.tpm_sock = str(WORK / f"{name}-tpm.sock")
@@ -96,13 +103,19 @@ class VM:
                 os.unlink(s)
 
     def start(self) -> None:
-        code, _ = self.code, self.vars
-        subprocess.run(["cp", self.vars, self.vars_rw], check=True)
+        code, vars_rw, machine = self.code, self.vars_rw, "q35,accel=kvm"
+        if self.secure_vars is None:
+            subprocess.run(["cp", self.vars, vars_rw], check=True)
+        else:
+            code, vars_rw = SECBOOT_CODE, self.secure_vars
+            machine += ",smm=on"
+            if not os.path.exists(vars_rw):
+                subprocess.run(["cp", SECBOOT_EMPTY_VARS, vars_rw], check=True)
         cmd = [
-            "qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host",
+            "qemu-system-x86_64", "-machine", machine, "-cpu", "host",
             "-m", self.ram, "-smp", self.smp,
-            "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
-            "-drive", f"if=pflash,format=raw,file={self.vars_rw}",
+            "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
+            "-drive", f"if=pflash,format=raw,unit=1,file={vars_rw}",
             "-drive", f"file={self.disk_path},if=virtio,format=qcow2",
             "-nic", "user,model=virtio-net-pci",
             "-display", "none",
@@ -113,6 +126,9 @@ class VM:
             "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
             "-monitor", "none",
         ]
+        if self.secure_vars is not None:
+            # only SMM may write the flash that holds the keys
+            cmd += ["-global", "driver=cfi.pflash01,property=secure,value=on"]
         if self.pointer and not self.graphical:
             cmd += ["-device", "qemu-xhci", "-device", "usb-tablet"]
         if self.iso:
