@@ -38,3 +38,15 @@ cost of snapshot entries in the menu.
 
 TPM unlock (`samurai security tpm enroll`) works without this, but PCR 7 with Secure Boot off does
 not detect a replaced boot loader: the PIN and the passphrase are what protect the disk then.
+
+## gpu-unlock and Secure Boot (spec 07, ADR-0008; built 2026-11-29)
+`samurai-gpu-unlock-build` produces an **unsigned** DKMS module (`gpu-unlock-dkms`): with Secure
+Boot on and no MOK enrolled, the kernel refuses to load it (`module verification failed`). Nothing
+above gives that module a signature — UKI/config-hash signing covers Limine and the kernel image,
+not a third-party out-of-tree module. `samurai hw gpu-unlock status`/`enable` reads the same
+`boot.secureboot` EFI variable and **warns, does not refuse**: the kernel parameter is still
+written, `drivers.gpu-unlock` reports the module-not-loaded issue until Secure Boot is off or the
+module is signed by hand (`mokutil --import`, outside samurai's tooling today). When this page's
+signing machinery ships, it still needs a separate module-signing step (a MOK, `sign-file` in the
+DKMS post-build hook) before gpu-unlock can work with Secure Boot on; that is not implied by
+anything built here.
