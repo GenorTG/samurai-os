@@ -1,0 +1,987 @@
+//! `samurai security secureboot` (spec 09, ADR-0010): signed unified kernel images booted by a
+//! signed systemd-boot, with this machine's own keys beside Microsoft's.
+//!
+//! Rules that keep the machine bootable and the "on" light honest, all tested:
+//! - only whole unified kernel images (kernel + initramfs + command line in one file) and the boot
+//!   loader are signed; a signed bare kernel would accept any initramfs, so it is never produced
+//!   (sbctl's own mkinitcpio hook is masked) and is replaced by the unsigned copy when found;
+//! - a new image is built and signed beside the old one, verified, flushed, then renamed over it:
+//!   any failure leaves the previous image in place;
+//! - the keys are enrolled last, when everything the firmware will be asked to start is signed;
+//! - `samurai-lkg.efi` is a copy of the image that last booted successfully (the fallback).
+
+use super::{efi_flag, is_root, root_encrypted, SECUREBOOT_VAR, SETUPMODE_VAR};
+use crate::boot::{self, settings::Change, Kernel};
+use crate::health::{json_escape, system::System};
+
+pub const STATE: &str = "/etc/samurai/secureboot.conf";
+pub const CMDLINE: &str = "/etc/kernel/cmdline";
+pub const ESP_DIR: &str = "/boot/EFI/Linux";
+pub const LAST_GOOD: &str = "samurai-lkg.efi";
+const MANIFESTS: &str = "/var/lib/samurai/secureboot";
+const WORK: &str = "/run/samurai-secureboot";
+const KEYS: &str = "/var/lib/sbctl/keys";
+const DB_KEY: &str = "/var/lib/sbctl/keys/db/db.key";
+const DB_CERT: &str = "/var/lib/sbctl/keys/db/db.pem";
+const SBCTL_FILES: &str = "/var/lib/sbctl/files.json";
+/// mkinitcpio takes the first hook of a name: this one hides sbctl's, which signs bare kernels.
+pub const MASK: &str = "/etc/initcpio/post/sbctl";
+const MASK_BODY: &str = "#!/bin/sh\n# written by samurai (Secure Boot): sbctl's hook would sign the bare kernel, which then\n# boots with any initramfs. samurai-secureboot signs whole unified kernel images instead.\nexit 0\n";
+const SD_EFI: &str = "/usr/lib/systemd/boot/efi/systemd-bootx64.efi";
+/// `bootctl update` installs the `.signed` file when it exists.
+const SD_SIGNED: &str = "/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed";
+const STUB: &str = "/usr/lib/systemd/boot/efi/linuxx64.efi.stub";
+const LOADER_COPIES: [&str; 2] = [
+    "/boot/EFI/systemd/systemd-bootx64.efi",
+    "/boot/EFI/BOOT/BOOTX64.EFI",
+];
+const LOADER_SELECTED: &str =
+    "/sys/firmware/efi/efivars/LoaderEntrySelected-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f";
+const LIMINE_BINARY: &str = "/usr/share/limine/BOOTX64.EFI";
+const LIMINE_ESP_COPY: &str = "/boot/EFI/BOOT/limine.conf";
+/// Suffix of boot menu files set aside while Secure Boot is managed.
+const ASIDE: &str = ".secureboot-off";
+const ENTRY: &str = "Samurai OS";
+const ENTRY_LAST_GOOD: &str = "Samurai OS (last good image)";
+const TOOLS: [&str; 6] = [
+    "/usr/bin/sbctl",
+    "/usr/bin/sbsign",
+    "/usr/bin/sbverify",
+    "/usr/bin/ukify",
+    SD_EFI,
+    STUB,
+];
+
+/// Whether Samurai manages the signed boot chain on this installation.
+pub fn managed(sys: &dyn System) -> bool {
+    sys.exists(STATE)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    pub default: String,
+    pub timeout: u32,
+}
+
+pub fn settings(sys: &dyn System) -> Settings {
+    let text = sys.read(STATE).unwrap_or_default();
+    let value = |key: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+            .map(str::trim)
+    };
+    Settings {
+        default: value("default").unwrap_or_default().to_string(),
+        timeout: value("timeout").and_then(|t| t.parse().ok()).unwrap_or(3),
+    }
+}
+
+fn write_settings(sys: &dyn System, s: &Settings) -> Result<(), String> {
+    sys.write(
+        STATE,
+        &format!(
+            "# Secure Boot is managed by samurai (samurai security secureboot)\ndefault={}\ntimeout={}\n",
+            s.default, s.timeout
+        ),
+    )
+}
+
+/// Run a program with its output visible; anything but exit 0 is an error.
+fn must(sys: &dyn System, prog: &str, args: &[&str]) -> Result<(), String> {
+    match sys.run_visible(prog, args) {
+        Some(0) => Ok(()),
+        Some(code) => Err(format!("{prog} {} exited {code}", args.join(" "))),
+        None => Err(format!("{prog} is not installed")),
+    }
+}
+
+fn signed(sys: &dyn System, path: &str) -> bool {
+    sys.run("sbverify", &["--cert", DB_CERT, path])
+        .is_some_and(|o| o.code == 0)
+}
+
+/// `sha256sum` of every file, or `None` when one cannot be read.
+fn digest(sys: &dyn System, files: &[&str]) -> Option<String> {
+    sys.run("sha256sum", files)
+        .filter(|o| o.code == 0)
+        .map(|o| o.stdout)
+}
+
+/// Copy a file over `to` so that an interruption leaves either the old or the new content.
+fn replace(sys: &dyn System, from: &str, to: &str) -> Result<(), String> {
+    let tmp = format!("{to}.tmp");
+    let result = must(sys, "cp", &["--", from, &tmp])
+        .and_then(|()| must(sys, "sync", &["-f", &tmp]))
+        .and_then(|()| must(sys, "mv", &["-f", "--", &tmp, to]))
+        .and_then(|()| must(sys, "sync", &["-f", to]));
+    if result.is_err() {
+        let _ = sys.remove(&tmp);
+    }
+    result
+}
+
+/// One unified kernel image this machine should have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    pub kernel: String,
+    pub fallback: bool,
+}
+
+impl Image {
+    pub fn file(&self) -> String {
+        let suffix = if self.fallback { "-fallback" } else { "" };
+        format!("samurai-{}{suffix}.efi", self.kernel)
+    }
+
+    fn path(&self) -> String {
+        format!("{ESP_DIR}/{}", self.file())
+    }
+
+    fn linux(&self) -> String {
+        format!("/boot/vmlinuz-{}", self.kernel)
+    }
+
+    fn initramfs(&self) -> String {
+        let suffix = if self.fallback { "-fallback" } else { "" };
+        format!("/boot/initramfs-{}{suffix}.img", self.kernel)
+    }
+
+    fn title(&self) -> String {
+        if self.fallback {
+            format!("Samurai OS ({}, fallback initramfs)", self.kernel)
+        } else {
+            format!("Samurai OS ({})", self.kernel)
+        }
+    }
+}
+
+pub fn images(kernels: &[Kernel]) -> Vec<Image> {
+    kernels
+        .iter()
+        .flat_map(|k| {
+            let one = |fallback| Image {
+                kernel: k.name.clone(),
+                fallback,
+            };
+            std::iter::once(one(false)).chain(k.fallback.then(|| one(true)))
+        })
+        .collect()
+}
+
+fn manifest_path(name: &str) -> String {
+    format!("{MANIFESTS}/{name}.sha256")
+}
+
+/// What the manifest of an up-to-date image holds: its inputs and the signed file itself.
+fn fingerprint(sys: &dyn System, image: &Image) -> Option<String> {
+    digest(
+        sys,
+        &[
+            &image.linux(),
+            &image.initramfs(),
+            CMDLINE,
+            STUB,
+            &image.path(),
+        ],
+    )
+}
+
+/// Why an image needs rebuilding; `None` when it is signed and matches its inputs.
+fn stale(sys: &dyn System, image: &Image) -> Option<&'static str> {
+    if !sys.exists(&image.path()) {
+        return Some("missing");
+    }
+    if !signed(sys, &image.path()) {
+        return Some("not signed with this machine's key");
+    }
+    let recorded = sys.read(&manifest_path(&image.file()));
+    (recorded.is_none() || recorded != fingerprint(sys, image))
+        .then_some("older than the installed kernel, initramfs or command line")
+}
+
+fn sign(sys: &dyn System, from: &str, to: &str) -> Result<(), String> {
+    must(
+        sys,
+        "sbsign",
+        &["--key", DB_KEY, "--cert", DB_CERT, "--output", to, from],
+    )?;
+    if !signed(sys, to) {
+        return Err(format!("the signature of {to} does not verify"));
+    }
+    Ok(())
+}
+
+fn build(sys: &dyn System, image: &Image) -> Result<(), String> {
+    // a private directory: an initramfs can hold key material
+    must(sys, "install", &["-d", "-m", "700", WORK])?;
+    must(sys, "mkdir", &["-p", ESP_DIR, MANIFESTS])?;
+    let release = format!("{WORK}/os-release");
+    sys.write(
+        &release,
+        &format!(
+            "ID=samurai\nNAME=\"Samurai OS\"\nPRETTY_NAME=\"{}\"\n",
+            image.title()
+        ),
+    )?;
+    let unsigned = format!("{WORK}/{}", image.file());
+    let tmp = format!("{}.tmp", image.path());
+    let result = must(
+        sys,
+        "ukify",
+        &[
+            "build",
+            &format!("--linux={}", image.linux()),
+            &format!("--initrd={}", image.initramfs()),
+            &format!("--cmdline=@{CMDLINE}"),
+            &format!("--os-release=@{release}"),
+            &format!("--output={unsigned}"),
+        ],
+    )
+    .and_then(|()| sign(sys, &unsigned, &tmp))
+    .and_then(|()| must(sys, "sync", &["-f", &tmp]))
+    .and_then(|()| must(sys, "mv", &["-f", "--", &tmp, &image.path()]))
+    .and_then(|()| must(sys, "sync", &["-f", &image.path()]));
+    let _ = sys.remove(&unsigned);
+    if let Err(e) = result {
+        let _ = sys.remove(&tmp);
+        return Err(format!("{}: {e}", image.file()));
+    }
+    let print = fingerprint(sys, image).ok_or(format!("cannot hash {}", image.file()))?;
+    sys.write(&manifest_path(&image.file()), &print)
+}
+
+/// A bare kernel carrying our signature boots with any initramfs: put the unsigned copy back.
+fn signed_bare_kernels(sys: &dyn System, kernels: &[Kernel]) -> Vec<String> {
+    kernels
+        .iter()
+        .map(|k| k.name.clone())
+        .filter(|k| signed(sys, &format!("/boot/vmlinuz-{k}")))
+        .collect()
+}
+
+fn restore_kernel(sys: &dyn System, kernel: &str) -> Result<(), String> {
+    let dir = sys
+        .list_dir("/usr/lib/modules")
+        .into_iter()
+        .find(|d| {
+            sys.read(&format!("/usr/lib/modules/{d}/pkgbase"))
+                .is_some_and(|p| p.trim() == kernel)
+        })
+        .ok_or(format!("no installed modules for {kernel}"))?;
+    must(
+        sys,
+        "install",
+        &[
+            "-m644",
+            &format!("/usr/lib/modules/{dir}/vmlinuz"),
+            &format!("/boot/vmlinuz-{kernel}"),
+        ],
+    )
+}
+
+fn loader_stale(sys: &dyn System) -> bool {
+    let mut files = vec![SD_EFI, SD_SIGNED];
+    files.extend(LOADER_COPIES);
+    let current = digest(sys, &files);
+    current.is_none()
+        || sys.read(&manifest_path("loader")) != current
+        || LOADER_COPIES.iter().any(|f| !signed(sys, f))
+}
+
+fn install_loader(sys: &dyn System) -> Result<(), String> {
+    must(
+        sys,
+        "mkdir",
+        &["-p", "/boot/EFI/systemd", "/boot/EFI/BOOT", MANIFESTS],
+    )?;
+    let tmp = format!("{SD_SIGNED}.tmp");
+    sign(sys, SD_EFI, &tmp)?;
+    must(sys, "mv", &["-f", "--", &tmp, SD_SIGNED])?;
+    // the removable-media path last: until then the previous loader still starts
+    for copy in LOADER_COPIES {
+        replace(sys, SD_SIGNED, copy)?;
+    }
+    let mut files = vec![SD_EFI, SD_SIGNED];
+    files.extend(LOADER_COPIES);
+    let print = digest(sys, &files).ok_or("cannot hash the boot loader")?;
+    sys.write(&manifest_path("loader"), &print)
+}
+
+fn loader_conf(s: &Settings) -> String {
+    format!(
+        "# written by samurai (Secure Boot)\ntimeout {}\ndefault samurai-{}.efi\neditor no\n",
+        s.timeout, s.default
+    )
+}
+
+fn installed_kernel_names(sys: &dyn System) -> Vec<String> {
+    sys.list_dir("/usr/lib/modules")
+        .iter()
+        .filter_map(|d| sys.read(&format!("/usr/lib/modules/{d}/pkgbase")))
+        .map(|p| p.trim().to_string())
+        .collect()
+}
+
+/// Images of removed kernels and files an interrupted write left behind.
+fn leftovers(sys: &dyn System, wanted: &[Image]) -> Vec<String> {
+    let installed = installed_kernel_names(sys);
+    sys.list_dir(ESP_DIR)
+        .into_iter()
+        .filter(|f| f.starts_with("samurai-") && f != LAST_GOOD)
+        .filter(|f| {
+            if f.ends_with(".tmp") {
+                return true;
+            }
+            let Some(stem) = f.strip_suffix(".efi") else {
+                return false;
+            };
+            let stem = &stem["samurai-".len()..];
+            let kernel = stem.strip_suffix("-fallback").unwrap_or(stem);
+            // an installed kernel whose initramfs is not built yet keeps its previous image
+            !wanted.iter().any(|w| &w.file() == f) && !installed.iter().any(|k| k == kernel)
+        })
+        .collect()
+}
+
+fn need_root(sys: &dyn System) -> Result<(), String> {
+    if !is_root(sys) {
+        return Err("needs root (try: sudo samurai security secureboot ...)".into());
+    }
+    if !boot::boot_readable(sys) {
+        return Err("/boot cannot be read (check that the ESP is mounted)".into());
+    }
+    Ok(())
+}
+
+/// Build and sign whatever is out of date. All kernels are attempted; one failure fails the call.
+fn sync_images(sys: &dyn System, wanted: &[Image], apply: bool) -> Result<Vec<String>, String> {
+    let mut changes = Vec::new();
+    let mut errors = Vec::new();
+    for image in wanted {
+        let Some(why) = stale(sys, image) else {
+            continue;
+        };
+        changes.push(format!("sign {} ({why})", image.file()));
+        if apply {
+            if let Err(e) = build(sys, image) {
+                errors.push(e);
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(changes)
+    } else {
+        Err(format!(
+            "signing failed, previous images are kept: {}",
+            errors.join("; ")
+        ))
+    }
+}
+
+/// Bring the signed boot chain in line with the system. `initramfs` limits the work to the image
+/// built from that file (the mkinitcpio post hook: other kernels may be half-way through an update).
+/// Returns the changes made, or needed when `apply` is false. Nothing to do when not managed.
+pub fn sync(sys: &dyn System, initramfs: Option<&str>, apply: bool) -> Result<Vec<String>, String> {
+    if !managed(sys) {
+        return Ok(Vec::new());
+    }
+    need_root(sys)?;
+    if !sys.exists(DB_KEY) {
+        return Err(format!(
+            "the signing key {DB_KEY} is gone: turn Secure Boot off in the firmware setup, then run samurai security secureboot setup again from setup mode"
+        ));
+    }
+    let kernels = boot::bootable_kernels(sys);
+    let mut wanted = images(&kernels);
+    if let Some(path) = initramfs {
+        wanted.retain(|i| i.initramfs() == path);
+        // an image built elsewhere (mkinitcpio -g /tmp/x.img) is not part of the boot chain
+        if wanted.is_empty() {
+            return Ok(Vec::new());
+        }
+    } else if wanted.is_empty() {
+        return Err("no bootable kernel found; refusing to touch the signed images".into());
+    }
+    let mut changes = Vec::new();
+    for k in signed_bare_kernels(sys, &kernels) {
+        changes.push(format!(
+            "replace the signed bare kernel vmlinuz-{k} with the unsigned copy"
+        ));
+        if apply {
+            restore_kernel(sys, &k)?;
+        }
+    }
+    if sys.read(MASK).as_deref() != Some(MASK_BODY) {
+        changes.push("mask sbctl's mkinitcpio hook".into());
+        if apply {
+            mask(sys)?;
+        }
+    }
+    changes.extend(sync_images(sys, &wanted, apply)?);
+    if initramfs.is_some() {
+        return Ok(changes);
+    }
+    if loader_stale(sys) {
+        changes.push("sign and install systemd-boot".into());
+        if apply {
+            install_loader(sys)?;
+        }
+    }
+    let mut s = settings(sys);
+    if !kernels.iter().any(|k| k.name == s.default) {
+        s.default = kernels[0].name.clone();
+        changes.push(format!("default kernel: {}", s.default));
+        if apply {
+            write_settings(sys, &s)?;
+        }
+    }
+    let conf = loader_conf(&s);
+    if sys.read(boot::SD_LOADER).as_deref() != Some(conf.as_str()) {
+        changes.push("write the boot menu settings".into());
+        if apply {
+            must(sys, "mkdir", &["-p", "/boot/loader"])?;
+            sys.write(boot::SD_LOADER, &conf)?;
+        }
+    }
+    for file in leftovers(sys, &wanted) {
+        changes.push(format!("remove {file}"));
+        if apply {
+            sys.remove(&format!("{ESP_DIR}/{file}"))?;
+            if sys.exists(&manifest_path(&file)) {
+                sys.remove(&manifest_path(&file))?;
+            }
+        }
+    }
+    Ok(changes)
+}
+
+fn mask(sys: &dyn System) -> Result<(), String> {
+    must(sys, "mkdir", &["-p", "/etc/initcpio/post"])?;
+    if sys.read(MASK).is_some_and(|b| b != MASK_BODY) {
+        must(
+            sys,
+            "mv",
+            &["-f", "--", MASK, &format!("{MASK}.samurai-orig")],
+        )?;
+    }
+    sys.write(MASK, MASK_BODY)?;
+    must(sys, "chmod", &["755", MASK])
+}
+
+/// After a successful boot: keep a copy of the image that just booted as the fallback.
+pub fn bless(sys: &dyn System) -> Result<String, String> {
+    if !managed(sys) {
+        return Ok("Secure Boot is not managed here".into());
+    }
+    need_root(sys)?;
+    // 4 attribute bytes, then UTF-16
+    let booted: String = sys
+        .read(LOADER_SELECTED)
+        .map(|v| v.chars().skip(4).filter(|c| *c != '\0').collect())
+        .unwrap_or_default();
+    let kernels = boot::bootable_kernels(sys);
+    let Some(image) = images(&kernels).into_iter().find(|i| i.file() == booted) else {
+        return Ok("the last good image is unchanged (booted something else)".into());
+    };
+    if stale(sys, &image).is_some() {
+        return Ok(format!(
+            "{booted} changed since it booted: keeping the old copy"
+        ));
+    }
+    let lkg = format!("{ESP_DIR}/{LAST_GOOD}");
+    if sys
+        .run("cmp", &["-s", &image.path(), &lkg])
+        .is_some_and(|o| o.code == 0)
+    {
+        return Ok(format!("{booted} is already the last good image"));
+    }
+    replace(sys, &image.path(), &lkg)?;
+    Ok(format!("{booted} saved as the last good image"))
+}
+
+/// Everything that makes the chain on disk less than what "Secure Boot: on" promises.
+pub fn verify(sys: &dyn System) -> Result<Vec<String>, String> {
+    need_root(sys)?;
+    let mut problems = Vec::new();
+    if !sys.exists(DB_KEY) {
+        problems.push("the signing key is missing".into());
+    }
+    let kernels = boot::bootable_kernels(sys);
+    if kernels.is_empty() {
+        problems.push("no bootable kernel found".into());
+    }
+    for image in images(&kernels) {
+        if let Some(why) = stale(sys, &image) {
+            problems.push(format!("{}: {why}", image.file()));
+        }
+    }
+    let lkg = format!("{ESP_DIR}/{LAST_GOOD}");
+    if !signed(sys, &lkg) {
+        problems.push(format!("the fallback {LAST_GOOD} is missing or not signed"));
+    }
+    if loader_stale(sys) {
+        problems.push("the boot loader is missing, unsigned or older than systemd".into());
+    }
+    for k in signed_bare_kernels(sys, &kernels) {
+        problems.push(format!(
+            "vmlinuz-{k} is signed by itself: it would boot with any initramfs"
+        ));
+    }
+    if sys.read(MASK).as_deref() != Some(MASK_BODY) {
+        problems.push("sbctl's mkinitcpio hook can sign bare kernels (not masked)".into());
+    }
+    if sys
+        .read(SBCTL_FILES)
+        .is_some_and(|f| f.contains("/boot/vmlinuz"))
+    {
+        problems.push(
+            "sbctl is set to sign a bare kernel: sudo sbctl remove-file /boot/vmlinuz-<name>"
+                .into(),
+        );
+    }
+    Ok(problems)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    pub cmdline: String,
+    pub settings: Settings,
+    pub preview: Vec<String>,
+}
+
+/// The command line and menu timeout of the boot loader in use now.
+fn current_boot(sys: &dyn System) -> Result<(String, u32, Vec<String>), String> {
+    if managed(sys) {
+        let cmdline = sys.read(CMDLINE).ok_or(format!("cannot read {CMDLINE}"))?;
+        return Ok((cmdline.trim().into(), settings(sys).timeout, Vec::new()));
+    }
+    if !sys.exists(boot::LIMINE_CONF) && !sys.exists(boot::SD_LOADER) {
+        return Err("only Limine and systemd-boot installs can be set up (no configuration of either found)".into());
+    }
+    let state = boot::settings::state(sys)?;
+    let cmdline = state
+        .params
+        .filter(|p| p.split_whitespace().any(|w| w.starts_with("root=")))
+        .ok_or("no Samurai OS boot entry with a root= parameter to copy")?;
+    let timeout = state.timeout.and_then(|t| t.parse().ok()).unwrap_or(3);
+    let foreign = sys
+        .read(boot::LIMINE_CONF)
+        .map(|c| boot::foreign_entries(&c))
+        .unwrap_or_default();
+    Ok((cmdline, timeout, foreign))
+}
+
+fn file_size(sys: &dyn System, path: &str) -> u64 {
+    sys.run("stat", &["-c", "%s", path])
+        .and_then(|o| o.stdout.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+fn enough_space(sys: &dyn System, wanted: &[Image]) -> Result<(), String> {
+    let sizes: Vec<u64> = wanted
+        .iter()
+        .map(|i| file_size(sys, &i.linux()) + file_size(sys, &i.initramfs()) + (1 << 20))
+        .collect();
+    // every image, the last good copy, and one more while an image is being replaced
+    let need = sizes.iter().sum::<u64>() + 2 * sizes.iter().max().copied().unwrap_or(0);
+    let free = sys
+        .run("df", &["-B1", "--output=avail", "/boot"])
+        .and_then(|o| o.stdout.split_whitespace().last()?.parse::<u64>().ok())
+        .ok_or("cannot read the free space on /boot")?;
+    if free < need {
+        return Err(format!(
+            "not enough space on /boot: signed images need about {} MiB, {} MiB are free (remove a kernel)",
+            need >> 20,
+            free >> 20
+        ));
+    }
+    Ok(())
+}
+
+/// Preconditions and preview of `setup`. Changes nothing.
+pub fn plan(sys: &dyn System) -> Result<Plan, String> {
+    need_root(sys)?;
+    if !sys.exists("/sys/firmware/efi") {
+        return Err("not booted with UEFI".into());
+    }
+    if efi_flag(sys, SETUPMODE_VAR) != Some(true) {
+        return Err("the firmware is not in setup mode. In the firmware setup choose \"delete / reset Secure Boot keys\" (or \"setup mode\"), keep Secure Boot as it is, boot this system again and re-run. Windows with BitLocker asks for its recovery key after key changes: have it ready.".into());
+    }
+    if let Some(missing) = TOOLS.iter().find(|t| !sys.exists(t)) {
+        return Err(format!(
+            "{missing} is missing: sudo pacman -S sbctl sbsigntools systemd-ukify"
+        ));
+    }
+    if sys
+        .read(SBCTL_FILES)
+        .is_some_and(|f| f.contains("/boot/vmlinuz"))
+    {
+        return Err("sbctl is set to sign a bare kernel, which would defeat verification: sudo sbctl remove-file /boot/vmlinuz-<name>, then re-run".into());
+    }
+    let kernels = boot::bootable_kernels(sys);
+    if kernels.is_empty() {
+        return Err("no bootable kernel found".into());
+    }
+    let (cmdline, timeout, foreign) = current_boot(sys)?;
+    if !foreign.is_empty() {
+        return Err(format!(
+            "the Limine menu has entries Samurai did not write ({}): they cannot be carried into the signed menu. Remove them from {} first.",
+            foreign.join(", "),
+            boot::LIMINE_CONF
+        ));
+    }
+    let wanted = images(&kernels);
+    enough_space(sys, &wanted)?;
+    let default = boot::default_kernel(sys)
+        .filter(|d| kernels.iter().any(|k| &k.name == d))
+        .unwrap_or_else(|| kernels[0].name.clone());
+    let mut preview = vec![
+        "Create this machine's own Secure Boot keys (root only, in /var/lib/sbctl).".to_string(),
+        format!(
+            "Build and sign one image per kernel ({}) from the kernel, initramfs and this command line: {cmdline}",
+            wanted.iter().map(Image::file).collect::<Vec<_>>().join(", ")
+        ),
+        "Replace Limine with a signed systemd-boot; the Limine menu is kept aside.".into(),
+        "Enrol the keys in the firmware, keeping Microsoft's (graphics and disk firmware need them).".into(),
+        "Afterwards every kernel, initramfs and systemd update re-signs automatically.".into(),
+        "Then turn Secure Boot on in the firmware setup (some firmware does it by itself).".into(),
+        "If a boot ever fails: turn Secure Boot off in the firmware setup, or pick \"Samurai OS (last good image)\" in its boot menu.".into(),
+    ];
+    if !root_encrypted(sys) {
+        preview.push("WARNING: the disk is not encrypted, so whoever holds it can read the signing key. Secure Boot then protects much less.".into());
+    }
+    Ok(Plan {
+        cmdline,
+        settings: Settings { default, timeout },
+        preview,
+    })
+}
+
+/// Keys, hooks, command line and every signed image: everything that adds files only.
+fn prepare(sys: &dyn System, plan: &Plan) -> Result<(), String> {
+    if !sys.exists(DB_KEY) {
+        must(sys, "sbctl", &["create-keys"])?;
+    }
+    must(sys, "chmod", &["-R", "go-rwx", KEYS])?;
+    mask(sys)?;
+    must(sys, "mkdir", &["-p", "/etc/kernel", "/etc/samurai"])?;
+    if let Some(old) = sys.read(CMDLINE) {
+        if old.trim() != plan.cmdline {
+            sys.write(&format!("{CMDLINE}.bak"), &old)?;
+        }
+    }
+    sys.write(CMDLINE, &format!("{}\n", plan.cmdline))?;
+    let kernels = boot::bootable_kernels(sys);
+    for k in signed_bare_kernels(sys, &kernels) {
+        restore_kernel(sys, &k)?;
+    }
+    let wanted = images(&kernels);
+    sync_images(sys, &wanted, true)?;
+    let default = wanted
+        .iter()
+        .find(|i| i.kernel == plan.settings.default && !i.fallback)
+        .ok_or("the default kernel has no image")?;
+    replace(sys, &default.path(), &format!("{ESP_DIR}/{LAST_GOOD}"))
+}
+
+/// Move a file out of the boot loader's sight, keeping it for `remove`.
+fn set_aside(sys: &dyn System, path: &str) -> Result<(), String> {
+    if sys.exists(path) {
+        must(sys, "mv", &["-f", "--", path, &format!("{path}{ASIDE}")])?;
+    }
+    Ok(())
+}
+
+/// `(disk, partition number)` of the mounted ESP.
+fn esp_partition(sys: &dyn System) -> Option<(String, String)> {
+    let out = |prog: &str, args: &[&str]| {
+        sys.run(prog, args)
+            .filter(|o| o.code == 0)
+            .map(|o| o.stdout.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    let source = out("findmnt", &["-no", "SOURCE", "/boot"])?;
+    let name = source.rsplit('/').next()?;
+    let number = sys.read(&format!("/sys/class/block/{name}/partition"))?;
+    let disk = out("lsblk", &["-dno", "PKNAME", &source])?;
+    Some((format!("/dev/{disk}"), number.trim().to_string()))
+}
+
+/// Numbers of the firmware boot entries labelled exactly `label`.
+fn boot_numbers(listing: &str, label: &str) -> Vec<String> {
+    listing
+        .lines()
+        .filter_map(|l| {
+            let (head, rest) = l.strip_prefix("Boot")?.split_once(' ')?;
+            let number = head.trim_end_matches('*');
+            let name = rest.split('\t').next()?.trim();
+            (number.len() == 4 && name == label).then(|| number.to_string())
+        })
+        .collect()
+}
+
+fn delete_firmware_entries(sys: &dyn System) {
+    let Some(listing) = sys.run("efibootmgr", &[]).map(|o| o.stdout) else {
+        return;
+    };
+    for label in [ENTRY, ENTRY_LAST_GOOD] {
+        for n in boot_numbers(&listing, label) {
+            let _ = sys.run("efibootmgr", &["-q", "-b", &n, "-B"]);
+        }
+    }
+}
+
+/// Firmware entries: the signed loader first, then the last good image started directly.
+fn firmware_entries(sys: &dyn System) -> Result<(), String> {
+    let (disk, part) = esp_partition(sys).ok_or("cannot find the ESP partition")?;
+    delete_firmware_entries(sys);
+    // every new entry goes to the front, so the preferred one is created last
+    for (label, loader) in [
+        (ENTRY_LAST_GOOD, "\\EFI\\Linux\\samurai-lkg.efi"),
+        (ENTRY, "\\EFI\\systemd\\systemd-bootx64.efi"),
+    ] {
+        must(
+            sys,
+            "efibootmgr",
+            &[
+                "-q", "--create", "--disk", &disk, "--part", &part, "--label", label, "--loader",
+                loader,
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// Apply a [`plan`]. Until the last step the firmware is still in setup mode, so an interruption
+/// leaves a bootable machine and `setup` can simply be run again.
+pub fn setup(sys: &dyn System, plan: &Plan) -> Result<Vec<String>, String> {
+    let again = managed(sys);
+    write_settings(sys, &plan.settings)?;
+    if let Err(e) = prepare(sys, plan) {
+        if !again {
+            // nothing the firmware starts has changed: hand the menu back to the old tooling
+            let _ = sys.remove(STATE);
+            let _ = sys.remove(MASK);
+        }
+        return Err(format!("{e}; the boot loader is unchanged"));
+    }
+    install_loader(sys)?;
+    must(sys, "mkdir", &["-p", "/boot/loader"])?;
+    sys.write(boot::SD_LOADER, &loader_conf(&plan.settings))?;
+    let problems = verify(sys)?;
+    if !problems.is_empty() {
+        return Err(format!(
+            "the signed boot chain does not verify, keys not enrolled: {}",
+            problems.join("; ")
+        ));
+    }
+    set_aside(sys, boot::LIMINE_CONF)?;
+    set_aside(sys, LIMINE_ESP_COPY)?;
+    // systemd-boot installs: their entries start the bare kernel, which the firmware now refuses
+    for f in sys.list_dir(boot::SD_ENTRIES) {
+        if f.starts_with("samurai-") && f.ends_with(".conf") {
+            set_aside(sys, &format!("{}/{f}", boot::SD_ENTRIES))?;
+        }
+    }
+    must(sys, "sync", &[])?;
+    must(sys, "sbctl", &["enroll-keys", "--microsoft"])?;
+    if efi_flag(sys, SETUPMODE_VAR) == Some(true) {
+        return Err("the firmware is still in setup mode after enrolling the keys".into());
+    }
+    let mut notes = vec!["keys enrolled (with Microsoft's) and boot chain signed".to_string()];
+    if let Err(e) = firmware_entries(sys) {
+        notes.push(format!(
+            "no firmware boot entries added ({e}); the standard path EFI/BOOT/BOOTX64.EFI is signed and boots"
+        ));
+    }
+    if sys
+        .run("systemctl", &["enable", "samurai-secureboot-bless.service"])
+        .is_none_or(|o| o.code != 0)
+    {
+        notes.push("could not enable samurai-secureboot-bless.service".into());
+    }
+    notes.push(
+        "reboot into the firmware setup and turn Secure Boot on: systemctl reboot --firmware-setup"
+            .into(),
+    );
+    Ok(notes)
+}
+
+/// Go back to the unsigned Limine boot. Only while the firmware does not enforce Secure Boot.
+pub fn remove(sys: &dyn System, apply: bool) -> Result<Vec<String>, String> {
+    need_root(sys)?;
+    if !managed(sys) {
+        return Err("Secure Boot is not managed here: nothing to remove".into());
+    }
+    if efi_flag(sys, SECUREBOOT_VAR) != Some(false) {
+        return Err("turn Secure Boot off in the firmware setup first: the unsigned boot loader would not start".into());
+    }
+    let aside = format!("{}{ASIDE}", boot::LIMINE_CONF);
+    let limine = sys
+        .read(&aside)
+        .ok_or("no saved Limine menu: this install keeps the systemd-boot it has now")?;
+    if !sys.exists(LIMINE_BINARY) {
+        return Err("the limine package is missing: sudo pacman -S limine".into());
+    }
+    let cmdline = sys.read(CMDLINE).ok_or(format!("cannot read {CMDLINE}"))?;
+    let steps = vec![
+        "restore the Limine menu and boot loader".to_string(),
+        "stop signing boot files and delete the signed images (the keys stay in /var/lib/sbctl)"
+            .to_string(),
+    ];
+    if !apply {
+        return Ok(steps);
+    }
+    let conf = boot::limine_with_cmdline(&limine, cmdline.trim());
+    sys.write(boot::LIMINE_CONF, &conf)?;
+    replace(sys, LIMINE_BINARY, "/boot/EFI/BOOT/BOOTX64.EFI")?;
+    sys.remove(STATE)?;
+    sys.remove(&aside)?;
+    boot::sync(sys, true)?;
+    if sys.read(MASK).as_deref() == Some(MASK_BODY) {
+        sys.remove(MASK)?;
+    }
+    delete_firmware_entries(sys);
+    for f in sys.list_dir(ESP_DIR) {
+        if f.starts_with("samurai-") {
+            sys.remove(&format!("{ESP_DIR}/{f}"))?;
+        }
+    }
+    sys.remove(boot::SD_LOADER)?;
+    must(
+        sys,
+        "rm",
+        &[
+            "-rf",
+            "--",
+            "/boot/EFI/systemd",
+            MANIFESTS,
+            SD_SIGNED,
+            &format!("{LIMINE_ESP_COPY}{ASIDE}"),
+        ],
+    )?;
+    must(sys, "sync", &[])?;
+    Ok(steps)
+}
+
+/// `samurai boot set` while managed: the settings live in the signed images and `loader.conf`.
+pub fn set(sys: &dyn System, change: &Change) -> Result<String, String> {
+    need_root(sys)?;
+    match change {
+        Change::Timeout(t) => {
+            let mut s = settings(sys);
+            s.timeout = *t;
+            write_settings(sys, &s)?;
+            sync(sys, None, true)?;
+            Ok("menu timeout updated; applies at the next boot".into())
+        }
+        Change::Add(_) | Change::Remove(_) => {
+            let old = sys.read(CMDLINE).ok_or(format!("cannot read {CMDLINE}"))?;
+            let new = boot::settings::edit_cmdline(old.trim(), change);
+            if new == old.trim() {
+                return Ok("nothing to change".into());
+            }
+            sys.write(&format!("{CMDLINE}.bak"), &old)?;
+            sys.write(CMDLINE, &format!("{new}\n"))?;
+            sync(sys, None, true)?;
+            Ok("kernel parameters updated and the images signed again (previous command line in /etc/kernel/cmdline.bak); applies at the next boot".into())
+        }
+    }
+}
+
+pub fn set_default(sys: &dyn System, kernel: &str) -> Result<String, String> {
+    need_root(sys)?;
+    let mut s = settings(sys);
+    s.default = kernel.to_string();
+    write_settings(sys, &s)?;
+    sync(sys, None, true)?;
+    Ok(format!("{kernel} is now the default (signed boot)"))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    pub uefi: bool,
+    pub enabled: Option<bool>,
+    pub setup_mode: Option<bool>,
+    pub managed: bool,
+    /// `None` when the chain could not be checked (not root) or is not managed.
+    pub problems: Option<Vec<String>>,
+}
+
+pub fn report(sys: &dyn System) -> Report {
+    let managed = managed(sys);
+    let problems = (managed && is_root(sys)).then(|| verify(sys).unwrap_or_else(|e| vec![e]));
+    Report {
+        uefi: sys.exists("/sys/firmware/efi"),
+        enabled: efi_flag(sys, SECUREBOOT_VAR),
+        setup_mode: efi_flag(sys, SETUPMODE_VAR),
+        managed,
+        problems,
+    }
+}
+
+impl Report {
+    pub fn summary(&self) -> &'static str {
+        let verified = self.problems.as_ref().map(Vec::is_empty);
+        match (self.uefi, self.managed, self.enabled, verified) {
+            (false, ..) => "not booted with UEFI",
+            (_, true, _, Some(false)) => "the signed boot chain has problems",
+            (_, true, Some(true), Some(true)) => {
+                "on: the firmware verifies the boot loader and the kernel images"
+            }
+            (_, true, Some(true), None) => "on; checking the signed images needs root",
+            (_, true, ..) => "set up, but Secure Boot is off in the firmware",
+            (_, false, Some(true), _) => {
+                "on, but not set up by Samurai: it cannot tell whether the kernel is verified"
+            }
+            (_, false, ..) if self.setup_mode == Some(true) => {
+                "off; the firmware is in setup mode, ready for setup"
+            }
+            _ => "off",
+        }
+    }
+
+    pub fn failed(&self) -> bool {
+        self.problems.as_ref().is_some_and(|p| !p.is_empty())
+    }
+
+    pub fn render_text(&self) -> String {
+        let flag = |v: Option<bool>| v.map_or("unknown", |b| if b { "yes" } else { "no" });
+        let mut out = format!(
+            "Secure Boot: {}\n  enforced by the firmware: {}\n  firmware in setup mode:   {}\n  managed by samurai:       {}\n",
+            self.summary(),
+            flag(self.enabled),
+            flag(self.setup_mode),
+            flag(Some(self.managed))
+        );
+        for p in self.problems.iter().flatten() {
+            out.push_str(&format!("  problem: {p}\n"));
+        }
+        if self.failed() {
+            out.push_str("  repair: sudo samurai security secureboot sync\n");
+        }
+        out
+    }
+
+    pub fn render_json(&self) -> String {
+        let flag = |v: Option<bool>| v.map_or("null".to_string(), |b| b.to_string());
+        let problems = self.problems.as_ref().map_or("null".to_string(), |p| {
+            let list: Vec<String> = p
+                .iter()
+                .map(|p| format!("\"{}\"", json_escape(p)))
+                .collect();
+            format!("[{}]", list.join(","))
+        });
+        format!(
+            "{{\"schema\":1,\"uefi\":{},\"enabled\":{},\"setup_mode\":{},\"managed\":{},\"summary\":\"{}\",\"problems\":{problems}}}\n",
+            self.uefi,
+            flag(self.enabled),
+            flag(self.setup_mode),
+            self.managed,
+            json_escape(self.summary())
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests;

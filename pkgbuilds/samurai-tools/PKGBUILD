@@ -8,7 +8,7 @@
 #   for f in ...; do sha256sum "$f"; done   (or updpkgsums in the staged dir)
 pkgname=samurai-tools
 pkgver=0.4.0
-pkgrel=18
+pkgrel=19
 pkgdesc="Samurai OS CLI (Rust dispatcher), updater, adopt, executors, app catalog tool, update notifier and shell completions"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
@@ -17,6 +17,7 @@ depends=(
     bash
     coreutils
     curl
+    diffutils        # cmp (samurai security secureboot)
     findutils
     gawk
     gcc-libs
@@ -26,8 +27,12 @@ depends=(
     pacman-contrib   # checkupdates (samurai-notifier), paccache (samurai-update housekeeping)
     python
     reflector        # samurai mirrors refresh, samurai update stage 2
+    sbctl            # Secure Boot: own keys, enrolled beside Microsoft's
+    sbsigntools      # sbsign / sbverify of the boot images
+    efibootmgr
     sed
     systemd
+    systemd-ukify    # unified kernel images
     util-linux
 )
 options=(!debug)      # the release profile already strips; no -debug package
@@ -58,6 +63,9 @@ source=(
     samurai-health.timer
     samurai-hw-fingerprint.service
     95-samurai-boot.hook
+    96-samurai-secureboot.hook
+    samurai-secureboot.initcpio
+    samurai-secureboot-bless.service
     samurai.bash
     samurai.fish
     0001-update-mechanism-demo.toml
@@ -68,9 +76,9 @@ source=(
     LICENSE
 )
 sha256sums=(
-    '675eb8a6dc64bac82def35ecddfa786a7055ac916bdd74d10da118df5490f292'
-    '156a1462eaa40d74cc6f2f10bf7e5ad8a255acf2018b0f67c9a4f608c686ab70'
-    'eeb0eb64a3d2d19792acd508e311c93c76f432bf3133bcc83a05189214151e3a'
+    'dea39bdc14351bcdb060ce246c96d3d367314fc41e7987e01da490d265e9d214'
+    'eea3e8cbb402f549205e6d659feb924d814040829a578df7333737d25bd5df12'
+    '6d82e22dd6e39ec4c86d05d27c122848b85c53ea003c646f4c4f3f060ce90055'
     'da381e665bce627e5da101459bf9d3c48d62b046f305c761b83b2c8fd3aca189'
     '073bf1e4f47833877c11e06904e2094faa67588bdc7845864c0160816a07b0d6'
     'deb41fb0abe9562fb87371d8ef95b2b1ee1e4d25a8e69514ad30ad40fbc6b1f2'
@@ -83,6 +91,9 @@ sha256sums=(
     'b6ecd99a5c8def7315492de18157c4681c575abe7ebfc8bf03a22009cdafcbc1'
     'e9969d3153d0cb488266c1dd60e99c1f27f1a2a84200501cdc9ea1cd4b880199'
     '001759df7f3395c9c66d28149d4362b44b1f8b7d40b542a8c22dd44d97046bf7'
+    'f3176c6029f158599cc783fe5abb9a22da086574c4523f50c714a4335449d104'
+    '94dcec7612becf0118a645a6db8be9345823e85cff4d17a471b88676bdf3ba59'
+    '1d60fc1f073174772a98e21f690d48cc0dc903cd6029a4bd409429ba920109dc'
     '3a2707812555bb5ce0957b9e8528fe89c3af5239a71470747d72ee863797a559'
     '89355a52129111990a7b26ae45a74ef8e24dddbe5b7d9ffb388c3bdc7327e1a6'
     '3fbf554fe2729136489e72fe11a162bd17d25cb170fb72863c793d0664eeb877'
@@ -123,6 +134,10 @@ package() {
     install -Dm644 samurai-hw-fingerprint.service \
         "$pkgdir/usr/lib/systemd/system/samurai-hw-fingerprint.service"
     install -Dm644 95-samurai-boot.hook "$pkgdir/usr/share/libalpm/hooks/95-samurai-boot.hook"
+    install -Dm644 96-samurai-secureboot.hook "$pkgdir/usr/share/libalpm/hooks/96-samurai-secureboot.hook"
+    install -Dm755 samurai-secureboot.initcpio "$pkgdir/usr/lib/initcpio/post/samurai-secureboot"
+    install -Dm644 samurai-secureboot-bless.service \
+        "$pkgdir/usr/lib/systemd/system/samurai-secureboot-bless.service"
     install -Dm644 samurai.bash "$pkgdir/usr/share/bash-completion/completions/samurai"
     install -Dm644 samurai.fish "$pkgdir/usr/share/fish/vendor_completions.d/samurai.fish"
     install -Dm755 validate-interventions.py "$pkgdir/usr/lib/samurai/validate-interventions.py"

@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# mkinitcpio post hook (also for a hand-run `mkinitcpio`): sign the unified kernel image built from
+# the initramfs that was just written. $2 is that initramfs. Does nothing unless Secure Boot is set
+# up. A failure keeps the previous signed image and makes mkinitcpio report an error.
+[ -f /etc/samurai/secureboot.conf ] || exit 0
+[ -n "${2:-}" ] || exit 0
+exec /usr/local/bin/samurai security secureboot sync --initramfs "$2"

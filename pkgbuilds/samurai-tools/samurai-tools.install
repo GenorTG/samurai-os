@@ -28,10 +28,12 @@ post_install() {
     systemctl --global enable samurai-notifier.timer >/dev/null 2>&1 || true
     systemctl enable samurai-health.timer >/dev/null 2>&1 || true
     systemctl enable samurai-hw-fingerprint.service >/dev/null 2>&1 || true
+    systemctl enable samurai-secureboot-bless.service >/dev/null 2>&1 || true
 }
 
 post_upgrade() {
     systemctl --global enable samurai-notifier.timer >/dev/null 2>&1 || true
     systemctl enable samurai-health.timer >/dev/null 2>&1 || true
     systemctl enable samurai-hw-fingerprint.service >/dev/null 2>&1 || true
+    systemctl enable samurai-secureboot-bless.service >/dev/null 2>&1 || true
 }

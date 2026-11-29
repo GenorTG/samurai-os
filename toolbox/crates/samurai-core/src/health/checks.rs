@@ -8,6 +8,7 @@ use super::drivers::{
 use super::system::System;
 use super::{Category, Check, FixRisk, Issue, Outcome, Severity};
 use crate::boot;
+use crate::security::secureboot;
 
 fn issue(summary: impl Into<String>, details: impl Into<String>, evidence: Vec<String>) -> Outcome {
     Outcome::Issue(Issue {
@@ -676,6 +677,31 @@ fn fix_boot_entries(sys: &dyn System) -> Result<Vec<String>, String> {
     }
 }
 
+fn boot_secureboot(sys: &dyn System) -> Outcome {
+    let report = secureboot::report(sys);
+    if !report.managed {
+        return Outcome::Skipped("Secure Boot is not set up here".into());
+    }
+    match &report.problems {
+        None => Outcome::Skipped("checking the signed images needs root".into()),
+        Some(p) if !p.is_empty() => issue(
+            "the signed boot chain is incomplete or out of date",
+            "Sign it again: sudo samurai security secureboot sync",
+            p.clone(),
+        ),
+        Some(_) if report.enabled != Some(true) => issue(
+            "boot files are signed, but Secure Boot is off in the firmware",
+            "Turn it on: systemctl reboot --firmware-setup",
+            Vec::new(),
+        ),
+        Some(_) => Outcome::Ok,
+    }
+}
+
+fn fix_boot_secureboot(sys: &dyn System) -> Result<Vec<String>, String> {
+    secureboot::sync(sys, None, true)
+}
+
 macro_rules! check {
     ($id:literal, $cat:ident, $sev:ident, $risk:ident, $f:ident) => {
         Check {
@@ -700,6 +726,14 @@ macro_rules! check {
 }
 
 pub const ALL: &[Check] = &[
+    check!(
+        "boot.secureboot",
+        Boot,
+        Error,
+        Safe,
+        boot_secureboot,
+        fix = fix_boot_secureboot
+    ),
     check!(
         "drivers.profile",
         Drivers,

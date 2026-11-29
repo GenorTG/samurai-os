@@ -650,6 +650,9 @@ for pb in "${KERNEL_PKGS[@]}"; do
         BOOT_OK=0; warn "boot: no Limine entry for kernel $pb in /boot/limine/limine.conf"
     fi
 done
+if [ -f /etc/samurai/secureboot.conf ] && ! samurai security secureboot verify >/dev/null 2>&1; then
+    BOOT_OK=0; warn "boot: the signed boot chain is out of date (samurai security secureboot sync)"
+fi
 [ "${#KERNEL_PKGS[@]}" -gt 0 ] || warn "boot: no kernel package found under /usr/lib/modules"
 if [ ! -d "/usr/lib/modules/$(uname -r)" ]; then
     warn "modules for the running kernel $(uname -r) are gone — do not load new modules; reboot soon"

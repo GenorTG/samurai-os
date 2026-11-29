@@ -69,7 +69,9 @@ fn secure_boot_reads_the_value_byte() {
     };
     let on = "\u{6}\0\0\0\u{1}";
     let off = "\u{6}\0\0\0\0";
-    assert_eq!(secureboot_item(&sys(on, off)).state, State::Pass);
+    // on, but nobody can say what it verifies: never a pass (tests of the managed chain are in
+    // secureboot::tests)
+    assert_eq!(secureboot_item(&sys(on, off)).state, State::Warn);
     let i = secureboot_item(&sys(off, on));
     assert_eq!(i.state, State::Warn);
     assert!(i.summary.contains("setup mode"));

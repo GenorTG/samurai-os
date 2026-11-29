@@ -307,6 +307,9 @@ fn run_security(args: &[String]) -> ExitCode {
     if let Some(action) = opts.key_change {
         return run_key_change(action, opts.dry_run);
     }
+    if let Some(cmd) = opts.secureboot.clone() {
+        return run_secureboot(cmd, &opts);
+    }
     let root = security::is_root(&RealSystem);
     let items = security::collect(&RealSystem, opts.online);
     if opts.json {
@@ -318,6 +321,107 @@ fn run_security(args: &[String]) -> ExitCode {
 }
 
 /// Disk keyslot changes: preview, ask, hand the terminal to systemd-cryptenroll, verify.
+fn run_secureboot(cmd: security::SecureBootCmd, opts: &security::Options) -> ExitCode {
+    use security::{secureboot as sb, SecureBootCmd as Cmd};
+    let sys = RealSystem;
+    let fail = |e: String| {
+        eprintln!("samurai security secureboot: {e}");
+        ExitCode::from(1)
+    };
+    let lines = |lines: Vec<String>| {
+        for l in lines {
+            println!("{l}");
+        }
+        ExitCode::SUCCESS
+    };
+    match cmd {
+        Cmd::Status => {
+            let report = sb::report(&sys);
+            if opts.json {
+                print!("{}", report.render_json());
+            } else {
+                print!("{}", report.render_text());
+            }
+            ExitCode::from(u8::from(report.failed()))
+        }
+        Cmd::Sync(initramfs) => match sb::sync(&sys, initramfs.as_deref(), true) {
+            Ok(done) if done.is_empty() => {
+                if initramfs.is_none() {
+                    println!("nothing to sign");
+                }
+                ExitCode::SUCCESS
+            }
+            Ok(done) => lines(done),
+            Err(e) => fail(e),
+        },
+        Cmd::Verify => {
+            if !sb::managed(&sys) {
+                return fail("Secure Boot is not set up here".into());
+            }
+            match sb::verify(&sys) {
+                Ok(p) if p.is_empty() => {
+                    println!("every boot file is signed and current");
+                    ExitCode::SUCCESS
+                }
+                Ok(p) => fail(p.join("\n  ")),
+                Err(e) => fail(e),
+            }
+        }
+        Cmd::Bless => match sb::bless(&sys) {
+            Ok(message) => lines(vec![message]),
+            Err(e) => fail(e),
+        },
+        Cmd::Setup => {
+            let plan = match sb::plan(&sys) {
+                Ok(p) => p,
+                Err(e) => return fail(e),
+            };
+            println!("{}", plan.preview.join("\n"));
+            if opts.dry_run {
+                println!("dry run: nothing changed");
+                return ExitCode::SUCCESS;
+            }
+            if !confirm_on_tty(opts.yes, "secureboot setup", "continue") {
+                return fail("declined; nothing changed".into());
+            }
+            match health::pre_fix_snapshot(&sys) {
+                health::Snapshot::Created => println!("snapshot: created (snapper root)"),
+                health::Snapshot::Unavailable(why) => {
+                    eprintln!("no snapshot ({why}); continuing")
+                }
+                health::Snapshot::Failed(why) => {
+                    return fail(format!("snapshot failed ({why}); nothing changed"))
+                }
+            }
+            match sb::setup(&sys, &plan) {
+                Ok(done) => lines(done),
+                Err(e) => fail(e),
+            }
+        }
+        Cmd::Remove => {
+            let preview = match sb::remove(&sys, false) {
+                Ok(p) => p,
+                Err(e) => return fail(e),
+            };
+            println!("{}", preview.join("\n"));
+            if opts.dry_run {
+                println!("dry run: nothing changed");
+                return ExitCode::SUCCESS;
+            }
+            if !confirm_on_tty(opts.yes, "secureboot remove", "continue") {
+                return fail("declined; nothing changed".into());
+            }
+            if let health::Snapshot::Failed(why) = health::pre_fix_snapshot(&sys) {
+                return fail(format!("snapshot failed ({why}); nothing changed"));
+            }
+            match sb::remove(&sys, true) {
+                Ok(_) => lines(vec!["done: Limine boots again".into()]),
+                Err(e) => fail(e),
+            }
+        }
+    }
+}
+
 fn run_key_change(action: security::tpm::Action, dry_run: bool) -> ExitCode {
     use std::io::IsTerminal;
     let fail = |e: String| {

@@ -1,8 +1,8 @@
 # ADR-0003 — Limine as the bootloader
 
-**Status:** Limine shipped. The Secure Boot part is **not built** (decision 2026-11-28): no boot
-entry carries a file hash and no checksum is enrolled, so Limine verifies nothing today. Everything
-below about hashes and signing is the design to be proven (`docs/security/secure-boot.md`).
+**Status:** Limine shipped. Its Secure Boot part is **superseded by ADR-0010** (2026-11-29): with
+Secure Boot set up the machine boots signed unified kernel images through systemd-boot, because a VM
+spike showed Limine hash enrolment leaves unbootable states after interrupted or hand-run updates.
 
 ## Options
 | | GRUB + grub-btrfs (Garuda) | systemd-boot + UKIs | **Limine + limine-snapper-sync (CachyOS)** |

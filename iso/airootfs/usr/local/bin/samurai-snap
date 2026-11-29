@@ -18,8 +18,30 @@ for d in /usr/lib/modules/*; do
 done
 [ "$found" -eq 1 ]
 mkinitcpio -P
-if command -v samurai >/dev/null && samurai boot --help >/dev/null 2>&1; then samurai boot sync; fi'
+if command -v samurai >/dev/null && samurai boot --help >/dev/null 2>&1; then samurai boot sync; fi
+# Secure Boot: the restored root must boot only through freshly signed images
+if [ -f /etc/samurai/secureboot.conf ]; then samurai security secureboot sync; fi'
 cmd="${1:-list}"; shift 2>/dev/null || true
+
+# Secure Boot state lives in the root filesystem, but the ESP and the firmware keys stay as they are
+# whatever is restored: the restored root needs the support and the current keys.
+secureboot_supported() { # <snapshot root>
+    [ ! -f /etc/samurai/secureboot.conf ] && return 0
+    [ -x "$1/usr/lib/initcpio/post/samurai-secureboot" ] && [ -x "$1/usr/bin/sbsign" ] \
+        && [ -x "$1/usr/bin/ukify" ]
+}
+
+carry_secureboot() { # <restored root>
+    [ -f /etc/samurai/secureboot.conf ] || return 0
+    local path
+    for path in etc/samurai/secureboot.conf etc/kernel/cmdline etc/initcpio/post/sbctl; do
+        install -d -m 755 "$1/${path%/*}"
+        cp -a -- "/$path" "$1/$path"
+    done
+    install -d -m 755 "$1/var/lib"
+    rm -rf -- "$1/var/lib/sbctl"
+    cp -a -- /var/lib/sbctl "$1/var/lib/sbctl"
+}
 
 booted_from_snapshot() {
     findmnt -n -o SOURCE / 2>/dev/null | grep -qs '\.snapshots' \
@@ -149,6 +171,8 @@ print(json.dumps({"schema": 1, "config": config, "snapshots": [
             *) snapshot_path="/.snapshots/$target/snapshot" ;;
         esac
         [ -d "$snapshot_path" ] || die "snapshot not found: $snapshot_path"
+        secureboot_supported "$snapshot_path" \
+            || die "snapshot $target predates the Secure Boot support: its kernels could not be signed. Turn Secure Boot off in the firmware, run 'samurai security secureboot remove', then roll back. Nothing changed."
         log "rollback: snapshotting current @ as before-rollback"
         snapper -c "$CONFIG" create --description "before-rollback" >/dev/null
         ts=$(date +%Y%m%d-%H%M%S)
@@ -173,6 +197,7 @@ print(json.dumps({"schema": 1, "config": config, "snapshots": [
         # and initramfs images back on it (fstab targets subvol=@, unchanged)
         log "rollback: restoring kernels, initramfs and boot entries on the ESP"
         mount -o subvol=@ "$dev" "$new"
+        carry_secureboot "$new" || die "root restored, but the Secure Boot keys could not be copied into it: do NOT reboot yet; run 'samurai rescue rollback' from the live ISO"
         for d in boot dev proc sys run var/log var/cache; do mount --rbind "/$d" "$new/$d" && mount --make-rslave "$new/$d"; done
         if ! chroot "$new" /bin/sh -euc "$RESTORE_BOOT"; then
             die "root restored, but rebuilding the boot files failed: do NOT reboot yet; fix it or run 'samurai rescue rollback' from the live ISO"

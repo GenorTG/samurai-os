@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep the kernel image that just booted as the Secure Boot fallback
+ConditionPathExists=/etc/samurai/secureboot.conf
+After=systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/samurai security secureboot bless
+
+[Install]
+WantedBy=multi-user.target

@@ -12,6 +12,7 @@
 //! - the previous Limine config is kept as `.bak`.
 
 use crate::health::system::System;
+use crate::security::secureboot;
 
 pub mod settings;
 
@@ -290,6 +291,15 @@ pub fn sync(sys: &dyn System, apply: bool) -> Result<Outcome, String> {
     if !boot_readable(sys) {
         return Err("/boot cannot be read (run as root, and check that the ESP is mounted)".into());
     }
+    // signed boot: the menu is the set of signed images, not entries pointing at bare kernels
+    if secureboot::managed(sys) {
+        let changes = secureboot::sync(sys, None, apply)?;
+        return Ok(if changes.is_empty() {
+            Outcome::InSync
+        } else {
+            Outcome::Changed(changes)
+        });
+    }
     let kernels = bootable_kernels(sys);
     if sys.exists(LIMINE_CONF) {
         let conf = sys
@@ -356,6 +366,9 @@ pub fn sync(sys: &dyn System, apply: bool) -> Result<Outcome, String> {
 
 /// Kernel the menu boots by default, when it is one of ours.
 pub fn default_kernel(sys: &dyn System) -> Option<String> {
+    if secureboot::managed(sys) {
+        return Some(secureboot::settings(sys).default).filter(|k| !k.is_empty());
+    }
     if sys.exists(LIMINE_CONF) {
         let conf = sys.read(LIMINE_CONF)?;
         let lines: Vec<&str> = conf.lines().skip_while(|l| !l.starts_with('/')).collect();
@@ -394,12 +407,48 @@ pub fn limine_with_default(conf: &str, kernel: &str) -> Result<String, String> {
     ))
 }
 
+/// Titles of Limine entries this distro did not write.
+pub fn foreign_entries(conf: &str) -> Vec<String> {
+    split_blocks(conf)
+        .1
+        .iter()
+        .filter(|b| managed(b).is_none())
+        .filter_map(|b| {
+            b.first()
+                .map(|l| l.trim_start_matches('/').trim().to_string())
+        })
+        .collect()
+}
+
+/// The Limine config with `cmdline` as the command line of every Samurai OS entry.
+pub fn limine_with_cmdline(conf: &str, cmdline: &str) -> String {
+    let (preamble, blocks) = split_blocks(conf);
+    join_blocks(
+        &preamble,
+        blocks.iter().map(|b| {
+            let mine = managed(b).is_some();
+            b.iter()
+                .map(|l| {
+                    if mine && l.trim_start().starts_with("cmdline:") {
+                        format!("    cmdline: {cmdline}")
+                    } else {
+                        (*l).to_string()
+                    }
+                })
+                .collect()
+        }),
+    )
+}
+
 pub fn set_default(sys: &dyn System, kernel: &str) -> Result<String, String> {
     if !boot_readable(sys) {
         return Err("/boot cannot be read (run as root, and check that the ESP is mounted)".into());
     }
     if !bootable_kernels(sys).iter().any(|k| k.name == kernel) {
         return Err(format!("{kernel} is not an installed, bootable kernel"));
+    }
+    if secureboot::managed(sys) {
+        return secureboot::set_default(sys, kernel);
     }
     if sys.exists(LIMINE_CONF) {
         let conf = sys

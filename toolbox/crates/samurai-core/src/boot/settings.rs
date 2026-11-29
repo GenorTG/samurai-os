@@ -9,6 +9,7 @@ use super::{
 };
 use crate::health::json_escape;
 use crate::health::system::System;
+use crate::security::secureboot;
 
 const MAX_TIMEOUT: u32 = 60;
 
@@ -61,7 +62,7 @@ pub enum Change {
 
 /// The command line after `change`. Adding replaces an existing value of the same key, except
 /// `console`, which may repeat.
-fn edit_cmdline(line: &str, change: &Change) -> String {
+pub(crate) fn edit_cmdline(line: &str, change: &Change) -> String {
     let mut words: Vec<&str> = line.split_whitespace().collect();
     match change {
         Change::Add(p) => {
@@ -182,6 +183,9 @@ pub fn set(sys: &dyn System, change: &Change) -> Result<String, String> {
     if !boot_readable(sys) {
         return Err("/boot cannot be read (run as root, and check that the ESP is mounted)".into());
     }
+    if secureboot::managed(sys) {
+        return secureboot::set(sys, change);
+    }
     let files = plan(sys, change)?;
     if files.is_empty() {
         return Ok("nothing to change".into());
@@ -210,7 +214,13 @@ pub fn state(sys: &dyn System) -> Result<State, String> {
     if !boot_readable(sys) {
         return Err("/boot cannot be read (run as root, and check that the ESP is mounted)".into());
     }
-    let (loader, timeout, params) = if let Some(c) = sys.read(LIMINE_CONF) {
+    let (loader, timeout, params) = if secureboot::managed(sys) {
+        (
+            "systemd-boot",
+            Some(secureboot::settings(sys).timeout.to_string()),
+            sys.read(secureboot::CMDLINE).map(|c| c.trim().to_string()),
+        )
+    } else if let Some(c) = sys.read(LIMINE_CONF) {
         let (pre, blocks) = split_blocks(&c);
         let t = pre
             .iter()

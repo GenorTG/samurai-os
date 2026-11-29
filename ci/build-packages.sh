@@ -36,7 +36,8 @@ for src in /src/pkgbuilds/*/; do
         for name in samurai-update samurai-snap samurai-rescue samurai-apps samurai-adopt samurai-notifier validate-interventions.py \
                     samurai-notifier.service samurai-notifier.timer \
                     samurai-health.service samurai-health.timer \
-                    95-samurai-boot.hook samurai-hw-fingerprint.service; do
+                    95-samurai-boot.hook samurai-hw-fingerprint.service \
+                    96-samurai-secureboot.hook samurai-secureboot.initcpio samurai-secureboot-bless.service; do
             cp -a "/src/updates/$name" "$pkg/"
         done
         cp -a /src/updates/interventions/0001-update-mechanism-demo.toml "$pkg/"

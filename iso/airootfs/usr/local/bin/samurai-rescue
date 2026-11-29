@@ -161,7 +161,14 @@ case "$cmd" in
         mount_install
         # bootloader-aware reinstall: the profile's choice decides the fix
         # (limine default per ADR-0003; grub/systemd-boot/refind opt-in)
-        if [ -f "$MOUNT_DIR"/boot/limine/limine.conf ]; then
+        if [ -f "$MOUNT_DIR"/etc/samurai/secureboot.conf ]; then
+            # an unsigned loader would be refused: sign everything again with the target's keys
+            log "rescue: signing and reinstalling the Secure Boot chain"
+            arch-chroot "$MOUNT_DIR" samurai security secureboot sync \
+                || die "signing failed inside the target (see above)"
+            arch-chroot "$MOUNT_DIR" samurai security secureboot verify \
+                || die "the boot chain still does not verify: turn Secure Boot off in the firmware before rebooting"
+        elif [ -f "$MOUNT_DIR"/boot/limine/limine.conf ]; then
             log "rescue: reinstalling Limine to the ESP"
             install -d "$MOUNT_DIR"/boot/EFI/BOOT "$MOUNT_DIR"/boot/limine
             install -m644 /usr/share/limine/BOOTX64.EFI "$MOUNT_DIR"/boot/EFI/BOOT/BOOTX64.EFI \
@@ -217,6 +224,15 @@ case "$cmd" in
         mount -o subvolid=5 "$ROOTDEV" "$MOUNT_DIR" || die "cannot mount btrfs top-level"
         log "rescue: snapshotting current @ as before-rollback"
         btrfs subvolume snapshot "$MOUNT_DIR/@" "$MOUNT_DIR/@.before-rollback" 2>/dev/null || true
+        # Secure Boot: refuse before touching anything when the snapshot could not sign its kernels
+        secure=0
+        if [ -f "$MOUNT_DIR/@/etc/samurai/secureboot.conf" ]; then
+            secure=1
+            restored="$MOUNT_DIR/@snapshots/$target/snapshot"
+            [ -x "$restored/usr/lib/initcpio/post/samurai-secureboot" ] \
+                && [ -x "$restored/usr/bin/sbsign" ] && [ -x "$restored/usr/bin/ukify" ] \
+                || die "snapshot $target predates the Secure Boot support: turn Secure Boot off and run 'samurai security secureboot remove' first. Nothing changed."
+        fi
         ts=$(date +%Y%m%d-%H%M%S)
         mv "$MOUNT_DIR/@" "$MOUNT_DIR/@-broken-$ts"
         # NOTE: under the top-level view the snapshots subvol is "@snapshots"
@@ -227,6 +243,17 @@ case "$cmd" in
         btrfs subvolume snapshot "$MOUNT_DIR/@snapshots/$target/snapshot" "$MOUNT_DIR/@.rollback-stage"
         btrfs property set "$MOUNT_DIR/@.rollback-stage" ro false 2>/dev/null \
             || log "WARNING: could not clear read-only flag on the rollback stage"
+        if [ "$secure" -eq 1 ]; then
+            # the firmware keeps its keys, so the restored root gets the current ones
+            old="$MOUNT_DIR/@-broken-$ts"; new="$MOUNT_DIR/@.rollback-stage"
+            for path in etc/samurai/secureboot.conf etc/kernel/cmdline etc/initcpio/post/sbctl; do
+                install -d -m 755 "$new/${path%/*}"
+                cp -a -- "$old/$path" "$new/$path"
+            done
+            install -d -m 755 "$new/var/lib"
+            rm -rf -- "$new/var/lib/sbctl"
+            cp -a -- "$old/var/lib/sbctl" "$new/var/lib/sbctl"
+        fi
         mv "$MOUNT_DIR/@.rollback-stage" "$MOUNT_DIR/@"
         log "rescue: remounting the restored root + regenerating its initramfs"
         umount "$MOUNT_DIR"   # drop the top-level mount before remounting @
@@ -275,6 +302,10 @@ case "$cmd" in
                 *) log "WARNING: rollback: $(basename "$img") magic unexpected: ${magic:-none} — run 'samurai rescue initramfs' from the live ISO" ;;
             esac
         done
+        if [ "$secure" -eq 1 ]; then
+            arch-chroot "$MOUNT_DIR" samurai security secureboot sync \
+                || log "WARNING: rollback: signing the boot images failed — run 'samurai rescue bootloader' before rebooting"
+        fi
         # everything must be on disk before "Reboot now": the next step may be the power button
         sync
         log "rescue: rollback staged (@-broken-$ts kept). Unmount and reboot."
@@ -289,7 +320,7 @@ usage: samurai rescue {mount|chroot|bootloader|initramfs|kernel|rollback|unmount
 
   mount                 find the install, unlock LUKS, mount all subvolumes + ESP
   chroot                mount + arch-chroot into the install
-  bootloader            reinstall Limine to the ESP (binary; config kept)
+  bootloader            reinstall the boot loader (Secure Boot installs: sign it all again)
   initramfs             regenerate all initramfs images in the install
   kernel                reinstall kernel packages from the target's cache
   rollback <id>         snapshot rollback from outside the system

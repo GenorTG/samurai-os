@@ -6,6 +6,7 @@ pub mod redact;
 
 use crate::health::system::System;
 use crate::health::{self, checks::ALL};
+use crate::security::secureboot;
 use redact::Redactor;
 
 pub struct Section {
@@ -73,12 +74,15 @@ pub fn info(sys: &dyn System) -> Vec<Section> {
         } else {
             "BIOS"
         },
-        if present.is_empty() {
-            "none found".to_string()
-        } else {
+        if !present.is_empty() {
             present.join(", ")
+        } else if sys.list_dir("/boot").is_empty() {
+            // the ESP is mounted for root only: "none" would be a guess
+            "unknown (/boot can only be read by root)".to_string()
+        } else {
+            "none found".to_string()
         },
-        head(&cmd(sys, "mokutil", &["--sb-state"]), 1),
+        secureboot::report(sys).summary(),
     );
     vec![
         sec("kernel", cmd(sys, "uname", &["-srm"])),
@@ -286,6 +290,8 @@ pub fn bundle(sys: &dyn System, now_epoch: u64) -> Vec<Section> {
         "/boot/limine/limine.conf",
         "/boot/limine.conf",
         "/boot/grub/grub.cfg",
+        "/boot/loader/loader.conf",
+        "/etc/kernel/cmdline",
         "/etc/mkinitcpio.conf",
     ] {
         if sys.exists(p) {
@@ -503,6 +509,24 @@ mod tests {
             b.contains("firmware: UEFI") && b.contains("/boot/limine/limine.conf"),
             "{b}"
         );
+    }
+
+    #[test]
+    fn unreadable_boot_is_unknown_not_none() {
+        let body = |sys: &Fake| {
+            info(sys)
+                .into_iter()
+                .find(|x| x.title == "boot")
+                .unwrap()
+                .body
+        };
+        let unreadable = body(&Fake::default());
+        assert!(
+            unreadable.contains("unknown (/boot can only be read by root)"),
+            "{unreadable}"
+        );
+        let empty = body(&Fake::default().dir("/boot", &["vmlinuz-linux"]));
+        assert!(empty.contains("bootloader config: none found"), "{empty}");
     }
 
     #[test]

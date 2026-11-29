@@ -1,0 +1,15 @@
+# Secure Boot: a systemd update replaces the boot loader and the stub inside the signed images, and a
+# removed kernel leaves its image behind. A no-op unless Secure Boot is set up.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = usr/lib/modules/*/vmlinuz
+Target = usr/lib/systemd/boot/efi/*.efi
+Target = usr/lib/systemd/boot/efi/*.stub
+
+[Action]
+Description = Signing the boot loader and kernel images (Secure Boot)...
+When = PostTransaction
+Exec = /usr/local/bin/samurai security secureboot sync

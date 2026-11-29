@@ -229,6 +229,7 @@ pub mod fake {
         seen: RefCell<HashMap<String, usize>>,
         log: RefCell<Vec<String>>,
         written: RefCell<Vec<(String, String)>>,
+        lenient: bool,
     }
 
     impl Fake {
@@ -268,6 +269,12 @@ pub mod fake {
                 code,
                 stdout: stdout.to_string(),
             });
+            self
+        }
+
+        /// Programs nobody scripted succeed and print nothing.
+        pub fn lenient(mut self) -> Self {
+            self.lenient = true;
             self
         }
 
@@ -340,7 +347,12 @@ pub mod fake {
                 .collect::<Vec<_>>()
                 .join(" ");
             self.log.borrow_mut().push(key.clone());
-            let answers = self.cmds.get(&key)?;
+            let Some(answers) = self.cmds.get(&key) else {
+                return self.lenient.then(|| CmdOut {
+                    code: 0,
+                    stdout: String::new(),
+                });
+            };
             let mut seen = self.seen.borrow_mut();
             let n = seen.entry(key).or_insert(0);
             let out = answers[(*n).min(answers.len() - 1)].clone();

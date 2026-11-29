@@ -6,6 +6,7 @@
 use crate::health::{json_escape, system::System};
 
 pub mod json;
+pub mod secureboot;
 #[cfg(test)]
 mod tests;
 pub mod tpm;
@@ -13,6 +14,9 @@ pub mod tpm;
 pub const USAGE: &str = "usage: samurai security status [--json] [--online]
        samurai security tpm enroll|remove [--dry-run]
        samurai security recovery-key [--dry-run]
+       samurai security secureboot status [--json]
+       samurai security secureboot setup|remove [--dry-run] [--yes]
+       samurai security secureboot sync|verify
 
   status      disk encryption, Secure Boot, TPM, AppArmor, kernel settings, firewall, listeners,
               SSH, Docker ports, accounts, browser policy. Read-only.
@@ -24,6 +28,13 @@ pub const USAGE: &str = "usage: samurai security status [--json] [--online]
   recovery-key  add a recovery key, shown once
   --dry-run     show what would run, change nothing
 
+  secureboot status  firmware state and, as root, whether every boot file verifies
+  secureboot setup   own keys (plus Microsoft's), signed boot loader and kernel images; only while
+                     the firmware is in setup mode. Takes a snapshot first.
+  secureboot sync    sign whatever changed (pacman and mkinitcpio hooks run this)
+  secureboot verify  exit 1 when anything in the boot chain is unsigned or out of date
+  secureboot remove  back to the unsigned Limine boot (Secure Boot must be off in the firmware)
+
 The disk passphrase is never removed: it is what you type if the TPM refuses. These three need
 root and a terminal.
 
@@ -32,9 +43,9 @@ failed item, 2 usage error.
 ";
 
 pub const SYSCTL_FILE: &str = "/usr/lib/sysctl.d/80-samurai-security.conf";
-const SECUREBOOT_VAR: &str =
+pub(super) const SECUREBOOT_VAR: &str =
     "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
-const SETUPMODE_VAR: &str =
+pub(super) const SETUPMODE_VAR: &str =
     "/sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 const FIREFOX_POLICY: &str = "/etc/firefox/policies/policies.json";
 
@@ -202,34 +213,44 @@ fn tpm_item(sys: &dyn System, root: bool, backing: Option<String>) -> Item {
 }
 
 /// Value byte of a boolean EFI variable (4 attribute bytes, then the data).
-fn efi_flag(sys: &dyn System, path: &str) -> Option<bool> {
+pub(super) fn efi_flag(sys: &dyn System, path: &str) -> Option<bool> {
     sys.read(path)?.as_bytes().get(4).map(|b| *b == 1)
 }
 
 fn secureboot_item(sys: &dyn System) -> Item {
-    if !sys.exists("/sys/firmware/efi") {
-        return item("boot.secureboot", State::Skip, "not booted with UEFI");
+    let report = secureboot::report(sys);
+    if !report.uefi {
+        return item("boot.secureboot", State::Skip, report.summary());
     }
-    match efi_flag(sys, SECUREBOOT_VAR) {
-        Some(true) => item("boot.secureboot", State::Pass, "Secure Boot is on"),
-        Some(false) => {
-            let setup = efi_flag(sys, SETUPMODE_VAR) == Some(true);
-            item(
-                "boot.secureboot",
-                State::Warn,
-                if setup {
-                    "Secure Boot is off (firmware is in setup mode)"
-                } else {
-                    "Secure Boot is off"
-                },
-            )
-            .hint("Nothing verifies the boot loader: someone with the machine can replace it.")
-        }
-        None => item(
+    if report.enabled.is_none() {
+        return item(
             "boot.secureboot",
             State::Unknown,
             "the firmware reports no SecureBoot variable",
+        );
+    }
+    // "on" only counts as a pass when the images it is supposed to verify were checked
+    let state = match (report.managed, report.enabled, &report.problems) {
+        (true, _, Some(p)) if !p.is_empty() => State::Fail,
+        (true, Some(true), Some(_)) => State::Pass,
+        (true, Some(true), None) => State::Unknown,
+        _ => State::Warn,
+    };
+    let row = item(
+        "boot.secureboot",
+        state,
+        format!("Secure Boot: {}", report.summary()),
+    )
+    .details(report.problems.clone().unwrap_or_default());
+    match state {
+        State::Pass => row,
+        State::Fail => row.hint("sudo samurai security secureboot sync"),
+        State::Unknown => row.hint("sudo samurai security status"),
+        _ if report.managed => row.hint("Turn Secure Boot on in the firmware setup."),
+        _ if report.enabled == Some(true) => row.hint(
+            "A signed boot loader alone does not verify the kernel: see samurai security secureboot --help",
         ),
+        _ => row.hint("Nothing verifies the boot loader: someone with the machine can replace it. See: samurai security secureboot --help"),
     }
 }
 
@@ -753,6 +774,35 @@ pub fn render_json(items: &[Item], root: bool) -> String {
     )
 }
 
+fn parse_secureboot(mut opts: Options, words: &[&str]) -> Result<Options, String> {
+    use SecureBootCmd as Cmd;
+    let (cmd, flags) = match words {
+        [] | ["help" | "--help" | "-h", ..] => {
+            opts.help = true;
+            return Ok(opts);
+        }
+        ["status", rest @ ..] => (Cmd::Status, rest),
+        ["setup", rest @ ..] => (Cmd::Setup, rest),
+        ["remove", rest @ ..] => (Cmd::Remove, rest),
+        ["sync", "--initramfs", path] => (Cmd::Sync(Some((*path).to_string())), &[][..]),
+        ["sync", rest @ ..] => (Cmd::Sync(None), rest),
+        ["verify", rest @ ..] => (Cmd::Verify, rest),
+        ["bless", rest @ ..] => (Cmd::Bless, rest),
+        [other, ..] => return Err(format!("unknown secureboot command: {other}")),
+    };
+    for flag in flags {
+        match (*flag, &cmd) {
+            ("--help" | "-h", _) => opts.help = true,
+            ("--json", Cmd::Status) => opts.json = true,
+            ("--dry-run", Cmd::Setup | Cmd::Remove) => opts.dry_run = true,
+            ("--yes", Cmd::Setup | Cmd::Remove) => opts.yes = true,
+            (other, _) => return Err(format!("unknown option: {other}")),
+        }
+    }
+    opts.secureboot = Some(cmd);
+    Ok(opts)
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Options {
     /// A change to the disk keyslots instead of the report.
@@ -761,6 +811,21 @@ pub struct Options {
     pub json: bool,
     pub online: bool,
     pub help: bool,
+    /// `secureboot ...` instead of the report.
+    pub secureboot: Option<SecureBootCmd>,
+    pub yes: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecureBootCmd {
+    Status,
+    Setup,
+    Remove,
+    /// The initramfs a mkinitcpio hook just built, when called from it.
+    Sync(Option<String>),
+    Verify,
+    /// Remember the image that booted as the fallback (a boot-time unit).
+    Bless,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Options, String> {
@@ -780,6 +845,10 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
             });
         }
         Some("recovery-key") => opts.key_change = Some(tpm::Action::RecoveryKey),
+        Some("secureboot") => {
+            let rest: Vec<&str> = it.collect();
+            return parse_secureboot(opts, &rest);
+        }
         Some(other) => return Err(format!("unknown command: {other}")),
     }
     let change = opts.key_change.is_some();
