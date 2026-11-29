@@ -4,6 +4,7 @@
 pub mod apply;
 pub mod devices;
 pub mod fingerprint;
+pub mod gpu_unlock;
 pub mod plan;
 pub mod profiles;
 #[cfg(test)]
@@ -15,7 +16,8 @@ use crate::health::system::System;
 use devices::{Device, Generation};
 use plan::{Plan, Request, Step};
 
-pub const USAGE: &str = "usage: samurai hw <detect|list|apply|remove|fingerprint> [options]
+pub const USAGE: &str =
+    "usage: samurai hw <detect|list|apply|remove|fingerprint|gpu-unlock> [options]
 
 Hardware and drivers (spec 07). chwd matches the devices; profiles come from samurai-hardware.
 
@@ -37,6 +39,9 @@ Hardware and drivers (spec 07). chwd matches the devices; profiles come from sam
                              compare the PCI devices with the last accepted state; --check also
                              updates the notice (boot service, root); --accept takes the
                              present hardware as the new state (root)
+  gpu-unlock <status|enable|disable> [options]
+                             optional tensor-throughput unlock (spec 07); see
+                             samurai hw gpu-unlock --help
 
 Exit codes: 0 done or nothing to do, 1 failed or refused, 2 usage error.
 ";
@@ -66,6 +71,7 @@ pub enum Cmd {
         check: bool,
         accept: bool,
     },
+    GpuUnlock(gpu_unlock::Options),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +92,15 @@ fn profile_name(name: &str) -> Result<String, String> {
 }
 
 pub fn parse_args(args: &[String]) -> Result<Options, String> {
+    if args.first().is_some_and(|w| w == "gpu-unlock") {
+        let opts = gpu_unlock::parse_args(&args[1..])?;
+        let (json, yes) = (opts.json, opts.yes);
+        return Ok(Options {
+            cmd: Cmd::GpuUnlock(opts),
+            json,
+            yes,
+        });
+    }
     let mut flags: Vec<&str> = Vec::new();
     let mut words: Vec<&str> = Vec::new();
     let mut profile = None;
