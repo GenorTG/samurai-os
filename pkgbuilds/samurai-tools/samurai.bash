@@ -86,7 +86,7 @@ _samurai() {
             mapfile -t COMPREPLY < <(compgen -W "--text --json --help" -- "$cur")
             ;;
         security)
-            mapfile -t COMPREPLY < <(compgen -W "status tpm recovery-key enroll remove --json --online --dry-run --help" -- "$cur")
+            mapfile -t COMPREPLY < <(compgen -W "status tpm recovery-key secureboot setup sync verify enroll remove --json --online --dry-run --yes --help" -- "$cur")
             ;;
         firewall)
             if [ "$COMP_CWORD" -eq 2 ]; then

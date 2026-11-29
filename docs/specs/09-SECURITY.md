@@ -4,7 +4,7 @@
 | Threat | Mitigation |
 |--------|-----------|
 | Stolen or lost machine | LUKS2 full-root encryption (default on), TPM2+PIN unlock optional, screen lock |
-| Evil maid / boot tampering | **Not covered yet.** Planned: Secure Boot with our own keys, Limine config hash enrolled, TPM binding to PCR 7. Today only the TPM PIN and the passphrase protect the disk |
+| Evil maid / boot tampering | Opt-in Secure Boot with own keys (signed unified kernel images, ADR-0010). Without it only the TPM PIN and the passphrase protect the disk |
 | Network attacks | firewall default-deny inbound, no listening services by default, sshd off |
 | Compromised or tampered packages | signed `[samurai]` repo + db, Arch signing as-is, no unsigned repos, AUR never as root |
 | Our own supply chain (GitHub account, CI) | hardware-key 2FA, pinned Actions, signing key isolated (below) |
@@ -18,38 +18,30 @@ that breaks them goes in the opt-in `paranoid` profile.
 Built: `samurai-settings-security` (kernel settings, sudo and core dump defaults, AppArmor, LLMNR
 off, Firefox policy, firewall presets, tailnet zone), `samurai security status`, `samurai firewall`
 (not `watch`), `samurai security tpm enroll|remove`, `recovery-key`, `samurai welcome`.
-Not built: Secure Boot setup (decision 2026-11-28: stays unbuilt until the work listed in
-`docs/security/secure-boot.md` is done; **no boot entry carries a file hash**, so Limine verifies
-neither kernels nor initramfs), `paranoid` profile,
-`security profile`, vnstat and the Servers/Reverse proxy sections. What each default can break:
-`docs/security/hardening.md`.
+Secure Boot setup is built (ADR-0010, `docs/security/secure-boot.md`; not in a release yet): signed
+unified kernel images booted by systemd-boot. Without it nothing verifies the boot files.
+Not built: `paranoid` profile, `security profile`, vnstat and the Servers/Reverse proxy sections.
+What each default can break: `docs/security/hardening.md`.
 
 ## Disk encryption
-- LUKS2, argon2id, default on in the installer. `/boot` is the unencrypted ESP and its content
-  (boot loader, kernels, initramfs, menu) is **not integrity-protected**: nothing verifies it, so
-  anyone who can write the ESP can replace it.
+- LUKS2, argon2id, default on in the installer. `/boot` is the unencrypted ESP: without Secure Boot
+  set up, nothing verifies it and anyone who can write it can replace the boot files.
 - First boot offers a **recovery key** (`systemd-cryptenroll --recovery-key`), shown once with the
   advice to store it offline.
 - Optional TPM2 unlock: `systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7 --tpm2-with-pin=yes`.
   With **PIN by default**: PCR 7 alone means anyone holding the machine reaches the login screen with
   the disk unlocked. Requires `sd-encrypt` in the initramfs (spec 08). Firmware updates or Secure Boot
-  key changes reset PCR 7. The toolbox re-enrols after `samurai security sign` and warns before fwupd
-  updates.
+  key changes reset PCR 7. Re-enrol after changing them.
 
-## Secure Boot (planned, not built)
-The design below is a target; none of it exists today (`docs/security/secure-boot.md`).
-- `samurai security secureboot setup` (offered in the welcome app when the firmware is in setup mode):
-  `sbctl create-keys` → `sbctl enroll-keys --microsoft` → sign Limine's EFI binaries → enrol the Limine
-  config checksum (`limine-enroll-config`) → verify (`sbctl verify`) → reboot to firmware to turn it on.
-- **Keep the Microsoft keys** (`--microsoft`). GPU and NVMe option ROMs are signed with them, and
-  enrolling only our keys can leave a machine without display or boot device. The toolbox refuses to
-  drop them unless forced.
-- Do not sign the kernels with sbctl: Limine would check them by hash, and the config holding the hashes is
-  itself enrolled. A pacman hook re-runs signing + enrolment whenever Limine or its config changes
-  (kernel updates, snapshot entries). Verify the snapshot-entry case in the M4 spike.
-- What this does **not** cover: kernel module signature enforcement (lockdown). NVIDIA DKMS modules
-  are unsigned, and enforcing signatures would need a MOK signing setup. v1 leaves lockdown off;
-  `paranoid` turns it on only on machines without out-of-tree modules.
+## Secure Boot (opt-in, ADR-0010)
+- `samurai security secureboot setup`, only while the firmware is in setup mode: own keys →
+  signed unified kernel image per kernel and signed systemd-boot → keys enrolled **with Microsoft's**
+  (option ROMs need them) → turn Secure Boot on in the firmware.
+- Never sign a bare kernel (it would accept any initramfs); sbctl's mkinitcpio hook is masked.
+- Re-signed by an mkinitcpio post hook, a pacman hook and every `samurai boot` writer; the last image
+  that booted is kept as a fallback.
+- Operation, recovery and limits: `docs/security/secure-boot.md`. No lockdown or module signature
+  enforcement in v1.
 
 ## Kernel and sysctl hardening (`samurai-settings-security`, `standard` profile)
 ```

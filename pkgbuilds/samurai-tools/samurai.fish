@@ -167,8 +167,10 @@ complete -c samurai -n '__fish_seen_subcommand_from welcome' -l text -d 'print h
 complete -c samurai -n '__fish_seen_subcommand_from welcome' -l json -d 'machine-readable'
 
 # security
-complete -c samurai -n '__fish_seen_subcommand_from security; and not __fish_seen_subcommand_from status tpm recovery-key' -a 'status tpm recovery-key'
+complete -c samurai -n '__fish_seen_subcommand_from security; and not __fish_seen_subcommand_from status tpm recovery-key secureboot' -a 'status tpm recovery-key secureboot'
 complete -c samurai -n '__fish_seen_subcommand_from security; and __fish_seen_subcommand_from tpm' -a 'enroll remove'
+complete -c samurai -n '__fish_seen_subcommand_from security; and __fish_seen_subcommand_from secureboot; and not __fish_seen_subcommand_from status setup sync verify remove' -a 'status setup sync verify remove'
+complete -c samurai -n '__fish_seen_subcommand_from security; and __fish_seen_subcommand_from secureboot; and __fish_seen_subcommand_from setup remove' -l dry-run -d 'show, change nothing'
 complete -c samurai -n '__fish_seen_subcommand_from security; and __fish_seen_subcommand_from tpm recovery-key' -l dry-run -d 'show, change nothing'
 complete -c samurai -n '__fish_seen_subcommand_from security' -l json -d 'machine-readable'
 complete -c samurai -n '__fish_seen_subcommand_from security' -l online -d 'ask arch-audit too'

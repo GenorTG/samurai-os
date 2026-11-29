@@ -133,3 +133,9 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
   user's file stays and ours lands as `.pacnew` (checked in a container, 2026-11-28).
 - `nl.cachyos.org` stopped resolving (2026-11-28); v0.0.1.75 installs list it first with fallbacks.
   VM tests must not fail on a mirror's error line alone.
+- Secure Boot (ADR-0010): never sign a bare kernel or add `sbctl sign -s /boot/vmlinuz-*`; sbctl's
+  mkinitcpio hook does that and stays masked. Every new boot-file writer must go through
+  `secureboot::sync` when `/etc/samurai/secureboot.conf` exists.
+- `ci/build-repo.sh` can fail on an unchanged source-built package (`samurai-chwd`, 2026-11-29: newer
+  rustc, different binary): bump its pkgrel at release time.
+
