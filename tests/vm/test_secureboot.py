@@ -182,6 +182,9 @@ def _phase_setup(g: Guest, files: list[pathlib.Path]) -> None:
     g.verified()
     out = g.run("samurai security secureboot status")
     assert "on: the firmware verifies" in out, out
+    # what docs and gpu-unlock claim: module signatures are not enforced under Secure Boot
+    out = g.run("cat /sys/module/module/parameters/sig_enforce /sys/kernel/security/lockdown")
+    assert out.split()[0] == "N" and "[none]" in out, out
     status = {i["id"]: i for i in json.loads(g.run("samurai security status --json", ok=False).strip())["items"]}
     assert status["boot.secureboot"]["status"] == "pass", status["boot.secureboot"]
     assert g.current() == g.entry("Samurai OS"), "not booted through the primary firmware entry"

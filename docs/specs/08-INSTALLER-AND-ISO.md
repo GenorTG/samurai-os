@@ -61,7 +61,7 @@ The app lists come from `catalog/`:
 | 5a | Bootloader | **Limine** (ADR-0003; snapshot boot + clean Secure Boot) | alternatives: **GRUB**, **systemd-boot**, **rEFInd**; same kernel cmdline contract; Secure Boot story best on Limine/systemd-boot, GRUB ships with Secure Boot off (sbctl follow-up) |
 | 6 | Desktop | **KDE Plasma**; GNOME, Hyprland, COSMIC, Xfce, Cinnamon, Sway, i3, none | only KDE gets our full setup and is tested; the others get upstream defaults plus our shell, tools and toolbox |
 | 6a | KDE setup (KDE only) | theme **Breeze Dark** (Otto, Scratchy offered), **monitor widgets on**, **reduced effects on**, panel layout top + bottom task bar | spec 14 |
-| 7 | Hardware | detected devices + recommended driver profiles (chwd); NVIDIA: **CUDA on** (Turing and newer); **gpu-unlock on** for each supported card, listed per card with its PCI address | spec 07; unsupported cards show why |
+| 7 | Hardware | detected devices + recommended driver profiles (chwd); NVIDIA: **CUDA on** (Turing and newer) | spec 07; unsupported cards show why. gpu-unlock is **not** an installer step: it is optional, off by default, in the toolbox's Hardware settings after install (ADR-0008) |
 | 8 | Gaming | **on**: Steam, Heroic, GameMode, MangoHud, gamescope, GE-Proton (latest), Proton-CachyOS, Wine stack | spec 10; untick individually |
 | 9 | Development | **Python versions as checkboxes** (3.10–3.13, all unticked; 3.14 is the system python; uv fetches missing versions on demand), conda: **Miniforge**, **Docker + Compose on** with mode choice: **docker group** or **rootless** (asked during install), AI CLIs (checkboxes, all off), local AI (Ollama, off) | spec 13 |
 | 10 | Applications | Garuda's 16 categories + Craft suite; **Firefox ticked** in Browsers | search box; "selected: N, download: X GiB" |
@@ -77,14 +77,15 @@ Runs in the target chroot, idempotent, every step logged to `/var/log/samurai/in
 2. Remove live-only packages.
 3. Repos and keyrings: `[samurai]`, `[cachyos]`, `[chaotic-aur]` with their keyrings (spec 02).
 4. Kernels and headers.
-5. Hardware: `chwd` profiles; CUDA if chosen; gpu-unlock local build if chosen (spec 07). These need
-   network. Without it they are skipped and reported by health (`drivers.profile`); nothing is installed
-   unattended later. gpu-unlock is deferred (spec 07).
+5. Hardware: `chwd` profiles; CUDA if chosen (spec 07). These need network. Without it they are
+   skipped and reported by health (`drivers.profile`); nothing is installed unattended later.
+   gpu-unlock is never part of install: it is a post-install, opt-in toolbox action (spec 07, ADR-0008).
 6. One pacman transaction with every selected package (desktop meta, gaming, dev, apps, AI CLIs).
 7. Root commands from the catalog (enable services), then user commands as the new user via
    `runuser` (uv tools, vendor installers), each shown in the log with its exact command.
 8. Desktop setup: theme, panel layout script, effects (spec 14) staged for first login.
-9. initramfs (systemd hooks, `sd-encrypt`, `btrfs-overlayfs`, NVIDIA + gpu-unlock modules),
+9. initramfs (systemd hooks, `sd-encrypt`, `btrfs-overlayfs`, NVIDIA modules; gpu-unlock's module is
+   added later, only if the user builds and enables it post-install),
    bootloader install — **Limine + `limine-snapper-sync`** by default, or the profile's
    `[boot].bootloader` choice (GRUB / systemd-boot / rEFInd; ADR-0003) — kernel command line via
    `samurai boot` (same `rd.luks.uuid` / keyfile contract for every bootloader).

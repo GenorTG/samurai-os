@@ -259,7 +259,9 @@ fn module_packages_are_classified() {
         ("nvidia-470xx-dkms", Some(Branch::Foreign)),
         ("nvidia-dkms", Some(Branch::Foreign)),
         ("linux-cachyos-nvidia", Some(Branch::Foreign)),
-        ("gpu-unlock-dkms", Some(Branch::Foreign)),
+        // the gpu-unlock pre-driver helper coexists with whichever branch is installed; it is
+        // not itself a branch indicator (spec 07, hw::gpu_unlock)
+        ("gpu-unlock-dkms", None),
         ("nvidia-utils", None),
         ("nvidia-container-toolkit", None),
         ("nvidia-prime", None),
@@ -366,10 +368,12 @@ fn a_branch_switch_needs_the_flag() {
 
 #[test]
 fn an_unmanaged_driver_is_never_touched() {
+    // nvidia-dkms is the closed driver: a provider samurai does not manage, unrelated to the
+    // gpu-unlock pre-driver helper (which coexists with whichever branch is installed).
     let sys = machine(
         &[GPU_3090],
         &single("2204", &OFFER_NEW),
-        "gpu-unlock-dkms nvidia-utils",
+        "nvidia-dkms nvidia-utils",
     )
     .cmd(OPEN_T, 127, "nvidia-open-dkms\n");
     let sys = modinfo(sys, 1);

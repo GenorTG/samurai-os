@@ -50,8 +50,10 @@ standard repository driver packages.
 - chwd is only called as `chwd -i`. Its `--force` and `-r` paths remove packages with `pacman -Rdd`
   (DKMS and kernel headers included) before a replacement exists, so they are never used.
 - Refused: unknown NVIDIA generation; a branch the card does not support; an NVIDIA driver samurai
-  does not manage (470xx, closed, beta, gpu-unlock); a branch switch without `--switch-driver`;
+  does not manage (470xx, closed, beta); a branch switch without `--switch-driver`;
   a boot display that would lose its driver; removing the profile of a present device.
+  `gpu-unlock-dkms` installed alongside a managed branch does **not** trigger this refusal: it is a
+  pre-driver helper that coexists with whichever branch is installed, not a competing provider.
 - Mixed NVIDIA generations: chwd would pick the open modules for an RTX 3090 + GTX 1070 and leave the
   1070 without a driver; `samurai hw` takes the branch that runs every card (580xx here).
 - A working module package is kept: `apply` does not swap a prebuilt module for DKMS (or back)
@@ -94,57 +96,75 @@ standard repository driver packages.
   versions for those cards are a manual install.)
 - `cuda` is about 4–5 GiB, so the summary page shows it in the download size.
 
-## gpu-unlock (FP16/BF16 tensor throughput unlock, default on for supported cards)
-**Deferred (2026-11-28): nothing of this section is built** and the app catalog offers no toggle,
-because no `samurai-gpu-unlock` package exists and no pinned fork list is named.
+## gpu-unlock (FP16/BF16/TF32 tensor-throughput unlock, optional, off by default)
+**Owner decision (2026-11-29): optional, off by default.** No installer step offers it (spec 08).
+It shows up only in the Samurai Toolbox's Hardware settings, and only when a compatible RTX card is
+present; there is no app-catalog entry and no first-boot behaviour. This replaces the earlier
+"default on" wording and the installer checkbox this section and spec 08 used to describe.
 
 [`Zagitta/gpu-unlock`](https://github.com/Zagitta/gpu-unlock) is a kernel module that runs before
-the unmodified NVIDIA driver. It sets the speed selectors on consumer cards to the professional
+the unmodified NVIDIA driver and sets the speed selectors on consumer cards to the professional
 rate (upstream's 3090 Ti measurement: BF16 87.5 → 157.4 TFLOPS, FP16 87.5 → 118.4, TF32 42.6 → 82.6,
-dense GEMM with FP32 accumulation). We reviewed and built it on genorbox1 today (`~/work/gpu-unlock`,
-upstream 1.1.0 @ `6081407`); the stealth-dragon (Arch) test is running.
+dense GEMM with FP32 accumulation; real hardware confirms a comparable gain on genorbox1's 3090,
+`~/work/gpu-unlock-host`). Built: `samurai hw gpu-unlock status|build|enable|disable`
+(`toolbox/crates/samurai-core/src/hw/gpu_unlock.rs`), the `samurai-gpu-unlock` package and builder,
+and health check `drivers.gpu-unlock`.
 
-What it supports (from its `kernel/gpu_unlock/recipes.c`, not from our own list):
-| GPU | Status in upstream 1.1.0 |
-|-----|--------------------------|
-| Ampere GA102/GA103/GA104/GA106 (RTX 3060–3090 Ti), GA100 | supported |
-| RTX 4090 (AD102) | supported, one hardware success report so far |
-| Turing (RTX 20), other Ada (RTX 4060–4080) | fork recipes (upstream plans to integrate them) |
-| Blackwell (RTX 50) | not supported |
+**Recipe table and sources.** `samurai-gpu-unlock` pins upstream commit `7eb51bc` (release 2.0.0),
+which natively and currently supports GA102/GA103/GA104/GA106 (Ampere, RTX 30) and
+AD102/AD103/AD104/AD106/AD107 (Ada, RTX 40, 4090 **and non-4090** alike — confirmed by independent
+hardware reports against that commit). Turing (TU102/TU104/TU106, RTX 20) is compiled into that same
+commit but its own payload is reported broken there (upstream issues #242, #345, #379); per Genor's
+decision (2026-11-17) we ship Turing anyway, through one reviewed, pinned community patch
+(`fork-turing-tu10x.patch`, PR #294 head `326ba8f`) the builder applies on top of the pin. Full
+review, what each hunk changes and the other forks considered: `pkgbuilds/samurai-gpu-unlock/REVIEW.md`.
+Blackwell (RTX 50) and GA100 (no PCI id in the pinned commit) have no recipe and are never offered.
+`samurai hw gpu-unlock status` lists each compatible card's recipe source (`upstream`/`fork`) and,
+per Genor's decision, every recipe — upstream included — is labelled "untested, potentially
+unstable" until validated on real hardware; none has been here (no GPU passthrough to test VMs).
 
-**Source of recipes (Genor 2026-11-17).** Fork recipes for Turing and non-4090 Ada are **included**:
-the builder pulls the recipe table from the upstream repo plus our pinned fork list, and the
-installer lists the card's source (upstream / fork) next to it. Per Genor's decision, **every**
-recipe — upstream ones included — is labelled "untested, potentially unstable" until it has been
-validated on real hardware; validated cards lose the label. Nothing is on by default in the
-installer without that label being shown.
-
-**Distribution constraint (decides the design).** The module needs firmware extracted from an
-NVIDIA driver package. The repo's `firmware/NOTICE.md` says redistribution approval is not claimed,
-and personal local packaging is the intended use. So we **never publish the firmware or a built
-package** in `[samurai]` or on the ISO. Instead:
-- `samurai-gpu-unlock` (in `[samurai]`) contains only the pinned upstream source reference and a
-  builder. On the target machine it runs upstream's own Arch packaging (`packaging/arch/PKGBUILD`):
-  it downloads the NVIDIA inputs from nvidia.com and checks them against pinned SHA-256 sums, builds
-  `gpu-unlock-dkms` + `gpu-unlock-firmware` locally, and installs them. That is the same model as an
-  AUR package.
-- Install flow (spec 08 step 5): for each detected card that matches a recipe, the hardware page shows
-  it with a checkbox (default on). The build needs network; without network it is deferred to first
-  boot.
-- Kernel command line through `samurai boot`: `gpu_unlock.targets=<PCI address list>`, listing the exact
-  cards (`0000:01:00.0`), not `all`. A machine with an unsupported second GPU (e.g. genorbox1's GTX 1070)
-  is never touched.
-- DKMS rebuilds the module for every installed kernel (cachyos + zen). mkinitcpio puts it right
-  before `nvidia` (upstream drop-in `zz-gpu-unlock.conf`).
-- Upstream updates: we bump the pinned version in `samurai-gpu-unlock` after the VM build test plus a
-  hardware check on a 3090. The package hook then rebuilds locally on each machine.
-- Health check `drivers.gpu-unlock`: for every target, the kernel log reports success this boot
-  (`journalctl -k -b | grep gpu_unlock`); after resume too (the module re-unlocks after suspend to RAM;
-  hibernation is not covered). The toolbox shows per-card state and a toggle that removes the card from
-  `targets`.
-- Side effects to tell the user: the display card's screen is blank for about a second during boot
-  (between the unlock's reset and `nvidia-drm` taking over); resume takes about a second longer; the
-  card may run slightly warmer under tensor loads (normal power and thermal limits still apply).
+**Distribution constraint (decides the design, ADR-0008).** The module needs firmware extracted
+from an NVIDIA driver package. The repo's `firmware/NOTICE.md` says redistribution approval is not
+claimed, and personal local packaging is the intended use. So we **never publish the firmware or a
+built package** in `[samurai]`, on the ISO or in a CI artifact. Instead:
+- `samurai-gpu-unlock` (in `[samurai]`) contains only the pinned upstream commit reference, the one
+  reviewed fork patch, and `samurai-gpu-unlock-build`. That script, run once by the user
+  (`sudo samurai hw gpu-unlock build --yes`, or "Build gpu-unlock" in the toolbox, which also
+  installs this package), clones the pin, applies the patch, and runs upstream's own Arch
+  packaging (`packaging/arch/PKGBUILD`) **as a dedicated unprivileged system account it creates**
+  (`makepkg` itself refuses root). That build downloads the NVIDIA inputs from nvidia.com and checks
+  them against the SHA-256 sums already pinned in the checked-out `PKGBUILD`. Root then installs only
+  the two resulting, verified package files (`gpu-unlock-dkms`, `gpu-unlock-firmware`) by exact name.
+  That is the same model as an AUR package, minus the AUR.
+- `samurai hw gpu-unlock enable` refuses until both `samurai-gpu-unlock` is installed and the two
+  built packages exist (telling the user to run the builder), until the NVIDIA driver is one samurai
+  manages (the chwd-managed branch, not hand-installed/closed/beta), and for any PCI address
+  explicitly named that has no recipe. It never refuses for an unsupported *second* card that was not
+  named: that card is simply never added to the target list.
+- Kernel command line through `samurai boot`: `gpu_unlock.targets=<PCI address list>`, listing the
+  exact cards (`0000:01:00.0`), comma-separated, **never `all`**. A machine with an unsupported
+  second GPU (e.g. genorbox1's GTX 1070) is never touched. `enable` with no `--card` targets every
+  compatible card found; `--card <addr>` (repeatable) targets only the named one(s).
+- `enable`/`disable` preview their plan first (refusals, warnings, the exact parameter) and need
+  `--yes` or a confirmed prompt to write it; `disable` removes the parameter cleanly (does not
+  uninstall the built packages).
+- DKMS rebuilds the module for every installed kernel with headers. mkinitcpio puts it right before
+  `nvidia` (upstream drop-in `zz-gpu-unlock.conf`).
+- **Secure Boot:** the built DKMS module is not signed with the machine's keys. The Arch, zen and
+  CachyOS kernels do not enforce module signatures (`CONFIG_MODULE_SIG_FORCE` unset, lockdown not
+  forced), so it loads with Secure Boot on; `enable` warns that Secure Boot does not vouch for it.
+  Signing modules and enforcing signatures is not built.
+- Upstream updates: we bump the pinned commit in `samurai-gpu-unlock` (and re-review/re-generate the
+  fork patch if Turing moved) after a VM build test plus a hardware check on a 3090.
+- Health check `drivers.gpu-unlock`: skipped when not installed, not built, or disabled (no
+  targets); otherwise an issue if the module is not loaded or
+  if `journalctl -k -b | grep gpu_unlock` does not report success for every target this boot. Not
+  covered yet: a per-target check after resume (the module re-unlocks after suspend to RAM;
+  hibernation is not covered by upstream either).
+- Side effects to tell the user (shown as warnings before `enable` writes anything): the display
+  card's screen is blank for about a second during boot (between the unlock's reset and `nvidia-drm`
+  taking over); resume takes about a second longer; the card may run slightly warmer under tensor
+  loads (normal power and thermal limits still apply).
 
 ## Testing
 - **Profile matching**: `ci/test-hw.sh` runs the real chwd and `samurai hw detect` in an unprivileged
@@ -156,3 +176,10 @@ package** in `[samurai]` or on the ISO. Instead:
 - **Real GPUs**: tested only on real hardware from a live USB (spec 11, hardware checklist). No GPU
   passthrough to test VMs: the GPUs on our hosts are reserved for the services and LLM inference
   already pinned to them.
+- **gpu-unlock**: detection, refusals, the exact target list and the health check are unit-tested
+  (`toolbox/crates/samurai-core/src/hw/gpu_unlock.rs`, fake sysfs); `ci/test-hw.sh`'s fixtures cover
+  a compatible-only, incompatible-only, mixed, and Turing (fork-source) machine. The
+  `samurai-gpu-unlock` package itself (pins, patch, builder script — never the kernel module or
+  firmware) builds, installs and removes cleanly in a throwaway container
+  (`ci/build-pkgs.sh ... samurai-gpu-unlock`); the fork patch is checked to apply clean against the
+  pinned commit. The actual build-and-unlock needs real hardware and is unverified here.

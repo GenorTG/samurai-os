@@ -59,6 +59,9 @@ published, tagged or released.
    drivers unattended was not built; today the daily health check and notifier report it.
 3. gpu-unlock: name the pinned fork(s) and commits and how their recipes merge, or ship upstream
    recipes only.
+   **Resolved (feat/gpu-unlock, 2026-11-29):** upstream pin `7eb51bc` + one reviewed Turing patch
+   (PR #294 `326ba8f`), review in `pkgbuilds/samurai-gpu-unlock/REVIEW.md`; also fixed a related bug
+   this surfaced — `gpu-unlock-dkms` is not an NVIDIA driver branch indicator (`hw::plan::module_branch`).
 
 ## Merge notes
 - Package bumps: samurai-tools 0.4.0-18, samurai-base 0.1.0-2, samurai-toolbox-gui 0.1.0-2; other

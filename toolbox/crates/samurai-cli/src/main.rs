@@ -806,6 +806,107 @@ fn run_hw_apply(
     }
 }
 
+fn run_hw_gpu_unlock(sys: &RealSystem, opts: hw::gpu_unlock::Options) -> ExitCode {
+    use health::system::System;
+    use hw::gpu_unlock::Action;
+    match opts.action {
+        Action::Help => {
+            print!("{}", hw::gpu_unlock::USAGE);
+            ExitCode::SUCCESS
+        }
+        Action::Build { dry_run } => {
+            let st = match hw::gpu_unlock::status(sys) {
+                Ok(s) => s,
+                Err(e) => return hw_failed(&e),
+            };
+            let refusals = hw::gpu_unlock::build_refusals(&st);
+            if !refusals.is_empty() {
+                return hw_failed(&format!("refused: {}", refusals.join("; ")));
+            }
+            let steps = hw::gpu_unlock::build_steps(&st);
+            for (prog, args) in &steps {
+                println!("will run: {prog} {}", args.join(" "));
+            }
+            if dry_run || !opts.yes {
+                println!("nothing changed (--yes runs it)");
+                return ExitCode::SUCCESS;
+            }
+            if !is_root(sys) {
+                return hw_failed("build needs root (try: sudo samurai hw gpu-unlock build --yes)");
+            }
+            for (prog, args) in &steps {
+                if sys.run_visible(prog, args) != Some(0) {
+                    return hw_failed(&format!("{prog} failed; nothing was enabled"));
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Action::Status => match hw::gpu_unlock::status(sys) {
+            Ok(st) => {
+                if opts.json {
+                    print!("{}", hw::gpu_unlock::render_status_json(&st));
+                } else {
+                    print!("{}", hw::gpu_unlock::render_status_text(&st));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => hw_failed(&e),
+        },
+        Action::Enable { cards, dry_run } => {
+            let st = match hw::gpu_unlock::status(sys) {
+                Ok(st) => st,
+                Err(e) => return hw_failed(&e),
+            };
+            let plan = hw::gpu_unlock::plan_enable(&st, &cards);
+            if dry_run || !plan.refusals.is_empty() {
+                print!("{}", hw::gpu_unlock::render_plan_text(&plan));
+                return ExitCode::from(u8::from(!plan.refusals.is_empty()));
+            }
+            if !is_root(sys) {
+                return hw_failed("enable needs root (try: sudo samurai hw gpu-unlock enable)");
+            }
+            print!("{}", hw::gpu_unlock::render_plan_text(&plan));
+            if !opts.yes && !ask("Write this kernel parameter?") {
+                println!("declined");
+                return ExitCode::from(1);
+            }
+            match hw::gpu_unlock::apply_enable(sys, &plan.targets) {
+                Ok(msg) => {
+                    println!("{msg}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => hw_failed(&e),
+            }
+        }
+        Action::Disable { cards, dry_run } => {
+            let st = match hw::gpu_unlock::status(sys) {
+                Ok(st) => st,
+                Err(e) => return hw_failed(&e),
+            };
+            let plan = hw::gpu_unlock::plan_disable(&st, &cards);
+            if dry_run || !plan.refusals.is_empty() {
+                print!("{}", hw::gpu_unlock::render_disable_plan_text(&plan));
+                return ExitCode::from(u8::from(!plan.refusals.is_empty()));
+            }
+            if !is_root(sys) {
+                return hw_failed("disable needs root (try: sudo samurai hw gpu-unlock disable)");
+            }
+            print!("{}", hw::gpu_unlock::render_disable_plan_text(&plan));
+            if !opts.yes && !ask("Apply this change?") {
+                println!("declined");
+                return ExitCode::from(1);
+            }
+            match hw::gpu_unlock::apply_disable_plan(sys, &plan) {
+                Ok(msg) => {
+                    println!("{msg}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => hw_failed(&e),
+            }
+        }
+    }
+}
+
 fn run_hw(args: &[String]) -> ExitCode {
     use hw::Cmd;
     let opts = match hw::parse_args(args) {
@@ -881,6 +982,7 @@ fn run_hw(args: &[String]) -> ExitCode {
                 }
             }
         }
+        Cmd::GpuUnlock(opts) => run_hw_gpu_unlock(&sys, opts),
         Cmd::Fingerprint { check, accept } => {
             if (check || accept) && !is_root(&sys) {
                 return hw_failed("fingerprint --check/--accept need root");

@@ -62,3 +62,7 @@ See ADR-0010 "What it does not cover": no kernel lockdown, Microsoft-signed medi
 are only as private as the disk, and only a refused image falls back by itself.
 TPM unlock binds to PCR 7: changing keys or the Secure Boot state makes the next boot ask for the
 passphrase; re-enrol with `sudo samurai security tpm enroll`.
+
+## Kernel modules
+Module signatures are not enforced (Arch, zen and CachyOS: `CONFIG_MODULE_SIG_FORCE` unset, lockdown
+not forced). DKMS modules, gpu-unlock included, load with Secure Boot on; root can load any module.

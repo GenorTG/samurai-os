@@ -107,6 +107,23 @@ def test_fresh_offline_install_says_why_apps_are_unavailable(desktop):
     desktop.shot("apps-no-databases")
 
 
+def test_gpu_unlock_section_is_absent_without_a_compatible_card(desktop):
+    """Spec 07 / ADR-0008: the gpu-unlock section does not exist on this hardware's Hardware
+    page, not just hidden behind a scroll. The VM has no NVIDIA card (virtio GPU only), so
+    `samurai hw gpu-unlock status --json` reports `any_compatible: false` for every install this
+    suite runs; this does not need the gpu-unlock packages or a real GPU, only the toolbox GUI.
+    """
+    status = run(desktop.ga, "samurai hw gpu-unlock status --json")
+    assert '"any_compatible":false' in status.replace(" ", ""), status
+    desktop.open_toolbox("hardware")
+    desktop.wait_text("Driver profiles", 90)
+    desktop.wheel(8, "down")
+    time.sleep(1)
+    desktop.shot("hardware-no-gpu-unlock")
+    assert not desktop.find("gpu-unlock"), "gpu-unlock section shown with no compatible card"
+    assert not desktop.find("tensor-throughput"), "gpu-unlock section shown with no compatible card"
+
+
 def test_every_page_opens_without_qml_errors(desktop):
     for page, text in PAGES.items():
         desktop.open_toolbox(page)

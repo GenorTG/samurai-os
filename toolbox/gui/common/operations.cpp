@@ -120,6 +120,15 @@ bool clean_target(const std::string &s)
     return s == "pkgcache" || s == "journal" || s == "coredumps" || s == "orphans";
 }
 
+/// `0000:01:00.0`-style PCI address (spec 07 gpu-unlock): hex digits, colons and one dot only.
+bool pci_address(const std::string &s)
+{
+    return s.size() >= 7 && s.size() <= 16
+        && std::all_of(s.begin(), s.end(), [](char c) {
+               return digit(c) || (c >= 'a' && c <= 'f') || c == ':' || c == '.';
+           });
+}
+
 enum class Arity { None, One, Many };
 
 struct Operation {
@@ -183,6 +192,17 @@ const std::vector<Operation> &table()
         {"hw-apply", Arity::None, nullptr, {"hw", "apply", "--yes"}, {}},
         {"hw-apply-switch", Arity::None, nullptr, {"hw", "apply", "--yes", "--switch-driver"}, {}},
         {"hw-accept", Arity::None, nullptr, {"hw", "fingerprint", "--accept"}, {}},
+        // gpu-unlock (spec 07, ADR-0008): off by default, one card at a time or all at once
+        {"gpu-unlock-build", Arity::None, nullptr,
+         {"hw", "gpu-unlock", "build", "--yes"}, {}},
+        {"gpu-unlock-enable-all", Arity::None, nullptr,
+         {"hw", "gpu-unlock", "enable", "--yes"}, {}},
+        {"gpu-unlock-enable-card", Arity::One, pci_address,
+         {"hw", "gpu-unlock", "enable", "--yes", "--card"}, {}},
+        {"gpu-unlock-disable-all", Arity::None, nullptr,
+         {"hw", "gpu-unlock", "disable", "--yes"}, {}},
+        {"gpu-unlock-disable-card", Arity::One, pci_address,
+         {"hw", "gpu-unlock", "disable", "--yes", "--card"}, {}},
     };
     return t;
 }

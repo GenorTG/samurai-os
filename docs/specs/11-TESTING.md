@@ -58,9 +58,13 @@ Scenarios in `full`:
 | `docker` | `docker run hello-world` as the user; `docker compose version` |
 | `kde-layout` | after first login: top + bottom panels exist, the task manager is not icons-only, one monitor widget per CPU socket and GPU (VM: virtio GPU counts as one), effects config matches spec 14 |
 | `firewall-ux` | each preset opens exactly the ports it lists and closes them again; Tailscale zone denies inbound by default |
-| `gpu-unlock-builder` | builder runs in a VM with no NVIDIA card: detects nothing, installs nothing, exits 0; recipe matching against hw fixtures (3090 → supported, 1070 → skipped, 5080 → unsupported) |
+| `gpu-unlock-builder` | `samurai hw gpu-unlock status` in a VM with no NVIDIA card: no section, `any_compatible: false`; recipe matching against hw fixtures (3090 → upstream, 2070 → fork, 1070/5080 → unsupported, genorbox1 → mixed, each card on its own merit) |
+| `gpu-unlock-gui-hidden` | `tests/vm/test_toolbox_gui.py::test_gpu_unlock_section_is_absent_without_a_compatible_card`: on the existing toolbox GUI VM (virtio GPU only), the Hardware page's gpu-unlock section does not exist (not just hidden) |
 
-The gpu-unlock build and unlock themselves are tested only on real hardware (stealth-dragon's 3090,
+`samurai-gpu-unlock` itself (pins, patch, builder script) builds, installs and removes cleanly in a
+throwaway container (`ci/build-pkgs.sh`); the fork patch is checked to `git apply --check` clean
+against the pinned commit. The gpu-unlock build and unlock themselves are tested only on real
+hardware (stealth-dragon's 3090,
 spec 07), because a VM has no supported NVIDIA card.
 
 ## CI safety for the self-hosted runner

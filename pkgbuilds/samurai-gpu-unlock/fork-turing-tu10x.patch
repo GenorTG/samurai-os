@@ -1,0 +1,218 @@
+diff --git a/kernel/gpu_unlock/falcon.c b/kernel/gpu_unlock/falcon.c
+index 6abf17d..a390633 100644
+--- a/kernel/gpu_unlock/falcon.c
++++ b/kernel/gpu_unlock/falcon.c
+@@ -307,14 +307,30 @@ int gu_falcon_loader(const struct gu_falcon_io *io, const struct gu_falcon_engin
+ 	ret = gu_falcon_reset(io, eng, evidence);
+ 	if (ret)
+ 		return ret;
+-	if (falcon_read(io, eng->base + GU_FALCON_CPUCTL_OFFSET, &ctl) || inaccessible(ctl) || (ctl & 16) ||
++	/* TU10x reports the IMEM/DMEM scrub in DMACTL bits 1-2, not HWCFG2
++	 * bit 12, so the reset returns ~20 us early and the loader written
++	 * mid-scrub never halts (#242: -110 at 0x110100). Same wait as
++	 * kflcnWaitForResetToFinish_TU102(). */
++	ret = gu_falcon_poll(io, eng->base + GU_FALCON_DMACTL_OFFSET, 0x6, 0, 100000, true, NULL);
++	if (ret)
++		return ret;
++	/* TU10x GSP reads back HALTED after reset, as the HS path tolerates.
++	 * The WPR2 check after FWSEC proves the launch, not this bit. */
++	if (falcon_read(io, eng->base + GU_FALCON_CPUCTL_OFFSET, &ctl) || inaccessible(ctl) ||
+ 	    falcon_read(io, eng->base + GU_FALCON_HWCFG_OFFSET, &hwcfg) || inaccessible(hwcfg) ||
+ 	    falcon_read(io, eng->base + GU_FALCON_DMACTL_OFFSET, &trans) || inaccessible(trans))
+ 		return -ENODEV;
+ 	if ((hwcfg & 0x1ff) < 2)
+ 		return -ERANGE;
+ 	dst = ((hwcfg & 0x1ff) - 2) << 8;
+-	falcon_write(io, eng->base + GU_FALCON_DMACTL_OFFSET, trans & ~1u);
++	/* The loader DMAs FWSEC from physical sysmem with no instance block:
++	 * allow physical requests without a context and clear DMACTL, as
++	 * gu_falcon_hs() and kflcnDisableCtxReq_TU102 do. Without it a TU10x
++	 * loader never halts (-ETIMEDOUT). */
++	if (falcon_read(io, eng->fbif + GU_FBIF_CTL_OFFSET, &trans) || inaccessible(trans))
++		return -EIO;
++	falcon_write(io, eng->fbif + GU_FBIF_CTL_OFFSET, trans | (1u << 7));
++	falcon_write(io, eng->base + GU_FALCON_DMACTL_OFFSET, 0);
+ 	if (falcon_read(io, eng->fbif + GU_FBIF_TRANSCFG(4), &trans) || inaccessible(trans))
+ 		return -ENODEV;
+ 	falcon_write(io, eng->fbif + GU_FBIF_TRANSCFG(4), (trans & ~7u) | 5u);
+@@ -381,7 +397,10 @@ int gu_falcon_direct(const struct gu_falcon_io *io, const struct gu_falcon_engin
+ 	if (ret)
+ 		return ret;
+ 	ret = gu_falcon_poll(io, eng->base + GU_FALCON_CPUCTL_OFFSET, 16, 0, 1000, true, NULL);
+-	if (ret)
++	/* TU10x SEC2 reads back HALTED after reset, like its GSP in
++	 * gu_falcon_loader(): seen on a 2060 (0x840100 stays 0x10). The target
++	 * readback after the launch proves the Booter ran, not this bit. */
++	if (ret && ret != -ETIMEDOUT)
+ 		return ret;
+ 	/* REQUIRE_CTX=false, matching kflcnDisableCtxReq. */
+ 	if (falcon_read(io, eng->base + GU_FALCON_DMACTL_OFFSET, &ctl) || inaccessible(ctl))
+diff --git a/kernel/gpu_unlock/recipes.c b/kernel/gpu_unlock/recipes.c
+index 21e4aca..0b9122e 100644
+--- a/kernel/gpu_unlock/recipes.c
++++ b/kernel/gpu_unlock/recipes.c
+@@ -122,48 +122,56 @@ static const struct gu_payload ad102_v67 = {
+ 	.marker = 0x67b00001,
+ };
+ 
+-/* TU102 port of the same six-write chain from Petri Krohn. The two signed Booters 
+- * are that same code with functions moved, and the fwmap resolves the gadgets exactly
+- * (score 1.0): the write entry 0x1110 -> 0x10b9, the status read
+- * 0x576b -> 0x6521, the cleanup gadget 0x84c8 -> 0x7f27 and the final pass
+- * 0xd52 -> 0xccb. The 0x18-byte frames and the 0x6140 canary are identical,
+- * so the six frames sit at the same relative offsets from 0xf940.
+- *
+- * The frame 6 handoff stays at 0x7ea4, the Turing normal main handoff, rather
+- * than the fwmap twin of GA102's 0x81ee (0x7cfc): the latter halts inside the
+- * exit path and leaves the Booter's boot-stage marker (0x31) in MAILBOX0,
+- * while 0x7ea4 runs the subsystem completion that publishes the clean zero. */
++/* TU10x two-write chain, from nlzy/turing-unlock (generate_v67.py, payload
++ * SHA-256 b0ec9029...). The GA102 six-write port above spun at 0x7bbc with
++ * MAILBOX0=0x47 on Turing: this Booter's cleanup must release ACR mutex 3,
++ * which the 0x6521/0x7f27/0xccb exit never does. Here the two writes go
++ * through 0x10b9 as before, then 0xcbd, 0x8e18, 0xc95, 0x1f89 (twice, with a
++ * real token read at main_sp + 0xf) and 0xe85 release the mutex and 0x7ea4
++ * returns through the Booter's normal finalize path, publishing MAILBOX0=0.
++ * Offsets are DMEM - 0x600, as in the other payloads; 0x6140 is the canary.
++ * Confirmed on TU102 (2080 Ti), TU104 (2080, 2070 SUPER) and TU106 (2060
++ * 6 GB, 2060 12 GB), Zagitta/gpu-unlock#242. */
+ static const struct gu_payload_slot tu102_slots[] = {
+-	{ 0xf940, 0xf944 },
+-	{ 0xf958, 0xf95c },
+-	{ 0xf970, 0xf974 },
+-	{ 0xf988, 0xf98c },
+-	{ 0xf9a0, 0xf9a4 },
+-	{ 0xf9b8, 0xf9bc },
++	{ 0xf940, 0xf944 },	/* write 1 */
++	{ 0xf958, 0xf95c },	/* write 2 */
+ };
+ static const struct gu_payload_word tu102_words[] = {
+ 	{ 0x1100, 0x00000007 },
+-	{ 0xf938, 0x00006140 },	/* 0x10b9 pop: r3 canary pointer, write 1 */
++	{ 0xf938, 0x00006140 },	/* r3 canary pointer, write 1 */
+ 	{ 0xf94c, 0x000010b9 },	/* write 1: r0=address, r1=value */
+ 	{ 0xf950, 0x00006140 },	/* frame 1: r3 for write 2 */
+ 	{ 0xf964, 0x000010b9 },	/* frame 1: ret -> write 2 */
+-	{ 0xf968, 0x00006140 },	/* frame 2: r3 for write 3 */
+-	{ 0xf97c, 0x000010b9 },	/* frame 2: ret -> write 3 */
+-	{ 0xf980, 0x00006140 },	/* frame 3: r3 for write 4 */
+-	{ 0xf994, 0x000010b9 },	/* frame 3: ret -> write 4 */
+-	{ 0xf998, 0x00006140 },	/* frame 4: r3 for write 5 */
+-	{ 0xf9ac, 0x000010b9 },	/* frame 4: ret -> write 5 */
+-	{ 0xf9b0, 0x00006140 },	/* frame 5: r3 for write 6 */
+-	{ 0xf9c4, 0x000010b9 },	/* frame 5: ret -> write 6 */
+-	{ 0xf9c8, 0x00006140 },	/* frame 6: r3 (unused by cleanup) */
+-	{ 0xf9d4, 0x00000003 },	/* frame 6: r0 = 3 for 0xccb */
+-	{ 0xf9dc, 0x00006521 },	/* frame 6: ret -> SE/CSB handshake */
+-	{ 0xf9e0, 0x00007f27 },	/* cleanup gadget */
+-	{ 0xf9ec, 0x00000ccb },	/* cleanup: final pass */
+-	{ 0xf9f0, 0x00007ea4 },	/* HS clean exit */
++	{ 0xf968, 0x00006140 },	/* frame 2: r3 */
++	{ 0xf974, 0x00000000 },
++	{ 0xf97c, 0x00000cbd },	/* frame 2: ret -> mutex release chain */
++	{ 0xf980, 0x00000001 },
++	{ 0xf984, 0x00000000 },
++	{ 0xf988, 0x00008e18 },
++	{ 0xf98c, 0x00000000 },
++	{ 0xf994, 0x00000c95 },
++	{ 0xf998, 0x00006140 },
++	{ 0xf99c, 0x00000000 },
++	{ 0xf9a0, 0x00000000 },
++	{ 0xf9a4, 0x00000001 },
++	{ 0xf9ac, 0x00001f89 },
++	{ 0xf9b0, 0x00006140 },
++	{ 0xf9b4, 0x00006140 },
++	{ 0xf9b8, 0x0000ffff },	/* token: main_sp 0xfff0 + 0xf */
++	{ 0xf9c0, 0x00001f89 },
++	{ 0xf9c4, 0x00006140 },
++	{ 0xf9c8, 0x00006140 },
++	{ 0xf9cc, 0x00000000 },
++	{ 0xf9d4, 0x00000e85 },	/* ACR mutex 3 release */
++	{ 0xf9d8, 0x00001f89 },
++	{ 0xf9dc, 0x00006140 },
++	{ 0xf9e0, 0x00006140 },
++	{ 0xf9e4, 0x00000000 },
++	{ 0xf9ec, 0x00007ea4 },	/* normal main handoff */
++	{ 0xf9f8, 0x00000000 },	/* main_sp + 0x08 */
+ };
+ static const struct gu_payload tu102_v67 = {
+-	.name = "tu102-v67",
++	.name = "tu102-v67-2w",
+ 	.size = 0xfa00,
+ 	.fill = 0x000004a7,
+ 	.slots = tu102_slots,
+@@ -173,13 +181,13 @@ static const struct gu_payload tu102_v67 = {
+ 	.completion = GU_PAYLOAD_HALT_RESET_PLM_ZERO,
+ };
+ 
+-/* Turing's FEAT aperture is at 0x409650. Opening WPR_CFG_PLM first lets the
+- * driver's own WPR2 restore through the PLM gate; the second write opens the
+- * FEAT aperture the SS0/SS1 selectors live behind. No WPR2 poke is needed:
+- * restore_frts() writes it with the gate open. */
++/* Turing's FEAT aperture is at 0x409650: opening it lets the host write the
++ * SS0/SS1 selectors. WPR_CFG_PLM is never opened to the host on Turing, so
++ * the host cannot clear WPR2 itself (restore_frts() is skipped): the chain's
++ * second write clears WPR2_ADDR_HI, which the stock driver requires at 0. */
+ static const struct gu_reg_write tu102_plm[] = {
+-	{ GU_WPR_CFG_PLM_OFFSET,    0xfffff0ff },
+ 	{ GU_TU102_FEAT_PLM_OFFSET, 0xffffffff },
++	{ GU_WPR2_ADDR_HI_OFFSET,   0x00000000 },
+ };
+ static const struct gu_reg_write tu102_selectors[] = {
+ 	{ GU_TU102_FEAT_SS0_OFFSET, GU_SS0_UNLOCK },
+diff --git a/kernel/gpu_unlock/unlock_610.c b/kernel/gpu_unlock/unlock_610.c
+index 8849cd7..eb5faac 100644
+--- a/kernel/gpu_unlock/unlock_610.c
++++ b/kernel/gpu_unlock/unlock_610.c
+@@ -1168,6 +1168,10 @@ static int restore_stock_signature(struct unlock_transaction_work *work)
+ static int restore_frts(struct unlock_transaction_work *work)
+ {
+ 	u32 lo = 0, hi = 0;
++	/* Turing never opens WPR_CFG_PLM to the host: these writes would be
++	 * dropped (-EIO). The two-write chain clears WPR2_ADDR_HI itself. */
++	if (work->card->family->turing_layout)
++		return 0;
+ 	if (!work->frts_saved)
+ 		return GU_RESULT(-EPROTO);
+ 	read_bar(work, GU_WPR2_ADDR_LO_OFFSET, &lo);
+@@ -1258,8 +1262,11 @@ static int run_privileged_writes(struct unlock_transaction_work *work,
+ 			}
+ 			/* CPUCTL is diagnostic only: after FWSEC, GA102 SEC2 CPUCTL reads
+ 			 * 0xbadf5620 until the launch resets the engine. */
++			/* On Turing a PLM can read 0xbadf.... until the Booter
++			 * has run: only the readback after the launch counts. */
+ 			if (read_bar(work, entry->addr, &before) ||
+-			    (before & 0xffff0000u) == 0xbadf0000u ||
++			    (!work->card->family->turing_layout &&
++			     (before & 0xffff0000u) == 0xbadf0000u) ||
+ 			    read_bar(work, GU_SEC2_BASE + GU_FALCON_CPUCTL_OFFSET, &ctl) ||
+ 			    read_bar(work, GU_SEC2_BASE + GU_FALCON_ENGINE_OFFSET, &engine) || inaccessible(engine))
+ 				return table_failure(work, "prelaunch", entry, after, -ENODEV);
+@@ -1483,6 +1490,27 @@ static int unlock_transaction_reset(struct unlock_transaction_work *work)
+ 		return GU_RESULT(-EIO);
+ 	if (read_bar(work, GU_PMC_BOOT_0_OFFSET, &chip) || !chip || inaccessible(chip))
+ 		return GU_RESULT(-ENODEV);
++	/* Turing: the two-write chain leaves through the Booter's normal finalize
++	 * path with SEC2 halted and WPR2 cleared, so the selectors are kept by
++	 * skipping the FLR, which would lose them (as turing-unlock does). The
++	 * stock driver still requires WPR2_ADDR_HI.VAL == 0. */
++	if (work->card->family->turing_layout) {
++		u32 readout = 0;
++
++		if (read_bar(work, GU_WPR2_ADDR_LO_OFFSET, &lo) || inaccessible(lo) ||
++		    read_bar(work, GU_WPR2_ADDR_HI_OFFSET, &hi) || inaccessible(hi))
++			return GU_RESULT(-ENODEV);
++		if (hi >> 4) {
++			dev_err(&work->pdev->dev, "Turing WPR2 still enabled: lo=%#x hi=%#x; stock driver requires HI.VAL=0\n", lo, hi);
++			return GU_RESULT(-EBUSY);
++		}
++		read_bar(work, GU_TU102_FEAT_READOUT_OFFSET, &readout);
++		work->state = GU_QUIESCED;
++		dev_info(&work->pdev->dev,
++			 "gpu_unlock: stage=flr_skipped (Turing clean handoff) ss0=%#x ss1=%#x readout=%#x\n",
++			 ss0, ss1, readout);
++		return 0;
++	}
+ 	/* Ampere PF-FLR requires no engine-reset preconditioning in this cold,
+ 	 * unbound path (no initialized NVLink/P2P). The pinned GA102 rejoin14
+ 	 * sequence also goes from the early PLM result to FLR. A pre-FLR engine

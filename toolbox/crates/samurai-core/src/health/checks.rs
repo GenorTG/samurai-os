@@ -8,6 +8,7 @@ use super::drivers::{
 use super::system::System;
 use super::{Category, Check, FixRisk, Issue, Outcome, Severity};
 use crate::boot;
+use crate::hw::gpu_unlock::health as drivers_gpu_unlock;
 use crate::security::secureboot;
 
 fn issue(summary: impl Into<String>, details: impl Into<String>, evidence: Vec<String>) -> Outcome {
@@ -765,6 +766,13 @@ pub const ALL: &[Check] = &[
         NeedsConfirm,
         drivers_params,
         fix = drivers_fix_params
+    ),
+    check!(
+        "drivers.gpu-unlock",
+        Drivers,
+        Warning,
+        ManualOnly,
+        drivers_gpu_unlock
     ),
     check!("packages.core", Packages, Error, Safe, packages_core),
     check!(

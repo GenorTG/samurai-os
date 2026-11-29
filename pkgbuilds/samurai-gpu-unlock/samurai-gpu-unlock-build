@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# samurai-gpu-unlock-build (spec 07, ADR-0008): clones the pinned Zagitta/gpu-unlock commit,
+# applies the one reviewed, pinned Turing fork patch (REVIEW.md), builds gpu-unlock-dkms and
+# gpu-unlock-firmware AS AN UNPRIVILEGED SYSTEM ACCOUNT (makepkg refuses to run as root anyway),
+# then installs only the two verified resulting package files, as root.
+#
+# NVIDIA inputs (the kernel-module source tarball and the .run installer) are fetched and checked
+# against the SHA-256 sums already pinned in upstream's own packaging/arch/PKGBUILD at the pinned
+# commit; this script never stores, inspects the bytes of, or publishes them. No built module, no
+# firmware and no NVIDIA archive is ever copied anywhere outside the build account's own, private
+# build directory, which is removed on success.
+set -euo pipefail
+export PATH=/usr/bin
+export LC_ALL=C
+
+readonly PIN=7eb51bccae0a0b7e599e084d971170e9a1e82d0c
+readonly PKGVER=2.0.0
+readonly REPO_URL=https://github.com/Zagitta/gpu-unlock.git
+readonly DATA_DIR=/usr/share/samurai-gpu-unlock
+readonly PATCH="$DATA_DIR/fork-turing-tu10x.patch"
+readonly PATCH_SHA256=116840553031ef418c6bf296e93b431237e0e2bda7981109ab0dd731d0f940f5
+readonly BUILD_USER=samurai-gpu-unlock-build
+readonly BUILD_HOME=/var/lib/samurai-gpu-unlock-build
+
+die() { echo "samurai-gpu-unlock-build: $*" >&2; exit 1; }
+
+[ "$(id -u)" -eq 0 ] || die "run as root (it drops privilege itself for the actual build)"
+[ -f "$PATCH" ] || die "missing $PATCH (reinstall samurai-gpu-unlock)"
+[ "$(sha256sum -- "$PATCH" | cut -d' ' -f1)" = "$PATCH_SHA256" ] ||
+    die "$PATCH does not match the pinned SHA-256 ($PATCH_SHA256); refusing to use a changed patch"
+
+id -u "$BUILD_USER" >/dev/null 2>&1 ||
+    useradd --system --no-create-home --home-dir "$BUILD_HOME" --shell /usr/bin/nologin "$BUILD_USER"
+install -d -m700 -o "$BUILD_USER" -g "$BUILD_USER" "$BUILD_HOME"
+
+readonly WORK="$BUILD_HOME/src"
+rm -rf -- "$WORK"
+install -d -m700 -o "$BUILD_USER" -g "$BUILD_USER" "$WORK"
+
+as_builder() {
+    runuser -u "$BUILD_USER" -- env -i PATH=/usr/bin HOME="$BUILD_HOME" LC_ALL=C "$@"
+}
+
+echo "samurai-gpu-unlock-build: cloning the pinned commit ($PIN)"
+as_builder git clone --quiet -- "$REPO_URL" "$WORK/gpu-unlock"
+as_builder git -C "$WORK/gpu-unlock" checkout --quiet "$PIN"
+got=$(as_builder cat "$WORK/gpu-unlock/VERSION")
+[ "$got" = "$PKGVER" ] || die "checked out VERSION is $got, expected $PKGVER (upstream pin changed under us)"
+
+echo "samurai-gpu-unlock-build: applying the reviewed Turing fork patch (REVIEW.md)"
+as_builder git -C "$WORK/gpu-unlock" apply "$PATCH"
+
+echo "samurai-gpu-unlock-build: building (unprivileged makepkg; downloads NVIDIA inputs over HTTPS, checked against the pinned SHA-256 in the checked-out PKGBUILD)"
+as_builder bash -c 'cd "$1/gpu-unlock/packaging/arch" && makepkg -sf --noconfirm' -- "$WORK"
+
+arch_dir="$WORK/gpu-unlock/packaging/arch"
+mapfile -t dkms_pkgs < <(find "$arch_dir" -maxdepth 1 -name "gpu-unlock-dkms-${PKGVER}-*-any.pkg.tar.zst")
+mapfile -t fw_pkgs < <(find "$arch_dir" -maxdepth 1 -name "gpu-unlock-firmware-${PKGVER}-*-x86_64.pkg.tar.zst")
+[ "${#dkms_pkgs[@]}" -eq 1 ] || die "expected exactly one gpu-unlock-dkms package, found ${#dkms_pkgs[@]}"
+[ "${#fw_pkgs[@]}" -eq 1 ] || die "expected exactly one gpu-unlock-firmware package, found ${#fw_pkgs[@]}"
+
+echo "samurai-gpu-unlock-build: installing the two built packages (root, exact verified filenames only)"
+pacman -U --noconfirm -- "${dkms_pkgs[0]}" "${fw_pkgs[0]}"
+
+rm -rf -- "$WORK"
+echo "samurai-gpu-unlock-build: done. Enable it per card: sudo samurai hw gpu-unlock enable"
