@@ -63,3 +63,6 @@ Contributions are accepted under the same license as the file they change. By se
 confirm you have the right to license it that way and allow the owner to also offer it commercially.
 The REUSE metadata in [`REUSE.toml`](REUSE.toml) maps every path to its license
 (`pipx run reuse lint` checks it).
+
+`pkgbuilds/samurai-gpu-unlock/fork-turing-tu10x.patch` is a diff of upstream gpu-unlock kernel sources
+and stays **GPL-2.0-only** (`LICENSES/GPL-2.0-only.txt`).
