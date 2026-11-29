@@ -23,6 +23,12 @@ pub const STATE: &str = "/etc/samurai/secureboot.conf";
 pub const CMDLINE: &str = "/etc/kernel/cmdline";
 pub const ESP_DIR: &str = "/boot/EFI/Linux";
 pub const LAST_GOOD: &str = "samurai-lkg.efi";
+/// Appended to every signed command line. systemd-stub hands credential files from the ESP to
+/// systemd, and without a TPM an unauthenticated one is accepted: it can write any file as root.
+pub const HARDENING: [&str; 2] = [
+    "systemd.import_credentials=no",
+    "systemd.credentials_boot_policy=strict",
+];
 const MANIFESTS: &str = "/var/lib/samurai/secureboot";
 const WORK: &str = "/run/samurai-secureboot";
 const KEYS: &str = "/var/lib/sbctl/keys";
@@ -253,6 +259,15 @@ fn sign(sys: &dyn System, from: &str, to: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// The command line an image carries: the system's, then [`HARDENING`] (the last value wins).
+fn signed_cmdline(cmdline: &str) -> String {
+    let own = cmdline
+        .split_whitespace()
+        .filter(|w| !HARDENING.contains(w));
+    let words: Vec<&str> = own.chain(HARDENING).collect();
+    format!("{}\n", words.join(" "))
+}
+
 fn build(sys: &dyn System, image: &Image) -> Result<(), String> {
     let installed = matching_release(sys, image).ok_or(format!(
         "{}: no initramfs for the installed {} kernel; run: sudo mkinitcpio -P",
@@ -270,6 +285,9 @@ fn build(sys: &dyn System, image: &Image) -> Result<(), String> {
             image.title()
         ),
     )?;
+    let cmdline = format!("{WORK}/cmdline");
+    let own = sys.read(CMDLINE).ok_or(format!("cannot read {CMDLINE}"))?;
+    sys.write(&cmdline, &signed_cmdline(&own))?;
     let unsigned = format!("{WORK}/{}", image.file());
     let tmp = format!("{}.tmp", image.path());
     let result = must(
@@ -279,7 +297,7 @@ fn build(sys: &dyn System, image: &Image) -> Result<(), String> {
             "build",
             &format!("--linux={}", vmlinuz(&installed)),
             &format!("--initrd={}", image.trusted()),
-            &format!("--cmdline=@{CMDLINE}"),
+            &format!("--cmdline=@{cmdline}"),
             &format!("--os-release=@{release}"),
             &format!("--output={unsigned}"),
         ],
@@ -617,6 +635,17 @@ pub fn verify(sys: &dyn System) -> Result<Vec<String>, String> {
     }
     if sys.read(MASK).as_deref() != Some(MASK_BODY) {
         problems.push("sbctl's mkinitcpio hook can sign bare kernels (not masked)".into());
+    }
+    // systemd-stub copies extension images found on the ESP to where these services merge them
+    for unit in ["systemd-sysext.service", "systemd-confext.service"] {
+        if sys
+            .run("systemctl", &["is-enabled", unit])
+            .is_some_and(|o| o.stdout.trim() == "enabled")
+        {
+            problems.push(format!(
+                "{unit} is enabled: it can merge unverified images from the boot partition (sudo systemctl disable {unit})"
+            ));
+        }
     }
     if sbctl_signs_something_unsafe(sys) {
         problems.push(

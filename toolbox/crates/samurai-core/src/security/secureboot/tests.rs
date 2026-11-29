@@ -24,6 +24,7 @@ fn base() -> Fake {
             "7.0\n",
         )
         .path(DB_KEY)
+        .file(CMDLINE, "root=UUID=a rw\n")
         // the bare kernel carries no signature
         .cmd(&verify_cmd("/boot/vmlinuz-linux"), 1, "")
 }
@@ -79,7 +80,10 @@ fn a_new_image_is_signed_verified_and_only_then_renamed_over_the_old_one() {
     let sign = position(&calls, "sbsign --key").unwrap();
     let rename = position(&calls, &format!("mv -f -- {image}.tmp {image}")).unwrap();
     assert!(ukify < sign && sign < rename, "{calls:?}");
-    assert!(calls[ukify].contains("--cmdline=@/etc/kernel/cmdline"));
+    assert!(calls[ukify].contains("--cmdline=@/run/samurai-secureboot/cmdline"));
+    // credential files on the ESP are never imported by a signed image
+    assert!(sys.writes().iter().any(|(p, v)| p.ends_with("/cmdline")
+        && v == "root=UUID=a rw systemd.import_credentials=no systemd.credentials_boot_policy=strict\n"));
     // built from the root filesystem and the root-only copy, never from the writable ESP
     assert!(calls[ukify].contains("--linux=/usr/lib/modules/7.0/vmlinuz"));
     assert!(calls[ukify].contains("--initrd=/var/lib/samurai/secureboot/initramfs-linux.img"));
@@ -137,6 +141,7 @@ fn only_the_mkinitcpio_hook_takes_an_initramfs_from_the_esp() {
         .cmd("id -u", 0, "0\n")
         .file(STATE, "default=linux\n")
         .path(DB_KEY)
+        .file(CMDLINE, "root=UUID=a rw\n")
         .dir("/boot", &["vmlinuz-linux", "initramfs-linux.img"])
         .path("/boot/vmlinuz-linux")
         .path("/boot/initramfs-linux.img")
@@ -324,6 +329,21 @@ fn on_is_only_a_pass_when_the_chain_was_verified() {
         state(managed_base().file(SECUREBOOT_VAR, ON)),
         State::Fail,
         "images are missing"
+    );
+}
+
+#[test]
+fn an_enabled_extension_service_is_a_problem() {
+    let sys = managed_base().cmd(
+        "systemctl is-enabled systemd-sysext.service",
+        0,
+        "enabled\n",
+    );
+    let p = verify(&sys).unwrap();
+    assert!(
+        p.iter()
+            .any(|p| p.contains("systemd-sysext.service is enabled")),
+        "{p:?}"
     );
 }
 

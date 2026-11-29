@@ -39,6 +39,11 @@ Checks: `samurai security secureboot verify`, `samurai health` (`boot.secureboot
 A snapshot taken before this support existed cannot be rolled back to while Secure Boot is set up:
 turn it off and run `remove` first. The tools refuse before changing anything.
 
+## What the boot partition can still hand to a signed image
+`systemd-stub` reads extra files beside an image. Signed command lines turn credential import off
+(so boot-time systemd credentials, also from a VM's SMBIOS or fw_cfg, are ignored). Signed addons
+need your key. Keep `systemd-sysext` and `systemd-confext` disabled: `verify` reports them.
+
 ## When it does not boot
 1. An image the firmware refuses is skipped: **Samurai OS (last good image)** starts by itself. An
    image that starts and then fails: choose that entry in the firmware boot menu. Then

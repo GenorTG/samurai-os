@@ -4,6 +4,20 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
+## Branch feat/secure-boot (2026-11-29, not merged, not published)
+- `samurai security secureboot` (ADR-0010, `docs/security/secure-boot.md`): firmware starts signed UKIs
+  itself, **no boot manager** (systemd-stub merges a loader's initrd). `samurai-tools` 0.4.0-19,
+  `samurai-toolbox-gui` 0.1.0-3 (card on Kernels & boot). `diag info` boot line fixed.
+- Test: `SAMURAI_TEST_SB_PKGS=<ci/build-pkgs.sh dir> SAMURAI_TEST_ISO=<iso> pytest -q -s
+  tests/vm/test_secureboot.py` under the VM lock (builds docker image `samurai-sb-fw` once).
+- Release needs: repo first (new package depends: sbctl, sbsigntools, systemd-ukify, efibootmgr),
+  then an ISO from this code (older live ISOs' `rescue bootloader` does not know the chain; the offline
+  ISO closure was not built or tested with the new depends).
+- Not covered: real firmware, CachyOS/zen/NVIDIA-sized images, offline ISO, TPM PCR 7 with Secure Boot,
+  other boot loaders, snapshot boot entries (do not exist), panic of a validly signed image.
+- Merge: `feat/gpu-unlock` may also bump `samurai-tools` / GUI pkgrel; resolve and rerun
+  `ci/update-pkg-sums.py` + sums of `samurai-tools` (tests/unit/test_installer_apps.py).
+
 ## Released (2026-11-28): drivers, security and adopt
 - GitHub release `v0.0.1.101` (latest): online ISO, offline ISO in 4 parts, signed `SHA256SUMS`; asset
   digests match. Stable and testing repos carry the same 22 packages (`samurai-tools` 0.4.0-18; new
@@ -24,8 +38,6 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   last in `installer/pacman.conf.target` and `iso/pacman.conf`: consider removing it.
 - Offline ISO build is slow because mksquashfs re-compresses the 5.5 GB package cache with xz.
 - Not run: `test_update_archive`.
-- Toolbox "System info" says `bootloader config: none found`: it runs as the user and `/boot` is
-  root-only (`diag/mod.rs` `info`). Fix with the next `samurai-tools` pkgrel.
 - GUI not VM-exercised: fix-* repairs, mirrors refresh, boot param add/remove, apps upgrade-and-install,
   news acknowledgement.
 - Never re-run `ci/release-iso.sh --publish` for a published tag after a commit.
@@ -52,13 +64,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   VM harness HTTP mirror binds 127.0.0.1.
 
 ## Next
-1. `diag info` boot line (above), pkgrel bump, publish.
+1. Review and merge feat/secure-boot, then publish (see its section above).
 2. Installer: Expert mode, geo-IP, size estimate, chwd step, manual/dual-boot disks, translations,
    NVIDIA live entry. Defaults: Plymouth/branding.
 3. CLI/GUI: more spec-05 checks, `fix audio|pacman|reinstall-all`, `queue`, D-Bus helper,
    `firewall watch`.
-4. Secure Boot (`docs/security/secure-boot.md`; first a VM spike: Limine hashes vs signed UKIs),
-   gpu-unlock (deferred, needs forks and commits named; spec 07).
+4. gpu-unlock (spec 07, branch feat/gpu-unlock).
 - Signing key backup: Vaultwarden, restore-tested 2026-11-27 (docs/KEYS.md).
 
 ## Commands

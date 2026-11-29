@@ -77,7 +77,13 @@ uses the firmware boot menu, and the menu timeout is the firmware's.
 5. Never sign what was read from the ESP at some later time: kernel from `/usr/lib/modules`,
    initramfs from the copy the mkinitcpio post hook takes into a root-only directory. The command line
    is taken from the Limine menu once, at setup, and shown for the user to check.
-6. "On" is a pass in `samurai security status` only when every image was verified.
+6. Every signed command line ends with `systemd.import_credentials=no
+   systemd.credentials_boot_policy=strict`. `systemd-stub` passes credential files from the ESP to
+   systemd, and with Secure Boot on but no TPM the default policy accepts unauthenticated ones: a VM
+   probe's journal showed `systemd-tmpfiles` decrypting a planted `tmpfiles.extra` with the null key.
+7. `systemd-sysext`/`confext` must stay disabled (`verify` reports them): the stub also hands them
+   extension images from the ESP.
+8. "On" is a pass in `samurai security status` only when every image was verified.
 
 ## What it does not cover
 - Kernel lockdown and module signatures are not enabled: root can still load unsigned modules.

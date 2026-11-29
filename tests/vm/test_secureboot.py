@@ -309,6 +309,14 @@ def _phase_tamper(g: Guest) -> None:
     assert "sbevil" not in g.run("cat /proc/cmdline")
     g.run("rm -rf /boot/loader/entries/evil.conf /boot/loader/loader.conf /boot/evil.img /boot/limine.conf /boot/EFI/BOOT/limine.conf")
 
+    _step("an unauthenticated credential on the ESP does nothing")
+    g.run("mkdir -p /boot/loader/credentials && printf 'f /etc/sb-injected 0644 root root - owned\\n' > /root/t.conf && "
+          "systemd-creds encrypt --with-key=null --name=tmpfiles.extra /root/t.conf /boot/loader/credentials/tmpfiles.extra.cred && sync")
+    g.reboot()
+    g.verified()
+    g.run("grep -w systemd.import_credentials=no /proc/cmdline && test ! -e /etc/sb-injected")
+    g.run("rm -rf /boot/loader/credentials")
+
     for name, source in (("systemd-boot", "/usr/lib/systemd/boot/efi/systemd-bootx64.efi"),
                          ("Limine", "/usr/share/limine/BOOTX64.EFI")):
         _step(f"an unsigned {name} put in the default path is refused; the firmware starts the last good image")
