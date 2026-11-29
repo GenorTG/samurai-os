@@ -62,6 +62,8 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
   four scenarios "passed" in 0.5 s).
 - GUI VM tests: before blaming the app, screenshot at page open and OCR that file; tesseract drops the
   letter before a button's ellipsis ("Create bundl...").
+- Check `gh run list -w CI` after every merge and before a release: CI ran red from a merge to the
+  v0.0.1.113 release unnoticed (a vendored patch lacked its license text in `LICENSES/`).
 - `samurai apps` must never spawn pacman once per package name (55 calls = 31 s in a VM).
 - Package selection for an install lives only in `installer/samurai-profile-plan` (postinstall, the
   wizard's lists and the offline ISO closure read it). A new choice = planner + `validate-profile.py`
