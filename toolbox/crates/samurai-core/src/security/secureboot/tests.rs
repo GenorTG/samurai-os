@@ -17,6 +17,12 @@ fn base() -> Fake {
         .path("/boot/initramfs-linux.img")
         .dir("/usr/lib/modules", &["7.0"])
         .file("/usr/lib/modules/7.0/pkgbase", "linux\n")
+        // taken from mkinitcpio earlier
+        .path("/var/lib/samurai/secureboot/initramfs-linux.img")
+        .file(
+            "/var/lib/samurai/secureboot/initramfs-linux.img.release",
+            "7.0\n",
+        )
         .path(DB_KEY)
         // the bare kernel carries no signature
         .cmd(&verify_cmd("/boot/vmlinuz-linux"), 1, "")
@@ -74,7 +80,12 @@ fn a_new_image_is_signed_verified_and_only_then_renamed_over_the_old_one() {
     let rename = position(&calls, &format!("mv -f -- {image}.tmp {image}")).unwrap();
     assert!(ukify < sign && sign < rename, "{calls:?}");
     assert!(calls[ukify].contains("--cmdline=@/etc/kernel/cmdline"));
-    assert!(calls[ukify].contains("--initrd=/boot/initramfs-linux.img"));
+    // built from the root filesystem and the root-only copy, never from the writable ESP
+    assert!(calls[ukify].contains("--linux=/usr/lib/modules/7.0/vmlinuz"));
+    assert!(calls[ukify].contains("--initrd=/var/lib/samurai/secureboot/initramfs-linux.img"));
+    assert!(!calls[ukify].contains("=/boot/"));
+    let take = position(&calls, "install -m600 /boot/initramfs-linux.img").unwrap();
+    assert!(take < ukify, "{calls:?}");
     // the lenient `cmp` says the default boot file already matches
     assert!(position(&calls, DEFAULT_PATH).is_some_and(|i| calls[i].starts_with("cmp")));
 }
@@ -109,6 +120,37 @@ fn a_signed_boot_manager_is_a_problem_and_is_removed() {
         .unwrap()
         .iter()
         .any(|p| p.contains("sbctl is set")));
+}
+
+#[test]
+fn only_the_mkinitcpio_hook_takes_an_initramfs_from_the_esp() {
+    let sys = managed_base();
+    sync(&sys, None, true).unwrap();
+    let calls = sys.calls();
+    assert!(
+        position(&calls, "install -m600 /boot/").is_none(),
+        "{calls:?}"
+    );
+    // a kernel newer than the stored initramfs keeps its previous image and says what to run
+    let updated = Fake::default()
+        .lenient()
+        .cmd("id -u", 0, "0\n")
+        .file(STATE, "default=linux\n")
+        .path(DB_KEY)
+        .dir("/boot", &["vmlinuz-linux", "initramfs-linux.img"])
+        .path("/boot/vmlinuz-linux")
+        .path("/boot/initramfs-linux.img")
+        .dir("/usr/lib/modules", &["8.0"])
+        .file("/usr/lib/modules/8.0/pkgbase", "linux\n")
+        .path("/var/lib/samurai/secureboot/initramfs-linux.img")
+        .file(
+            "/var/lib/samurai/secureboot/initramfs-linux.img.release",
+            "7.0\n",
+        )
+        .cmd(&verify_cmd("/boot/vmlinuz-linux"), 1, "");
+    let e = sync(&updated, None, true).unwrap_err();
+    assert!(e.contains("mkinitcpio -P"), "{e}");
+    assert!(position(&updated.calls(), "ukify").is_none());
 }
 
 #[test]

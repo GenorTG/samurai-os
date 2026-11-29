@@ -74,7 +74,10 @@ uses the firmware boot menu, and the menu timeout is the firmware's.
    removes a signed systemd-boot; `verify` reports it and unsafe entries in sbctl's database.
 3. Build and sign beside the old image, verify, flush, rename.
 4. Enrol keys last, with Microsoft's (`sbctl enroll-keys --microsoft`), only in setup mode.
-5. "On" is a pass in `samurai security status` only when every image was verified.
+5. Never sign what was read from the ESP at some later time: kernel from `/usr/lib/modules`,
+   initramfs from the copy the mkinitcpio post hook takes into a root-only directory. The command line
+   is taken from the Limine menu once, at setup, and shown for the user to check.
+6. "On" is a pass in `samurai security status` only when every image was verified.
 
 ## What it does not cover
 - Kernel lockdown and module signatures are not enabled: root can still load unsigned modules.

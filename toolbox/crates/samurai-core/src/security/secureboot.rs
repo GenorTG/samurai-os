@@ -6,6 +6,9 @@
 //!   A signed bare kernel would accept any initramfs (sbctl's own mkinitcpio hook does that and is
 //!   masked); so would a signed boot manager, because systemd-stub adds whatever initramfs a loader
 //!   hands it to the embedded one, Secure Boot or not;
+//! - nothing read from the ESP is ever signed: anyone holding the machine can write it. The kernel
+//!   comes from the root filesystem; the mkinitcpio post hook copies each initramfs into a
+//!   root-only store the moment it is generated, and images are built from that copy only;
 //! - a new image is built and signed beside the old one, verified, flushed, then renamed over it:
 //!   any failure leaves the previous image in place;
 //! - the keys are enrolled last, when everything the firmware will be asked to start is signed;
@@ -139,13 +142,20 @@ impl Image {
         format!("{ESP_DIR}/{}", self.file())
     }
 
-    fn linux(&self) -> String {
-        format!("/boot/vmlinuz-{}", self.kernel)
-    }
-
     fn initramfs(&self) -> String {
         let suffix = if self.fallback { "-fallback" } else { "" };
         format!("/boot/initramfs-{}{suffix}.img", self.kernel)
+    }
+
+    /// The root-only copy images are built from.
+    fn trusted(&self) -> String {
+        let suffix = if self.fallback { "-fallback" } else { "" };
+        format!("{MANIFESTS}/initramfs-{}{suffix}.img", self.kernel)
+    }
+
+    /// Kernel release the stored initramfs was generated for.
+    fn trusted_release(&self) -> String {
+        format!("{}.release", self.trusted())
     }
 
     fn title(&self) -> String {
@@ -174,17 +184,44 @@ fn manifest_path(name: &str) -> String {
     format!("{MANIFESTS}/{name}.sha256")
 }
 
+/// The installed release (modules directory) of `kernel`, whose `vmlinuz` is on the root filesystem.
+fn release(sys: &dyn System, kernel: &str) -> Option<String> {
+    sys.list_dir("/usr/lib/modules").into_iter().find(|d| {
+        sys.read(&format!("/usr/lib/modules/{d}/pkgbase"))
+            .is_some_and(|p| p.trim() == kernel)
+    })
+}
+
+fn vmlinuz(release: &str) -> String {
+    format!("/usr/lib/modules/{release}/vmlinuz")
+}
+
+/// The release the stored initramfs fits, only when it is the installed one.
+fn matching_release(sys: &dyn System, image: &Image) -> Option<String> {
+    let installed = release(sys, &image.kernel)?;
+    let stored = sys.read(&image.trusted_release())?;
+    (sys.exists(&image.trusted()) && stored.trim() == installed).then_some(installed)
+}
+
+/// Copy a freshly generated initramfs into the root-only store. Only the mkinitcpio post hook may
+/// call this: at any later time the file on the ESP could be anybody's.
+fn take_initramfs(sys: &dyn System, image: &Image) -> Result<(), String> {
+    let installed =
+        release(sys, &image.kernel).ok_or(format!("no installed modules for {}", image.kernel))?;
+    // root only: an initramfs can hold key material
+    must(sys, "install", &["-d", "-m", "700", MANIFESTS])?;
+    let tmp = format!("{}.tmp", image.trusted());
+    must(sys, "install", &["-m600", &image.initramfs(), &tmp])?;
+    must(sys, "mv", &["-f", "--", &tmp, &image.trusted()])?;
+    sys.write(&image.trusted_release(), &format!("{installed}\n"))
+}
+
 /// What the manifest of an up-to-date image holds: its inputs and the signed file itself.
 fn fingerprint(sys: &dyn System, image: &Image) -> Option<String> {
+    let kernel = vmlinuz(&release(sys, &image.kernel)?);
     digest(
         sys,
-        &[
-            &image.linux(),
-            &image.initramfs(),
-            CMDLINE,
-            STUB,
-            &image.path(),
-        ],
+        &[&kernel, &image.trusted(), CMDLINE, STUB, &image.path()],
     )
 }
 
@@ -195,6 +232,9 @@ fn stale(sys: &dyn System, image: &Image) -> Option<&'static str> {
     }
     if !signed(sys, &image.path()) {
         return Some("not signed with this machine's key");
+    }
+    if matching_release(sys, image).is_none() {
+        return Some("no initramfs from mkinitcpio for the installed kernel");
     }
     let recorded = sys.read(&manifest_path(&image.file()));
     (recorded.is_none() || recorded != fingerprint(sys, image))
@@ -214,9 +254,14 @@ fn sign(sys: &dyn System, from: &str, to: &str) -> Result<(), String> {
 }
 
 fn build(sys: &dyn System, image: &Image) -> Result<(), String> {
+    let installed = matching_release(sys, image).ok_or(format!(
+        "{}: no initramfs for the installed {} kernel; run: sudo mkinitcpio -P",
+        image.file(),
+        image.kernel
+    ))?;
     // a private directory: an initramfs can hold key material
-    must(sys, "install", &["-d", "-m", "700", WORK])?;
-    must(sys, "mkdir", &["-p", ESP_DIR, MANIFESTS])?;
+    must(sys, "install", &["-d", "-m", "700", WORK, MANIFESTS])?;
+    must(sys, "mkdir", &["-p", ESP_DIR])?;
     let release = format!("{WORK}/os-release");
     sys.write(
         &release,
@@ -232,8 +277,8 @@ fn build(sys: &dyn System, image: &Image) -> Result<(), String> {
         "ukify",
         &[
             "build",
-            &format!("--linux={}", image.linux()),
-            &format!("--initrd={}", image.initramfs()),
+            &format!("--linux={}", vmlinuz(&installed)),
+            &format!("--initrd={}", image.trusted()),
             &format!("--cmdline=@{CMDLINE}"),
             &format!("--os-release=@{release}"),
             &format!("--output={unsigned}"),
@@ -262,20 +307,13 @@ fn signed_bare_kernels(sys: &dyn System, kernels: &[Kernel]) -> Vec<String> {
 }
 
 fn restore_kernel(sys: &dyn System, kernel: &str) -> Result<(), String> {
-    let dir = sys
-        .list_dir("/usr/lib/modules")
-        .into_iter()
-        .find(|d| {
-            sys.read(&format!("/usr/lib/modules/{d}/pkgbase"))
-                .is_some_and(|p| p.trim() == kernel)
-        })
-        .ok_or(format!("no installed modules for {kernel}"))?;
+    let installed = release(sys, kernel).ok_or(format!("no installed modules for {kernel}"))?;
     must(
         sys,
         "install",
         &[
             "-m644",
-            &format!("/usr/lib/modules/{dir}/vmlinuz"),
+            &vmlinuz(&installed),
             &format!("/boot/vmlinuz-{kernel}"),
         ],
     )
@@ -420,6 +458,11 @@ pub fn sync(sys: &dyn System, initramfs: Option<&str>, apply: bool) -> Result<Ve
             mask(sys)?;
         }
     }
+    if initramfs.is_some() && apply {
+        for image in &wanted {
+            take_initramfs(sys, image)?;
+        }
+    }
     changes.extend(sync_images(sys, &wanted, apply)?);
     let mut s = settings(sys);
     if initramfs.is_none() && !kernels.iter().any(|k| k.name == s.default) {
@@ -465,8 +508,12 @@ pub fn sync(sys: &dyn System, initramfs: Option<&str>, apply: bool) -> Result<Ve
         changes.push(format!("remove {file}"));
         if apply {
             sys.remove(&format!("{ESP_DIR}/{file}"))?;
-            if sys.exists(&manifest_path(&file)) {
-                sys.remove(&manifest_path(&file))?;
+            let stem = file.trim_start_matches("samurai-").trim_end_matches(".efi");
+            let stored = format!("{MANIFESTS}/initramfs-{stem}.img");
+            for path in [manifest_path(&file), format!("{stored}.release"), stored] {
+                if sys.exists(&path) {
+                    sys.remove(&path)?;
+                }
             }
         }
     }
@@ -593,8 +640,11 @@ fn current_boot(sys: &dyn System) -> Result<(String, u32, Vec<String>), String> 
         let cmdline = sys.read(CMDLINE).ok_or(format!("cannot read {CMDLINE}"))?;
         return Ok((cmdline.trim().into(), settings(sys).timeout, Vec::new()));
     }
-    if !sys.exists(boot::LIMINE_CONF) && !sys.exists(boot::SD_LOADER) {
-        return Err("only Limine and systemd-boot installs can be set up (no configuration of either found)".into());
+    if !sys.exists(boot::LIMINE_CONF) {
+        return Err(format!(
+            "only Limine installs can be set up ({} not found)",
+            boot::LIMINE_CONF
+        ));
     }
     let state = boot::settings::state(sys)?;
     let cmdline = state
@@ -618,7 +668,11 @@ fn file_size(sys: &dyn System, path: &str) -> u64 {
 fn enough_space(sys: &dyn System, wanted: &[Image]) -> Result<(), String> {
     let sizes: Vec<u64> = wanted
         .iter()
-        .map(|i| file_size(sys, &i.linux()) + file_size(sys, &i.initramfs()) + (1 << 20))
+        .map(|i| {
+            file_size(sys, &format!("/boot/vmlinuz-{}", i.kernel))
+                + file_size(sys, &i.initramfs())
+                + (1 << 20)
+        })
         .collect();
     // every image, the default and last good copies, and one more while a file is being replaced
     let need = sizes.iter().sum::<u64>() + 3 * sizes.iter().max().copied().unwrap_or(0);
@@ -672,8 +726,9 @@ pub fn plan(sys: &dyn System) -> Result<Plan, String> {
         .unwrap_or_else(|| kernels[0].name.clone());
     let mut preview = vec![
         "Create this machine's own Secure Boot keys (root only, in /var/lib/sbctl).".to_string(),
+        "Generate every initramfs again (mkinitcpio -P): nothing already on the boot partition is signed.".into(),
         format!(
-            "Build and sign one image per kernel ({}) from the kernel, initramfs and this command line: {cmdline}",
+            "Build and sign one image per kernel ({}) from the kernel, initramfs and this command line (check it: it comes from the boot partition): {cmdline}",
             wanted.iter().map(Image::file).collect::<Vec<_>>().join(", ")
         ),
         "Replace Limine: the firmware starts the signed images itself, with no boot menu in between. Other kernels are in the firmware boot menu; the Limine menu is kept aside.".into(),
@@ -710,6 +765,8 @@ fn prepare(sys: &dyn System, plan: &Plan) -> Result<(), String> {
     for k in signed_bare_kernels(sys, &kernels) {
         restore_kernel(sys, &k)?;
     }
+    // the post hook takes each initramfs as it is written and signs its image
+    must(sys, "mkinitcpio", &["-P"])?;
     let wanted = images(&kernels);
     sync_images(sys, &wanted, true)?;
     let default = wanted
@@ -903,13 +960,6 @@ pub fn setup(sys: &dyn System, plan: &Plan) -> Result<Vec<String>, String> {
     }
     set_aside(sys, boot::LIMINE_CONF)?;
     set_aside(sys, LIMINE_ESP_COPY)?;
-    set_aside(sys, boot::SD_LOADER)?;
-    // systemd-boot installs: their entries start the bare kernel, which the firmware now refuses
-    for f in sys.list_dir(boot::SD_ENTRIES) {
-        if f.starts_with("samurai-") && f.ends_with(".conf") {
-            set_aside(sys, &format!("{}/{f}", boot::SD_ENTRIES))?;
-        }
-    }
     must(sys, "sync", &[])?;
     must(sys, "sbctl", &["enroll-keys", "--microsoft"])?;
     if efi_flag(sys, SETUPMODE_VAR) == Some(true) {
@@ -946,7 +996,7 @@ pub fn remove(sys: &dyn System, apply: bool) -> Result<Vec<String>, String> {
     let aside = format!("{}{ASIDE}", boot::LIMINE_CONF);
     let limine = sys
         .read(&aside)
-        .ok_or("no saved Limine menu: this install keeps the systemd-boot it has now")?;
+        .ok_or(format!("the saved Limine menu {aside} is missing"))?;
     if !sys.exists(LIMINE_BINARY) {
         return Err("the limine package is missing: sudo pacman -S limine".into());
     }

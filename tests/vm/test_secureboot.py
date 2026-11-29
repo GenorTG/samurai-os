@@ -280,6 +280,25 @@ def _phase_tamper(g: Guest) -> None:
     assert not used and any(m in log for m in REFUSED), log[-1500:]
     g.run("rm -rf /boot/EFI/test")
 
+    _step("tampered kernel and initramfs on the ESP are never signed")
+    old = g.run(f"sha256sum {UKI}")
+    g.run("echo TAMPERED >> /boot/initramfs-linux.img; echo TAMPERED >> /boot/vmlinuz-linux; sync")
+    g.run("samurai security secureboot sync")
+    assert g.run(f"sha256sum {UKI}") == old, "files changed on the ESP re-signed the image"
+    # force a rebuild: it must come from the root filesystem and the root-only copy
+    g.run("samurai boot set param add sbtest2=1", timeout=600)
+    assert g.run(f"sha256sum {UKI}") != old
+    script = ("import pefile,sys; p=pefile.PE(sys.argv[1]); "
+              "d={s.Name.rstrip(b'\\0'):s.get_data()[:s.Misc_VirtualSize] for s in p.sections}; "
+              "k=open(sys.argv[2],'rb').read(); i=open(sys.argv[3],'rb').read(); "
+              "sys.exit(0 if d[b'.linux']==k and d[b'.initrd']==i and b'TAMPERED' not in d[b'.initrd'][-64:] else 1)")
+    g.run(f"python3 -I -c \"{script}\" {UKI} /usr/lib/modules/$(pacman -Qql linux | sed -n 's|^/usr/lib/modules/\\([^/]*\\)/vmlinuz$|\\1|p')/vmlinuz "
+          "/var/lib/samurai/secureboot/initramfs-linux.img")
+    assert g.run("stat -c '%a %U' /var/lib/samurai/secureboot").split() == ["700", "root"]
+    g.run("mkinitcpio -P >/dev/null 2>&1 && pacman -S --noconfirm linux >/dev/null 2>&1", timeout=900)
+    g.reboot()
+    g.verified()
+
     _step("planted boot menus are inert: nothing on this chain reads them")
     g.run("mkdir -p /boot/loader/entries; echo not-an-initramfs > /boot/evil.img; "
           "printf 'title Evil\\nlinux /EFI/Linux/samurai-lkg.efi\\ninitrd /evil.img\\noptions init=/bin/sh sbevil=1\\n' > /boot/loader/entries/evil.conf; "

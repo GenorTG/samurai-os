@@ -14,7 +14,7 @@ other kernels and the last good image are entries in the firmware boot menu.
 3. `systemctl reboot --firmware-setup`, turn Secure Boot on (some firmware already did).
 4. `sudo samurai security secureboot status` must say `on: the firmware verifies ...`.
 
-Setup refuses: not in setup mode; GRUB or rEFInd; Limine entries Samurai did not write; sbctl told to
+Setup refuses: not in setup mode; any boot loader but Limine; Limine entries Samurai did not write; sbctl told to
 sign a bare kernel; too little space on `/boot`. Keys are enrolled as the last step: stopped earlier,
 the machine boots as before or through the new signed image with Secure Boot not yet enforced; run
 `setup` again.
@@ -22,12 +22,16 @@ the machine boots as before or through the new signed image with Secure Boot not
 ## What is kept signed, and by what
 | Change | Runs |
 |--------|------|
-| kernel install/update, any `mkinitcpio` run (also by hand) | `/usr/lib/initcpio/post/samurai-secureboot` signs that image |
+| kernel install/update, any `mkinitcpio` run (also by hand) | `/usr/lib/initcpio/post/samurai-secureboot` copies the new initramfs to the root-only `/var/lib/samurai/secureboot/` and signs that image |
 | kernel removal, systemd update | `96-samurai-secureboot.hook` (`secureboot sync`) |
 | `samurai boot sync/set/default`, `samurai kernel ...` | the same sync (parameters: `/etc/kernel/cmdline`; timeout: the firmware's) |
 | `samurai snap rollback`, `samurai rescue rollback` | carry the keys into the restored root, rebuild, sign |
 | `samurai rescue bootloader` | signs the images again with the target's keys and restores the default boot file |
 | successful boot | `samurai-secureboot-bless.service` copies the booted image to `samurai-lkg.efi` |
+
+Nothing read from `/boot` is signed later: the kernel comes from `/usr/lib/modules`, the initramfs
+from that copy. Editing files on the ESP therefore never reaches a signed image; when the stored copy
+does not fit the installed kernel, `sync` keeps the old image and asks for `sudo mkinitcpio -P`.
 
 Checks: `samurai security secureboot verify`, `samurai health` (`boot.secureboot`, `boot.entries`),
 `samurai security status` (pass only when the images were verified; needs root).
