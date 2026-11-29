@@ -26,6 +26,8 @@ use crate::health::system::System;
 use crate::health::{Issue, Outcome};
 
 pub const PACKAGE: &str = "samurai-gpu-unlock";
+/// Built locally by `samurai-gpu-unlock-build` (ADR-0008): never published, never in the repo.
+const BUILT_PACKAGES: [&str; 2] = ["gpu-unlock-dkms", "gpu-unlock-firmware"];
 pub const PARAM_KEY: &str = "gpu_unlock.targets";
 const SECUREBOOT_VAR: &str =
     "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
@@ -545,6 +547,7 @@ impl Card {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub package_installed: bool,
+    pub built: bool,
     pub module_loaded: bool,
     pub secure_boot: Option<bool>,
     pub nvidia_managed: bool,
@@ -585,6 +588,17 @@ fn package_installed(sys: &dyn System) -> bool {
     plan::installed_packages(sys).is_ok_and(|p| p.iter().any(|n| n == PACKAGE))
 }
 
+/// `gpu-unlock-dkms`/`gpu-unlock-firmware`: built once, locally, by
+/// `samurai-gpu-unlock-build` (never published: ADR-0008).
+fn built(sys: &dyn System) -> bool {
+    let Ok(installed) = plan::installed_packages(sys) else {
+        return false;
+    };
+    BUILT_PACKAGES
+        .iter()
+        .all(|p| installed.iter().any(|n| n == p))
+}
+
 fn nvidia_managed(sys: &dyn System) -> bool {
     let Ok(installed) = plan::installed_packages(sys) else {
         return false;
@@ -617,6 +631,7 @@ pub fn status(sys: &dyn System) -> Result<Status, String> {
     let boot_editable = boot::settings::state(sys).is_ok_and(|s| s.loader != "GRUB");
     Ok(Status {
         package_installed: package_installed(sys),
+        built: built(sys),
         module_loaded: sys.exists("/sys/module/gpu_unlock"),
         secure_boot: secure_boot_on(sys),
         nvidia_managed: nvidia_managed(sys),
@@ -641,6 +656,12 @@ pub fn plan_enable(status: &Status, want: &[String]) -> EnablePlan {
         refusals.push(format!(
             "{PACKAGE} is not installed: sudo pacman -S {PACKAGE}"
         ));
+    } else if !status.built {
+        refusals.push(
+            "gpu-unlock-dkms/gpu-unlock-firmware are not built yet (ADR-0008: built locally, \
+             never published): sudo samurai-gpu-unlock-build"
+                .into(),
+        );
     }
     if !status.boot_editable {
         refusals.push("the boot menu is GRUB, which samurai boot does not edit yet: add gpu_unlock.targets= to GRUB_CMDLINE_LINUX_DEFAULT by hand".into());
@@ -800,16 +821,17 @@ pub fn render_status_json(s: &Status) -> String {
         None => "null",
     };
     format!(
-        "{{\"schema\":1,\"package_installed\":{},\"module_loaded\":{},\"secure_boot\":{sb},\"nvidia_managed\":{},\"boot_editable\":{},\"any_compatible\":{},\"cards\":[{}]}}\n",
-        s.package_installed, s.module_loaded, s.nvidia_managed, s.boot_editable, s.any_compatible(), cards.join(",")
+        "{{\"schema\":1,\"package_installed\":{},\"built\":{},\"module_loaded\":{},\"secure_boot\":{sb},\"nvidia_managed\":{},\"boot_editable\":{},\"any_compatible\":{},\"cards\":[{}]}}\n",
+        s.package_installed, s.built, s.module_loaded, s.nvidia_managed, s.boot_editable, s.any_compatible(), cards.join(",")
     )
 }
 
 pub fn render_status_text(s: &Status) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "package: {}\nnvidia driver managed by samurai: {}\nboot parameters editable: {}\nSecure Boot: {}\n",
+        "package: {}\nbuilt locally (ADR-0008): {}\nnvidia driver managed by samurai: {}\nboot parameters editable: {}\nSecure Boot: {}\n",
         if s.package_installed { "installed" } else { "not installed" },
+        s.built,
         s.nvidia_managed,
         s.boot_editable,
         match s.secure_boot { Some(true) => "on", Some(false) => "off", None => "not UEFI" },
@@ -876,6 +898,9 @@ pub fn health(sys: &dyn System) -> Outcome {
     };
     if !st.package_installed {
         return Outcome::Skipped(format!("{PACKAGE} is not installed"));
+    }
+    if !st.built {
+        return Outcome::Skipped("gpu-unlock-dkms/gpu-unlock-firmware are not built yet".into());
     }
     let targets = st.targets();
     if targets.is_empty() {

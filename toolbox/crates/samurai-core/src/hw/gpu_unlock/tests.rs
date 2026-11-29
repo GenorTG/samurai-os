@@ -161,10 +161,21 @@ fn enable_refuses_an_explicitly_named_unsupported_card_without_touching_others()
 }
 
 #[test]
+fn enable_refuses_when_the_package_is_installed_but_not_yet_built() {
+    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", false);
+    let st = status(&sys).unwrap();
+    let plan = plan_enable(&st, &[]);
+    assert!(plan
+        .refusals
+        .iter()
+        .any(|r| r.contains("samurai-gpu-unlock-build")));
+}
+
+#[test]
 fn enable_targets_every_compatible_card_by_default_never_all() {
     let sys = machine(
         &[GPU_3090, GPU_1070],
-        "samurai-gpu-unlock\nnvidia-utils\n",
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
         false,
     );
     let st = status(&sys).unwrap();
@@ -176,9 +187,13 @@ fn enable_targets_every_compatible_card_by_default_never_all() {
 
 #[test]
 fn enable_explains_secure_boot_without_refusing() {
-    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", false)
-        .file("/sys/firmware/efi", "")
-        .file(SECUREBOOT_VAR, "\0\0\0\0\u{1}");
+    let sys = machine(
+        &[GPU_3090],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        false,
+    )
+    .file("/sys/firmware/efi", "")
+    .file(SECUREBOOT_VAR, "\0\0\0\0\u{1}");
     let st = status(&sys).unwrap();
     assert_eq!(st.secure_boot, Some(true));
     let plan = plan_enable(&st, &[]);
@@ -188,7 +203,11 @@ fn enable_explains_secure_boot_without_refusing() {
 
 #[test]
 fn apply_enable_writes_the_exact_target_list_never_all() {
-    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", false);
+    let sys = machine(
+        &[GPU_3090],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        false,
+    );
     apply_enable(&sys, &["0000:01:00.0".to_string()]).unwrap();
     let (_, new) = sys
         .writes()
@@ -201,7 +220,11 @@ fn apply_enable_writes_the_exact_target_list_never_all() {
 
 #[test]
 fn apply_disable_removes_the_parameter_cleanly() {
-    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", true);
+    let sys = machine(
+        &[GPU_3090],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        true,
+    );
     apply_disable(&sys).unwrap();
     let (_, new) = sys
         .writes()
@@ -219,13 +242,27 @@ fn health_skips_when_not_installed() {
 
 #[test]
 fn health_skips_when_disabled() {
-    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", false);
+    let sys = machine(
+        &[GPU_3090],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        false,
+    );
+    assert!(matches!(health(&sys), Outcome::Skipped(_)));
+}
+
+#[test]
+fn health_skips_when_the_package_is_installed_but_not_yet_built() {
+    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", true);
     assert!(matches!(health(&sys), Outcome::Skipped(_)));
 }
 
 #[test]
 fn health_flags_a_target_that_never_loaded() {
-    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", true);
+    let sys = machine(
+        &[GPU_3090],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        true,
+    );
     match health(&sys) {
         Outcome::Issue(i) => assert!(i.summary.contains("module is not loaded")),
         other => panic!("{other:?}"),
@@ -234,25 +271,33 @@ fn health_flags_a_target_that_never_loaded() {
 
 #[test]
 fn health_is_ok_when_the_kernel_log_confirms_every_target() {
-    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", true)
-        .file("/sys/module/gpu_unlock", "")
-        .cmd(
-            "journalctl -k -b --no-pager -g gpu_unlock",
-            0,
-            "pci 0000:01:00.0: gpu_unlock: unlocked\n",
-        );
+    let sys = machine(
+        &[GPU_3090],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        true,
+    )
+    .file("/sys/module/gpu_unlock", "")
+    .cmd(
+        "journalctl -k -b --no-pager -g gpu_unlock",
+        0,
+        "pci 0000:01:00.0: gpu_unlock: unlocked\n",
+    );
     assert_eq!(health(&sys), Outcome::Ok);
 }
 
 #[test]
 fn health_flags_a_target_the_kernel_log_never_confirmed() {
-    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", true)
-        .file("/sys/module/gpu_unlock", "")
-        .cmd(
-            "journalctl -k -b --no-pager -g gpu_unlock",
-            0,
-            "pci 0000:01:00.0: gpu_unlock: unlock failed (-19)\n",
-        );
+    let sys = machine(
+        &[GPU_3090],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        true,
+    )
+    .file("/sys/module/gpu_unlock", "")
+    .cmd(
+        "journalctl -k -b --no-pager -g gpu_unlock",
+        0,
+        "pci 0000:01:00.0: gpu_unlock: unlock failed (-19)\n",
+    );
     match health(&sys) {
         Outcome::Issue(i) => assert!(i.evidence.contains(&"0000:01:00.0".to_string())),
         other => panic!("{other:?}"),

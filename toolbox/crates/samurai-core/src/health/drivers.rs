@@ -245,7 +245,11 @@ mod tests {
             let o = driver_family(&card(name, installed));
             assert_eq!(is_issue(&o), bad, "{name} with {installed}: {o:?}");
         }
-        let hand = driver_family(&card("GA102 [RTX 3090]", "gpu-unlock-dkms"));
+        // gpu-unlock-dkms (spec 07) is a pre-driver helper, not an NVIDIA driver: a card with
+        // only it installed still has no real driver and must be flagged, not skipped.
+        let unhelped = driver_family(&card("GA102 [RTX 3090]", "gpu-unlock-dkms"));
+        assert!(is_issue(&unhelped), "{unhelped:?}");
+        let hand = driver_family(&card("GA102 [RTX 3090]", "nvidia-dkms"));
         assert!(matches!(hand, Outcome::Skipped(_)), "{hand:?}");
         let none = driver_family(&Fake::default());
         assert!(matches!(none, Outcome::Skipped(_)), "{none:?}");

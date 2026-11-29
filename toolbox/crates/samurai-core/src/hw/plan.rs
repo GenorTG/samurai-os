@@ -10,7 +10,7 @@ use super::profiles::{self, Offer, Profile};
 pub enum Branch {
     Open,
     Legacy580,
-    /// A provider we do not manage (470xx, closed, beta, gpu-unlock, ...).
+    /// A provider we do not manage (470xx, closed, beta, ...).
     Foreign,
 }
 
@@ -25,6 +25,11 @@ impl Branch {
 }
 
 /// The branch of an NVIDIA **kernel module** package; `None` for everything else.
+///
+/// `gpu-unlock-dkms` (spec 07, `hw::gpu_unlock`) is **not** classified here: it is a pre-driver
+/// helper that loads before `nvidia` and never binds a card itself (upstream `main.c`:
+/// `pci_dev_lock`/FLR then exit, no `probe`), so it coexists with whichever branch is installed
+/// instead of competing with it.
 pub fn module_branch(pkg: &str) -> Option<Branch> {
     // `linux-firmware-nvidia` is firmware, not a module
     let kernel_module = pkg.starts_with("linux") && !pkg.starts_with("linux-firmware");
@@ -47,7 +52,6 @@ pub fn module_branch(pkg: &str) -> Option<Branch> {
                 | "nvidia-open-beta"
                 | "nvidia-open-beta-dkms"
                 | "nvidia-open-git"
-                | "gpu-unlock-dkms"
         ) || (pkg.starts_with("nvidia-") && pkg.contains("xx") && pkg.ends_with("xx-dkms"))
             || (kernel_module && (pkg.ends_with("-nvidia") || pkg.contains("-nvidia-")));
     foreign.then_some(Branch::Foreign)
