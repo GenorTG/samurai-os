@@ -29,6 +29,8 @@ from vm import VM, WORK
 ESP = "/boot/EFI/Linux"
 UKI = f"{ESP}/samurai-linux.efi"
 SB_VAR = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+DEFAULT = "/boot/EFI/BOOT/BOOTX64.EFI"
+LKG = f"{ESP}/samurai-lkg.efi"
 REFUSED = ("Access denied", "Access Denied", "Security Violation")
 
 
@@ -65,6 +67,17 @@ class Guest:
 
     def enforced(self) -> bool:
         return self.run(f"od -An -tu1 -j4 {SB_VAR}").split() == ["1"]
+
+    def entry(self, label: str) -> str:
+        """Number of the firmware boot entry labelled exactly `label`."""
+        out = self.run("efibootmgr")
+        found = [line.split()[0][4:8] for line in out.splitlines()
+                 if line.startswith("Boot0") and line.split("\t")[0].split(" ", 1)[1].strip() == label]
+        assert len(found) == 1, f"{label}: {found}\n{out}"
+        return found[0]
+
+    def current(self) -> str:
+        return self.run("efibootmgr | sed -n 's/^BootCurrent: //p'").strip()
 
     def verified(self) -> None:
         self.run("samurai security secureboot verify")
@@ -155,8 +168,14 @@ def _phase_setup(g: Guest, files: list[pathlib.Path]) -> None:
     g.run("samurai security secureboot verify")
     assert g.run("find /var/lib/sbctl/keys -perm /077 | wc -l").strip() == "0", "keys readable by others"
     g.run("runuser -u samurai -- cat /var/lib/sbctl/keys/db/db.key >/dev/null 2>&1 && exit 1 || true")
-    g.run("test ! -e /boot/limine/limine.conf && ls -l /boot/EFI/Linux /boot/loader && efibootmgr")
-    assert "Samurai OS (last good image)" in g.run("efibootmgr")
+    g.run(f"test ! -e /boot/limine/limine.conf && ls -l {ESP} && cmp {ESP}/samurai-linux.efi {DEFAULT}")
+    g.entry("Samurai OS (last good image)")
+    g.entry("Samurai OS (linux)")
+    # nothing on the ESP carries our signature except whole kernel images
+    out = g.run("find /boot -iname '*.efi' | while read -r f; do sbverify --cert /var/lib/sbctl/keys/db/db.pem \"$f\" "
+                ">/dev/null 2>&1 && echo \"SIGNED $f\"; done")
+    signed = [line.split(" ", 1)[1] for line in out.splitlines() if line.startswith("SIGNED ")]
+    assert signed and all(f == DEFAULT or f.startswith(f"{ESP}/samurai-") for f in signed), signed
 
     _step("first boot with Secure Boot enforced")
     g.reboot()
@@ -165,7 +184,8 @@ def _phase_setup(g: Guest, files: list[pathlib.Path]) -> None:
     assert "on: the firmware verifies" in out, out
     status = {i["id"]: i for i in json.loads(g.run("samurai security status --json", ok=False).strip())["items"]}
     assert status["boot.secureboot"]["status"] == "pass", status["boot.secureboot"]
-    g.run("bootctl status 2>/dev/null | grep -E 'Secure Boot|Current Entry|Product'")
+    assert g.current() == g.entry("Samurai OS"), "not booted through the primary firmware entry"
+    g.run("bootctl status 2>/dev/null | grep -E 'Secure Boot|Product'", ok=False)
     g.run("grep -c . /proc/cmdline; cat /proc/cmdline; systemctl --failed --no-legend")
     g.run("journalctl -b -u samurai-secureboot-bless --no-pager | tail -5")
     assert "samurai-secureboot-bless" not in g.run("systemctl --failed --no-legend")
@@ -173,13 +193,18 @@ def _phase_setup(g: Guest, files: list[pathlib.Path]) -> None:
     out = g.run("runuser -u samurai -- samurai security secureboot status")
     assert "needs root" in out, out
     out = g.run("runuser -u samurai -- samurai diag info | grep -A3 -i 'bootloader config'", ok=False)
-    assert "can only be read by root" in out or "loader.conf" in out, out
+    assert "can only be read by root" in out, out
 
 
 def _phase_updates(g: Guest) -> None:
     _step("kernel install: a second kernel gets its own signed image")
     g.run("samurai kernel install linux-lts --yes >/tmp/k.log 2>&1 || { tail -40 /tmp/k.log; false; }", timeout=900)
     g.run(f"ls -l {ESP}; samurai security secureboot verify; test -s {ESP}/samurai-linux-lts.efi")
+    # the firmware boot menu offers the other kernel without changing the default
+    g.run(f"efibootmgr -q --bootnext {g.entry('Samurai OS (linux-lts)')}")
+    g.reboot()
+    g.verified()
+    assert "lts" in g.run("uname -r")
     g.run("samurai kernel default linux-lts")
     g.reboot()
     g.verified()
@@ -197,12 +222,14 @@ def _phase_updates(g: Guest) -> None:
     assert "lts" not in g.run("uname -r")
     g.run("samurai kernel remove linux-lts >/tmp/k.log 2>&1 || { tail -40 /tmp/k.log; false; }", timeout=900)
     g.run(f"test ! -e {ESP}/samurai-linux-lts.efi && samurai security secureboot verify")
+    assert "linux-lts" not in g.run("efibootmgr")
 
     _step("hand-run mkinitcpio re-signs; no bare kernel is ever signed")
     old = g.run(f"sha256sum {UKI}")
     g.run("date +%N > /etc/sb-update-marker && mkinitcpio -P >/tmp/mk.log 2>&1 || { tail -40 /tmp/mk.log; false; }; "
           "grep -iE 'post hook|samurai|sign' /tmp/mk.log | tail -12", timeout=600)
     assert g.run(f"sha256sum {UKI}") != old, "mkinitcpio did not re-sign the image"
+    g.run(f"cmp {UKI} {DEFAULT}")
     g.run("sbverify --cert /var/lib/sbctl/keys/db/db.pem /boot/vmlinuz-linux && exit 1 || true")
     g.run("samurai security secureboot verify")
     g.reboot()
@@ -211,6 +238,8 @@ def _phase_updates(g: Guest) -> None:
     _step("kernel parameter through samurai boot set")
     g.run("samurai boot set param add sbtest=1 && samurai boot set timeout 2 && samurai boot get --json")
     g.run("samurai boot sync --check")
+    # checked before the restart: OVMF rewrites its own timeout at every boot
+    assert "Timeout: 2 seconds" in g.run("efibootmgr")
     g.reboot()
     g.verified()
     assert "sbtest=1" in g.run("cat /proc/cmdline")
@@ -251,37 +280,45 @@ def _phase_tamper(g: Guest) -> None:
     assert not used and any(m in log for m in REFUSED), log[-1500:]
     g.run("rm -rf /boot/EFI/test")
 
-    _step("tampered menu: a foreign initrd and options on a signed image are ignored")
-    g.run("cp /boot/loader/loader.conf /root/loader.conf.good; mkdir -p /boot/loader/entries; "
-          "echo not-an-initramfs > /boot/evil.img; "
+    _step("planted boot menus are inert: nothing on this chain reads them")
+    g.run("mkdir -p /boot/loader/entries; echo not-an-initramfs > /boot/evil.img; "
           "printf 'title Evil\\nlinux /EFI/Linux/samurai-lkg.efi\\ninitrd /evil.img\\noptions init=/bin/sh sbevil=1\\n' > /boot/loader/entries/evil.conf; "
-          "printf 'timeout 1\\ndefault evil.conf\\neditor yes\\n' > /boot/loader/loader.conf")
+          "printf 'default evil.conf\\n' > /boot/loader/loader.conf; "
+          "printf 'timeout: 0\\n/Evil\\n    protocol: efi\\n    path: boot():/evil.img\\n    cmdline: sbevil=1\\n' | tee /boot/limine.conf > /boot/EFI/BOOT/limine.conf")
     g.reboot()
-    assert g.enforced()
-    out = g.run("cat /proc/cmdline; od -An -c /sys/firmware/efi/efivars/LoaderEntrySelected-* | tr -d ' \\n'")
-    assert "sbevil" not in out and "init=/bin/sh" not in out, out
-    assert "evil" in out.replace("\\0", ""), f"the evil entry was not the one booted: {out}"
-    g.run("rm -f /boot/loader/entries/evil.conf /boot/evil.img; samurai security secureboot sync; samurai security secureboot verify")
+    g.verified()
+    assert "sbevil" not in g.run("cat /proc/cmdline")
+    g.run("rm -rf /boot/loader/entries/evil.conf /boot/loader/loader.conf /boot/evil.img /boot/limine.conf /boot/EFI/BOOT/limine.conf")
 
-    _step("default image corrupted on disk: health reports it, the last good image boots, sync repairs")
-    _tamper(g, UKI, UKI + ".bad", ".initrd")
-    g.run(f"mv {UKI}.bad {UKI} && sync")
+    for name, source in (("systemd-boot", "/usr/lib/systemd/boot/efi/systemd-bootx64.efi"),
+                         ("Limine", "/usr/share/limine/BOOTX64.EFI")):
+        _step(f"an unsigned {name} put in the default path is refused; the firmware starts the last good image")
+        g.run(f"cp {source} {DEFAULT} && sync")
+        log = g.reboot()
+        assert any(m in log for m in REFUSED), log[-1500:]
+        assert g.enforced() and g.current() == g.entry("Samurai OS (last good image)")
+        g.run("samurai security secureboot verify", ok=False)
+        g.run(f"samurai security secureboot sync && samurai security secureboot verify")
+
+    _step("default image corrupted: refused, last good image boots by itself, health reports, sync repairs")
+    for target in (UKI, DEFAULT):
+        _tamper(g, target, target + ".bad", ".initrd")
+        g.run(f"mv {target}.bad {target} && sync")
+    log = g.reboot()
+    assert any(m in log for m in REFUSED), log[-1500:]
+    assert g.enforced() and g.current() == g.entry("Samurai OS (last good image)")
     g.run("samurai security secureboot verify", ok=False)
     out = g.run("samurai health --id boot.secureboot", ok=False)
     assert "boot.secureboot" in out and "incomplete or out of date" in out, out
-    number = g.run("efibootmgr | sed -n 's/^Boot\\([0-9A-F]\\{4\\}\\)\\*\\? Samurai OS (last good image)\\t.*/\\1/p'").split()[0]
-    g.run(f"efibootmgr -q --bootnext {number}")
-    g.reboot()
-    assert g.enforced()
-    assert g.run("efibootmgr | sed -n 's/^BootCurrent: //p'").strip() == number
     g.run("samurai security secureboot sync && samurai security secureboot verify", timeout=600)
     g.reboot()
     g.verified()
+    assert g.current() == g.entry("Samurai OS")
 
 
 def _phase_recovery(mirror, g: Guest, disk: pathlib.Path, fw_vars: pathlib.Path) -> None:
-    _step("loader and default image destroyed: the firmware refuses to start them")
-    g.run(f"for f in /boot/EFI/BOOT/BOOTX64.EFI /boot/EFI/systemd/systemd-bootx64.efi {UKI} {ESP}/samurai-lkg.efi; do "
+    _step("every boot image destroyed: the firmware refuses them all")
+    g.run(f"for f in {DEFAULT} {UKI} {LKG}; do "
           "dd if=/dev/urandom of=$f bs=4096 seek=20 count=4 conv=notrunc status=none; done; sync")
     g.ga.close()
     g.vm.serial_read(max_wait=1.0)
@@ -340,7 +377,8 @@ def _phase_recovery(mirror, g: Guest, disk: pathlib.Path, fw_vars: pathlib.Path)
         g3.run("test -e /boot/limine/limine.conf && cat /boot/limine/limine.conf && test ! -e /etc/samurai/secureboot.conf "
                "&& test ! -e /etc/initcpio/post/sbctl && ls /boot/EFI/*")
         g3.reboot()
-        g3.run("test -z \"$(bootctl status 2>/dev/null | grep -i 'Product: systemd-boot')\" && grep sbtest=1 /proc/cmdline")
+        g3.run("grep sbtest=1 /proc/cmdline && ! ls /sys/firmware/efi/efivars/StubImageIdentifier-* "
+               "&& ! efibootmgr | grep 'Samurai OS'")
         g3.ga.close()
     finally:
         vm.stop()

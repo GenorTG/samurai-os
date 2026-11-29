@@ -57,9 +57,12 @@ fn nothing_happens_unless_managed() {
 
 #[test]
 fn a_new_image_is_signed_verified_and_only_then_renamed_over_the_old_one() {
-    let sys = managed_base();
+    let sys = managed_base().path("/boot/EFI/Linux/samurai-linux.efi");
     let done = sync(&sys, Some("/boot/initramfs-linux.img"), true).unwrap();
-    assert_eq!(done, ["sign samurai-linux.efi (missing)"]);
+    assert_eq!(
+        done,
+        ["sign samurai-linux.efi (older than the installed kernel, initramfs or command line)"]
+    );
     assert!(sys
         .writes()
         .iter()
@@ -72,8 +75,40 @@ fn a_new_image_is_signed_verified_and_only_then_renamed_over_the_old_one() {
     assert!(ukify < sign && sign < rename, "{calls:?}");
     assert!(calls[ukify].contains("--cmdline=@/etc/kernel/cmdline"));
     assert!(calls[ukify].contains("--initrd=/boot/initramfs-linux.img"));
-    // the hook of one initramfs never touches the loader
-    assert!(position(&calls, "systemd-bootx64").is_none());
+    // the lenient `cmp` says the default boot file already matches
+    assert!(position(&calls, DEFAULT_PATH).is_some_and(|i| calls[i].starts_with("cmp")));
+}
+
+#[test]
+fn rebuilding_the_default_image_moves_the_default_boot_file() {
+    let image = "/boot/EFI/Linux/samurai-linux.efi";
+    let sys = managed_base()
+        .path(image)
+        .cmd(&format!("cmp -s {image} {DEFAULT_PATH}"), 1, "");
+    let done = sync(&sys, Some("/boot/initramfs-linux.img"), true).unwrap();
+    assert!(done.iter().any(|d| d.contains("BOOTX64")), "{done:?}");
+    assert!(position(&sys.calls(), &format!("cp -- {image} {DEFAULT_PATH}.tmp")).is_some());
+}
+
+#[test]
+fn a_signed_boot_manager_is_a_problem_and_is_removed() {
+    // systemd-stub adds a loader's initramfs to the embedded one, Secure Boot or not
+    let sys = managed_base().path(BOOT_MANAGERS[0]);
+    let p = verify(&sys).unwrap();
+    assert!(p.iter().any(|p| p.contains("signed boot manager")), "{p:?}");
+    sync(&sys, None, true).unwrap();
+    assert!(sys
+        .writes()
+        .iter()
+        .any(|(p, v)| p == BOOT_MANAGERS[0] && v == "<removed>"));
+    let listed = managed_base().file(
+        SBCTL_FILES,
+        "{\"/usr/lib/systemd/boot/efi/systemd-bootx64.efi\":{}}",
+    );
+    assert!(verify(&listed)
+        .unwrap()
+        .iter()
+        .any(|p| p.contains("sbctl is set")));
 }
 
 #[test]
@@ -184,7 +219,7 @@ fn bless_copies_only_the_image_that_booted() {
         let wide: String = name.chars().flat_map(|c| [c, '\0']).collect();
         format!("\u{6}\0\0\0{wide}")
     };
-    let other = managed_base().file(LOADER_SELECTED, &utf16("auto-windows"));
+    let other = managed_base().file(BOOTED_IMAGE, &utf16("\\EFI\\Microsoft\\bootmgfw.efi"));
     assert!(bless(&other).unwrap().contains("unchanged"));
     assert!(position(&other.calls(), LAST_GOOD).is_none());
 }
@@ -251,14 +286,31 @@ fn on_is_only_a_pass_when_the_chain_was_verified() {
 }
 
 #[test]
-fn settings_loader_menu_and_firmware_listing() {
+fn settings_and_firmware_listing() {
     let s = settings(&Fake::default().file(STATE, "# x\ndefault=linux-zen\ntimeout=9\n"));
     assert_eq!((s.default.as_str(), s.timeout), ("linux-zen", 9));
-    let conf = loader_conf(&s);
-    assert!(conf.contains("default samurai-linux-zen.efi") && conf.contains("editor no"));
-    let listing = "BootCurrent: 0001\nBoot0001* Samurai OS\tHD(1)\nBoot0002  Samurai OS (last good image)\tHD(1)\nBoot0003* UEFI QEMU\tPci\n";
-    assert_eq!(boot_numbers(listing, ENTRY), ["0001"]);
-    assert_eq!(boot_numbers(listing, ENTRY_LAST_GOOD), ["0002"]);
+    let listing = "BootCurrent: 0001\nBootOrder: 0003,0001\nBoot0001* Samurai OS\tHD(1)\nBoot0002  Samurai OS (last good image)\tHD(1)\nBoot0003* UEFI QEMU\tPci\n";
+    let found: Vec<String> = boot_entries(listing)
+        .into_iter()
+        .filter(|(_, l)| ours(l))
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(found, ["0001", "0002"]);
+    assert_eq!(boot_order(listing), ["0003", "0001"]);
+    assert!(!ours("SamuraiOS") && !ours("Windows Boot Manager"));
+}
+
+#[test]
+fn another_system_the_user_put_first_stays_first() {
+    let v = |s: &str| s.split(',').map(str::to_string).collect::<Vec<_>>();
+    assert_eq!(
+        new_order(&v("0000,0001"), &v("000A,000B"), true),
+        v("000A,000B,0000,0001")
+    );
+    assert_eq!(
+        new_order(&v("0005,000A,000B,0001"), &v("000A,000B,000C"), false),
+        v("0005,000A,000B,000C,0001")
+    );
 }
 
 #[test]

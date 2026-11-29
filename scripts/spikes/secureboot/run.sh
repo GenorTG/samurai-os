@@ -17,6 +17,6 @@ for img in ${*:-*.img}; do
     rc=$?
     clean=$(sed -e 's/\x1b\[[0-9;?=]*[A-Za-z]/ /g' "$case.log" | tr -d '\000\r')
     printf '== %s rc=%s\n' "$case" "$rc"
-    grep -aoE 'SPIKE-(BOOTED|CMDLINE|SB).*|PANIC.{0,100}|Access Denied|Security Violation|Failed to (load|start|open|execute|prepare).{0,90}|Error (loading|preparing|starting|opening).{0,90}|(Blake|BLAKE|[Hh]ash).{0,60}' <<<"$clean" | sort | uniq -c | head -8
+    grep -aoE 'SPIKE-(BOOTED|CMDLINE|SB|INJECTED-FILE).*|PANIC.{0,100}|Access Denied|Security Violation|Failed to (load|start|open|execute|prepare).{0,90}|Error (loading|preparing|starting|opening).{0,90}|(Blake|BLAKE|[Hh]ash).{0,60}' <<<"$clean" | sort | uniq -c | head -8
 done
 rm -f run.img run-vars.fd

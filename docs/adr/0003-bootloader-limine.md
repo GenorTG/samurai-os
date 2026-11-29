@@ -1,8 +1,7 @@
 # ADR-0003 — Limine as the bootloader
 
 **Status:** Limine shipped. Its Secure Boot part is **superseded by ADR-0010** (2026-11-29): with
-Secure Boot set up the machine boots signed unified kernel images through systemd-boot, because a VM
-spike showed Limine hash enrolment leaves unbootable states after interrupted or hand-run updates.
+Secure Boot set up the firmware starts signed unified kernel images itself, because a VM spike showed Limine hash enrolment leaves unbootable states after interrupted or hand-run updates.
 
 ## Options
 | | GRUB + grub-btrfs (Garuda) | systemd-boot + UKIs | **Limine + limine-snapper-sync (CachyOS)** |

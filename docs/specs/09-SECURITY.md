@@ -19,7 +19,7 @@ Built: `samurai-settings-security` (kernel settings, sudo and core dump defaults
 off, Firefox policy, firewall presets, tailnet zone), `samurai security status`, `samurai firewall`
 (not `watch`), `samurai security tpm enroll|remove`, `recovery-key`, `samurai welcome`.
 Secure Boot setup is built (ADR-0010, `docs/security/secure-boot.md`; not in a release yet): signed
-unified kernel images booted by systemd-boot. Without it nothing verifies the boot files.
+unified kernel images started by the firmware. Without it nothing verifies the boot files.
 Not built: `paranoid` profile, `security profile`, vnstat and the Servers/Reverse proxy sections.
 What each default can break: `docs/security/hardening.md`.
 
@@ -35,9 +35,10 @@ What each default can break: `docs/security/hardening.md`.
 
 ## Secure Boot (opt-in, ADR-0010)
 - `samurai security secureboot setup`, only while the firmware is in setup mode: own keys →
-  signed unified kernel image per kernel and signed systemd-boot → keys enrolled **with Microsoft's**
+  signed unified kernel image per kernel, no boot manager → keys enrolled **with Microsoft's**
   (option ROMs need them) → turn Secure Boot on in the firmware.
-- Never sign a bare kernel (it would accept any initramfs); sbctl's mkinitcpio hook is masked.
+- Never sign a bare kernel or a boot manager (either lets a foreign initramfs in); sbctl's mkinitcpio
+  hook is masked.
 - Re-signed by an mkinitcpio post hook, a pacman hook and every `samurai boot` writer; the last image
   that booted is kept as a fallback.
 - Operation, recovery and limits: `docs/security/secure-boot.md`. No lockdown or module signature

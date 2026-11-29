@@ -134,7 +134,9 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - `nl.cachyos.org` stopped resolving (2026-11-28); v0.0.1.75 installs list it first with fallbacks.
   VM tests must not fail on a mirror's error line alone.
 - Secure Boot (ADR-0010): never sign a bare kernel or add `sbctl sign -s /boot/vmlinuz-*`; sbctl's
-  mkinitcpio hook does that and stays masked. Every new boot-file writer must go through
+  mkinitcpio hook does that and stays masked. Never sign a boot manager either: `systemd-stub` merges a
+  loader's `initrd` into a signed UKI even with Secure Boot on (2026-11-29, found by the VM test; a
+  tamper test must offer a NEW file, an overwritten one looked "ignored"). Every new boot-file writer must go through
   `secureboot::sync` when `/etc/samurai/secureboot.conf` exists.
 - `ci/build-repo.sh` can fail on an unchanged source-built package (`samurai-chwd`, 2026-11-29: newer
   rustc, different binary): bump its pkgrel at release time.

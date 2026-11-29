@@ -216,7 +216,7 @@ pub fn state(sys: &dyn System) -> Result<State, String> {
     }
     let (loader, timeout, params) = if secureboot::managed(sys) {
         (
-            "systemd-boot",
+            "UEFI (signed images)",
             Some(secureboot::settings(sys).timeout.to_string()),
             sys.read(secureboot::CMDLINE).map(|c| c.trim().to_string()),
         )

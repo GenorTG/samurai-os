@@ -35,6 +35,7 @@ int main(void) {
     mount("efivarfs", "/sys/firmware/efi/efivars", "efivarfs", MS_RDONLY, 0);
     printf("\nSPIKE-BOOTED initrd=" TAG "\n"); cat("SPIKE-CMDLINE", "/proc/cmdline", 0);
     cat("SPIKE-SB", "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c", 1);
+    printf("SPIKE-INJECTED-FILE %s\n", access("/injected", F_OK) == 0 ? "PRESENT" : "absent");
     fflush(stdout); sleep(1); reboot(RB_POWER_OFF); return 0;
 }
 EOC
@@ -127,4 +128,13 @@ ucase U10-broken-default-boot-counter; put U10-broken-default-boot-counter uki.e
 sign vmlinuz vmlinuz.signed
 ucase U11-signed-bare-kernel-evil-initrd; put U11-signed-bare-kernel-evil-initrd evil.conf loader/entries/evil.conf
 put U11-signed-bare-kernel-evil-initrd vmlinuz.signed vmlinuz; put U11-signed-bare-kernel-evil-initrd evil.img evil.img
+# U5 only offered a file the image also has (/init), which the embedded copy overwrites. A new file
+# shows whether the loader's initramfs is merged in: systemd-stub does that with Secure Boot on.
+mkdir -p extra && echo owned >extra/injected && (cd extra && find . | cpio -o -H newc --quiet) >extra.img
+printf 'title Extra\nlinux /EFI/other/a.efi\ninitrd /extra.img\n' >extra.conf
+ucase U12-type1-signed-uki-added-file; mmd -i /w/U12-type1-signed-uki-added-file.img ::EFI/other
+put U12-type1-signed-uki-added-file uki.efi EFI/other/a.efi; put U12-type1-signed-uki-added-file extra.conf loader/entries/extra.conf; put U12-type1-signed-uki-added-file extra.img extra.img
+# the chosen chain: the firmware starts the signed image from the default path, no boot manager
+img D1-direct-uki; put D1-direct-uki uki.efi EFI/BOOT/BOOTX64.EFI; put D1-direct-uki extra.img extra.img; put D1-direct-uki extra.conf loader/entries/extra.conf
+img D2-direct-tampered; put D2-direct-tampered uki-tampered.efi EFI/BOOT/BOOTX64.EFI
 ls /w/*.img | wc -l

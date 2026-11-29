@@ -29,7 +29,7 @@ pub const USAGE: &str = "usage: samurai security status [--json] [--online]
   --dry-run     show what would run, change nothing
 
   secureboot status  firmware state and, as root, whether every boot file verifies
-  secureboot setup   own keys (plus Microsoft's), signed boot loader and kernel images; only while
+  secureboot setup   own keys (plus Microsoft's), signed kernel images the firmware starts itself; only while
                      the firmware is in setup mode. Takes a snapshot first.
   secureboot sync    sign whatever changed (pacman and mkinitcpio hooks run this)
   secureboot verify  exit 1 when anything in the boot chain is unsigned or out of date
