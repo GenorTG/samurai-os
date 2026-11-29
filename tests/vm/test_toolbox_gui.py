@@ -25,7 +25,7 @@ import time
 
 import pytest
 
-from conftest import find_iso
+from conftest import REPO, find_iso
 from toolbox_gui import (USER, USER_ENV, Desktop, install_base, install_packages, run,
                          wait_for_plasma, write_profile)
 from vm import VM, WORK
@@ -90,11 +90,14 @@ def snapshots(d: Desktop) -> str:
     return run(d.ga, "snapper -c root list --columns number,description")
 
 
+POLICY_ACTIONS = (REPO / "toolbox/gui/data/org.samurai.toolbox.policy").read_text().count('<action id="org.samurai.')
+
+
 def test_package_installs_policy_helper_and_launcher(desktop):
     out = run(desktop.ga, "pacman -Qlq samurai-toolbox-gui; pkaction | grep -c '^org.samurai.toolbox.'; "
                           "stat -c '%U %a' /usr/lib/samurai/gui-helper; "
                           "grep -E '^(Name|Exec)=' /usr/share/applications/samurai-toolbox.desktop")
-    for must in ("/usr/bin/samurai-toolbox", "/usr/lib/samurai/gui-helper", "\n30\n", "root 755",
+    for must in ("/usr/bin/samurai-toolbox", "/usr/lib/samurai/gui-helper", f"\n{POLICY_ACTIONS}\n", "root 755",
                  "Name=Samurai Toolbox", "Exec=samurai-toolbox"):
         assert must in out, out
 
