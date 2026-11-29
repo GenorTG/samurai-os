@@ -96,6 +96,10 @@ uses the firmware boot menu, and the menu timeout is the firmware's.
   then panics is not detected: choose the last good image in the firmware boot menu.
 - Firmware that does not follow the UEFI rules (ignores boot entries, odd setup mode) is untested.
 
+The other things `systemd-stub` reads from the ESP (initrd of a loader, credentials, extension
+images, signed addons) were checked as far as the rows and rules above; this is not a full audit of
+the stub, and nobody has reviewed the implementation independently.
+
 ## Sources
 Limine `CONFIG.md` and `USAGE.md` (Secure Boot section), `systemd-stub(7)`, `systemd-boot(7)`,
 `ukify(1)`, `sbctl(8)` and the package's own hooks.

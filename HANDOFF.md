@@ -10,6 +10,10 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   `samurai-toolbox-gui` 0.1.0-3 (card on Kernels & boot). `diag info` boot line fixed.
 - Test: `SAMURAI_TEST_SB_PKGS=<ci/build-pkgs.sh dir> SAMURAI_TEST_ISO=<iso> pytest -q -s
   tests/vm/test_secureboot.py` under the VM lock (builds docker image `samurai-sb-fw` once).
+- 2026-11-29 results (commit `5bff771`): `test_secureboot` passed (18m46s, online install from the
+  v0.0.1.101 ISO), `ci/test-gui.sh`, fmt/clippy/cargo test, 450 unit tests (3 skipped) passed.
+  `ci/build-repo.sh` fails on the unchanged `samurai-chwd` (differs from the published 1.25.0-1: bump
+  its pkgrel at release); with the published-file check pointed elsewhere it builds all 22.
 - Release needs: repo first (new package depends: sbctl, sbsigntools, systemd-ukify, efibootmgr),
   then an ISO from this code (older live ISOs' `rescue bootloader` does not know the chain; the offline
   ISO closure was not built or tested with the new depends).
