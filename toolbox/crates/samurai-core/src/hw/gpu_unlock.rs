@@ -40,11 +40,15 @@ potentially unstable until validated on real hardware.
 
   status [--json]            compatible cards, their recipe source, current targets, Secure Boot
   enable [--card <addr>]... [--dry-run] [--yes] [--json]
-                             target every compatible card, or only the given PCI address(es)
-                             (repeatable). Shows the plan first; --yes applies it.
-    --card <addr>            target only this PCI address (e.g. 0000:01:00.0); repeatable
-  disable [--dry-run] [--yes]
-                             remove the kernel parameter (clean disable; does not uninstall)
+                             with no --card: target every compatible card (replaces the target
+                             list). With --card (repeatable): add that card to whatever is
+                             already targeted, so toggling one card never drops a sibling.
+                             Shows the plan first; --yes applies it.
+    --card <addr>            target this PCI address (e.g. 0000:01:00.0); repeatable
+  disable [--card <addr>]... [--dry-run] [--yes]
+                             with no --card: remove the kernel parameter entirely (clean
+                             disable; does not uninstall). With --card (repeatable): remove just
+                             that card, keeping any other targeted card.
 
 Exit codes: 0 done or nothing to do, 1 failed or refused, 2 usage error.
 ";
@@ -669,7 +673,7 @@ pub fn plan_enable(status: &Status, want: &[String]) -> EnablePlan {
     if !status.nvidia_managed {
         refusals.push("the NVIDIA driver is not one samurai manages (470xx, closed, beta, hand-installed): run samurai hw apply first".into());
     }
-    let mut targets: Vec<String> = Vec::new();
+    let mut targets: Vec<String>;
     if want.is_empty() {
         targets = status
             .cards
@@ -681,6 +685,9 @@ pub fn plan_enable(status: &Status, want: &[String]) -> EnablePlan {
             refusals.push("no NVIDIA card here has a gpu-unlock recipe".into());
         }
     } else {
+        // additive: a card already targeted stays targeted alongside the newly requested one(s),
+        // so toggling one card on a multi-GPU machine never silently drops a sibling.
+        targets = status.targets();
         for addr in want {
             match status.cards.iter().find(|c| &c.addr == addr) {
                 None => refusals.push(format!("{addr} is not an NVIDIA display card here")),
@@ -688,7 +695,8 @@ pub fn plan_enable(status: &Status, want: &[String]) -> EnablePlan {
                     "{addr} ({}) has no gpu-unlock recipe: unsupported",
                     c.label
                 )),
-                Some(c) => targets.push(c.addr.clone()),
+                Some(c) if !targets.contains(&c.addr) => targets.push(c.addr.clone()),
+                Some(_) => {}
             }
         }
     }
@@ -723,6 +731,47 @@ pub fn apply_disable(sys: &dyn System) -> Result<String, String> {
     boot::settings::set(sys, &Change::Remove(PARAM_KEY.to_string()))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisablePlan {
+    /// Targets that remain after the removal; empty means the whole parameter goes away.
+    pub remaining: Vec<String>,
+    pub refusals: Vec<String>,
+}
+
+/// What `disable` would do. `want` empty removes every target (clean disable); non-empty removes
+/// only those addresses, keeping any other targeted card untouched (per-card toggle off).
+pub fn plan_disable(status: &Status, want: &[String]) -> DisablePlan {
+    let mut refusals = Vec::new();
+    if !status.boot_editable {
+        refusals.push("the boot menu is GRUB, which samurai boot does not edit yet: remove gpu_unlock.targets= from GRUB_CMDLINE_LINUX_DEFAULT by hand".into());
+    }
+    let current = status.targets();
+    let remaining = if want.is_empty() {
+        Vec::new()
+    } else {
+        for addr in want {
+            if !current.contains(addr) {
+                refusals.push(format!("{addr} is not currently targeted"));
+            }
+        }
+        current.into_iter().filter(|a| !want.contains(a)).collect()
+    };
+    DisablePlan {
+        remaining,
+        refusals,
+    }
+}
+
+/// Applies a [`DisablePlan`]: removes the whole parameter when nothing remains, otherwise writes
+/// back the reduced target list.
+pub fn apply_disable_plan(sys: &dyn System, plan: &DisablePlan) -> Result<String, String> {
+    if plan.remaining.is_empty() {
+        apply_disable(sys)
+    } else {
+        apply_enable(sys, &plan.remaining)
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // CLI argument parsing and rendering
 
@@ -731,7 +780,7 @@ pub enum Action {
     Help,
     Status,
     Enable { cards: Vec<String>, dry_run: bool },
-    Disable { dry_run: bool },
+    Disable { cards: Vec<String>, dry_run: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -787,12 +836,7 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
             Action::Status
         }
         "enable" => Action::Enable { cards, dry_run },
-        "disable" => {
-            if !cards.is_empty() {
-                return Err("disable takes no --card".into());
-            }
-            Action::Disable { dry_run }
-        }
+        "disable" => Action::Disable { cards, dry_run },
         other => return Err(format!("unknown command: {other}")),
     };
     Ok(Options { action, json, yes })
@@ -859,6 +903,24 @@ pub fn render_status_text(s: &Status) -> String {
             ),
             (None, _) => "      no gpu-unlock recipe: unsupported\n".to_string(),
         });
+    }
+    out
+}
+
+pub fn render_disable_plan_text(p: &DisablePlan) -> String {
+    let mut out = String::new();
+    for r in &p.refusals {
+        out.push_str(&format!("refused: {r}\n"));
+    }
+    if !p.refusals.is_empty() {
+        out.push_str("Nothing will be changed.\n");
+    } else if p.remaining.is_empty() {
+        out.push_str(&format!("will remove: {PARAM_KEY}\n"));
+    } else {
+        out.push_str(&format!(
+            "will set: {PARAM_KEY}={}\n",
+            p.remaining.join(",")
+        ));
     }
     out
 }

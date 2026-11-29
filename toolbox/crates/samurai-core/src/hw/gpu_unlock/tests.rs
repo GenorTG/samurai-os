@@ -5,9 +5,11 @@ const GPU_3090: &str = r#"0000:01:00.0 "VGA compatible controller [0300]" "NVIDI
 const GPU_1070: &str = r#"0000:02:00.0 "VGA compatible controller [0300]" "NVIDIA Corporation [10de]" "GP104 [GeForce GTX 1070] [1b81]" -p00 "" """#;
 const GPU_5080: &str = r#"0000:01:00.0 "VGA compatible controller [0300]" "NVIDIA Corporation [10de]" "GB203 [GeForce RTX 5080] [2c02]" -p00 "" """#;
 const GPU_2070: &str = r#"0000:01:00.0 "VGA compatible controller [0300]" "NVIDIA Corporation [10de]" "TU104 [GeForce RTX 2070 SUPER] [1e84]" -p00 "" """#;
+const GPU_2070_SECOND: &str = r#"0000:02:00.0 "VGA compatible controller [0300]" "NVIDIA Corporation [10de]" "TU104 [GeForce RTX 2070 SUPER] [1e84]" -p00 "" """#;
 
 const LIMINE_CONF: &str = "timeout: 3\n\n/Samurai OS (linux)\n    protocol: linux\n    path: boot():/vmlinuz-linux\n    cmdline: root=UUID=a rw quiet\n    module_path: boot():/initramfs-linux.img\n";
 const LIMINE_CONF_TARGETED: &str = "timeout: 3\n\n/Samurai OS (linux)\n    protocol: linux\n    path: boot():/vmlinuz-linux\n    cmdline: root=UUID=a rw quiet gpu_unlock.targets=0000:01:00.0\n    module_path: boot():/initramfs-linux.img\n";
+const LIMINE_CONF_BOTH_TARGETED: &str = "timeout: 3\n\n/Samurai OS (linux)\n    protocol: linux\n    path: boot():/vmlinuz-linux\n    cmdline: root=UUID=a rw quiet gpu_unlock.targets=0000:01:00.0,0000:02:00.0\n    module_path: boot():/initramfs-linux.img\n";
 
 /// A machine with these cards and `pacman -Qq` output, boot menu optionally targeted already.
 fn machine(cards: &[&str], installed: &str, targeted: bool) -> Fake {
@@ -216,6 +218,62 @@ fn apply_enable_writes_the_exact_target_list_never_all() {
         .unwrap();
     assert!(new.contains("gpu_unlock.targets=0000:01:00.0"), "{new}");
     assert!(!new.contains("targets=all"));
+}
+
+#[test]
+fn enable_with_an_explicit_card_adds_to_what_is_already_targeted() {
+    let sys = machine(
+        &[GPU_3090, GPU_2070_SECOND],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        true,
+    );
+    let st = status(&sys).unwrap();
+    assert_eq!(st.targets(), vec!["0000:01:00.0".to_string()]);
+    let plan = plan_enable(&st, &["0000:02:00.0".to_string()]);
+    assert!(plan.refusals.is_empty(), "{:?}", plan.refusals);
+    let mut got = plan.targets.clone();
+    got.sort();
+    assert_eq!(
+        got,
+        vec!["0000:01:00.0".to_string(), "0000:02:00.0".to_string()]
+    );
+}
+
+#[test]
+fn disable_with_an_explicit_card_keeps_the_sibling_targeted() {
+    let sys = machine(
+        &[GPU_3090, GPU_2070_SECOND],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        true,
+    )
+    .file(boot::LIMINE_CONF, LIMINE_CONF_BOTH_TARGETED);
+    let st = status(&sys).unwrap();
+    let plan = plan_disable(&st, &["0000:02:00.0".to_string()]);
+    assert!(plan.refusals.is_empty(), "{:?}", plan.refusals);
+    assert_eq!(plan.remaining, vec!["0000:01:00.0".to_string()]);
+    apply_disable_plan(&sys, &plan).unwrap();
+    let (_, new) = sys
+        .writes()
+        .into_iter()
+        .find(|(p, _)| p == boot::LIMINE_CONF)
+        .unwrap();
+    assert!(new.contains("gpu_unlock.targets=0000:01:00.0"), "{new}");
+    assert!(!new.contains("0000:02:00.0"), "{new}");
+}
+
+#[test]
+fn disable_with_no_card_refuses_an_address_not_currently_targeted() {
+    let sys = machine(
+        &[GPU_3090],
+        "samurai-gpu-unlock\ngpu-unlock-dkms\ngpu-unlock-firmware\nnvidia-utils\n",
+        false,
+    );
+    let st = status(&sys).unwrap();
+    let plan = plan_disable(&st, &["0000:01:00.0".to_string()]);
+    assert!(plan
+        .refusals
+        .iter()
+        .any(|r| r.contains("not currently targeted")));
 }
 
 #[test]

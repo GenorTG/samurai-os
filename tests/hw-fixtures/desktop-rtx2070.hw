@@ -1,0 +1,5 @@
+# synthetic: Turing, gpu-unlock recipe source is the pinned fork (spec 07, ADR-0008)
+chassis 3
+virt none
+kernels linux-cachyos
+dev 0000:01:00.0 0300 10de 1e84 boot

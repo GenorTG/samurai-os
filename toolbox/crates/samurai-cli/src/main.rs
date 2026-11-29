@@ -746,19 +746,25 @@ fn run_hw_gpu_unlock(sys: &RealSystem, opts: hw::gpu_unlock::Options) -> ExitCod
                 Err(e) => hw_failed(&e),
             }
         }
-        Action::Disable { dry_run } => {
-            if dry_run {
-                println!("will remove: {}", hw::gpu_unlock::PARAM_KEY);
-                return ExitCode::SUCCESS;
+        Action::Disable { cards, dry_run } => {
+            let st = match hw::gpu_unlock::status(sys) {
+                Ok(st) => st,
+                Err(e) => return hw_failed(&e),
+            };
+            let plan = hw::gpu_unlock::plan_disable(&st, &cards);
+            if dry_run || !plan.refusals.is_empty() {
+                print!("{}", hw::gpu_unlock::render_disable_plan_text(&plan));
+                return ExitCode::from(u8::from(!plan.refusals.is_empty()));
             }
             if !is_root(sys) {
                 return hw_failed("disable needs root (try: sudo samurai hw gpu-unlock disable)");
             }
-            if !opts.yes && !ask("Remove the gpu-unlock kernel parameter?") {
+            print!("{}", hw::gpu_unlock::render_disable_plan_text(&plan));
+            if !opts.yes && !ask("Apply this change?") {
                 println!("declined");
                 return ExitCode::from(1);
             }
-            match hw::gpu_unlock::apply_disable(sys) {
+            match hw::gpu_unlock::apply_disable_plan(sys, &plan) {
                 Ok(msg) => {
                     println!("{msg}");
                     ExitCode::SUCCESS
