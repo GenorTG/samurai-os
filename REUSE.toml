@@ -43,6 +43,14 @@ precedence = "override"
 SPDX-FileCopyrightText = "Garuda Linux toolbox authors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# gpu-unlock fork patch (ADR-0008, docs/specs/07): a diff of Zagitta/gpu-unlock's GPL-2.0-only
+# kernel source, not original work.
+[[annotations]]
+path = ["pkgbuilds/samurai-gpu-unlock/fork-turing-tu10x.patch"]
+precedence = "override"
+SPDX-FileCopyrightText = ["Zagitta", "RakkiPoni"]
+SPDX-License-Identifier = "GPL-2.0-only"
+
 # Website fonts (SIL Open Font License 1.1); each font ships its own notice.
 [[annotations]]
 path = ["site/fonts/*.woff2", "site/fonts/*-OFL.txt"]

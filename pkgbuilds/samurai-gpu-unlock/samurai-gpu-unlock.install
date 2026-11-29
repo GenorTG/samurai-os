@@ -1,0 +1,18 @@
+# shellcheck shell=bash
+post_install() {
+    cat <<'EOF'
+==> samurai-gpu-unlock is installed but builds nothing by itself (ADR-0008: the
+==> kernel module and firmware are never published, only built on this machine).
+==> Build and install them, as an unprivileged account this script creates:
+==>   sudo samurai-gpu-unlock-build
+==> Then target your compatible card(s) and check status:
+==>   sudo samurai hw gpu-unlock enable
+==>   samurai hw gpu-unlock status
+==> Every recipe is labelled "untested, potentially unstable" until validated
+==> on real hardware. See /usr/share/doc/samurai-gpu-unlock/REVIEW.md.
+EOF
+}
+
+post_upgrade() {
+    post_install
+}

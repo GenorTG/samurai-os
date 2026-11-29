@@ -1,0 +1,29 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Spec: docs/specs/07-HARDWARE-AND-DRIVERS.md "gpu-unlock". ADR-0008. Pins and review:
+# REVIEW.md. This package ships only the pinned upstream commit reference, one reviewed Turing
+# fork patch and a builder: the kernel module, firmware and NVIDIA inputs are never fetched,
+# built or stored here, on the ISO or in any CI artifact. samurai-gpu-unlock-build does that, on
+# the target machine, as an unprivileged account it creates.
+pkgname=samurai-gpu-unlock
+pkgver=2.0.0
+pkgrel=1
+pkgdesc="Optional FP16/BF16/TF32 tensor-throughput unlock for supported NVIDIA cards (builder only, off by default)"
+arch=(any)
+url="https://github.com/GenorTG/samurai-os"
+license=('PolyForm-Noncommercial-1.0.0' 'GPL-2.0-only')
+depends=(bash git dkms base-devel python zstd openssl pciutils)
+install=samurai-gpu-unlock.install
+source=(samurai-gpu-unlock-build fork-turing-tu10x.patch REVIEW.md LICENSE)
+sha256sums=(
+    '57bec0d924768f844d83efb03fa024329e1fca0037da069610af6dcfc3236162'
+    '116840553031ef418c6bf296e93b431237e0e2bda7981109ab0dd731d0f940f5'
+    '8c4f321ea1d91e07c4a590b1aa8253ba006955229d0d2dd0127d32b64d47a738'
+    '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
+)
+
+package() {
+    install -Dm755 samurai-gpu-unlock-build "$pkgdir/usr/bin/samurai-gpu-unlock-build"
+    install -Dm644 fork-turing-tu10x.patch "$pkgdir/usr/share/samurai-gpu-unlock/fork-turing-tu10x.patch"
+    install -Dm644 REVIEW.md "$pkgdir/usr/share/doc/$pkgname/REVIEW.md"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
