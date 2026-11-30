@@ -40,8 +40,9 @@ default; builds and runs only on this machine (ADR-0008). Every recipe is labell
 potentially unstable until validated on real hardware.
 
   status [--json]            compatible cards, their recipe source, current targets, Secure Boot
-  build [--dry-run] [--yes]  install the samurai-gpu-unlock package if needed, then build the
-                             module and firmware on this machine (downloads from nvidia.com)
+  build [--dry-run] [--yes]  install the samurai-gpu-unlock package and any missing kernel
+                             headers, then build the module and firmware on this machine
+                             (downloads from nvidia.com)
   enable [--card <addr>]... [--dry-run] [--yes] [--json]
                              with no --card: target every compatible card (replaces the target
                              list). With --card (repeatable): add that card to whatever is

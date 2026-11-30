@@ -150,6 +150,10 @@ built package** in `[samurai]`, on the ISO or in a CI artifact. Instead:
   uninstall the built packages).
 - DKMS rebuilds the module for every installed kernel with headers. mkinitcpio puts it right before
   `nvidia` (upstream drop-in `zz-gpu-unlock.conf`).
+  DKMS builds nothing, without failing, for a kernel that has no headers (installs with prebuilt
+  NVIDIA modules have none): `samurai hw gpu-unlock build` installs the missing headers first, and
+  the builder refuses to start without them and fails if any installed kernel ends up without the
+  module.
 - **Secure Boot:** the built DKMS module is not signed with the machine's keys. The Arch, zen and
   CachyOS kernels do not enforce module signatures (`CONFIG_MODULE_SIG_FORCE` unset, lockdown not
   forced), so it loads with Secure Boot on; `enable` warns that Secure Boot does not vouch for it.
