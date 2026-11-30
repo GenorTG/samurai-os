@@ -144,10 +144,16 @@ def switching_grub(vm: VM, ga, check: Checks) -> None:
     check(ok, "GRUB boots the CachyOS LTS entry", release)
     rc, out = run(ga, f"samurai kernel remove {LTS}")
     check(rc != 0 and "running kernel" in out, "removing the running kernel is refused", out)
+    # GRUB_DEFAULT=0 alone means "first by version sort", which ranks cachyos-lts above cachyos:
+    # GRUB_TOP_LEVEL is how an Arch user keeps a kernel on top
     run(ga, "cp /root/grub.default /etc/default/grub && grub-mkconfig -o /boot/grub/grub.cfg")
     ga = reboot(vm, ga)
+    print("[grub] with the stock settings again, boots:", run(ga, "uname -r")[1].strip())
+    run(ga, f"echo 'GRUB_TOP_LEVEL=\"/boot/vmlinuz-{MAIN}\"' >> /etc/default/grub && "
+            "grub-mkconfig -o /boot/grub/grub.cfg")
+    ga = reboot(vm, ga)
     ok, release = kernel_is(ga, MAIN)
-    check(ok, "back on the main kernel", release)
+    check(ok, "GRUB_TOP_LEVEL keeps the main kernel first", release)
 
     # a parameter added by hand, as the refusal message says
     rc, out = run(ga, f"sed -i 's|^GRUB_CMDLINE_LINUX_DEFAULT=\"|&{PARAM} |' /etc/default/grub && "
