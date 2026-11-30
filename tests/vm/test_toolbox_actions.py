@@ -13,7 +13,7 @@ import pytest
 
 from gaps_desktop import desktop as gaps_desktop
 from gaps_desktop import helper_ran, press_beside
-from toolbox_gui import Desktop, run
+from toolbox_gui import UNIT, USER_ENV, Desktop, run
 
 SIGNERS = {  # primary fingerprints the installer trusts (ci/build-iso.sh, ci/chaotic-bootstrap.sh)
     "samurai": "DFE8C148C042AA3C199AAEA08436E12731EDD3FA",
@@ -56,10 +56,22 @@ def test_fix_keyring_reset_keeps_every_repository_trusted(desktop):
     run(desktop.ga, "pacman -Syu --noconfirm >/var/log/gaps-syu.log 2>&1", timeout=1800)
     run(desktop.ga, "touch /etc/pacman.d/gnupg/gaps-old-keyring")
     repair(desktop, "Reset the keyring", "fix-keyring-reset")
+    # root daemons the repair started would live on inside the toolbox's own unit
+    time.sleep(5)
+    left = run(desktop.ga, "pgrep -af 'gpg-agent|keyboxd|dirmngr' ; "
+                           f"cat /sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/*/{UNIT}.service/cgroup.procs "
+                           f"/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/{UNIT}.service/cgroup.procs "
+                           "2>/dev/null | xargs -r ps -o pid=,user=,args= -p", check=False)
+    print("[keyring reset] daemons afterwards:\n" + left)
+    desktop.close_toolbox()
+    unit = run(desktop.ga, f"sleep 3; {USER_ENV} systemctl --user is-active {UNIT}; true", check=False)
+    print("[keyring reset] toolbox unit after closing:", unit)
+    run(desktop.ga, "gpgconf --homedir /etc/pacman.d/gnupg --kill all; sleep 2", check=False)
     run(desktop.ga, "test ! -e /etc/pacman.d/gnupg/gaps-old-keyring")
-    keys = run(desktop.ga, "pacman-key --list-keys --with-colons").upper()
+    keys = run(desktop.ga, "gpg --homedir /etc/pacman.d/gnupg --batch --list-keys --with-colons").upper()
     missing = [name for name, fpr in SIGNERS.items() if fpr not in keys]
     assert not missing, f"keys gone after the reset: {missing}"
+    run(desktop.ga, "gpgconf --homedir /etc/pacman.d/gnupg --kill all", check=False)
     # a signed download from every configured repository must verify with the new keyring
     out = run(desktop.ga,
               "rm -rf /var/cache/gaps-dl && mkdir -p /var/cache/gaps-dl && pacman -Sy 2>&1 && "
