@@ -69,13 +69,12 @@ class GuestAgent:
             r = self._call("guest-file-read", handle=fh, count=65536)
             if "error" in r:
                 raise RuntimeError(f"guest-file-read rejected: {r['error']}")
-            chunks.append(base64.b64decode(
-                r["return"].get("data") or r["return"].get("buf-b64") or b""
-            ).decode("utf-8", "replace"))
-            if r["return"].get("eof") or not r["return"].get("data"):
+            data = r["return"].get("data") or r["return"].get("buf-b64") or ""
+            chunks.append(base64.b64decode(data))
+            if r["return"].get("eof") or not data:
                 break
         self._call("guest-file-close", handle=fh)
-        return "".join(chunks)
+        return b"".join(chunks).decode("utf-8", "replace")
 
     def _wait_pid(self, pid: int, cmdline: str, timeout: float, check: bool) -> tuple[int, str]:
         deadline = time.time() + timeout
