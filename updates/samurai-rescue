@@ -234,27 +234,37 @@ case "$cmd" in
                 || die "snapshot $target predates the Secure Boot support: turn Secure Boot off and run 'samurai security secureboot remove' first. Nothing changed."
         fi
         ts=$(date +%Y%m%d-%H%M%S)
-        mv "$MOUNT_DIR/@" "$MOUNT_DIR/@-broken-$ts"
+        stage="$MOUNT_DIR/@.rollback-stage"
+        # a stage left by an interrupted run: a snapshot INTO it would restore the wrong tree
+        if [ -e "$stage" ]; then
+            mv -T "$stage" "$MOUNT_DIR/@.rollback-stale-$ts"
+            log "rescue: an earlier rollback was interrupted: its leftover is kept as @.rollback-stale-$ts"
+        fi
         # NOTE: under the top-level view the snapshots subvol is "@snapshots"
         # (".snapshots" is only the mountpoint INSIDE @, torn down by the
         # umount above — using it made the source vanish: "Could not statfs:
         # No such file or directory", 2026-11-18). Snapshot of an RO source
         # inherits read-only — clear the flag so the restored system is RW.
-        btrfs subvolume snapshot "$MOUNT_DIR/@snapshots/$target/snapshot" "$MOUNT_DIR/@.rollback-stage"
-        btrfs property set "$MOUNT_DIR/@.rollback-stage" ro false 2>/dev/null \
-            || log "WARNING: could not clear read-only flag on the rollback stage"
+        btrfs subvolume snapshot "$MOUNT_DIR/@snapshots/$target/snapshot" "$stage" \
+            || die "cannot copy snapshot $target. Nothing changed."
+        btrfs property set "$stage" ro false \
+            || die "cannot make the restored root writable. Nothing changed."
         if [ "$secure" -eq 1 ]; then
             # the firmware keeps its keys, so the restored root gets the current ones
-            old="$MOUNT_DIR/@-broken-$ts"; new="$MOUNT_DIR/@.rollback-stage"
             for path in etc/samurai/secureboot.conf etc/kernel/cmdline etc/initcpio/post/sbctl; do
-                install -d -m 755 "$new/${path%/*}"
-                cp -a -- "$old/$path" "$new/$path"
+                install -d -m 755 "$stage/${path%/*}"
+                cp -a -- "$MOUNT_DIR/@/$path" "$stage/$path"
             done
-            install -d -m 755 "$new/var/lib"
-            rm -rf -- "$new/var/lib/sbctl"
-            cp -a -- "$old/var/lib/sbctl" "$new/var/lib/sbctl"
+            install -d -m 755 "$stage/var/lib"
+            rm -rf -- "$stage/var/lib/sbctl"
+            cp -a -- "$MOUNT_DIR/@/var/lib/sbctl" "$stage/var/lib/sbctl"
         fi
-        mv "$MOUNT_DIR/@.rollback-stage" "$MOUNT_DIR/@"
+        btrfs filesystem sync "$MOUNT_DIR"
+        # swapped in one step: a power cut leaves a complete root in @, never none
+        mv --exchange -T "$stage" "$MOUNT_DIR/@" \
+            || die "cannot swap the restored root into place. Nothing changed."
+        mv -T "$stage" "$MOUNT_DIR/@-broken-$ts"
+        btrfs filesystem sync "$MOUNT_DIR"
         log "rescue: remounting the restored root + regenerating its initramfs"
         umount "$MOUNT_DIR"   # drop the top-level mount before remounting @
         mount -o subvol=@,compress=zstd:1,noatime "$ROOTDEV" "$MOUNT_DIR"
@@ -269,11 +279,11 @@ case "$cmd" in
         if [ -n "$espdev" ]; then
             mount "/dev/$espdev" "$MOUNT_DIR"/boot 2>/dev/null || true
         fi
-        if mountpoint -q "$MOUNT_DIR"/boot; then
-            log "rollback: ESP mounted at /mnt/boot"
-        else
-            log "WARNING: rollback: ESP NOT mounted at /mnt/boot — the initramfs regen would write into the root subvol and the restored boot would fail"
-        fi
+        # without the ESP the images would be written into the root subvolume
+        mountpoint -q "$MOUNT_DIR"/boot \
+            || die "the root is restored but the ESP could not be mounted: do NOT reboot; run this rollback again"
+        log "rollback: ESP mounted at /mnt/boot"
+        failed=0
         # the ESP is NOT rolled back (kernels/initramfs live there): regenerate
         # the initramfs for the restored root so the boot matches it (spec 06
         # step 3). stderr stays visible: its progress/errors land in the
@@ -283,7 +293,7 @@ case "$cmd" in
                 install -m644 "$d/vmlinuz" "/boot/vmlinuz-$(cat "$d/pkgbase")"
             done
             mkinitcpio -P' \
-            || log "WARNING: initramfs regeneration failed — boot may still be broken"
+            || { failed=1; log "WARNING: rollback: initramfs regeneration failed"; }
         # mkinitcpio writes <img>.tmp then renames; if anything interrupted the
         # rename, the stale (possibly zeroed) img survives next to the good
         # .tmp — recover the good image and verify the magic (a zeroed ESP
@@ -299,12 +309,18 @@ case "$cmd" in
             case "$magic" in
                 # zstd, or the uncompressed early cpio (microcode) in front of it
                 *28b52ffd*|*fd2fb528*|30373037) log "rollback: $(basename "$img") OK" ;;
-                *) log "WARNING: rollback: $(basename "$img") magic unexpected: ${magic:-none} — run 'samurai rescue initramfs' from the live ISO" ;;
+                *) log "WARNING: rollback: $(basename "$img") magic unexpected: ${magic:-none}" ;;
             esac
         done
+        # menu entries (or signed images) for exactly the kernels of the restored root: a
+        # kernel installed after the snapshot would otherwise stay the default without modules
+        arch-chroot "$MOUNT_DIR" bash -ec \
+            'if command -v samurai >/dev/null && samurai boot --help >/dev/null 2>&1; then samurai boot sync; fi' \
+            || { failed=1; log "WARNING: rollback: updating the boot entries failed"; }
         if [ "$secure" -eq 1 ]; then
-            arch-chroot "$MOUNT_DIR" samurai security secureboot sync \
-                || log "WARNING: rollback: signing the boot images failed — run 'samurai rescue bootloader' before rebooting"
+            { arch-chroot "$MOUNT_DIR" samurai security secureboot sync \
+                && arch-chroot "$MOUNT_DIR" samurai security secureboot verify; } \
+                || { failed=1; log "WARNING: rollback: signing the boot images failed"; }
         fi
         # everything must be on disk before "Reboot now": the next step may be the power button
         sync
@@ -312,6 +328,8 @@ case "$cmd" in
         umount -R "$MOUNT_DIR" 2>/dev/null \
             || log "WARNING: rollback: $MOUNT_DIR is busy and stays mounted (data is synced; reboot normally)"
         cryptsetup close samurai-root 2>/dev/null || true
+        [ "$failed" -eq 0 ] \
+            || die "the root is restored but the boot files are not (see the warnings above): do NOT reboot; fix it and run this rollback again, or use 'samurai rescue chroot'"
         echo "Rollback staged. Reboot now."
         ;;
     *)

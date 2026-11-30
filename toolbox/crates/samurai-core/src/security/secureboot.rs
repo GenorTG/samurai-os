@@ -52,6 +52,7 @@ const LIMINE_BINARY: &str = "/usr/share/limine/BOOTX64.EFI";
 const LIMINE_ESP_COPY: &str = "/boot/EFI/BOOT/limine.conf";
 /// Suffix of boot menu files set aside while Secure Boot is managed.
 const ASIDE: &str = ".secureboot-off";
+const BLESS: &str = "samurai-secureboot-bless.service";
 const ENTRY: &str = "Samurai OS";
 const ENTRY_LAST_GOOD: &str = "Samurai OS (last good image)";
 const TOOLS: [&str; 6] = [
@@ -535,6 +536,16 @@ pub fn sync(sys: &dyn System, initramfs: Option<&str>, apply: bool) -> Result<Ve
             }
         }
     }
+    // a rollback to a root from before `setup` has the unit, but not enabled
+    if sys
+        .run("systemctl", &["is-enabled", BLESS])
+        .is_some_and(|o| o.stdout.trim() == "disabled")
+    {
+        changes.push(format!("enable {BLESS}"));
+        if apply {
+            must(sys, "systemctl", &["enable", BLESS])?;
+        }
+    }
     // the firmware's menu is a convenience: the default boot file works without it
     if apply {
         match firmware_entries(sys, &all) {
@@ -666,8 +677,14 @@ pub struct Plan {
 /// The command line and menu timeout of the boot loader in use now.
 fn current_boot(sys: &dyn System) -> Result<(String, u32, Vec<String>), String> {
     if managed(sys) {
-        let cmdline = sys.read(CMDLINE).ok_or(format!("cannot read {CMDLINE}"))?;
-        return Ok((cmdline.trim().into(), settings(sys).timeout, Vec::new()));
+        let cmdline = sys.read(CMDLINE).filter(|c| !c.trim().is_empty());
+        if let Some(cmdline) = cmdline {
+            return Ok((cmdline.trim().into(), settings(sys).timeout, Vec::new()));
+        }
+        // a setup cut short before the command line was saved: Limine is still in charge
+        if !sys.exists(boot::LIMINE_CONF) {
+            return Err(format!("cannot read {CMDLINE}"));
+        }
     }
     if !sys.exists(boot::LIMINE_CONF) {
         return Err(format!(
@@ -1001,10 +1018,10 @@ pub fn setup(sys: &dyn System, plan: &Plan) -> Result<Vec<String>, String> {
         ));
     }
     if sys
-        .run("systemctl", &["enable", "samurai-secureboot-bless.service"])
+        .run("systemctl", &["enable", BLESS])
         .is_none_or(|o| o.code != 0)
     {
-        notes.push("could not enable samurai-secureboot-bless.service".into());
+        notes.push(format!("could not enable {BLESS}"));
     }
     notes.push(
         "reboot into the firmware setup and turn Secure Boot on: systemctl reboot --firmware-setup"

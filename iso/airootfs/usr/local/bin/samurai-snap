@@ -187,12 +187,13 @@ print(json.dumps({"schema": 1, "config": config, "snapshots": [
         mount -o subvolid=5 "$dev" "$top" || die "cannot mount the btrfs top level of $dev"
         [ ! -e "$top/@.rollback-stage" ] || die "a previous rollback left @.rollback-stage: delete it first (btrfs subvolume delete)"
         btrfs subvolume snapshot "$snapshot_path" "$top/@.rollback-stage"   # writable copy of the target
-        log "rollback: renaming subvolumes (old @ -> @-broken-$ts)"
-        mv "$top/@" "$top/@-broken-$ts"
-        if ! mv "$top/@.rollback-stage" "$top/@"; then
-            mv "$top/@-broken-$ts" "$top/@"
-            die "could not move the restored root into place; nothing changed"
-        fi
+        btrfs filesystem sync "$top"
+        log "rollback: swapping subvolumes (old @ -> @-broken-$ts)"
+        # swapped in one step: a power cut leaves a complete root in @, never none
+        mv --exchange -T "$top/@.rollback-stage" "$top/@" \
+            || die "could not swap the restored root into place; nothing changed (delete @.rollback-stage)"
+        mv -T "$top/@.rollback-stage" "$top/@-broken-$ts"
+        btrfs filesystem sync "$top"
         # the ESP is not part of snapshots: put the restored root's own kernels
         # and initramfs images back on it (fstab targets subvol=@, unchanged)
         log "rollback: restoring kernels, initramfs and boot entries on the ESP"

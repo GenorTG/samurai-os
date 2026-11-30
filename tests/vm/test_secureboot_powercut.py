@@ -1,0 +1,182 @@
+"""Power cuts (QEMU killed) during signing, a kernel upgrade and `secureboot setup`.
+
+Every trial gets its own overlay. A watcher inside the guest announces the chosen moment on the
+serial line and the host kills QEMU. The machine must then boot to a login prompt, still enforcing
+Secure Boot when it did before, and the documented repair must end in a verified, enforced boot.
+
+What this models: whatever the guest had not flushed to its disk is lost. It does not model a real
+disk reordering or losing writes it already acknowledged.
+
+  SAMURAI_TEST_CUT_ONLY=sign,upgrade,setup   subset of the groups
+  SAMURAI_TEST_CUT_JOBS=3                    machines at once
+"""
+from __future__ import annotations
+
+import concurrent.futures
+import os
+import shutil
+import time
+import traceback
+
+import base_disk
+import secureboot_lab as lab
+import test_secureboot as sb
+from test_secureboot_rollback import OLD_KERNEL, OLD_RELEASE, upgrade_tools
+from vm import VM, WORK
+
+MARK = "SAMURAI-PULL-THE-PLUG"
+KEYS = "/var/lib/sbctl/keys"
+ASIDE = "/boot/limine/limine.conf.secureboot-off"
+UPGRADE = "pacman -S --noconfirm linux"
+RESIGN = "date +%N > /etc/sb-update-marker && mkinitcpio -P"
+SETUP = "samurai security secureboot setup --yes"
+
+
+def _changed(path: str) -> str:
+    return f"old=$(stat -c %Y.%y.%i {path}); while [ \"$(stat -c %Y.%y.%i {path} 2>/dev/null)\" = \"$old\" ]; do :; done"
+
+
+def _appears(path: str) -> str:
+    return f"while [ ! -e {path} ]; do :; done"
+
+
+# name -> (guest shell that returns at the moment of the cut, extra delay in seconds)
+SIGN_CUTS = {
+    "ukify": (_appears("/run/samurai-secureboot/samurai-linux.efi"), 0),
+    "image-tmp": (_appears(f"{sb.UKI}.tmp"), 0),
+    "image-renamed": (_changed(sb.UKI), 0),
+    "default-tmp": (_appears(f"{sb.DEFAULT}.tmp"), 0),
+}
+UPGRADE_CUTS = {
+    "new-modules": (_appears("/usr/lib/modules/[0-9]*7.3*/pkgbase"), 0),
+    "old-modules-gone": (f"while [ -e /usr/lib/modules/{OLD_RELEASE}/vmlinuz ]; do :; done", 1),
+    "initramfs-taken": (_changed("/var/lib/samurai/secureboot/initramfs-linux.img"), 0),
+    "image-tmp": (_appears(f"{sb.UKI}.tmp"), 0.3),
+    "default-tmp": (_appears(f"{sb.DEFAULT}.tmp"), 0),
+}
+SETUP_CUTS = {
+    "keys-started": (_appears(KEYS) + "; sync", 0),
+    "state-written": (_appears("/etc/samurai/secureboot.conf") + "; sync", 0),
+    "signing": (_appears(f"{sb.UKI}.tmp"), 0),
+    "limine-aside": (_appears(ASIDE), 0),
+    "enrolling": (_appears(ASIDE) + "; sleep 0.15", 0),
+}
+
+
+def cut_during(vm: VM, g: sb.Guest, operation: str, watch: str, delay: float) -> None:
+    script = (f"cat > /root/watch.sh <<'EOS'\n{watch}\necho {MARK} > /dev/ttyS0\nEOS\n"
+              f"cat > /root/op.sh <<'EOS'\n{operation} > /root/op.log 2>&1; sync; echo OP-FINISHED > /dev/ttyS0\nEOS\n"
+              "systemd-run -q --unit=cut-watch bash /root/watch.sh && sleep 1 && "
+              "systemd-run -q --unit=cut-op -p Environment=HOME=/root bash /root/op.sh")
+    g.run(script)
+    g.ga.close()
+    g.ga = None
+    seen, text = vm.wait_for_any([MARK, "OP-FINISHED"], timeout=600)
+    time.sleep(delay)
+    lab.power_cut(vm)
+    assert seen == MARK, f"the operation finished before the cut point:\n{text[-600:]}"
+
+
+def booted(g: sb.Guest) -> str:
+    current = g.current()
+    out = g.run("efibootmgr")
+    label = [l for l in out.splitlines() if l.startswith(f"Boot{current}")]
+    return label[0].split("\t")[0] if label else current
+
+
+def trial(group: str, name: str, source, fw_source) -> str:
+    tag = f"pc-{group}-{name}"
+    watch, delay = {"sign": SIGN_CUTS, "upgrade": UPGRADE_CUTS, "setup": SETUP_CUTS}[group][name]
+    disk = base_disk.overlay(source, tag)
+    fw = WORK / f"{tag}-fw.fd"
+    fw.unlink(missing_ok=True)
+    if fw_source:
+        shutil.copy2(fw_source, fw)
+    operation = {"sign": RESIGN, "upgrade": UPGRADE, "setup": SETUP}[group]
+
+    vm = VM(tag, disk=str(disk), secure_vars=str(fw), ram="3072", smp="2")
+    vm.start()
+    try:
+        vm.serial_connect()
+        g = sb.Guest(vm)
+        g.up()
+        cut_during(vm, g, operation, watch, delay)
+    finally:
+        vm.stop()
+
+    sb._step(f"{tag}: power is back")
+    with lab.machine(tag, disk, fw, ram="3072", smp="2") as g:
+        first = f"booted '{booted(g)}', kernel {g.run('uname -r').strip()}, enforced={g.enforced()}"
+        g.run("systemctl --failed --no-legend; tail -5 /root/op.log; ls -l /boot/EFI/Linux /boot/EFI/BOOT", ok=False)
+        if group == "setup":
+            state = g.run("samurai security secureboot status", ok=False)
+            g.run("ls /etc/samurai /etc/kernel; find /var/lib/sbctl -type f -printf '%s %p\\n'", ok=False)
+            if not g.enforced():
+                # the documented way on: run setup again (or the keys already went in)
+                if "firmware in setup mode:   yes" in state:
+                    g.run(SETUP, timeout=900)
+                g.reboot()
+        else:
+            assert g.enforced(), "Secure Boot is no longer enforced"
+            g.run("samurai security secureboot verify", ok=False)
+            if group == "upgrade":
+                g.run("rm -f /var/lib/pacman/db.lck && pacman -S --noconfirm linux >/tmp/k.log 2>&1 "
+                      "|| { tail -30 /tmp/k.log; false; }", timeout=900)
+            else:
+                g.run("samurai security secureboot sync || { mkinitcpio -P && samurai security secureboot sync; }",
+                      timeout=900)
+            g.reboot()
+        g.verified()
+        if group == "upgrade":
+            assert g.run("uname -r").strip() != OLD_RELEASE
+        g.run("test -d /usr/lib/modules/$(uname -r) && modprobe loop")
+        assert g.current() == g.entry("Samurai OS"), f"after the repair booted {booted(g)}"
+    disk.unlink()
+    fw.unlink(missing_ok=True)
+    return first
+
+
+def prepare(mirror, groups: list[str]) -> dict:
+    ready, fw = lab.ready(mirror)
+    sources = {"sign": (ready, fw)}
+    if "upgrade" in groups:
+        disk = base_disk.overlay(ready, "pc-old")
+        copy = WORK / "pc-old-fw.fd"
+        shutil.copy2(fw, copy)
+        with lab.machine("pc-old", disk, copy) as g:
+            g.run(f"pacman -U --noconfirm {OLD_KERNEL} >/tmp/k.log 2>&1 || {{ tail -30 /tmp/k.log; false; }}",
+                  timeout=900)
+            g.reboot()
+            g.verified()
+            assert g.run("uname -r").strip() == OLD_RELEASE
+        sources["upgrade"] = (disk, copy)
+    if "setup" in groups:
+        disk = base_disk.overlay(lab.base(mirror), "pc-presetup")
+        with lab.machine("pc-presetup", disk) as g:
+            g.run("printf 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch\\n' > /etc/pacman.d/mirrorlist && "
+                  "pacman -Syu --noconfirm >/tmp/syu.log 2>&1 || { tail -30 /tmp/syu.log; false; }", timeout=900)
+            upgrade_tools(g, mirror)
+        sources["setup"] = (disk, None)
+    return sources
+
+
+def test_power_cuts(mirror):
+    groups = os.environ.get("SAMURAI_TEST_CUT_ONLY", "sign,upgrade,setup").split(",")
+    sources = prepare(mirror, groups)
+    cases = [(group, name) for group in groups
+             for name in {"sign": SIGN_CUTS, "upgrade": UPGRADE_CUTS, "setup": SETUP_CUTS}[group]]
+    results: dict[str, str] = {}
+    failed = []
+    with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("SAMURAI_TEST_CUT_JOBS", "3"))) as pool:
+        jobs = {pool.submit(trial, g, n, *sources[g]): f"{g}/{n}" for g, n in cases}
+        for job in concurrent.futures.as_completed(jobs):
+            try:
+                results[jobs[job]] = "PASS  " + job.result()
+            except BaseException:  # noqa: BLE001 - every trial must be reported
+                results[jobs[job]] = "FAIL  " + traceback.format_exc()[-2500:]
+                failed.append(jobs[job])
+            print(f"\n##### {jobs[job]}: {results[jobs[job]]}", flush=True)
+    print("\n===== power cut summary")
+    for key in sorted(results):
+        print(f"{key}: {results[key].splitlines()[0] if results[key].startswith('PASS') else 'FAIL'}")
+    assert not failed, f"failed trials: {failed}"

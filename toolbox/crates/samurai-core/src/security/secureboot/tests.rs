@@ -261,6 +261,19 @@ fn a_failed_setup_hands_the_menu_back_and_enrols_nothing() {
 }
 
 #[test]
+fn a_full_sync_enables_the_fallback_service_again() {
+    // after a rollback to the snapshot `setup` took, the unit exists but is disabled
+    let sys = managed_base().cmd(&format!("systemctl is-enabled {BLESS}"), 1, "disabled\n");
+    let done = sync(&sys, None, true).unwrap();
+    assert!(done.contains(&format!("enable {BLESS}")), "{done:?}");
+    assert!(position(&sys.calls(), &format!("systemctl enable {BLESS}")).is_some());
+    // the hook of a single initramfs leaves services alone
+    let hook = managed_base().cmd(&format!("systemctl is-enabled {BLESS}"), 1, "disabled\n");
+    sync(&hook, Some("/boot/initramfs-linux.img"), true).unwrap();
+    assert!(position(&hook.calls(), "systemctl enable").is_none());
+}
+
+#[test]
 fn bless_copies_only_the_image_that_booted() {
     let utf16 = |name: &str| {
         let wide: String = name.chars().flat_map(|c| [c, '\0']).collect();
