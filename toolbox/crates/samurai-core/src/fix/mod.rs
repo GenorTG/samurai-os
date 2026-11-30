@@ -82,7 +82,14 @@ pub fn keyring(sys: &dyn System, reset: bool) -> Result<Vec<String>, String> {
         step(sys, "pacman-key", &["--init"], "creating a new keyring")?;
         done.push("created a new keyring".to_string());
     }
-    step(sys, "pacman-key", &["--populate"], "populating the keyring")?;
+    let populated = step(sys, "pacman-key", &["--populate"], "populating the keyring");
+    // pacman-key leaves a root gpg-agent running; started from the toolbox it would live on in the
+    // app's own unit. Nothing to report when there is none to stop.
+    let _ = sys.run(
+        "gpgconf",
+        &["--homedir", "/etc/pacman.d/gnupg", "--kill", "all"],
+    );
+    populated?;
     done.push("populated the keyring from the installed key packages".to_string());
     Ok(done)
 }
@@ -223,7 +230,13 @@ mod tests {
     fn keyring_populate_and_reset_sequences() {
         let sys = Fake::default().cmd("pacman-key --populate", 0, "");
         assert_eq!(keyring(&sys, false).unwrap().len(), 1);
-        assert_eq!(sys.calls(), vec!["pacman-key --populate"]);
+        assert_eq!(
+            sys.calls(),
+            vec![
+                "pacman-key --populate",
+                "gpgconf --homedir /etc/pacman.d/gnupg --kill all"
+            ]
+        );
         let sys = Fake::default()
             .cmd("rm -rf /etc/pacman.d/gnupg", 0, "")
             .cmd("pacman-key --init", 0, "")
@@ -234,7 +247,8 @@ mod tests {
             vec![
                 "rm -rf /etc/pacman.d/gnupg",
                 "pacman-key --init",
-                "pacman-key --populate"
+                "pacman-key --populate",
+                "gpgconf --homedir /etc/pacman.d/gnupg --kill all"
             ]
         );
         // a failing step stops the sequence: no populate after a failed init

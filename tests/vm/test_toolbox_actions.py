@@ -7,13 +7,15 @@ and the effect is checked through the guest agent. Tests share one machine and r
 """
 from __future__ import annotations
 
+import os
+import pathlib
 import time
 
 import pytest
 
 from gaps_desktop import desktop as gaps_desktop
 from gaps_desktop import helper_ran, press_beside
-from toolbox_gui import UNIT, USER_ENV, Desktop, run
+from toolbox_gui import UNIT, USER_ENV, Desktop, install_packages, run
 
 SIGNERS = {  # primary fingerprints the installer trusts (ci/build-iso.sh, ci/chaotic-bootstrap.sh)
     "samurai": "DFE8C148C042AA3C199AAEA08436E12731EDD3FA",
@@ -25,6 +27,7 @@ SIGNERS = {  # primary fingerprints the installer trusts (ci/build-iso.sh, ci/ch
 @pytest.fixture(scope="module")
 def desktop(mirror):
     with gaps_desktop(mirror, "gaps-actions") as d:
+        d.mirror_dir = mirror.dir
         yield d
 
 
@@ -230,3 +233,20 @@ def test_news_that_needs_manual_steps_is_acknowledged_in_the_gui(desktop):
     desktop.shot("news-acknowledged")
     run(desktop.ga, "systemctl stop gaps-news; sed -i '/ archlinux.org$/d' /etc/hosts; "
                     "trust anchor --remove /root/news/ca.crt; update-ca-trust; rm -rf /root/news", check=False)
+
+
+def test_zz_keyring_reset_with_the_fixed_tools_leaves_no_daemon(desktop):
+    """Runs last: everything above exercises the published packages."""
+    package = os.environ.get("SAMURAI_TEST_TOOLS_PKG", "")
+    if not package:
+        pytest.skip("set SAMURAI_TEST_TOOLS_PKG to the fixed samurai-tools")
+    desktop.close_toolbox()
+    install_packages(desktop.ga, desktop.mirror_dir, [pathlib.Path(package)])
+    run(desktop.ga, "journalctl --rotate >/dev/null 2>&1; journalctl --vacuum-time=1s >/dev/null 2>&1", check=False)
+    repair(desktop, "Reset the keyring", "fix-keyring-reset")
+    time.sleep(5)
+    left = run(desktop.ga, "pgrep -af 'gpg-agent .*pacman.d|keyboxd .*pacman.d|dirmngr .*pacman.d'; true")
+    assert left.strip() == "", left
+    desktop.close_toolbox()
+    state = run(desktop.ga, f"sleep 3; {USER_ENV} systemctl --user is-active {UNIT}; true", check=False)
+    assert state.strip().splitlines()[-1] == "inactive", state
