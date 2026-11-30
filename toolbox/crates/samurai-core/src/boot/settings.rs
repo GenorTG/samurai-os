@@ -210,6 +210,26 @@ pub struct State {
     pub params: Option<String>,
 }
 
+/// `(timeout, kernel parameters)` of a Limine menu: those of its first normal Samurai entry.
+pub fn limine_settings(conf: &str) -> (Option<String>, Option<String>) {
+    let (pre, blocks) = split_blocks(conf);
+    let timeout = pre
+        .iter()
+        .find_map(|l| l.strip_prefix("timeout:"))
+        .map(|v| v.trim().to_string());
+    let params = blocks
+        .iter()
+        .filter(|b| managed(b).is_some_and(|(_, fallback)| !fallback))
+        .find_map(|b| {
+            b.iter().find_map(|l| {
+                l.trim()
+                    .strip_prefix("cmdline:")
+                    .map(|v| v.trim().to_string())
+            })
+        });
+    (timeout, params)
+}
+
 pub fn state(sys: &dyn System) -> Result<State, String> {
     if !boot_readable(sys) {
         return Err("/boot cannot be read (run as root, and check that the ESP is mounted)".into());
@@ -221,21 +241,7 @@ pub fn state(sys: &dyn System) -> Result<State, String> {
             sys.read(secureboot::CMDLINE).map(|c| c.trim().to_string()),
         )
     } else if let Some(c) = sys.read(LIMINE_CONF) {
-        let (pre, blocks) = split_blocks(&c);
-        let t = pre
-            .iter()
-            .find_map(|l| l.strip_prefix("timeout:"))
-            .map(|v| v.trim().to_string());
-        let p = blocks
-            .iter()
-            .filter(|b| managed(b).is_some_and(|(_, fallback)| !fallback))
-            .find_map(|b| {
-                b.iter().find_map(|l| {
-                    l.trim()
-                        .strip_prefix("cmdline:")
-                        .map(|v| v.trim().to_string())
-                })
-            });
+        let (t, p) = limine_settings(&c);
         ("Limine", t, p)
     } else if let Some(c) = sys.read(SD_LOADER) {
         let t = c

@@ -418,3 +418,14 @@ fn an_interrupted_enrolment_can_be_run_again() {
     unlock_key_vars(&clean).unwrap();
     assert!(clean.calls().is_empty());
 }
+
+#[test]
+fn setup_cut_before_the_command_line_was_saved_reads_the_limine_menu() {
+    // an empty or truncated file
+    for half in ["", "\n"] {
+        let sys = ready(ON)
+            .file(STATE, "default=linux\ntimeout=5\n")
+            .file(CMDLINE, half);
+        assert_eq!(plan(&sys).unwrap().cmdline, "root=UUID=a rw quiet");
+    }
+}

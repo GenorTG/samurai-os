@@ -686,23 +686,20 @@ fn current_boot(sys: &dyn System) -> Result<(String, u32, Vec<String>), String> 
             return Err(format!("cannot read {CMDLINE}"));
         }
     }
-    if !sys.exists(boot::LIMINE_CONF) {
+    // read the menu itself: with a half-done setup, `settings::state` answers from the (missing)
+    // signed command line
+    let Some(conf) = sys.read(boot::LIMINE_CONF) else {
         return Err(format!(
             "only Limine installs can be set up ({} not found)",
             boot::LIMINE_CONF
         ));
-    }
-    let state = boot::settings::state(sys)?;
-    let cmdline = state
-        .params
+    };
+    let (timeout, params) = boot::settings::limine_settings(&conf);
+    let cmdline = params
         .filter(|p| p.split_whitespace().any(|w| w.starts_with("root=")))
         .ok_or("no Samurai OS boot entry with a root= parameter to copy")?;
-    let timeout = state.timeout.and_then(|t| t.parse().ok()).unwrap_or(3);
-    let foreign = sys
-        .read(boot::LIMINE_CONF)
-        .map(|c| boot::foreign_entries(&c))
-        .unwrap_or_default();
-    Ok((cmdline, timeout, foreign))
+    let timeout = timeout.and_then(|t| t.parse().ok()).unwrap_or(3);
+    Ok((cmdline, timeout, boot::foreign_entries(&conf)))
 }
 
 fn file_size(sys: &dyn System, path: &str) -> u64 {

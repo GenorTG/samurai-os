@@ -17,6 +17,7 @@ or serial-only interaction and reopens it only once the guest is reachable again
 """
 from __future__ import annotations
 
+import contextlib
 import shutil
 
 import secureboot_lab as lab
@@ -66,7 +67,9 @@ def tpm_token(g: sb.Guest) -> bool:
 def restart(vm: VM) -> None:
     """A clean reboot (a reset skips TPM2_Shutdown, see `shut_down`)."""
     ga = vm.qga(timeout=120)
-    ga.exec("systemctl --no-block reboot", timeout=30, check=False)
+    # the agent dies with the system, often before it can answer
+    with contextlib.suppress(Exception):
+        ga.exec("systemctl --no-block reboot", timeout=15, check=False)
     ga.close()
     vm.serial_read(max_wait=1.0)
 
@@ -74,7 +77,8 @@ def restart(vm: VM) -> None:
 def shut_down(g: sb.Guest, vm: VM) -> None:
     """A clean power off. Killing QEMU skips TPM2_Shutdown, which a TPM counts against its
     lockout limit: a few such stops and it refuses every PIN (2026-11-30)."""
-    g.ga.exec("systemctl poweroff", timeout=30, check=False)
+    with contextlib.suppress(Exception):
+        g.ga.exec("systemctl poweroff", timeout=15, check=False)
     g.ga.close()
     g.ga = None
     vm.proc.wait(timeout=180)

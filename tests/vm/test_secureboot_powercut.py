@@ -137,7 +137,9 @@ def trial(group: str, name: str, source, fw_source) -> str:
             assert g.enforced(), "Secure Boot is no longer enforced"
             g.run("samurai security secureboot verify", ok=False)
             if group == "upgrade":
-                g.run("rm -f /var/lib/pacman/db.lck && pacman -S --noconfirm --overwrite '*' linux >/tmp/k.log 2>&1 "
+                # a pacman cut short may leave an empty database entry: remove it, then reinstall
+                g.run("for d in /var/lib/pacman/local/*/; do [ -s $d/desc ] && [ -s $d/files ] || rm -rf $d; done; "
+                      "rm -f /var/lib/pacman/db.lck && pacman -S --noconfirm --overwrite '*' linux >/tmp/k.log 2>&1 "
                       "|| { tail -30 /tmp/k.log; false; }", timeout=900)
             else:
                 g.run("samurai security secureboot sync || { mkinitcpio -P && samurai security secureboot sync; }",
