@@ -35,8 +35,10 @@ def repair(d: Desktop, title: str, verb: str) -> None:
     d.open_toolbox("health")
     d.wait_text("Repairs", 120)
     press_beside(d, title, "Run")
+    cancel = d.wait_text("Cancel")[-1]
     d.shot(f"{verb}-confirm")
-    d.confirm("Run")
+    # the page's own "Run" buttons sit level with the dialog's: aim left of Cancel
+    d.click_at(cancel[0] - 88, cancel[1])
     d.authenticate()
     line = helper_ran(d, verb)
     d.shot(f"{verb}-done")
@@ -185,7 +187,13 @@ NEWS_ITEM = "gaps test news requires manual intervention"
 
 def test_news_that_needs_manual_steps_is_acknowledged_in_the_gui(desktop):
     """The feed address is fixed, so the guest resolves archlinux.org to a local HTTPS server
-    with a throwaway certificate authority (test fixture inside this disposable VM only)."""
+    with a throwaway certificate authority (test fixture inside this disposable VM only).
+
+    The published updater (0.4.0-19) let `--noconfirm` acknowledge the item (exit 0); the fixed
+    one is installed from SAMURAI_TEST_TOOLS_PKG."""
+    package = os.environ.get("SAMURAI_TEST_TOOLS_PKG", "")
+    if package:
+        install_packages(desktop.ga, desktop.mirror_dir, [pathlib.Path(package)])
     run(desktop.ga,
         "mkdir -p /root/news/web/feeds/news && cd /root/news && "
         "openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=gaps-test-ca -keyout ca.key -out ca.crt 2>/dev/null && "
@@ -245,7 +253,7 @@ def test_zz_keyring_reset_with_the_fixed_tools_leaves_no_daemon(desktop):
     run(desktop.ga, "journalctl --rotate >/dev/null 2>&1; journalctl --vacuum-time=1s >/dev/null 2>&1", check=False)
     repair(desktop, "Reset the keyring", "fix-keyring-reset")
     time.sleep(5)
-    left = run(desktop.ga, "pgrep -af 'gpg-agent .*pacman.d|keyboxd .*pacman.d|dirmngr .*pacman.d'; true")
+    left = run(desktop.ga, "pgrep -af '[g]pg-agent .*pacman.d|[k]eyboxd .*pacman.d|[d]irmngr .*pacman.d'; true")
     assert left.strip() == "", left
     desktop.close_toolbox()
     state = run(desktop.ga, f"sleep 3; {USER_ENV} systemctl --user is-active {UNIT}; true", check=False)
