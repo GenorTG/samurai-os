@@ -275,6 +275,29 @@ pub fn plan_systemd_boot(sys: &dyn System, kernels: &[Kernel]) -> Result<SdPlan,
         delete.push(format!("{SD_ENTRIES}/{file}"));
         changes.removed.push(file.clone());
     }
+    // a default that names a deleted entry leaves systemd-boot choosing by file order (possibly a
+    // fallback entry): hand it to one of our normal entries, written before anything is deleted
+    if let Some(loader) = sys.read(SD_LOADER) {
+        let gone = |l: &str| {
+            l.strip_prefix("default ")
+                .is_some_and(|d| changes.removed.iter().any(|r| r == d.trim()))
+        };
+        if let Some((file, _, _)) = want.iter().find(|(_, _, fallback)| !fallback) {
+            if loader.lines().any(gone) {
+                let lines: Vec<String> = loader
+                    .lines()
+                    .map(|l| {
+                        if gone(l) {
+                            format!("default {file}")
+                        } else {
+                            l.to_string()
+                        }
+                    })
+                    .collect();
+                write.push((SD_LOADER.to_string(), format!("{}\n", lines.join("\n"))));
+            }
+        }
+    }
     Ok((write, delete, changes))
 }
 

@@ -220,6 +220,33 @@ fn systemd_boot_adds_and_removes_only_samurai_files() {
 }
 
 #[test]
+fn systemd_boot_default_never_names_a_removed_entry() {
+    let entry = "title   Samurai OS (linux)\noptions root=UUID=abc rw\n";
+    let sys = machine(&["linux"])
+        .file(SD_LOADER, "timeout 3\ndefault samurai-linux-zen.conf\n")
+        .dir(
+            SD_ENTRIES,
+            &["samurai-linux-zen.conf", "samurai-linux.conf"],
+        )
+        .file(&format!("{SD_ENTRIES}/samurai-linux.conf"), entry);
+    sync(&sys, true).unwrap();
+    assert_eq!(
+        sys.writes(),
+        vec![
+            (
+                SD_LOADER.to_string(),
+                "timeout 3\ndefault samurai-linux.conf\n".to_string()
+            ),
+            (
+                format!("{SD_ENTRIES}/samurai-linux-zen.conf"),
+                "<removed>".to_string()
+            ),
+        ],
+        "the default moves before the entry goes"
+    );
+}
+
+#[test]
 fn grub_regenerates_only_when_the_kernel_set_differs() {
     let cfg = "linux /vmlinuz-linux root=x\ninitrd /initramfs-linux.img\n";
     let ok = machine(&["linux"]).file(GRUB_CFG, cfg);
