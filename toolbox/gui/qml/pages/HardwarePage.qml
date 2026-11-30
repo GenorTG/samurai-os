@@ -28,7 +28,9 @@ Kirigami.ScrollablePage {
             report = win.parse(out)
             errorText = report ? "" : "Cannot detect the hardware: " + err.trim()
         })
-        Backend.query(["hw", "gpu-unlock", "status", "--json"], (code, out, err) => {
+        // the boot menu (loader and current targets) is on the root-only ESP
+        win.readSystem("gpu-unlock-status", ["hw", "gpu-unlock", "status", "--json"],
+                       (code, out, err) => {
             gpuUnlock = win.parse(out)
         })
     }
@@ -38,6 +40,9 @@ Kirigami.ScrollablePage {
         }
         if (!page.gpuUnlock.nvidia_managed) {
             return "Apply a managed driver profile above first."
+        }
+        if (!page.gpuUnlock.boot_readable) {
+            return "The boot menu cannot be read without administrator rights."
         }
         if (!page.gpuUnlock.boot_editable) {
             return "The boot menu is GRUB: edit GRUB_CMDLINE_LINUX_DEFAULT by hand."

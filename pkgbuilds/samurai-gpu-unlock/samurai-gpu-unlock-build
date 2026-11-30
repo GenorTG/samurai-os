@@ -29,6 +29,20 @@ die() { echo "samurai-gpu-unlock-build: $*" >&2; exit 1; }
 [ "$(sha256sum -- "$PATCH" | cut -d' ' -f1)" = "$PATCH_SHA256" ] ||
     die "$PATCH does not match the pinned SHA-256 ($PATCH_SHA256); refusing to use a changed patch"
 
+# DKMS builds nothing, silently, for a kernel without headers, and the build would look done
+kernel_dirs=()
+missing=()
+for dir in /usr/lib/modules/*/; do
+    [ -f "${dir}pkgbase" ] || continue
+    kernel_dirs+=("$dir")
+    [ -f "${dir}build/Makefile" ] || missing+=("$(<"${dir}pkgbase")-headers")
+done
+[ "${#kernel_dirs[@]}" -gt 0 ] || die "no installed kernel found under /usr/lib/modules"
+if [ "${#missing[@]}" -gt 0 ]; then
+    [[ " ${missing[*]}" != *" linux-cachyos"* ]] || missing+=(cachyos/pahole)
+    die "kernel headers are missing, so no module could be built. Install them first: sudo pacman -S ${missing[*]}"
+fi
+
 id -u "$BUILD_USER" >/dev/null 2>&1 ||
     useradd --system --no-create-home --home-dir "$BUILD_HOME" --shell /usr/bin/nologin "$BUILD_USER"
 install -d -m700 -o "$BUILD_USER" -g "$BUILD_USER" "$BUILD_HOME"
@@ -63,4 +77,9 @@ echo "samurai-gpu-unlock-build: installing the two built packages (root, exact v
 pacman -U --noconfirm -- "${dkms_pkgs[0]}" "${fw_pkgs[0]}"
 
 rm -rf -- "$WORK"
+# pacman succeeds even when the DKMS hook fails: check the result, not the exit code
+for dir in "${kernel_dirs[@]}"; do
+    [ -n "$(find "$dir" -name 'gpu_unlock.ko*' -print -quit)" ] ||
+        die "no module was built for $(<"${dir}pkgbase") (log: /var/lib/dkms/gpu-unlock/$PKGVER/build/make.log; headers must match the installed kernel: sudo samurai update)"
+done
 echo "samurai-gpu-unlock-build: done. Enable it per card: sudo samurai hw gpu-unlock enable"

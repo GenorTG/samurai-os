@@ -8,7 +8,7 @@
 #   for f in ...; do sha256sum "$f"; done   (or updpkgsums in the staged dir)
 pkgname=samurai-tools
 pkgver=0.4.0
-pkgrel=20
+pkgrel=21
 pkgdesc="Samurai OS CLI (Rust dispatcher), updater, adopt, executors, app catalog tool, update notifier and shell completions"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
@@ -76,7 +76,7 @@ source=(
     LICENSE
 )
 sha256sums=(
-    'dea39bdc14351bcdb060ce246c96d3d367314fc41e7987e01da490d265e9d214'
+    'f52fccd2689165d65728e21557a4ec7779865716a822d3b5e498889c9da45c33'
     '5757d9e9ffdbd4437c5519ebd5babc93cbaf3b2ba3e7ac45aa6daed7efe4cf2c'
     '503d114b823eb8a1e4599f126921a63916cc48cb86e6f605b3504d74e0e53572'
     'da381e665bce627e5da101459bf9d3c48d62b046f305c761b83b2c8fd3aca189'

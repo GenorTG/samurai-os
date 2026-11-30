@@ -835,7 +835,8 @@ fn run_hw_gpu_unlock(sys: &RealSystem, opts: hw::gpu_unlock::Options) -> ExitCod
                 return hw_failed("build needs root (try: sudo samurai hw gpu-unlock build --yes)");
             }
             for (prog, args) in &steps {
-                if sys.run_visible(prog, args) != Some(0) {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                if sys.run_visible(prog, &args) != Some(0) {
                     return hw_failed(&format!("{prog} failed; nothing was enabled"));
                 }
             }

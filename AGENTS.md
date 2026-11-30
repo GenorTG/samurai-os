@@ -133,8 +133,8 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
   never set it on a unit that looks at installed kernels.
 - pacman does not report a file conflict for an unowned file listed in the new package's `backup=`: the
   user's file stays and ours lands as `.pacnew` (checked in a container, 2026-11-28).
-- `nl.cachyos.org` stopped resolving (2026-11-28); v0.0.1.75 installs list it first with fallbacks.
-  VM tests must not fail on a mirror's error line alone.
+- `nl.cachyos.org` lost its DNS record (2026-11-28; removed 2026-11-30, `cdn77` took its place). v0.0.1.75
+  installs still list it first, with fallbacks; VM tests must not fail on a mirror's error line alone.
 - Secure Boot (ADR-0010): never sign a bare kernel or add `sbctl sign -s /boot/vmlinuz-*`; sbctl's
   mkinitcpio hook does that and stays masked. Never sign a boot manager either: `systemd-stub` merges a
   loader's `initrd` into a signed UKI even with Secure Boot on (2026-11-29, found by the VM test; a
@@ -146,4 +146,11 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - OVMF rewrites the `Timeout` variable at every boot: assert `efibootmgr -t` before restarting.
 - `ci/build-repo.sh` can fail on an unchanged source-built package (`samurai-chwd`, 2026-11-29: newer
   rustc, different binary): bump its pkgrel at release time.
-
+- A DKMS install "succeeds" with no module for a kernel without headers (prebuilt-NVIDIA CachyOS installs
+  have none): anything that builds a DKMS module installs headers first and checks the `.ko` afterwards.
+- The ESP is root-only: a toolbox page that shows boot state must read it through `win.readSystem` (helper
+  verb + polkit action), never `Backend.query`. gpu-unlock status read unprivileged called every Limine
+  install GRUB (2026-11-30).
+- `--noconfirm` (implied without a terminal; the toolbox passes it) must never answer a safety gate
+  (`updates/samurai-update` news).
+- Screenshots viewed in a chat are downscaled: take click coordinates from the real PNG.

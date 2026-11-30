@@ -547,7 +547,8 @@ PY
     if [ "${#NEWS_PENDING[@]}" -gt 0 ]; then
         if [ "$ACK_NEWS" -eq 1 ]; then
             log "news: ${#NEWS_PENDING[@]} intervention item(s) acknowledged (--ack-news)"
-        elif confirm "${#NEWS_PENDING[@]} Arch news item(s) need manual intervention (above). Have you read them? Continue?"; then
+        # never answered by --noconfirm (implied without a terminal): only a person or --ack-news
+        elif [ "$NOCONFIRM" -eq 0 ] && confirm "${#NEWS_PENDING[@]} Arch news item(s) need manual intervention (above). Have you read them? Continue?"; then
             log "news: acknowledged interactively"
         else
             die "$EXIT_NEWS" "${#NEWS_PENDING[@]} Arch news item(s) require manual intervention — read them, then re-run with --ack-news"

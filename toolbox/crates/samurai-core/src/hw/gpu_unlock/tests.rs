@@ -423,3 +423,49 @@ fn build_refuses_without_a_compatible_card_or_managed_driver() {
     let sys = machine(&[GPU_3090], "", false);
     assert_eq!(build_refusals(&status(&sys).unwrap()).len(), 1);
 }
+
+#[test]
+fn build_installs_missing_kernel_headers_so_dkms_has_something_to_build() {
+    let sys = machine(&[GPU_3090], "samurai-gpu-unlock\nnvidia-utils\n", false)
+        .dir("/usr/lib/modules", &["7.3-cachyos", "7.3-zen", "leftover"])
+        .file("/usr/lib/modules/7.3-cachyos/pkgbase", "linux-cachyos\n")
+        .file("/usr/lib/modules/7.3-zen/pkgbase", "linux-zen\n")
+        .path("/usr/lib/modules/7.3-zen/build/Makefile");
+    let st = status(&sys).unwrap();
+    assert_eq!(st.missing_headers, ["linux-cachyos"]);
+    let steps = build_steps(&st);
+    assert_eq!(
+        steps[0].1,
+        [
+            "-S",
+            "--needed",
+            "--noconfirm",
+            "--",
+            "linux-cachyos-headers",
+            "cachyos/pahole"
+        ]
+    );
+    assert_eq!(steps[1].0, "samurai-gpu-unlock-build");
+}
+
+#[test]
+fn an_unreadable_esp_is_not_reported_as_grub() {
+    let sys = Fake::default().cmd("lspci -Dnnmm", 0, GPU_3090).cmd(
+        "pacman -Qq",
+        0,
+        "samurai-gpu-unlock\nnvidia-utils\n",
+    );
+    let st = status(&sys).unwrap();
+    assert!(!st.boot_readable);
+    for refusals in [
+        plan_enable(&st, &[]).refusals,
+        plan_disable(&st, &[]).refusals,
+    ] {
+        assert!(
+            refusals.iter().any(|r| r.contains("run as root")),
+            "{refusals:?}"
+        );
+        assert!(!refusals.iter().any(|r| r.contains("GRUB")), "{refusals:?}");
+    }
+    assert!(render_status_json(&st).contains("\"boot_readable\":false"));
+}

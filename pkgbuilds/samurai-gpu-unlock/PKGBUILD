@@ -6,7 +6,7 @@
 # the target machine, as an unprivileged account it creates.
 pkgname=samurai-gpu-unlock
 pkgver=2.0.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Optional FP16/BF16/TF32 tensor-throughput unlock for supported NVIDIA cards (builder only, off by default)"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -15,7 +15,7 @@ depends=(bash git dkms base-devel python zstd openssl pciutils)
 install=samurai-gpu-unlock.install
 source=(samurai-gpu-unlock-build fork-turing-tu10x.patch REVIEW.md LICENSE)
 sha256sums=(
-    '57bec0d924768f844d83efb03fa024329e1fca0037da069610af6dcfc3236162'
+    '67ef5d254dc3d0f34df981264bf7945682639dc32a01b0ce5bb99b90b22e532a'
     '116840553031ef418c6bf296e93b431237e0e2bda7981109ab0dd731d0f940f5'
     '8c4f321ea1d91e07c4a590b1aa8253ba006955229d0d2dd0127d32b64d47a738'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
