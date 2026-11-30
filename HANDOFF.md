@@ -4,7 +4,19 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
-## Branch feat/secure-boot (2026-11-29, not merged, not published)
+## Branch test/vm-gaps (2026-11-30, not merged, not published)
+- Results and findings: `docs/releases/2026-11-30-vm-gaps.md`. Fixed: `--noconfirm` acknowledged
+  manual-intervention news (GUI and any non-terminal run); toolbox called every Limine install "GRUB"
+  on the gpu-unlock card; gpu-unlock build "succeeded" with no module without headers; systemd-boot
+  default left on a removed entry; keyring repair left a root gpg-agent; dead `nl.cachyos.org`.
+- Release together: `samurai-tools` 0.4.0-20, `samurai-toolbox-gui` 0.1.0-4, `samurai-gpu-unlock`
+  2.0.0-2 (the new GUI needs the new tools' `boot_readable`). `test/secureboot-gaps` also touches
+  `updates/` (rescue, snap): resolve pkgrel and rerun the samurai-tools checksums after merging both.
+- Rerun: `tests/vm/test_{boot_loaders,keyboard,toolbox_actions,gpu_unlock}.py` (docstrings name the
+  variables; parallel runs need distinct `SAMURAI_VM_MIRROR_PORT` and `SAMURAI_VM_RUN_ID`),
+  `tests/hw/gpu-unlock-e2e.sh <pkg dir>`.
+
+## Branch feat/secure-boot (2026-11-29, released as v0.0.1.113)
 - `samurai security secureboot` (ADR-0010, `docs/security/secure-boot.md`): firmware starts signed UKIs
   itself, **no boot manager** (systemd-stub merges a loader's initrd). `samurai-tools` 0.4.0-19,
   `samurai-toolbox-gui` 0.1.0-3 (card on Kernels & boot). `diag info` boot line fixed.
@@ -38,15 +50,14 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Secure Boot: `rescue rollback` with it on never run; no real firmware; Microsoft-signed media could
   probably start our image with an extra initramfs (untested); no module signature enforcement or
   lockdown; no independent security review.
-- gpu-unlock: never loaded on a card by this project; CachyOS kernel build untested.
-- VM only: no real hardware, TPM or NVIDIA GPU, no game launched; installer keyboard layout verified
-  for `us` only; CachyOS kernel switching, systemd-boot and GRUB covered by unit tests only.
-- `nl.cachyos.org` no longer resolves (2026-11-28). v0.0.1.75 installs list it first, newer configs
-  last in `installer/pacman.conf.target` and `iso/pacman.conf`: consider removing it.
+- gpu-unlock: never loaded on a card by this project. With the target card gone, health says
+  "disabled" and the toolbox hides the section although the boot parameter stays (CLI `disable` works).
+- VM only: no real hardware, TPM or NVIDIA GPU, no game launched.
+- GRUB: installing another kernel can silently change the default (version sort put `cachyos-lts`
+  above `cachyos`); `GRUB_TOP_LEVEL` fixes it by hand. Consider setting it in the installer.
+- Terminal (attended) installer asks no keyboard layout: it always writes `us`.
+- Installs made before this branch keep `nl.cachyos.org` in `pacman.conf` (other servers answer).
 - Offline ISO build is slow because mksquashfs re-compresses the 5.5 GB package cache with xz.
-- Not run: `test_update_archive`.
-- GUI not VM-exercised: fix-* repairs, mirrors refresh, boot param add/remove, apps upgrade-and-install,
-  news acknowledgement.
 - Never re-run `ci/release-iso.sh --publish` for a published tag after a commit.
 - `publish-testing-repo.yml` skips publishing (no secrets); once secrets exist, a package push to main
   publishes to testing by itself.
