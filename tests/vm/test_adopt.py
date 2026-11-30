@@ -36,6 +36,11 @@ EXTRA = [pathlib.Path(p) for p in os.environ.get("SAMURAI_TEST_EXTRA_PKGS", "").
 LOCAL_REPO = r"[samurai-local]\nSigLevel = Never\nServer = file:///var/lib/adopt-repo\n"
 
 
+def tools_version(package: pathlib.Path) -> str:
+    """`0.4.0-21` from `samurai-tools-0.4.0-21-x86_64.pkg.tar.zst`."""
+    return "-".join(package.name.removeprefix("samurai-tools-").split("-")[:2])
+
+
 def _old_profile(ref: str) -> str:
     """The default KDE profile of release `ref`, made headless."""
     text = subprocess.run(["git", "-C", str(REPO), "show", f"{ref}:installer/profile-default.toml"],
@@ -137,7 +142,8 @@ def _scenario(g: Guest, names: list[str]) -> None:
     rc, out = g.sh("samurai-update --noconfirm >/tmp/up.log 2>&1; rc=$?; tail -15 /tmp/up.log; exit $rc", 1500)
     assert rc in (0, 2), out
     out = g.ok("pacman -Q samurai-tools; samurai help | grep adopt; pacman -Qo /usr/lib/samurai/samurai-profile-plan")
-    assert "0.4.0-19" in out and "owned by samurai-tools" in out, out
+    want = tools_version(pathlib.Path(os.environ["SAMURAI_TEST_TOOLS_PKG"]))
+    assert want in out and "owned by samurai-tools" in out, out
 
     # preview: shows the plan, changes nothing
     before = g.state()

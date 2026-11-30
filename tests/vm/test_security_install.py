@@ -30,6 +30,8 @@ def test_new_install_is_hardened(mirror):
         pytest.skip("SAMURAI_TEST_SEC_PKGS not set")
     files = sorted(pathlib.Path(pkg_dir).glob("*.pkg.tar.zst"))
     assert len(files) >= 3, f"packages missing in {pkg_dir}"
+    tools = next(f.name for f in files if f.name.startswith("samurai-tools-"))
+    tools_version = "-".join(tools.removeprefix("samurai-tools-").split("-")[:2])
     for f in files:
         shutil.copy(f, mirror.dir / f.name)
     for script in SCRIPTS:
@@ -82,7 +84,7 @@ def test_new_install_is_hardened(mirror):
         run("sysctl", "sysctl -n kernel.kptr_restrict kernel.kexec_load_disabled fs.suid_dumpable | tr '\\n' ' '",
             "2 1 0")
         run("sudo", "visudo -c", "50-samurai-security: parsed OK")
-        run("version", "samurai version; command -v samurai; ls /etc/xdg/autostart/samurai-welcome.desktop", "0.4.0-19")
+        run("version", "samurai version; command -v samurai; ls /etc/xdg/autostart/samurai-welcome.desktop", tools_version)
         out = run("status", "samurai security status --json", '"schema":1')
         items = {i["id"]: i["status"] for i in json.loads(out.strip().splitlines()[-1])["items"]}
         wanted = ("disk.encryption", "apps.apparmor", "kernel.sysctl", "net.firewall", "net.tailnet",
