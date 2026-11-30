@@ -125,6 +125,10 @@ def trial(group: str, name: str, source, fw_source) -> str:
     with lab.machine(tag, disk, fw, ram="3072", smp="2") as g:
         first = f"booted '{booted(g)}', kernel {g.run('uname -r').strip()}, enforced={g.enforced()}"
         g.run("systemctl --failed --no-legend; tail -5 /root/op.log; ls -l /boot/EFI/Linux /boot/EFI/BOOT", ok=False)
+        # a cut mid-write can leave the FAT boot partition mounted read-only: check it first
+        g.run("findmnt -no OPTIONS /boot; grep ' /boot ' /etc/fstab; journalctl -b --no-pager | grep -i 'fat-fs' | tail -5; "
+              "if findmnt -no OPTIONS /boot | grep -qw ro || journalctl -b --no-pager | grep -qi 'fat-fs.*error'; then "
+              "echo BOOT-REPAIR; d=$(findmnt -no SOURCE /boot); umount /boot && { fsck.fat -a $d; mount /boot; }; fi", ok=False)
         if group == "setup":
             state = g.run("samurai security secureboot status", ok=False)
             g.run("ls /etc/samurai /etc/kernel; find /var/lib/sbctl -type f -printf '%s %p\\n'", ok=False)
@@ -141,6 +145,9 @@ def trial(group: str, name: str, source, fw_source) -> str:
                 g.run("for d in /var/lib/pacman/local/*/; do [ -s $d/desc ] && [ -s $d/files ] || rm -rf $d; done; "
                       "rm -f /var/lib/pacman/db.lck && pacman -S --noconfirm --overwrite '*' linux >/tmp/k.log 2>&1 "
                       "|| { tail -30 /tmp/k.log; false; }", timeout=900)
+                # the documented repair when no initramfs copy fits the installed kernel
+                g.run("samurai security secureboot verify || { mkinitcpio -P 2>&1 | tail -40; "
+                      "samurai security secureboot sync 2>&1; }", timeout=900)
             else:
                 g.run("samurai security secureboot sync || { mkinitcpio -P && samurai security secureboot sync; }",
                       timeout=900)
