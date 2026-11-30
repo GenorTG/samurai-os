@@ -22,6 +22,7 @@ import base64
 import json
 import os
 import pathlib
+import re
 import subprocess
 import time
 
@@ -115,7 +116,7 @@ def test_2_builder_package_from_the_stable_repository(desktop):
                           "pacman -Si samurai-gpu-unlock | grep -E '^(Repository|Version)'; "
                           "pacman -Q samurai-gpu-unlock; ls /usr/bin/samurai-gpu-unlock-build", timeout=900)
     print(out)
-    assert "samurai" in out and "samurai-gpu-unlock 2.0.0-" in out, out
+    assert re.search(r"Repository\s*: samurai\b", out) and "samurai-gpu-unlock 2.0.0-" in out, out
     st = status(desktop)
     assert st["package_installed"] and not st["built"] and not st["any_compatible"], st
     hardware_page(desktop, "gpu-2-package-no-card", shown=False)
@@ -179,12 +180,12 @@ def test_5_fixed_build_from_the_toolbox(desktop):
     assert st["built"] and not st["module_loaded"], st
 
 
-def switch_of(d: Desktop, addr: str) -> tuple[int, int]:
+def switch_of(d: Desktop) -> tuple[int, int]:
     """The per-card switch: the widest drawn thing right of the card's text, found by pixels."""
-    row = d.wait_text(addr.split(":", 1)[1], 60)[0]
+    row = d.wait_text("untested, potentially unstable", 60)[-1]     # the card's badge
     png = d.shot("ocr")
     width, _ = d.size(png)
-    left, top, w, h = width - 220, max(row[1] - 34, 0), 190, 44
+    left, top, w, h = width - 220, max(row[1] - 14, 0), 190, 44
     raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(png), "-vf",
                           f"crop={w}:{h}:{left}:{top},format=gray", "-f", "rawvideo", "-"],
                          capture_output=True, check=True).stdout
@@ -197,7 +198,7 @@ def switch_of(d: Desktop, addr: str) -> tuple[int, int]:
             runs.append((x - start, start))
             start = None
     size, at = max(runs)
-    assert size >= 14, f"no switch found beside {addr}: {runs}"
+    assert size >= 14, f"no switch found: {runs}"
     return left + at + size // 2, top + h // 2
 
 
@@ -212,7 +213,7 @@ def toggle(d: Desktop, label: str, verb: str) -> None:
     d.vm.key("meta_l", "pgup")          # maximised: the switch sits at the right edge
     time.sleep(2)
     d.wait_text("tensor-throughput", 60)
-    d.click_at(*switch_of(d, CARD))
+    d.click_at(*switch_of(d))
     d.shot(f"gpu-6-{verb}-confirm")
     d.confirm(label)
     d.authenticate()

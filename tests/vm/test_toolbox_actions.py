@@ -136,6 +136,7 @@ def test_boot_parameter_add_and_remove(desktop):
 def test_app_install_with_pending_upgrades_upgrades_in_the_same_transaction(desktop):
     run(desktop.ga, "pacman -Syu --noconfirm >/var/log/gaps-syu.log 2>&1", timeout=1800)
     run(desktop.ga, "pacman -R --noconfirm htop >/dev/null 2>&1; true")
+    run(desktop.ga, "pacman -S --needed --noconfirm nano >/tmp/nano 2>&1")
     current = run(desktop.ga, "pacman -Q nano").split()[1]
     old = run(desktop.ga,
               "curl -fsSL https://archive.archlinux.org/packages/n/nano/ | "
@@ -176,7 +177,7 @@ def test_news_that_needs_manual_steps_is_acknowledged_in_the_gui(desktop):
         "openssl req -newkey rsa:2048 -nodes -subj /CN=archlinux.org -keyout srv.key -out srv.csr 2>/dev/null && "
         "printf 'subjectAltName=DNS:archlinux.org\\nbasicConstraints=CA:FALSE\\nextendedKeyUsage=serverAuth\\n' > ext && "
         "openssl x509 -req -in srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 1 -extfile ext -out srv.crt 2>/dev/null && "
-        "trust anchor --store ca.crt && "
+        "trust anchor --store ca.crt && update-ca-trust && "
         "printf '<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><item><title>%s</title>"
         "<link>https://archlinux.org/news/gaps-test/</link><pubDate>%s</pubDate></item></channel></rss>' "
         f"'{NEWS_ITEM}' \"$(date -R -d '+1 minute')\" > web/feeds/news/index.html && "
@@ -216,4 +217,4 @@ def test_news_that_needs_manual_steps_is_acknowledged_in_the_gui(desktop):
     desktop.wait_text("Finished", 120)
     desktop.shot("news-acknowledged")
     run(desktop.ga, "systemctl stop gaps-news; sed -i '/ archlinux.org$/d' /etc/hosts; "
-                    "trust anchor --remove /root/news/ca.crt; rm -rf /root/news", check=False)
+                    "trust anchor --remove /root/news/ca.crt; update-ca-trust; rm -rf /root/news", check=False)
