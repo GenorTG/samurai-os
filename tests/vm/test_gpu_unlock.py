@@ -11,7 +11,7 @@ on a card: there is none.
    toolbox button;
 5. enable/disable per card, an unsupported card refused, and a boot with the parameter set.
 
-  SAMURAI_TEST_ISO=/abs/online.iso SAMURAI_TEST_GPU_PKGS=/abs/samurai-tools-...:/abs/samurai-gpu-unlock-... \\
+  SAMURAI_TEST_ISO=/abs/online.iso SAMURAI_TEST_GPU_PKGS=<fixed samurai-tools>:<samurai-gpu-unlock>:<samurai-toolbox-gui> \\
   pytest -q -s test_gpu_unlock.py
 
 Downloads NVIDIA packages and the ~350 MB driver archive inside the VM.
@@ -181,7 +181,7 @@ def test_5_fixed_build_from_the_toolbox(desktop):
 
 
 def switch_of(d: Desktop) -> tuple[int, int]:
-    """The per-card switch: the widest drawn thing right of the card's text, found by pixels."""
+    """The per-card switch: the rightmost drawn thing beside the card's badges, found by pixels."""
     row = d.wait_text("untested, potentially unstable", 60)[-1]     # the card's badge
     png = d.shot("ocr")
     width, _ = d.size(png)
@@ -197,8 +197,9 @@ def switch_of(d: Desktop) -> tuple[int, int]:
         elif not drawn and start is not None:
             runs.append((x - start, start))
             start = None
-    size, at = max(runs)
-    assert size >= 14, f"no switch found: {runs}"
+    wide = [r for r in runs if r[0] >= 14]
+    assert wide, f"no switch found: {runs}"
+    size, at = max(wide, key=lambda r: r[1])
     return left + at + size // 2, top + h // 2
 
 

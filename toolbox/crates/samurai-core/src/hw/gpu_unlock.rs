@@ -30,6 +30,8 @@ pub const PACKAGE: &str = "samurai-gpu-unlock";
 const BUILT_PACKAGES: [&str; 2] = ["gpu-unlock-dkms", "gpu-unlock-firmware"];
 const BUILDER: &str = "samurai-gpu-unlock-build";
 pub const PARAM_KEY: &str = "gpu_unlock.targets";
+const UNREADABLE_BOOT: &str =
+    "/boot cannot be read (run as root, and check that the ESP is mounted)";
 const SECUREBOOT_VAR: &str =
     "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 
@@ -559,6 +561,8 @@ pub struct Status {
     pub module_loaded: bool,
     pub secure_boot: Option<bool>,
     pub nvidia_managed: bool,
+    /// False without root (the ESP is root-only): targets and the loader are then unknown.
+    pub boot_readable: bool,
     pub boot_editable: bool,
     /// Installed kernels (package base) without headers: DKMS silently builds nothing for them.
     pub missing_headers: Vec<String>,
@@ -657,6 +661,7 @@ pub fn status(sys: &dyn System) -> Result<Status, String> {
         module_loaded: sys.exists("/sys/module/gpu_unlock"),
         secure_boot: secure_boot_on(sys),
         nvidia_managed: nvidia_managed(sys),
+        boot_readable: boot::boot_readable(sys),
         boot_editable,
         missing_headers: missing_headers(sys),
         cards,
@@ -686,7 +691,9 @@ pub fn plan_enable(status: &Status, want: &[String]) -> EnablePlan {
                 .into(),
         );
     }
-    if !status.boot_editable {
+    if !status.boot_readable {
+        refusals.push(UNREADABLE_BOOT.into());
+    } else if !status.boot_editable {
         refusals.push("the boot menu is GRUB, which samurai boot does not edit yet: add gpu_unlock.targets= to GRUB_CMDLINE_LINUX_DEFAULT by hand".into());
     }
     if !status.nvidia_managed {
@@ -761,7 +768,9 @@ pub struct DisablePlan {
 /// only those addresses, keeping any other targeted card untouched (per-card toggle off).
 pub fn plan_disable(status: &Status, want: &[String]) -> DisablePlan {
     let mut refusals = Vec::new();
-    if !status.boot_editable {
+    if !status.boot_readable {
+        refusals.push(UNREADABLE_BOOT.into());
+    } else if !status.boot_editable {
         refusals.push("the boot menu is GRUB, which samurai boot does not edit yet: remove gpu_unlock.targets= from GRUB_CMDLINE_LINUX_DEFAULT by hand".into());
     }
     let current = status.targets();
@@ -934,8 +943,8 @@ pub fn render_status_json(s: &Status) -> String {
         None => "null",
     };
     format!(
-        "{{\"schema\":1,\"package_installed\":{},\"built\":{},\"module_loaded\":{},\"secure_boot\":{sb},\"nvidia_managed\":{},\"boot_editable\":{},\"any_compatible\":{},\"cards\":[{}]}}\n",
-        s.package_installed, s.built, s.module_loaded, s.nvidia_managed, s.boot_editable, s.any_compatible(), cards.join(",")
+        "{{\"schema\":1,\"package_installed\":{},\"built\":{},\"module_loaded\":{},\"secure_boot\":{sb},\"nvidia_managed\":{},\"boot_readable\":{},\"boot_editable\":{},\"any_compatible\":{},\"cards\":[{}]}}\n",
+        s.package_installed, s.built, s.module_loaded, s.nvidia_managed, s.boot_readable, s.boot_editable, s.any_compatible(), cards.join(",")
     )
 }
 
@@ -946,7 +955,7 @@ pub fn render_status_text(s: &Status) -> String {
         if s.package_installed { "installed" } else { "not installed" },
         s.built,
         s.nvidia_managed,
-        s.boot_editable,
+        if s.boot_readable { if s.boot_editable { "true" } else { "false" } } else { "unknown (run as root)" },
         match s.secure_boot { Some(true) => "on", Some(false) => "off", None => "not UEFI" },
     ));
     if s.cards.is_empty() {

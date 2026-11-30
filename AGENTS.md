@@ -148,3 +148,9 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
   rustc, different binary): bump its pkgrel at release time.
 - A DKMS install "succeeds" with no module for a kernel without headers (prebuilt-NVIDIA CachyOS installs
   have none): anything that builds a DKMS module installs headers first and checks the `.ko` afterwards.
+- The ESP is root-only: a toolbox page that shows boot state must read it through `win.readSystem` (helper
+  verb + polkit action), never `Backend.query`. gpu-unlock status read unprivileged called every Limine
+  install GRUB (2026-11-30).
+- `--noconfirm` (implied without a terminal; the toolbox passes it) must never answer a safety gate
+  (`updates/samurai-update` news).
+- Screenshots viewed in a chat are downscaled: take click coordinates from the real PNG.

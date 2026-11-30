@@ -109,11 +109,11 @@ elif a == ["hw", "gpu-unlock", "status", "--json"]:
     # the default matches hw-detect's GA102 RTX 3090 above (visible, untargeted, upstream source)
     if os.environ.get("FAKE_SAMURAI_NO_GPU"):
         out({"schema": 1, "package_installed": False, "built": False, "module_loaded": False,
-             "secure_boot": "off", "nvidia_managed": False, "boot_editable": True,
+             "secure_boot": "off", "nvidia_managed": False, "boot_readable": True, "boot_editable": True,
              "any_compatible": False, "cards": []})
     else:
         out({"schema": 1, "package_installed": False, "built": False, "module_loaded": False,
-             "secure_boot": "on", "nvidia_managed": True, "boot_editable": True,
+             "secure_boot": "on", "nvidia_managed": True, "boot_readable": True, "boot_editable": True,
              "any_compatible": True, "cards": [
                  {"addr": "0000:01:00.0",
                   "label": "NVIDIA Corporation GA102 [GeForce RTX 3090]", "device": "2204",

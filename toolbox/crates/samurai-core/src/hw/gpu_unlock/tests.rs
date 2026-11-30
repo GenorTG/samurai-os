@@ -447,3 +447,25 @@ fn build_installs_missing_kernel_headers_so_dkms_has_something_to_build() {
     );
     assert_eq!(steps[1].0, "samurai-gpu-unlock-build");
 }
+
+#[test]
+fn an_unreadable_esp_is_not_reported_as_grub() {
+    let sys = Fake::default().cmd("lspci -Dnnmm", 0, GPU_3090).cmd(
+        "pacman -Qq",
+        0,
+        "samurai-gpu-unlock\nnvidia-utils\n",
+    );
+    let st = status(&sys).unwrap();
+    assert!(!st.boot_readable);
+    for refusals in [
+        plan_enable(&st, &[]).refusals,
+        plan_disable(&st, &[]).refusals,
+    ] {
+        assert!(
+            refusals.iter().any(|r| r.contains("run as root")),
+            "{refusals:?}"
+        );
+        assert!(!refusals.iter().any(|r| r.contains("GRUB")), "{refusals:?}");
+    }
+    assert!(render_status_json(&st).contains("\"boot_readable\":false"));
+}
