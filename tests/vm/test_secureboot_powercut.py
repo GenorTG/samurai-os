@@ -131,7 +131,7 @@ def trial(group: str, name: str, source, fw_source) -> str:
             if not g.enforced():
                 # the documented way on: run setup again (or the keys already went in)
                 if "firmware in setup mode:   yes" in state:
-                    g.run(SETUP, timeout=900)
+                    g.run(f"{SETUP} 2>&1", timeout=900)
                 g.reboot()
         else:
             assert g.enforced(), "Secure Boot is no longer enforced"

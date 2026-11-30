@@ -21,7 +21,7 @@ import shutil
 
 import secureboot_lab as lab
 import test_secureboot as sb
-from test_security_tpm import PASSPHRASE, PIN, restart, shell_login, typed, unlock
+from test_security_tpm import PASSPHRASE, PIN, shell_login, typed, unlock
 from conftest import TEST_USER_PASSWORD
 from vm import VM, WORK
 
@@ -63,6 +63,24 @@ def tpm_token(g: sb.Guest) -> bool:
     return "systemd-tpm2" in g.run(f"cryptsetup luksDump {DEVICE}", ok=False)
 
 
+def restart(vm: VM) -> None:
+    """A clean reboot (a reset skips TPM2_Shutdown, see `shut_down`)."""
+    ga = vm.qga(timeout=120)
+    ga.exec("systemctl --no-block reboot", timeout=30, check=False)
+    ga.close()
+    vm.serial_read(max_wait=1.0)
+
+
+def shut_down(g: sb.Guest, vm: VM) -> None:
+    """A clean power off. Killing QEMU skips TPM2_Shutdown, which a TPM counts against its
+    lockout limit: a few such stops and it refuses every PIN (2026-11-30)."""
+    g.ga.exec("systemctl poweroff", timeout=30, check=False)
+    g.ga.close()
+    g.ga = None
+    vm.proc.wait(timeout=180)
+    vm.stop()
+
+
 def test_tpm_with_secure_boot_pcr7(mirror):
     disk, fw = lab.fresh(mirror, NAME)
     off = WORK / f"{NAME}-fw-off.fd"
@@ -93,9 +111,7 @@ def test_tpm_with_secure_boot_pcr7(mirror):
         g.ga = vm.qga(timeout=120)
         g.verified()
         assert tpm_token(g)
-        g.run("sync")
-        g.ga.close()
-        vm.stop()
+        shut_down(g, vm)
 
         sb._step("Secure Boot OFF in the firmware changes PCR 7: the TPM must refuse")
         lab.firmware_secure_boot(fw, off, on=False)
@@ -106,9 +122,7 @@ def test_tpm_with_secure_boot_pcr7(mirror):
         g = attach(vm)
         out = g.run("samurai security secureboot status")
         assert "off in the firmware" in out, out
-        g.run("sync")
-        g.ga.close()
-        vm.stop()
+        shut_down(g, vm)
 
         sb._step("back ON with the SAME keys: no lockout, but PCR 7 may not round-trip cleanly")
         vm = start(disk, fw)
@@ -123,9 +137,7 @@ def test_tpm_with_secure_boot_pcr7(mirror):
         assert seen and seen[-1] in ("token PIN", "passphrase"), f"no way back in at all: {seen}"
         g = attach(vm)
         g.verified()
-        g.run("sync")
-        g.ga.close()
-        vm.stop()
+        shut_down(g, vm)
 
         sb._step("genuinely new keys: delete this machine's keys, `setup` again on reset firmware")
         vm = start(disk, off)
@@ -140,9 +152,7 @@ def test_tpm_with_secure_boot_pcr7(mirror):
         g.run("samurai security secureboot remove --yes", timeout=600)
         g.run("rm -rf /var/lib/sbctl/keys")
         g.run("test -d /boot/limine")
-        g.run("sync")
-        g.ga.close()
-        vm.stop()
+        shut_down(g, vm)
 
         # a non-existent var-store path makes VM.start() copy the empty, setup-mode template
         # (the same mechanism the very first `ready` base used): a clean reset of this
@@ -164,9 +174,7 @@ def test_tpm_with_secure_boot_pcr7(mirror):
         g.run("samurai security secureboot verify")
         # the signed cmdline still has no rd.luks.key (carried over from /etc/kernel/cmdline)
         g.run("grep -qv rd.luks.key /etc/kernel/cmdline")
-        g.run("sync")
-        g.ga.close()
-        vm.stop()
+        shut_down(g, vm)
 
         sb._step("the TPM enrolled under the OLD keys must refuse the new PCR 7, then re-enrol")
         vm = start(disk, fresh_fw)
@@ -182,9 +190,7 @@ def test_tpm_with_secure_boot_pcr7(mirror):
         assert seen == ["token PIN"], f"re-enrolment under the new keys did not take: {seen}"
         g = attach(vm)
         g.verified()
-        g.run("sync")
-        g.ga.close()
-        vm.stop()
+        shut_down(g, vm)
     finally:
         disk.unlink(missing_ok=True)
         for f in (fw, off, fresh_fw):

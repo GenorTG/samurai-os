@@ -48,6 +48,15 @@ booted_from_snapshot() {
         || grep -qs 'snapshots' /proc/cmdline 2>/dev/null
 }
 
+# vfat issues no disk cache flush on sync(2): fsync the partition's device as well, or a power
+# cut right after "Reboot now" leaves files of the right size full of zeros (2026-11-30)
+flush_esp() {
+    local src
+    sync
+    src=$(findmnt -nro SOURCE --mountpoint "$1" | head -n 1) || return 0
+    sync "$src"
+}
+
 require_snapper() { command -v snapper >/dev/null 2>&1 || die "snapper is not installed"; }
 
 case "$cmd" in
@@ -203,7 +212,8 @@ print(json.dumps({"schema": 1, "config": config, "snapshots": [
         if ! chroot "$new" /bin/sh -euc "$RESTORE_BOOT"; then
             die "root restored, but rebuilding the boot files failed: do NOT reboot yet; fix it or run 'samurai rescue rollback' from the live ISO"
         fi
-        sync   # new kernels on the ESP and the swapped root: durable before "Reboot now"
+        # new kernels on the ESP and the swapped root: durable before "Reboot now"
+        flush_esp /boot || die "the boot partition could not be flushed to disk: do NOT power off yet"
         log "rollback complete. previous system kept as subvolume @-broken-$ts (delete it when satisfied)"
         echo "Rollback complete. Reboot now: systemctl reboot"
         ;;

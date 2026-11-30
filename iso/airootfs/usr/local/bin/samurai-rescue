@@ -23,6 +23,15 @@ release_keyfile_mount() {
     fi
 }
 
+# vfat issues no disk cache flush on sync(2): fsync the partition's device as well, or a power
+# cut right after "Reboot now" leaves files of the right size full of zeros (2026-11-30)
+flush_esp() {
+    local src
+    sync
+    src=$(findmnt -nro SOURCE --mountpoint "$1" | head -n 1) || return 0
+    sync "$src"
+}
+
 find_install() {
     # find the Samurai root: btrfs with a /@ subvolume, LUKS container optional.
     # An encrypted install hides its btrfs until unlocked — so when we find a
@@ -190,13 +199,13 @@ case "$cmd" in
         else
             die "no recognizable bootloader on the ESP (limine.conf/grub/loader/entries/refind) — install manually"
         fi
-        sync
+        flush_esp "$MOUNT_DIR"/boot || die "the boot partition could not be flushed to disk: do NOT power off yet"
         ;;
     initramfs)
         mount_install
         log "rescue: regenerating initramfs for every kernel in the target"
         arch-chroot "$MOUNT_DIR" bash -c 'for p in /etc/mkinitcpio.d/*.preset; do mkinitcpio --preset "$(basename "${p%.preset}")" || true; done'
-        sync
+        flush_esp "$MOUNT_DIR"/boot || die "the boot partition could not be flushed to disk: do NOT power off yet"
         ;;
     kernel)
         mount_install
@@ -208,7 +217,7 @@ case "$cmd" in
                 [ -n "$pkgs" ] && pacman --noconfirm -U "$pkgs" || true
             done
         ' || log "kernel reinstall from cache failed; run 'samurai rescue chroot' for manual repair"
-        sync
+        flush_esp "$MOUNT_DIR"/boot || die "the boot partition could not be flushed to disk: do NOT power off yet"
         ;;
     rollback)
         mount_install
@@ -323,7 +332,8 @@ case "$cmd" in
                 || { failed=1; log "WARNING: rollback: signing the boot images failed"; }
         fi
         # everything must be on disk before "Reboot now": the next step may be the power button
-        sync
+        flush_esp "$MOUNT_DIR"/boot \
+            || { failed=1; log "WARNING: rollback: the boot partition could not be flushed to disk"; }
         log "rescue: rollback staged (@-broken-$ts kept). Unmount and reboot."
         umount -R "$MOUNT_DIR" 2>/dev/null \
             || log "WARNING: rollback: $MOUNT_DIR is busy and stays mounted (data is synced; reboot normally)"
