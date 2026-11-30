@@ -146,4 +146,5 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - OVMF rewrites the `Timeout` variable at every boot: assert `efibootmgr -t` before restarting.
 - `ci/build-repo.sh` can fail on an unchanged source-built package (`samurai-chwd`, 2026-11-29: newer
   rustc, different binary): bump its pkgrel at release time.
-
+- A DKMS install "succeeds" with no module for a kernel without headers (prebuilt-NVIDIA CachyOS installs
+  have none): anything that builds a DKMS module installs headers first and checks the `.ko` afterwards.
