@@ -14,7 +14,8 @@ import subprocess
 import tempfile
 import time
 
-from conftest import INSTALL_TIMEOUT, REPO, TEST_USER_PASSWORD, password_hash, with_test_autokey
+from conftest import (INSTALL_TIMEOUT, MIRROR_URL, REPO, TEST_USER_PASSWORD, password_hash,
+                      with_test_autokey)
 from vm import VM
 
 USER = "samurai"
@@ -46,7 +47,7 @@ def install_base(vm: VM) -> None:
         vm.login_root(timeout=280)
         ga = vm.ensure_qga()
         out = run(ga,
-                  "curl -fsSL http://10.0.2.2:8966/profile-gui.toml -o /tmp/p.toml && "
+                  f"curl -fsSL {MIRROR_URL}/profile-gui.toml -o /tmp/p.toml && "
                   "SAMURAI_TEST_AUTOKEY=1 SAMURAI_SERIAL_CONSOLE=1 samurai-install --profile /tmp/p.toml "
                   "--disk /dev/vda --yes >/dev/null 2>&1; rc=$?; echo INSTALL-RC=$rc; "
                   "[ $rc -eq 0 ] || tail -n 60 /var/log/samurai/install.log", timeout=INSTALL_TIMEOUT)
@@ -90,7 +91,7 @@ def install_packages(ga, mirror_dir: pathlib.Path, packages: list[pathlib.Path])
     names = []
     for pkg in packages:
         shutil.copy2(pkg, mirror_dir / pkg.name)
-        run(ga, f"curl -fsSL http://10.0.2.2:8966/{shlex.quote(pkg.name)} -o /tmp/{shlex.quote(pkg.name)}")
+        run(ga, f"curl -fsSL {MIRROR_URL}/{shlex.quote(pkg.name)} -o /tmp/{shlex.quote(pkg.name)}")
         names.append(f"/tmp/{pkg.name}")
     # samurai-tools replaces files the installer wrote on first install
     return run(ga, "pacman -U --noconfirm --overwrite '/usr/local/bin/samurai*' "

@@ -16,6 +16,9 @@ from vm import REPO
 
 INSTALL_TIMEOUT = 2400  # pacstrap over the network takes minutes
 TEST_USER_PASSWORD = "smurai-smoke-2026"  # throwaway, VM-only
+# the asset server's loopback port (a second test process needs its own) as the guest sees it
+MIRROR_PORT = int(os.environ.get("SAMURAI_VM_MIRROR_PORT", "8966"))
+MIRROR_URL = f"http://10.0.2.2:{MIRROR_PORT}"
 
 
 def find_iso() -> pathlib.Path:
@@ -57,9 +60,9 @@ def without_software(profile: str) -> str:
 
 
 class Mirror:
-    """Serves tests/vm/assets/ to the VM at http://10.0.2.2:8966/."""
+    """Serves tests/vm/assets/ to the VM at MIRROR_URL."""
 
-    def __init__(self, port: int = 8966):
+    def __init__(self, port: int = MIRROR_PORT):
         run_id = os.environ.get("SAMURAI_VM_RUN_ID", "").strip()
         if run_id:
             self.dir = REPO / ".vm" / f"assets-{run_id}"
