@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import shutil
-import subprocess
+import time
 
 import secureboot_lab as lab
 import test_secureboot as sb
@@ -84,7 +84,11 @@ def shut_down(g: sb.Guest, vm: VM) -> None:
         g.ga.exec("systemctl --no-block poweroff", timeout=20, check=False)
     g.ga.close()
     g.ga = None
-    vm.proc.wait(timeout=180)
+    # keep reading the serial console: an unread one stalls the guest's shutdown
+    deadline = time.time() + 240
+    while vm.proc.poll() is None:
+        assert time.time() < deadline, "the guest did not power off"
+        vm.serial_read(max_wait=2)
     vm.stop()
 
 
