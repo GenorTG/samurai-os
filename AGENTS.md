@@ -133,8 +133,8 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
   never set it on a unit that looks at installed kernels.
 - pacman does not report a file conflict for an unowned file listed in the new package's `backup=`: the
   user's file stays and ours lands as `.pacnew` (checked in a container, 2026-11-28).
-- `nl.cachyos.org` stopped resolving (2026-11-28); v0.0.1.75 installs list it first with fallbacks.
-  VM tests must not fail on a mirror's error line alone.
+- `nl.cachyos.org` lost its DNS record (2026-11-28; removed 2026-11-30, `cdn77` took its place). v0.0.1.75
+  installs still list it first, with fallbacks; VM tests must not fail on a mirror's error line alone.
 - Secure Boot (ADR-0010): never sign a bare kernel or add `sbctl sign -s /boot/vmlinuz-*`; sbctl's
   mkinitcpio hook does that and stays masked. Never sign a boot manager either: `systemd-stub` merges a
   loader's `initrd` into a signed UKI even with Secure Boot on (2026-11-29, found by the VM test; a
