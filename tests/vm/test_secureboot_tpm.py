@@ -80,14 +80,17 @@ def shut_down(g: sb.Guest, vm: VM) -> None:
     lockout limit: a few such stops and it refuses every PIN (2026-11-30)."""
     g.ga.close()
     g.ga = None
-    # the power button: the guest shuts down cleanly even when the agent is busy
     for _ in range(3):
-        vm.qmp_command("system_powerdown")
+        with contextlib.suppress(Exception):   # the agent dies with the system
+            ga = vm.qga(timeout=60)
+            ga.exec("systemctl --no-block poweroff", timeout=20, check=False)
+            ga.close()
         with contextlib.suppress(subprocess.TimeoutExpired):
             vm.proc.wait(timeout=90)
             break
+        vm.qmp_command("system_powerdown")
     else:
-        raise AssertionError("the guest ignored the power button")
+        raise AssertionError("the guest did not power off")
     vm.stop()
 
 

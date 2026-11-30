@@ -142,6 +142,8 @@ def trial(group: str, name: str, source, fw_source) -> str:
             g.run("samurai security secureboot verify", ok=False)
             if group == "upgrade":
                 # a pacman cut short may leave an empty database entry: remove it, then reinstall
+                # files written moments before the cut can be empty; pacman keeps an empty preset as it is
+                g.run("find /etc/mkinitcpio.d -name '*.preset' -empty -print -delete")
                 g.run("for d in /var/lib/pacman/local/*/; do [ -s $d/desc ] && [ -s $d/files ] || rm -rf $d; done; "
                       "rm -f /var/lib/pacman/db.lck && pacman -S --noconfirm --overwrite '*' linux >/tmp/k.log 2>&1 "
                       "|| { tail -30 /tmp/k.log; false; }", timeout=900)
