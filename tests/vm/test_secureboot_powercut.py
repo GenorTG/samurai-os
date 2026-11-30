@@ -28,7 +28,10 @@ MARK = "SAMURAI-PULL-THE-PLUG"
 KEYS = "/var/lib/sbctl/keys"
 ASIDE = "/boot/limine/limine.conf.secureboot-off"
 UPGRADE = "pacman -S --noconfirm linux"
-RESIGN = "date +%N > /etc/sb-update-marker && mkinitcpio -P"
+# the marker goes INTO the initramfs: with identical content nothing is rewritten, so there is no
+# moment to cut
+RESIGN = ("date +%N > /etc/sb-update-marker && echo 'FILES+=(/etc/sb-update-marker)' "
+          "> /etc/mkinitcpio.conf.d/zz-cut-marker.conf && mkinitcpio -P")
 SETUP = "samurai security secureboot setup --yes"
 
 
@@ -48,22 +51,22 @@ SIGN_CUTS = {
     "default-tmp": (_appears(f"{sb.DEFAULT}.tmp"), 0),
 }
 UPGRADE_CUTS = {
-    "new-modules": (_appears("/usr/lib/modules/[0-9]*7.3*/pkgbase"), 0),
+    "new-modules": (_appears("/usr/lib/modules/7.3*/pkgbase"), 0),
     "old-modules-gone": (f"while [ -e /usr/lib/modules/{OLD_RELEASE}/vmlinuz ]; do :; done", 1),
     "initramfs-taken": (_changed("/var/lib/samurai/secureboot/initramfs-linux.img"), 0),
     "image-tmp": (_appears(f"{sb.UKI}.tmp"), 0.3),
     "default-tmp": (_appears(f"{sb.DEFAULT}.tmp"), 0),
 }
 SETUP_CUTS = {
-    "keys-started": (_appears(KEYS) + "; sync", 0),
-    "state-written": (_appears("/etc/samurai/secureboot.conf") + "; sync", 0),
+    "keys-started": (_appears(KEYS), 0),
+    "state-written": (_appears("/etc/samurai/secureboot.conf"), 0),
     "signing": (_appears(f"{sb.UKI}.tmp"), 0),
     "limine-aside": (_appears(ASIDE), 0),
     "enrolling": (_appears(ASIDE) + "; sleep 0.15", 0),
 }
 
 
-def cut_during(vm: VM, g: sb.Guest, operation: str, watch: str, delay: float) -> None:
+def cut_during(vm: VM, g: sb.Guest, operation: str, watch: str, delay: float, flush: bool) -> None:
     # The watcher must be ACTIVELY polling before the operation starts: mkinitcpio -P on a
     # lean VM can finish in a couple of seconds, and a .tmp file exists for well under a
     # second, so a 1-second head start was not enough once systemd-run's own fork/exec
@@ -72,6 +75,9 @@ def cut_during(vm: VM, g: sb.Guest, operation: str, watch: str, delay: float) ->
     # has genuinely started looping, and the host waits for that signal before starting the
     # operation at all.
     script = (f"cat > /root/watch.sh <<'EOS'\ntouch /run/cutwatch-ready\n{watch}\n"
+              # freeze the operation at that moment, so it cannot finish while the host reacts
+              # flushing may block behind the frozen operation: never wait for it
+              f"sleep {delay}; systemctl kill --signal=STOP cut-op.service\n{'(sync &) ; sleep 3' if flush else ':'}\n"
               f"echo {MARK} > /dev/ttyS0\nEOS\n"
               f"cat > /root/op.sh <<'EOS'\n{operation} > /root/op.log 2>&1; sync; echo OP-FINISHED > /dev/ttyS0\nEOS\n"
               "rm -f /run/cutwatch-ready; "
@@ -84,7 +90,6 @@ def cut_during(vm: VM, g: sb.Guest, operation: str, watch: str, delay: float) ->
     g.ga.close()
     g.ga = None
     seen, text = vm.wait_for_any([MARK, "OP-FINISHED"], timeout=600)
-    time.sleep(delay)
     lab.power_cut(vm)
     assert seen == MARK, f"the operation finished before the cut point:\n{text[-600:]}"
 
@@ -112,7 +117,7 @@ def trial(group: str, name: str, source, fw_source) -> str:
         vm.serial_connect()
         g = sb.Guest(vm)
         g.up()
-        cut_during(vm, g, operation, watch, delay)
+        cut_during(vm, g, operation, watch, delay, flush=group == "setup")
     finally:
         vm.stop()
 
@@ -132,7 +137,7 @@ def trial(group: str, name: str, source, fw_source) -> str:
             assert g.enforced(), "Secure Boot is no longer enforced"
             g.run("samurai security secureboot verify", ok=False)
             if group == "upgrade":
-                g.run("rm -f /var/lib/pacman/db.lck && pacman -S --noconfirm linux >/tmp/k.log 2>&1 "
+                g.run("rm -f /var/lib/pacman/db.lck && pacman -S --noconfirm --overwrite '*' linux >/tmp/k.log 2>&1 "
                       "|| { tail -30 /tmp/k.log; false; }", timeout=900)
             else:
                 g.run("samurai security secureboot sync || { mkinitcpio -P && samurai security secureboot sync; }",

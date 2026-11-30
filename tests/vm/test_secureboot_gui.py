@@ -40,6 +40,9 @@ def test_secureboot_buttons_in_plasma(mirror):
     vm = VM("gui-sb-install", iso=str(find_iso()), disk_size="24G", ram="6144", smp="4", secure_vars=str(fw))
     install_base(vm)
     base = pathlib.Path(vm.disk_path)
+    # the installer's variables boot the firmware shell on the next machine: start from empty ones
+    # (setup mode), which boot the disk's default loader
+    fw.unlink(missing_ok=True)
     overlay = WORK / "gui-sb-overlay.qcow2"
     overlay.unlink(missing_ok=True)
     import subprocess
@@ -93,7 +96,7 @@ def test_secureboot_buttons_in_plasma(mirror):
         d = Desktop(vm2, ga)
         d.open_toolbox("kernels")
         d.wait_text("Boot settings", timeout=60)
-        hits_sync = d.find("Sync")
+        hits_sync = d.find("Sign boot files again")
         hits_setup = d.find("Set up Secure Boot")
         after = d.shot("kernels-after-setup")
         print(f"after reboot: Sync button present={bool(hits_sync)}, "

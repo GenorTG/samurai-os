@@ -68,6 +68,9 @@ def test_tpm_with_secure_boot_pcr7(mirror):
     off = WORK / f"{NAME}-fw-off.fd"
     fresh_fw = WORK / f"{NAME}-fw-fresh.fd"
     off.unlink(missing_ok=True)
+    # a TPM left by an earlier run carries its failed PIN attempts: it starts locked out
+    for old in WORK.glob(f"*{NAME}-tpm"):
+        shutil.rmtree(old)
     fresh_fw.unlink(missing_ok=True)
     try:
         sb._step("baseline: typed passphrase, then enrol the TPM with a PIN")

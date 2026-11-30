@@ -406,3 +406,15 @@ fn arguments() {
     assert!(parse("secureboot enroll").is_err());
     assert!(parse("secureboot").unwrap().help);
 }
+
+#[test]
+fn an_interrupted_enrolment_can_be_run_again() {
+    // efivarfs marks a variable written by the first attempt immutable: only those are unlocked
+    let sys = base().path(KEY_VARS[1]);
+    unlock_key_vars(&sys).unwrap();
+    assert_eq!(sys.calls().len(), 1, "{:?}", sys.calls());
+    assert!(sys.calls()[0].contains(&format!("chattr -i {}", KEY_VARS[1])));
+    let clean = base();
+    unlock_key_vars(&clean).unwrap();
+    assert!(clean.calls().is_empty());
+}

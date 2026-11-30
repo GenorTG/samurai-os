@@ -980,6 +980,24 @@ fn firmware_entries(sys: &dyn System, images: &[Image]) -> Result<Vec<String>, S
     Ok(done)
 }
 
+const KEY_VARS: [&str; 4] = [
+    "/sys/firmware/efi/efivars/PK-8be4df61-93ca-11d2-aa0d-00e098032b8c",
+    "/sys/firmware/efi/efivars/KEK-8be4df61-93ca-11d2-aa0d-00e098032b8c",
+    "/sys/firmware/efi/efivars/db-d719b2cb-3d3a-4596-a3bc-dad00e67656f",
+    "/sys/firmware/efi/efivars/dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f",
+];
+
+/// An enrolment cut short leaves some key variables written, and efivarfs marks them immutable:
+/// sbctl then refuses to write them again. Only for setup mode, which accepts new values.
+fn unlock_key_vars(sys: &dyn System) -> Result<(), String> {
+    for var in KEY_VARS {
+        if sys.exists(var) {
+            must(sys, "chattr", &["-i", var])?;
+        }
+    }
+    Ok(())
+}
+
 /// Apply a [`plan`]. Until the last step the firmware is still in setup mode, so an interruption
 /// leaves a bootable machine and `setup` can simply be run again.
 pub fn setup(sys: &dyn System, plan: &Plan) -> Result<Vec<String>, String> {
@@ -1007,6 +1025,7 @@ pub fn setup(sys: &dyn System, plan: &Plan) -> Result<Vec<String>, String> {
     set_aside(sys, boot::LIMINE_CONF)?;
     set_aside(sys, LIMINE_ESP_COPY)?;
     must(sys, "sync", &[])?;
+    unlock_key_vars(sys)?;
     must(sys, "sbctl", &["enroll-keys", "--microsoft"])?;
     if efi_flag(sys, SETUPMODE_VAR) == Some(true) {
         return Err("the firmware is still in setup mode after enrolling the keys".into());

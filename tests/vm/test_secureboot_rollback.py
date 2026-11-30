@@ -87,7 +87,7 @@ def test_rescue_rollback_secure_boot(mirror):
     with lab.machine("rb-sb", disk, fw) as g:
         g.verified()
         upgrade_tools(g, mirror)
-        pre_setup = g.run("snapper -c root --csvout list --columns number,description | grep -i 'secure boot' "
+        pre_setup = g.run("snapper -c root --csvout list --columns number,description | grep ',samurai health --fix$' "
                           "| head -1 | cut -d, -f1").strip()
         good = old_kernel_then_snapshot(g)
         g.verified()

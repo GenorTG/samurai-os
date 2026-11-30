@@ -127,6 +127,8 @@ def test_secure_boot_with_cachyos_and_zen_kernels(mirror):
         old_sig = g.run(f"sha256sum {sb.ESP}/samurai-linux-zen.efi")
         g.run(f"pacman -U --noconfirm {old_zen} >/tmp/k.log 2>&1 || {{ tail -30 /tmp/k.log; false; }}",
               timeout=900)
+        # cachyos stays the default: choose zen for this boot
+        g.run(f"efibootmgr -q --bootnext {g.entry('Samurai OS (linux-zen)')}")
         g.reboot()
         g.verified()
         assert "7.2.9" in g.run("uname -r") and "zen" in g.run("uname -r")
