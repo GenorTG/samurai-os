@@ -60,6 +60,10 @@ Scenarios in `full`:
 | `firewall-ux` | each preset opens exactly the ports it lists and closes them again; Tailscale zone denies inbound by default |
 | `gpu-unlock-builder` | `samurai hw gpu-unlock status` in a VM with no NVIDIA card: no section, `any_compatible: false`; recipe matching against hw fixtures (3090 → upstream, 2070 → fork, 1070/5080 → unsupported, genorbox1 → mixed, each card on its own merit) |
 | `gpu-unlock-gui-hidden` | `tests/vm/test_toolbox_gui.py::test_gpu_unlock_section_is_absent_without_a_compatible_card`: on the existing toolbox GUI VM (virtio GPU only), the Hardware page's gpu-unlock section does not exist (not just hidden) |
+| `boot-loaders` | `tests/vm/test_boot_loaders.py`: systemd-boot and GRUB installs on CachyOS kernels; install, switch, edit parameters, remove, rebooting after each change; GRUB refusals change nothing |
+| `unlock-layouts` | `tests/vm/test_keyboard.py`: installs with `pl`, `de-latin1`, `fr-latin1`; the passphrase typed as physical keys at the real unlock prompt, US-position typing refused first |
+| `toolbox-gui-actions` | `tests/vm/test_toolbox_actions.py`: the four repairs, mirror refresh, kernel parameter add/remove, update-and-install, news acknowledgement, each pressed in the GUI |
+| `gpu-unlock-flow` | `tests/vm/test_gpu_unlock.py` (VM) and `tests/hw/gpu-unlock-e2e.sh` (unprivileged container): stable-repo install, refusals, build on the CachyOS kernel, per-card enable/disable, with a faked card (test fixture only: files in place of `/sys/bus/pci`; no driver can bind) |
 
 `samurai-gpu-unlock` itself (pins, patch, builder script) builds, installs and removes cleanly in a
 throwaway container (`ci/build-pkgs.sh`); the fork patch is checked to `git apply --check` clean
