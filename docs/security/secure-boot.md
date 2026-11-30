@@ -66,3 +66,17 @@ passphrase; re-enrol with `sudo samurai security tpm enroll`.
 ## Kernel modules
 Module signatures are not enforced (Arch, zen and CachyOS: `CONFIG_MODULE_SIG_FORCE` unset, lockdown
 not forced). DKMS modules, gpu-unlock included, load with Secure Boot on; root can load any module.
+
+## Tested behaviour (VMs, 2026-11-30)
+- **Power cuts** during signing, a kernel upgrade and `setup`: the machine booted every time. Repairs
+  that can be needed: `sudo mkinitcpio -P` then `secureboot sync`; after a cut pacman transaction
+  also `pacman -S --overwrite '*' linux`, removing an emptied preset in `/etc/mkinitcpio.d/` or an
+  empty entry in `/var/lib/pacman/local/` first. A cut mid-write can leave `/boot` mounted read-only:
+  unmount it, run `fsck.fat -a` on the partition, mount it again.
+- **TPM unlock:** with Secure Boot switched off, or with new keys, the TPM refuses and the passphrase
+  works. Back on with the same keys, the PIN works again. Re-enrol after a key change. Repeated hard
+  resets count against the TPM's lockout limit.
+- **Another vendor's loader:** Debian's signed shim, with Microsoft's keys enrolled, refused to start
+  our self-signed image. This disproves that one path only. **Not tested:** someone with physical
+  access enrolling our certificate or hash in shim's MOK list, or another signed loader.
+
