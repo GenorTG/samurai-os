@@ -78,21 +78,13 @@ def restart(vm: VM) -> None:
 def shut_down(g: sb.Guest, vm: VM) -> None:
     """A clean power off. Killing QEMU skips TPM2_Shutdown, which a TPM counts against its
     lockout limit: a few such stops and it refuses every PIN (2026-11-30)."""
-    g.ga.close()
-    g.ga = None
     # the harness pauses QEMU on a guest shutdown: let this one exit
     vm.qmp_command("set-action", reboot="reset", shutdown="poweroff")
-    for _ in range(3):
-        with contextlib.suppress(Exception):   # the agent dies with the system
-            ga = vm.qga(timeout=60)
-            ga.exec("systemctl --no-block poweroff", timeout=20, check=False)
-            ga.close()
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            vm.proc.wait(timeout=90)
-            break
-        vm.qmp_command("system_powerdown")
-    else:
-        raise AssertionError("the guest did not power off")
+    with contextlib.suppress(Exception):   # the agent dies with the system
+        g.ga.exec("systemctl --no-block poweroff", timeout=20, check=False)
+    g.ga.close()
+    g.ga = None
+    vm.proc.wait(timeout=180)
     vm.stop()
 
 
