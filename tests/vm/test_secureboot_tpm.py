@@ -80,6 +80,8 @@ def shut_down(g: sb.Guest, vm: VM) -> None:
     lockout limit: a few such stops and it refuses every PIN (2026-11-30)."""
     g.ga.close()
     g.ga = None
+    # the harness pauses QEMU on a guest shutdown: let this one exit
+    vm.qmp_command("set-action", reboot="reset", shutdown="poweroff")
     for _ in range(3):
         with contextlib.suppress(Exception):   # the agent dies with the system
             ga = vm.qga(timeout=60)
