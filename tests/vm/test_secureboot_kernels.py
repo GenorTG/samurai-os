@@ -18,7 +18,7 @@ import pytest
 import secureboot_lab as lab
 import test_secureboot as sb
 from conftest import INSTALL_TIMEOUT, REPO, find_iso, password_hash, with_test_autokey
-from test_secureboot_rollback import OLD_KERNEL, OLD_RELEASE
+from test_secureboot_rollback import OLD_KERNEL
 from vm import VM, WORK
 
 USER = "samurai"
@@ -117,20 +117,26 @@ def test_secure_boot_with_cachyos_and_zen_kernels(mirror):
             assert kernel in g.run("uname -r"), f"{label} did not boot its own kernel"
 
         sb._step("a real kernel version upgrade: an older zen build, then pacman -Syu to current")
-        old_zen = OLD_KERNEL.replace("linux-7.2.9", "linux-zen-7.2.9")
+        # zen's own archive naming is "<ver>.zenN-<pkgrel>", not "<ver>.archN-<pkgrel>" (confirmed
+        # against archive.archlinux.org/packages/l/linux-zen/ 2026-11-30: linux-zen-7.2.9.zen1-1
+        # exists; the naive .replace() used to build this URL produced a 404)
+        old_zen = ("https://archive.archlinux.org/packages/l/linux-zen/"
+                   "linux-zen-7.2.9.zen1-1-x86_64.pkg.tar.zst")
         rc = g.run(f"curl -fsSL -o /dev/null -w '%{{http_code}}' {old_zen}", ok=False).strip()
-        if rc == "200":
-            g.run(f"pacman -U --noconfirm {old_zen} >/tmp/k.log 2>&1 || {{ tail -30 /tmp/k.log; false; }}",
-                  timeout=900)
-            g.reboot()
-            assert OLD_RELEASE.replace("arch1", "zen1") in g.run("uname -r") or True  # best effort: archive path varies by kernel flavor
-        else:
-            # fall back to the always-upgradable plain kernel path, already proven in
-            # test_secureboot_rollback.py; here just confirm an in-place update re-signs cleanly
-            old_sig = g.run(f"sha256sum {sb.ESP}/samurai-linux-zen.efi")
-            g.run("pacman -S --noconfirm linux-zen >/tmp/k.log 2>&1 || { tail -40 /tmp/k.log; false; }",
-                  timeout=900)
-            assert g.run(f"sha256sum {sb.ESP}/samurai-linux-zen.efi") != old_sig
+        assert rc == "200", f"the pinned old linux-zen build is not reachable (rc={rc}): {old_zen}"
+        old_sig = g.run(f"sha256sum {sb.ESP}/samurai-linux-zen.efi")
+        g.run(f"pacman -U --noconfirm {old_zen} >/tmp/k.log 2>&1 || {{ tail -30 /tmp/k.log; false; }}",
+              timeout=900)
+        g.reboot()
+        g.verified()
+        assert "7.2.9" in g.run("uname -r") and "zen" in g.run("uname -r")
+        assert g.run(f"sha256sum {sb.ESP}/samurai-linux-zen.efi") != old_sig, \
+            "downgrading to the old zen build did not re-sign the image"
+        old_sig = g.run(f"sha256sum {sb.ESP}/samurai-linux-zen.efi")
+        g.run("pacman -S --noconfirm linux-zen >/tmp/k.log 2>&1 || { tail -40 /tmp/k.log; false; }",
+              timeout=900)
+        assert g.run(f"sha256sum {sb.ESP}/samurai-linux-zen.efi") != old_sig, \
+            "the upgrade back to current did not re-sign the image"
         g.run("samurai security secureboot verify")
         g.run("samurai kernel default linux-cachyos")
         g.reboot()

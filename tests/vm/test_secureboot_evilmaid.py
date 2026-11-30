@@ -27,20 +27,21 @@ from __future__ import annotations
 
 import pathlib
 import shutil
+import tempfile
 
+import evilmaid_poc
 import secureboot_lab as lab
 import test_secureboot as sb
 
-POC = pathlib.Path(__file__).resolve().parents[1] / "vm" / ".." / ".." / ".tmp" / "evil-dl" / "esp" / "EFI" / "debian"
-POC = POC.resolve()
-MARKER = "SAMURAI-EVIL-INITRD-RAN"
+MARKER = evilmaid_poc.MARKER
 
 
-def stage(g: sb.Guest, mirror) -> None:
-    for f in POC.iterdir():
+def stage(g: sb.Guest, mirror, poc_dir: pathlib.Path) -> None:
+    files = list(poc_dir.iterdir())
+    for f in files:
         shutil.copy2(f, mirror.dir / f.name)
     g.run("mkdir -p /boot/EFI/debian && cd /boot/EFI/debian && "
-          + " && ".join(f"curl -fsS -o {f.name} http://10.0.2.2:8966/{f.name}" for f in POC.iterdir())
+          + " && ".join(f"curl -fsS -o {f.name} http://10.0.2.2:8966/{f.name}" for f in files)
           + " && sync")
     g.run("sha256sum /boot/EFI/debian/*")
 
@@ -55,9 +56,10 @@ def boot_shim(g: sb.Guest, label: str) -> tuple[str, bool]:
     g.run("sync")
     g.ga.close()
     g.ga = None
+    g.vm.reboot()  # QMP system_reset: BootNext only takes effect on an actual reboot
     log = g.vm.wait_for_any([MARKER, "login:", "Access denied", "Access Denied", "Security Violation",
-                              "verification failed", "grub rescue"], timeout=90)[1]
-    log += g.vm.wait_for_any(["login:", MARKER], timeout=60, required=False)[1]
+                              "verification failed", "grub rescue"], timeout=180)[1]
+    log += g.vm.wait_for_any(["login:", MARKER], timeout=90, required=False)[1]
     g.vm.serial_read(max_wait=2.0)
     # g.ga is closed above (the reboot happens over the raw serial line); the entry is left in
     # NVRAM and is harmless on a disk that gets deleted at the end of the test
@@ -67,11 +69,13 @@ def boot_shim(g: sb.Guest, label: str) -> tuple[str, bool]:
 
 def test_official_shim_grub_with_extra_initrd_on_a_signed_uki(mirror):
     disk, fw = lab.fresh(mirror, "evilmaid")
+    poc_tmp = tempfile.TemporaryDirectory(prefix="samurai-evilmaid-poc-")
+    poc_dir = evilmaid_poc.build(pathlib.Path(poc_tmp.name))
     try:
         sb._step("control: official shim+grub chainloading the signed UKI, no extra initrd")
         with lab.machine("evilmaid-ctrl", disk, fw) as g:
             g.verified()
-            stage(g, mirror)
+            stage(g, mirror, poc_dir)
             g.run("sed -n '/^initrd/!p' /boot/EFI/debian/grub.cfg > /boot/EFI/debian/grub.cfg.noinitrd && "
                   "cp /boot/EFI/debian/grub.cfg /boot/EFI/debian/grub.cfg.full && "
                   "cp /boot/EFI/debian/grub.cfg.noinitrd /boot/EFI/debian/grub.cfg && sync")
@@ -96,7 +100,7 @@ def test_official_shim_grub_with_extra_initrd_on_a_signed_uki(mirror):
         sb._step("negative control: a tampered signed UKI through the same shim+grub path is refused")
         with lab.machine("evilmaid-tamper", disk, fw) as g:
             g.verified()
-            stage(g, mirror)
+            stage(g, mirror, poc_dir)
             g.run("cp /boot/EFI/debian/grub.cfg.full /boot/EFI/debian/grub.cfg 2>/dev/null; "
                   "cp /boot/EFI/Linux/samurai-linux.efi /tmp/bad.efi && "
                   "dd if=/dev/urandom of=/tmp/bad.efi bs=4096 seek=20 count=4 conv=notrunc status=none && "
@@ -119,4 +123,5 @@ def test_official_shim_grub_with_extra_initrd_on_a_signed_uki(mirror):
             print("\n*** NOT REPRODUCED on this systemd-stub build: the extra initrd did not run. ***")
     finally:
         disk.unlink(missing_ok=True)
+        poc_tmp.cleanup()
         fw.unlink(missing_ok=True)

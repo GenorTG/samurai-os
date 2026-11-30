@@ -64,11 +64,23 @@ SETUP_CUTS = {
 
 
 def cut_during(vm: VM, g: sb.Guest, operation: str, watch: str, delay: float) -> None:
-    script = (f"cat > /root/watch.sh <<'EOS'\n{watch}\necho {MARK} > /dev/ttyS0\nEOS\n"
+    # The watcher must be ACTIVELY polling before the operation starts: mkinitcpio -P on a
+    # lean VM can finish in a couple of seconds, and a .tmp file exists for well under a
+    # second, so a 1-second head start was not enough once systemd-run's own fork/exec
+    # latency is added on top (2026-11-30: every .tmp/appears cut raced and the operation
+    # finished before the watcher ever saw its condition). The watcher now signals once it
+    # has genuinely started looping, and the host waits for that signal before starting the
+    # operation at all.
+    script = (f"cat > /root/watch.sh <<'EOS'\ntouch /run/cutwatch-ready\n{watch}\n"
+              f"echo {MARK} > /dev/ttyS0\nEOS\n"
               f"cat > /root/op.sh <<'EOS'\n{operation} > /root/op.log 2>&1; sync; echo OP-FINISHED > /dev/ttyS0\nEOS\n"
-              "systemd-run -q --unit=cut-watch bash /root/watch.sh && sleep 1 && "
-              "systemd-run -q --unit=cut-op -p Environment=HOME=/root bash /root/op.sh")
-    g.run(script)
+              "rm -f /run/cutwatch-ready; "
+              "systemd-run -q --unit=cut-watch bash /root/watch.sh && "
+              "for i in $(seq 200); do test -e /run/cutwatch-ready && break; sleep 0.05; done; "
+              "test -e /run/cutwatch-ready && echo WATCHER-READY || echo WATCHER-NEVER-STARTED")
+    out = g.run(script)
+    assert "WATCHER-READY" in out, f"the watcher never started polling:\n{out[-600:]}"
+    g.run("systemd-run -q --unit=cut-op -p Environment=HOME=/root bash /root/op.sh")
     g.ga.close()
     g.ga = None
     seen, text = vm.wait_for_any([MARK, "OP-FINISHED"], timeout=600)
