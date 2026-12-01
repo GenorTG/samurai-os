@@ -73,6 +73,8 @@ manual partitioning.
 - The engine asks the kernel before writing (exclusive open of every device it will change), checks
   the table's usable area, and reads the table back; it cannot undo a format. The saved table dump
   restores partition entries, not contents.
+- On a shared boot partition a replaced Samurai install's files (same names, marker present) are
+  removed. A third system installed there afterwards under the same names would be taken for them.
 - Formatting an EFI partition that holds another vendor's directory under `EFI/` is refused;
   deleting it is allowed and named in the summary.
 

@@ -4,6 +4,15 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
+## Branch `feat/disk-options` (2026-12-01): real disk options, not merged
+- ADR-0012, spec 08 "Disk options". Code: `installer/disk/samurai_disk` (planner, checks, executor),
+  engine, graphical and terminal pages, `samurai update|snap|rescue|health`, Secure Boot refusal.
+- Merge order: `samurai-tools` (pkgrel 22: collides with `feat/upstream-sources`, take the next
+  free one and rerun the sums) is published before an ISO. `feat/boot-ux` edits the same
+  `samurai-postinstall` bootloader block and `model.py`: resolve by hand, then rerun units + VM.
+- Tests: `tests/unit/test_disk_*.py`; VM `test_disk.py`, `test_disk_install.py` with
+  `SAMURAI_TEST_OVERLAY=1` on a released ISO. Results: `docs/releases/2026-12-01-disk-options.md`.
+
 ## Released (2026-12-01): `v0.0.1.149`, fix release after v0.0.1.113
 - Release assets verified (7 files). Kept locally: ISOs in `build/rel-{online,offline}-19`, `build/repo`.
 - Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,
@@ -63,7 +72,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 
 ## Next
 1. Hardware checks: Secure Boot on a spare machine; gpu-unlock on a 3090 (Genor's machine, with OK).
-2. Installer: Expert mode, geo-IP, size estimate, chwd step, manual/dual-boot disks, translations,
+2. Installer: Expert mode, geo-IP, size estimate, chwd step, translations,
    NVIDIA live entry. Defaults: Plymouth/branding.
 3. CLI/GUI: more spec-05 checks, `fix audio|pacman|reinstall-all`, `queue`, D-Bus helper,
    `firewall watch`.

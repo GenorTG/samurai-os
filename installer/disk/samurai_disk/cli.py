@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import sys
 import tomllib
 from dataclasses import asdict
@@ -26,6 +27,7 @@ from . import bootentry, checks, execute, inventory as inv, plan as planning, wi
 from .request import RequestError
 from .run import CommandError, Runner
 
+KERNEL_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 FAILURES = (planning.PlanError, RequestError, execute.ApplyError, CommandError, OSError,
             UnicodeDecodeError, tomllib.TOMLDecodeError, KeyError)
 
@@ -47,7 +49,11 @@ def memory_mib() -> int:
 def load_profile(path: str) -> tuple[dict, planning.Context]:
     profile = tomllib.loads(pathlib.Path(path).read_text(encoding="utf-8"))
     boot = profile.get("boot", {})
-    context = planning.Context(kernels=tuple(boot.get("kernels", ["linux"])),
+    kernels = tuple(boot.get("kernels", ["linux"]))
+    # they become file names on the boot partition
+    if not all(isinstance(k, str) and KERNEL_RE.match(k) for k in kernels):
+        raise planning.PlanError("boot.kernels must be kernel package names")
+    context = planning.Context(kernels=kernels,
                                bootloader=boot.get("bootloader", "limine"),
                                memory_mib=memory_mib())
     return profile.get("disk", {}), context
