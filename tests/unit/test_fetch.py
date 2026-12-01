@@ -174,6 +174,26 @@ def test_a_failing_host_gets_one_attempt_after_three_strikes(tmp_path, serve, se
     assert server.hits.count("/again") == 2
 
 
+def test_a_failing_mirror_is_skipped_while_another_one_serves(tmp_path, serve, settings):
+    bad = serve({f"/os/x86_64/{n}": [503] for n in range(5)})
+    good = serve({"/os/x86_64/0": [200]})
+    config = settings(retries=0)
+    out = str(tmp_path / "o")
+    for n in range(3):
+        fetch.fetch(config, out, bad.url(f"/os/x86_64/{n}"), os.getpid())
+    # nothing else has served yet: still asked
+    fetch.fetch(config, out, bad.url("/os/x86_64/3"), os.getpid())
+    assert len(bad.hits) == 4
+    # the second loopback address is another host to the downloader
+    other = good.url("/os/x86_64/0").replace("127.0.0.1", "localhost")
+    assert fetch.fetch(config, out, other, os.getpid()) == 0
+    assert fetch.fetch(config, out, bad.url("/os/x86_64/4"), os.getpid()) != 0
+    assert len(bad.hits) == 4
+    # another repository set keeps asking it: nobody else serves that one
+    fetch.fetch(config, out, bad.url("/download/x86_64/samurai.db"), os.getpid())
+    assert len(bad.hits) == 5
+
+
 @pytest.mark.parametrize("step", ["stall", "cut"])
 def test_stalled_or_cut_transfer_restarts_from_zero(tmp_path, serve, settings, step):
     server = serve({"/p": [step, 200]})

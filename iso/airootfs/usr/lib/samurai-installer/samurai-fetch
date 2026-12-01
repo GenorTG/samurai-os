@@ -11,8 +11,9 @@ curl does the transfer; this decides what a failure means:
 * the server has no such file (404 and the other 4xx): give up at once, pacman asks the
   next mirror (``*.db.sig`` of an unsigned repository is a 404 on every one of them);
 * a passing failure (TLS, reset, stall, 5xx, 429, GitHub's 618): a few bounded retries,
-  fewer for a server that cannot be reached at all; a host that used them all up three
-  times in one pacman run gets one attempt per file from then on;
+  fewer for a server that cannot be reached at all. A host that used them up three
+  times in one pacman run is skipped while another mirror of the same repositories is
+  serving files (else it gets one attempt per file);
 * the network itself is gone: say so, wait for it, then carry on with the same file. After
   ``SAMURAI_FETCH_NET_WAIT`` seconds give up, and fail every further call of the same
   pacman run at once (pacman would otherwise wait again for every mirror).
@@ -38,6 +39,7 @@ import tempfile
 import threading
 import time
 import urllib.parse
+import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -218,6 +220,11 @@ def describe(attempt: Attempt) -> str:
     return attempt.error.removeprefix(f"curl: ({attempt.curl}) ") or f"curl error {attempt.curl}"
 
 
+def host_key(host: str) -> int:
+    """A stable non-zero number for a host name (RunNote stores numbers)."""
+    return zlib.crc32(host.encode()) or 1
+
+
 class RunNote:
     """A small number remembered for one pacman run (XferCommand starts a new process per
     file, and libalpm keeps no server error count for external downloaders)."""
@@ -279,8 +286,13 @@ def fetch(settings: Settings, output: str, url: str, owner: int) -> int:
     host = parts.hostname or "local file"
     gave_up = RunNote(settings.state, owner, "offline")
     strikes = RunNote(settings.state, owner, f"host-{host}")
+    # mirrors of one repository set share the end of their path (.../os/x86_64)
+    group = "/".join(parts.path.split("/")[-3:-1])
+    serving = RunNote(settings.state, owner, f"serving-{group}")
     if gave_up.read() and not online(settings, url):
         return EXIT_NO_NETWORK
+    if strikes.read() >= HOST_STRIKES and serving.read() not in (0, host_key(host)):
+        return EXIT_NOT_THERE        # quietly: pacman goes straight to the next mirror
     failures = 0
     while True:
         attempt = run_curl(settings, output, url)
@@ -288,6 +300,7 @@ def fetch(settings: Settings, output: str, url: str, owner: int) -> int:
         if verdict is Verdict.OK:
             gave_up.clear()
             strikes.clear()
+            serving.write(host_key(host))
             return 0
         pathlib.Path(output).unlink(missing_ok=True)     # never leave a partial file
         if verdict is Verdict.MISSING:
@@ -309,6 +322,8 @@ def fetch(settings: Settings, output: str, url: str, owner: int) -> int:
             strikes.write(struck + 1)
             say(f"{name} failed from {host} after {failures} "
                 f"attempt{'s' if failures > 1 else ''}: {describe(attempt)}")
+            if struck + 1 == HOST_STRIKES:
+                say(f"{host} keeps failing: preferring the other mirrors")
             return EXIT_NOT_THERE
         delay = min(30.0, settings.backoff * 2 ** (failures - 1))
         say(f"{name} from {host}: {describe(attempt)}; retry {failures}/{limit} in {delay:g} s")
