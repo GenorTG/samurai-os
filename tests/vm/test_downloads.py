@@ -98,6 +98,9 @@ class Console:
             self.pump()
 
 
+MIB = 1024 * 1024
+
+
 def cached(vm: VM) -> int:
     # finished files only; a running pacman holds them in a download-* directory
     _, out = guest(vm, f"find {CACHE} -name '*.pkg.tar.zst' 2>/dev/null | wc -l")
@@ -107,9 +110,27 @@ def cached(vm: VM) -> int:
 def wait_files(vm: VM, console: Console, wanted: int, timeout: float) -> int:
     deadline = time.time() + timeout
     while (count := cached(vm)) < wanted:
-        assert time.time() < deadline, f"only {count} packages downloaded"
+        if time.time() >= deadline:
+            _, state = guest(vm, "date -u; pgrep -af 'pacman|samurai-fetch'; tail -n 40 /var/log/samurai/install.log; "
+                                 f"du -sh {CACHE}; ls -la {CACHE}/download-* | tail -n 30; tc -s filter show dev "
+                                 "$(ip -o -4 route show default | awk '{print $5; exit}') ingress; ip -4 route")
+            raise AssertionError(f"only {count} packages downloaded, wanted {wanted}\n{state}")
         console.pump(2)
     return count
+
+
+def cache_bytes(vm: VM) -> int:
+    _, out = guest(vm, f"du -sb {CACHE} 2>/dev/null | cut -f1")
+    return int(out.split()[0]) if out.split() else 0
+
+
+def wait_growth(vm: VM, console: Console, wanted: int, timeout: float) -> None:
+    """pacman fetches the largest packages first, so on a slow link the file count barely
+    moves for a long time: progress in this phase is measured in bytes."""
+    start, deadline = cache_bytes(vm), time.time() + timeout
+    while (grown := cache_bytes(vm) - start) < wanted:
+        assert time.time() < deadline, f"the cache grew by only {grown} bytes in {timeout:.0f} s"
+        console.pump(2)
 
 
 def partitionings(vm: VM) -> int:
@@ -263,8 +284,10 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         console.wait("samurai-fetch: waiting for network", 150, fatal=False)
         print(f"  'waiting for network' after {time.time() - cut:.0f} s")
         console.wait("samurai-fetch: giving up: no network", NET_WAIT + 90, fatal=False)
-        console.wait("samurai-fetch: paused:", 180, fatal=False)
-        console.wait("press Enter to retry", 30, fatal=False)
+        seen = console.wait("samurai-fetch: paused:", 180, fatal=False)
+        # the question is written to the terminal, the notice to a pipe: either may come first
+        if "press Enter to retry" not in seen:
+            console.wait("press Enter to retry", 30, fatal=False)
         print(f"  paused with a question after {time.time() - cut:.0f} s")
         time.sleep(1)
         vm.send("abort\n")
@@ -325,8 +348,8 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         gui.wait("packages: downloading", INSTALL_TIMEOUT)
         assert partitionings(vm) == runs and cached(vm) >= kept
         throttle(vm, "160mbit")
+        wait_growth(vm, gui, 50 * MIB, 900)
         before = cached(vm)
-        wait_files(vm, gui, before + 6, 900)
         vm.set_link(False)
         print("cable out (post-install download, short)")
         gui.wait("samurai-fetch: waiting for network", 180)
@@ -334,9 +357,9 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         online_again(vm)
         gui.wait("samurai-fetch: network is back", 90)
         kept = cached(vm)
-        assert kept >= before + 6, (before, kept)
+        assert kept >= before, (before, kept)
         print(f"  continued by itself with {kept} packages already cached")
-        wait_files(vm, gui, kept + 3, 900)
+        wait_growth(vm, gui, 50 * MIB, 900)
         vm.set_link(False)
         kept = cached(vm)
         print("cable out (post-install download, until the pause)")
