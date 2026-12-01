@@ -220,7 +220,7 @@ note = "python (3.14) from Arch core stays the system python"
 id = "gaming"
 default = true
 packages = [
-  "steam", "heroic-games-launcher-bin", "gamemode", "lib32-gamemode", "mangohud", "lib32-mangohud",
+  "steam", "heroic-games-launcher", "gamemode", "lib32-gamemode", "mangohud", "lib32-mangohud",
   "goverlay", "gamescope", "protontricks", "umu-launcher", "samurai-proton-ge", "proton-cachyos-slr",
   "samurai-wine",
   # proton-cachyos-slr: CachyOS split proton-cachyos into -native/-slr (checked 2026-11-21);
@@ -486,7 +486,50 @@ name = "Flatpak (needed for Flatpak-only apps)"
 packages = ["flatpak"]
 source = "arch"
 
+# ---------------------------------------------------------------- chat apps and editors (Genor 2026-12-01)
+# The list is sorted by name: "Discord (Vesktop…)" keeps Vesktop where people look for Discord.
+[[app]]
+category = "communication"
+id = "vesktop"
+name = "Discord (Vesktop, recommended)"
+packages = ["vesktop-bin"]        # upstream's own binary build (AUR maintainer = Vesktop author)
+source = "cachyos"
+description = "Discord client with Vencord built in and better Linux screen sharing."
+
+[[app]]
+category = "communication"
+id = "caprine"
+name = "Caprine (Facebook Messenger)"
+packages = ["samurai-caprine"]    # maintained community fork; sindresorhus/caprine stopped working
+source = "samurai"
+description = "Unofficial Messenger client (community fork bankjaneo/caprine). Needs a Facebook account."
+
+[[app]]
+category = "communication"
+id = "whatsie"
+name = "WhatSie (WhatsApp)"
+packages = ["whatsie"]            # built from the upstream release tag (AUR PKGBUILD, spec 02)
+source = "samurai"
+description = "Unofficial WhatsApp Web client (Qt WebEngine)."
+
+[[app]]
+category = "development"
+id = "cursor"
+name = "Cursor IDE (now Grok Build)"
+packages = ["cursor-bin"]         # the desktop editor; the terminal agent is "cursor-cli"
+source = "cachyos"
+description = "Desktop editor, renamed by its vendor on 2026-11-30. Proprietary. Terminal agent: cursor-cli."
+
 # ---------------------------------------------------------------- overrides of Garuda entries
+[[override]]
+id = "discord"
+name = "Official Discord client"
+description = "Discord's own client. It often refuses to start until it updates; prefer Vesktop."
+
+[[override]]
+id = "visualStudioCodeOss"
+name = "Code - OSS (open-source VS Code)"   # Garuda names both builds "Visual Studio Code"
+
 [[override]]
 id = "firefox"
 default = true

@@ -31,7 +31,7 @@ Status: done 35, gap 10, optional 7. `done` = installed/configured by default or
 | 10 Performance | ananicy-cpp + CachyOS rules, irqbalance, power-profiles-daemon | ananicy-cpp `extra`<br>cachyos-ananicy-rules `cachyos`<br>irqbalance `extra`<br>power-profiles-daemon `extra` | samurai-settings-system | **done** |
 | 10 Performance | I/O schedulers, sysctl, THP madvise, journald 500M, 15s stop timeout | — | samurai-settings-system | **done** |
 | 10 Performance | scx-scheds installed, sched_ext off | scx-scheds `extra` | samurai-settings-system | **done** |
-| 10 Gaming | Steam, Heroic, GameMode, MangoHud, GOverlay, gamescope | steam `multilib`<br>heroic-games-launcher-bin `cachyos`<br>gamemode `extra`<br>lib32-gamemode `multilib`<br>mangohud `extra`<br>lib32-mangohud `multilib`<br>goverlay `extra`<br>gamescope `extra` | profile [gaming] (default on) | **done** |
+| 10 Gaming | Steam, Heroic, GameMode, MangoHud, GOverlay, gamescope | steam `multilib`<br>heroic-games-launcher `cachyos`<br>gamemode `extra`<br>lib32-gamemode `multilib`<br>mangohud `extra`<br>lib32-mangohud `multilib`<br>goverlay `extra`<br>gamescope `extra` | profile [gaming] (default on) | **done** |
 | 10 Gaming | GE-Proton system-wide | samurai-proton-ge `samurai` (pkgbuilds, 11.14) | new [samurai] package, pinned release | **done** |
 | 10 Gaming | Proton-CachyOS, umu-launcher, protontricks | proton-cachyos-slr `cachyos`<br>umu-launcher `multilib`<br>protontricks `extra` | profile [gaming] | **done** |
 | 10 Gaming | samurai-wine; .exe opens with Wine | samurai-wine `samurai` (pkgbuilds, 0.1.0)<br>wine-staging `extra`<br>winetricks `extra`<br>wine-mono `extra`<br>wine-gecko `extra` | new package with its own .exe/.msi handler; Arch Wine is WoW64, no lib32 deps | **done** |
@@ -73,7 +73,7 @@ Status: done 35, gap 10, optional 7. `done` = installed/configured by default or
 | toggle `gpu-unlock` (default on) | **samurai-gpu-unlock: not found** |
 | toggle `kde-monitor-widgets` (default on) | — |
 | toggle `python-versions` (default off) | uv `extra`, samurai-python310 `samurai` (pkgbuilds, 3.10.22), samurai-python311 `samurai` (pkgbuilds, 3.11.18), samurai-python312 `samurai` (pkgbuilds, 3.12.16), samurai-python313 `samurai` (pkgbuilds, 3.13.18) |
-| toggle `gaming` (default on) | steam `multilib`, heroic-games-launcher-bin `cachyos`, gamemode `extra`, lib32-gamemode `multilib`, mangohud `extra`, lib32-mangohud `multilib`, goverlay `extra`, gamescope `extra`, protontricks `extra`, umu-launcher `multilib`, samurai-proton-ge `samurai` (pkgbuilds, 11.14), proton-cachyos-slr `cachyos`, samurai-wine `samurai` (pkgbuilds, 0.1.0) |
+| toggle `gaming` (default on) | steam `multilib`, heroic-games-launcher `cachyos`, gamemode `extra`, lib32-gamemode `multilib`, mangohud `extra`, lib32-mangohud `multilib`, goverlay `extra`, gamescope `extra`, protontricks `extra`, umu-launcher `multilib`, samurai-proton-ge `samurai` (pkgbuilds, 11.14), proton-cachyos-slr `cachyos`, samurai-wine `samurai` (pkgbuilds, 0.1.0) |
 | choice `desktop` = `kde` | samurai-desktop-kde `samurai` (pkgbuilds, 0.1.0) |
 | choice `kernels` = `linux-cachyos` | linux-cachyos `cachyos`, linux-cachyos-headers `cachyos` |
 | choice `kernels` = `linux-zen` | linux-zen `extra`, linux-zen-headers `extra` |

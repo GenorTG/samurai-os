@@ -9,9 +9,12 @@ Validate the profile first (validate-profile.py): this tool trusts its values.
   samurai-profile-plan PROFILE [--offline] [--nvidia] [--cuda-gpu] [--amd] [--json]
   samurai-profile-plan --offline-closure      packages the offline ISO carries
   samurai-profile-plan --list browsers|ai-cli catalog choices: id<TAB>name
+  samurai-profile-plan --app-owners           apps another choice owns or always installed
+  samurai-profile-plan --wizard-apps NAME... --desktop D --docker M
 
 Default output is line based, for shell: "pkg NAME", "service UNIT",
-"user-service UNIT", "group NAME", "defer COMMAND<TAB>REASON", "note TEXT".
+"user-service UNIT", "group NAME", "defer COMMAND<TAB>REASON", "note TEXT",
+"app NAME" (catalog apps for `samurai apps install`, after the other choices).
 """
 from __future__ import annotations
 
@@ -41,7 +44,8 @@ LIB32_GPU = ["lib32-mesa", "lib32-vulkan-radeon", "lib32-vulkan-intel",
              "lib32-vulkan-nouveau", "lib32-vulkan-icd-loader"]
 GAMING_ITEMS = {
     "steam": ["steam", "protontricks"],
-    "heroic": ["heroic-games-launcher-bin"],
+    # CachyOS's package: it replaces heroic-games-launcher-bin on the first upgrade
+    "heroic": ["heroic-games-launcher"],
     "gamemode": ["gamemode", "lib32-gamemode"],
     "mangohud": ["mangohud", "lib32-mangohud", "goverlay"],
     "gamescope": ["gamescope"],
@@ -61,6 +65,31 @@ CUDA_TOO_OLD = ("CUDA not installed: it needs an NVIDIA Turing (RTX 20) or newer
                 "older CUDA versions are a manual install")
 # browsers whose packages the offline ISO carries
 OFFLINE_BROWSERS = ["firefox"]
+
+# One place per choice: these catalog apps are decided by a profile section, so no installer
+# offers them in the application list. app id -> the question that owns it.
+OWNED_APPS = {
+    "docker": "Docker (Development page)",
+    "ollama": "Local AI (Development page)",
+    "goverlay": "MangoHud (Gaming page)",
+}
+OWNED_CATEGORIES = {
+    "ai-cli": "AI command-line tools (Development page)",
+}
+OWNED_TOGGLES = {
+    "docker": "Docker (Development page)",
+    "gaming": "the Gaming page",
+}
+# apps that cannot be installed next to a Docker choice: podman-docker conflicts with docker,
+# and pacman would then refuse the whole application transaction
+DOCKER_CONFLICTS = ("podman",)
+# catalog apps every install of that kind already has (samurai-base, samurai-settings-dev and
+# the desktop meta packages): shown as included, never offered. app id -> "all" | "desktop" | "kde"
+INCLUDED_APPS = {
+    "btop": "all", "github-cli": "all", "uv": "all",
+    "flatpak": "desktop", "nvtop": "desktop",
+    "discover": "kde", "elisa": "kde",
+}
 
 
 @dataclass
@@ -116,6 +145,104 @@ def app_feature(catalog, app_id: str, group: str) -> Feature:
 
 def default_browsers(desktop: str) -> list[str]:
     return [] if desktop == "none" else ["firefox"]
+
+
+def included_in(app_id: str, desktop: str) -> bool:
+    scope = INCLUDED_APPS.get(app_id)
+    return scope == "all" or (scope == "desktop" and desktop != "none") \
+        or (scope == "kde" and desktop == "kde")
+
+
+def app_ownership(catalog) -> dict:
+    """What the installers' application lists must not offer as a free choice."""
+    owned = {a.id: OWNED_CATEGORIES[a.category] for a in catalog.apps.values()
+             if a.category in OWNED_CATEGORIES}
+    owned.update({i: label for i, label in OWNED_APPS.items() if i in catalog.apps})
+    return {"owned": owned,
+            "included": {i: s for i, s in INCLUDED_APPS.items() if i in catalog.apps},
+            "docker_conflicts": [i for i in DOCKER_CONFLICTS if i in catalog.apps]}
+
+
+def section_choices(profile: dict, catalog) -> tuple[set[str], set[str]]:
+    """(app ids, toggle ids) the profile's own sections already install."""
+    packages = profile.get("packages", {})
+    dev = profile.get("development", {})
+    gaming = profile.get("gaming", {})
+    apps = set(dev.get("ai_clis", []))
+    apps.update(packages.get("browsers", default_browsers(packages.get("desktop", "kde"))))
+    toggles: set[str] = set()
+    if dev.get("docker", "none") != "none":
+        apps.add("docker")
+        toggles.add("docker")
+    if dev.get("ollama", False):
+        apps.add("ollama")
+    if gaming.get("enabled", False):
+        toggles.add("gaming")
+        if gaming.get("mangohud", True):
+            apps.add("goverlay")
+    return apps, toggles
+
+
+def profile_apps(profile: dict, catalog) -> tuple[list[str], list[str]]:
+    """[packages] apps as the installer applies them, plus notes.
+
+    A section that selects something is the only authority for it: the same thing named in
+    the app list (or inside a bundle) is dropped, so `@dev` cannot enable the system Docker
+    socket next to a rootless choice. A section that does not select it changes nothing, so
+    older profiles that only name the app keep installing it."""
+    wanted = profile.get("packages", {}).get("apps", [])
+    chosen, chosen_toggles = section_choices(profile, catalog)
+    docker = profile.get("development", {}).get("docker", "none")
+    blocked = set(DOCKER_CONFLICTS) if docker != "none" else set()
+    out: list[str] = []
+    notes: list[str] = []
+    for name in wanted:
+        bundle = catalog.bundles.get(name[1:]) if name.startswith("@") else None
+        if bundle is None:
+            members = [name]
+        elif chosen_toggles & set(bundle.toggles) or (chosen | blocked) & set(bundle.apps):
+            # expanded to its apps; a toggle no section covers has no name of its own
+            members = list(bundle.apps) if set(bundle.toggles) <= chosen_toggles else [name]
+        else:
+            members = [name]
+        for member in members:
+            if member in blocked:
+                notes.append(f"{member} not installed: it conflicts with the Docker choice")
+            elif member not in chosen and member not in out:
+                out.append(member)
+    return out, notes
+
+
+def wizard_apps(names: list[str], desktop: str, docker: str, catalog) -> tuple[list[str], list[str]]:
+    """Typed app names in the terminal installer, after its own questions: whatever one of
+    those questions decides (whatever the answer was) is not accepted a second time."""
+    out: list[str] = []
+    notes: list[str] = []
+    ownership = app_ownership(catalog)
+    owned = dict(ownership["owned"])
+    if desktop != "none":
+        owned.update({a.id: "the browser question" for a in catalog.apps.values()
+                      if a.category == "browsers"})
+    for name in names:
+        bundle = catalog.bundles.get(name[1:]) if name.startswith("@") else None
+        members = [name]
+        if bundle is not None:
+            asked = [t for t in bundle.toggles if t in OWNED_TOGGLES]
+            if asked or any(a in owned or included_in(a, desktop) for a in bundle.apps) \
+                    or (docker != "none" and set(DOCKER_CONFLICTS) & set(bundle.apps)):
+                members = list(bundle.apps)
+                for toggle in asked:
+                    notes.append(f"{name}: {toggle} is chosen by {OWNED_TOGGLES[toggle]} only")
+        for member in members:
+            if member in owned:
+                notes.append(f"{member}: already asked ({owned[member]}); not added again")
+            elif included_in(member, desktop):
+                notes.append(f"{member}: already included in this install")
+            elif docker != "none" and member in DOCKER_CONFLICTS:
+                notes.append(f"{member} not added: it conflicts with the Docker choice")
+            elif member not in out:
+                out.append(member)
+    return out, notes
 
 
 def features(profile: dict, catalog, nvidia: bool = False, amd: bool = False,
@@ -232,10 +359,12 @@ def build_plan(profile: dict, catalog, offline: bool = False, nvidia: bool = Fal
                amd: bool = False, cuda_gpu: bool = False) -> dict:
     carried = set(offline_closure(catalog))
     carried.update(profile.get("packages", {}).get("install", []))
+    apps, app_notes = profile_apps(profile, catalog)
     plan: dict = {"packages": [], "services": [], "user_services": [], "user_groups": [],
-                  "deferred": [], "notes": []}
+                  "deferred": [], "notes": [], "apps": apps}
     if nvidia and not cuda_gpu and profile.get("hardware", {}).get("cuda", False):
         plan["notes"].append(CUDA_TOO_OLD)
+    plan["notes"] += app_notes
     seen: set[str] = set()
 
     def extend(key: str, values: list[str]) -> None:
@@ -266,6 +395,7 @@ def plan_lines(plan: dict) -> list[str]:
     lines += [f"group {g}" for g in plan["user_groups"]]
     lines += [f"defer {d['command']}\t{d['reason']}" for d in plan["deferred"]]
     lines += [f"note {n}" for n in plan["notes"]]
+    lines += [f"app {a}" for a in plan["apps"]]
     return lines
 
 
@@ -281,8 +411,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--catalog", help="catalog directory")
     parser.add_argument("--offline-closure", action="store_true")
     parser.add_argument("--list", choices=("browsers", "ai-cli"))
+    parser.add_argument("--app-owners", action="store_true",
+                        help="JSON: catalog apps another choice owns or every install has")
+    parser.add_argument("--wizard-apps", nargs="*", metavar="NAME",
+                        help="typed app names minus what the other questions decide")
+    parser.add_argument("--desktop", default="kde", choices=tuple(DESKTOPS))
+    parser.add_argument("--docker", default="none", choices=("group", "rootless", "none"))
     args = parser.parse_args(argv)
     catalog = load_catalog(args.catalog)
+    if args.app_owners:
+        print(json.dumps(app_ownership(catalog)))
+        return 0
+    if args.wizard_apps is not None:
+        apps, notes = wizard_apps(args.wizard_apps, args.desktop, args.docker, catalog)
+        print("\n".join([f"app {a}" for a in apps] + [f"note {n}" for n in notes]))
+        return 0
     if args.offline_closure:
         print("\n".join(offline_closure(catalog)))
         return 0

@@ -45,6 +45,12 @@ GAMING_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("proton_cachyos", "Proton-CachyOS", "CachyOS Proton build."),
     ("wine", "Wine stack", "Run Windows programs, with umu-launcher."),
 )
+# the Gaming page's sections: every GAMING_ITEMS id exactly once
+GAMING_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Game launchers", ("steam", "heroic")),
+    ("Performance", ("gamemode", "mangohud", "gamescope")),
+    ("Running Windows games", ("proton_ge", "proton_cachyos", "wine")),
+)
 PYTHONS: tuple[str, ...] = ("3.10", "3.11", "3.12", "3.13")
 DOCKER_MODES: tuple[tuple[str, str, str], ...] = (
     ("group", "Docker group", "No sudo needed. The docker group is root-equivalent."),
@@ -262,6 +268,25 @@ def from_toml(text: str, base: Choices | None = None) -> Choices:
     c.firewall = security.get("firewall", "none")
     c.ssh_server = bool(security.get("ssh_server", False))
     return c
+
+
+def absorb_owned_apps(c: Choices, catalog: list[dict]) -> None:
+    """A loaded profile may name in its app list what a page of its own decides: move those
+    to that page's choice, so nothing is selected where the wizard does not show it."""
+    category = {a["id"]: a["category"] for a in catalog}
+    keep: list[str] = []
+    for app in c.apps:
+        if category.get(app) == "ai-cli":
+            if app not in c.ai_clis:
+                c.ai_clis.append(app)
+        elif category.get(app) == "browsers" and c.desktop != "none":
+            if app not in c.browsers:
+                c.browsers.append(app)
+        elif app == "ollama":
+            c.ollama = True
+        else:
+            keep.append(app)      # e.g. Docker with "No Docker": shown on Applications
+    c.apps = keep
 
 
 # ------------------------------------------------------------------ page checks

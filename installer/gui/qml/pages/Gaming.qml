@@ -18,22 +18,43 @@ PageBody {
             checked = Qt.binding(() => installer.choices.gaming_enabled)
         }
     }
-    GridLayout {
+    ColumnLayout {
         Layout.fillWidth: true
-        columns: 2
-        columnSpacing: 16
+        spacing: 10
         enabled: installer.choices.gaming_enabled && installer.choices.desktop !== "none"
         Repeater {
-            model: window.options.gaming
-            delegate: Choice {
+            model: window.options.gamingGroups
+            delegate: ColumnLayout {
+                id: section
                 required property var modelData
-                Layout.preferredWidth: 10
-                Layout.alignment: Qt.AlignTop
-                label: modelData.name
-                text: modelData.text
-                checked: installer.choices[modelData.id]
-                onToggled: on => installer.choices[modelData.id] = on
+                Layout.fillWidth: true
+                spacing: 6
+                Heading { text: section.modelData.title }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 16
+                    uniformCellWidths: true
+                    Repeater {
+                        model: window.options.gaming.filter(
+                                   g => section.modelData.ids.indexOf(g.id) >= 0)
+                        delegate: Choice {
+                            required property var modelData
+                            Layout.preferredWidth: 10
+                            Layout.alignment: Qt.AlignTop
+                            label: modelData.name
+                            text: modelData.text
+                            checked: installer.choices[modelData.id]
+                            onToggled: on => installer.choices[modelData.id] = on
+                        }
+                    }
+                }
             }
         }
+    }
+    PlainLabel {
+        Layout.fillWidth: true
+        text: "More launchers and tools (Lutris, Bottles, ProtonUp-Qt) are on the Applications page."
+        opacity: 0.75
     }
 }

@@ -30,7 +30,7 @@ PageBody {
             ["Development", "Python: " + on(c.python) + "  ·  conda: " + c.conda + "  ·  Docker: " + c.docker
                             + "  ·  AI tools: " + on(c.ai_clis) + (c.ollama ? "  ·  Ollama" : "")],
             ["Browsers", c.desktop === "none" ? "none" : on(c.browsers)],
-            ["Applications", on(c.apps)],
+            ["Applications", on(installer.summary.apps ?? c.apps)],
             ["Network", "Firewall: " + c.firewall + "  ·  Tailscale " + (c.tailscale ? "on" : "off")
                         + "  ·  SSH " + (c.ssh_server ? "on" : "off") + "  ·  proxy " + c.reverse_proxy],
         ].concat(c.arch_mirror === "auto" ? [] : [["Package mirror", c.arch_mirror + "  (from the loaded profile)"]])
@@ -67,6 +67,11 @@ PageBody {
         kind: "danger"
         title: "This setup cannot be installed"
         text: installer.summary.error ?? ""
+    }
+    Notice {
+        visible: (installer.summary.notes ?? []).length > 0
+        title: "Please note"
+        text: (installer.summary.notes ?? []).join("\n")
     }
     Notice {
         visible: (installer.summary.deferred ?? []).length > 0

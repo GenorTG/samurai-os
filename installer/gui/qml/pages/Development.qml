@@ -77,6 +77,12 @@ PageBody {
 
     Heading { text: "AI command-line tools" }
     PlainLabel {
+        Layout.fillWidth: true
+        text: "Terminal tools. Desktop editors such as Cursor IDE and Code - OSS are on the "
+              + "Applications page."
+        opacity: 0.75
+    }
+    PlainLabel {
         visible: installer.offlineInstall
         text: "These need a network: they install after the first boot."
         opacity: 0.75

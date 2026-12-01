@@ -123,6 +123,8 @@ class Backend(QObject):
         return {"kernels": rows(model.KERNELS), "bootloaders": rows(model.BOOTLOADERS),
                 "desktops": rows(model.DESKTOPS), "shells": rows(model.SHELLS),
                 "gaming": rows(model.GAMING_ITEMS), "pythons": list(model.PYTHONS),
+                "gamingGroups": [{"title": title, "ids": list(ids)}
+                                 for title, ids in model.GAMING_GROUPS],
                 "docker": rows(model.DOCKER_MODES), "conda": rows(model.CONDA),
                 "firewalls": rows(model.FIREWALLS), "proxies": rows(model.PROXIES),
                 "nvidia": rows(model.NVIDIA_MODES)}
@@ -232,7 +234,8 @@ class Backend(QObject):
         nvidia = c.nvidia == "yes" or (c.nvidia == "auto" and any(g["nvidia"] for g in gpus)
                                        and not any(g.get("legacy") for g in gpus))
         amd = any("[1002]" in g["vendor"] for g in self._facts.get("gpus", []))
-        result: dict = {"error": "", "groups": [], "deferred": [], "count": 0}
+        result: dict = {"error": "", "groups": [], "deferred": [], "count": 0,
+                        "apps": list(c.apps), "notes": []}
         disk = next((d for d in self._facts.get("disks", []) if d["path"] == c.disk), None)
         result["disk"] = disk or {}
         try:
@@ -248,9 +251,10 @@ class Backend(QObject):
                 result["count"] = len(planned["packages"])
                 deferred = [{"id": d["id"], "command": d["command"], "reason": d["reason"]}
                             for d in planned["deferred"]]
-                if self.offlineInstall and c.apps:
-                    deferred.append({"id": ", ".join(c.apps),
-                                     "command": "samurai apps install " + " ".join(c.apps),
+                result["apps"], result["notes"] = planned["apps"], planned["notes"]
+                if self.offlineInstall and planned["apps"]:
+                    deferred.append({"id": ", ".join(planned["apps"]),
+                                     "command": "samurai apps install " + " ".join(planned["apps"]),
                                      "reason": "not on the offline medium"})
                 result["deferred"] = deferred
         except engine.EngineError as e:
@@ -284,7 +288,12 @@ class Backend(QObject):
             reason = engine.validate(self._tools, text)
             if reason:
                 return f"Not a usable profile: {reason}"
-            self._model = model.from_toml(text, self._model)
+            loaded = model.from_toml(text, self._model)
+            # drop what the profile's own sections already install (the planner decides)
+            loaded.apps = engine.plan(self._tools, model.to_toml(loaded), False, False,
+                                      False)["apps"]
+            model.absorb_owned_apps(loaded, self._facts.get("apps", []))
+            self._model = loaded
         except (OSError, ValueError, TypeError, engine.EngineError) as e:
             return f"Could not load: {e}"
         self._model.disk = ""     # the target disk is always confirmed on this machine

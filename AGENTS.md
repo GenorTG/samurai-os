@@ -154,3 +154,9 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - `--noconfirm` (implied without a terminal; the toolbox passes it) must never answer a safety gate
   (`updates/samurai-update` news).
 - Screenshots viewed in a chat are downscaled: take click coordinates from the real PNG.
+- One place per installer choice: a new section-owned app goes into `OWNED_APPS` (or
+  `INCLUDED_APPS` when a meta package pulls it) in `samurai-profile-plan`; unit tests tie
+  `INCLUDED_APPS` to the PKGBUILD depends (2026-12-01).
+- Repackaged Electron releases: check modes before trusting them. Caprine's official `.deb` and
+  `.pkg.tar.zst` ship world-writable binaries and a self-updater that runs the package manager
+  (`pkgbuilds/samurai-caprine/REVIEW.md`).

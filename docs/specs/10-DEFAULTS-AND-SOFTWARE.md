@@ -49,7 +49,7 @@ can be ticked instead or as well.
 | Component | Package | Source |
 |-----------|---------|--------|
 | Steam (native) | `steam` | Arch multilib |
-| Heroic Games Launcher (Epic, GOG, Amazon) | `heroic-games-launcher-bin` | Chaotic-AUR |
+| Heroic Games Launcher (Epic, GOG, Amazon) | `heroic-games-launcher` (replaces the `-bin` packages) | CachyOS |
 | Feral GameMode | `gamemode`, `lib32-gamemode` | Arch |
 | MangoHud (+ GOverlay to configure it) | `mangohud`, `lib32-mangohud`, `goverlay` | Arch |
 | gamescope | `gamescope` | Arch |
@@ -71,3 +71,12 @@ can be ticked instead or as well.
 ## Application catalog
 Garuda's setup-wizard list (16 categories, 175 apps) plus our categories (Craft suite, AI CLIs, local
 AI) and defaults, in `catalog/`. The installer, setup assistant and toolbox all use it (spec 08).
+
+Chat and editor picks (Genor 2026-12-01), all opt-in:
+
+| App | Package | Source | Note |
+|-----|---------|--------|------|
+| Discord (Vesktop, recommended) | `vesktop-bin` | CachyOS | upstream's own binary build; the official `discord` stays listed |
+| Caprine (Messenger) | `samurai-caprine` | `[samurai]` | community fork, because sindresorhus/caprine stopped working (spec 02) |
+| WhatSie (WhatsApp) | `whatsie` | `[samurai]` | built from the upstream release (spec 02) |
+| Cursor IDE (now Grok Build) | `cursor-bin` | CachyOS | proprietary; renamed by the vendor 2026-11-30; `cursor-cli` is a separate AI CLI entry |

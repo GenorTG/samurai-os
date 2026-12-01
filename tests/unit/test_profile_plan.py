@@ -60,7 +60,7 @@ def test_untick_individual_gaming_items(planner, catalog):
     profile = default_profile()
     profile["gaming"].update(heroic=False, wine=False)
     got = names(planner.build_plan(profile, catalog))
-    assert "heroic-games-launcher-bin" not in got
+    assert "heroic-games-launcher" not in got
     assert "samurai-wine" not in got and "umu-launcher" not in got
     assert {"steam", "gamescope", "samurai-proton-ge"} <= got
 
@@ -134,9 +134,10 @@ def test_line_and_json_output(tmp_path):
     base = ["python3", str(PLANNER), str(DEFAULT_PROFILE), "--catalog", str(REPO / "catalog")]
     lines = subprocess.run(base, capture_output=True, text=True, check=True).stdout.splitlines()
     assert "pkg samurai-base" in lines and "group docker" in lines
-    assert all(line.split(" ", 1)[0] in {"pkg", "service", "user-service", "group", "defer", "note"} for line in lines)
+    assert all(line.split(" ", 1)[0] in {"pkg", "service", "user-service", "group", "defer", "note", "app"} for line in lines)
     data = json.loads(subprocess.run(base + ["--json"], capture_output=True, text=True, check=True).stdout)
-    assert set(data) == {"packages", "services", "user_services", "user_groups", "deferred", "notes"}
+    assert set(data) == {"packages", "services", "user_services", "user_groups", "deferred", "notes",
+                         "apps"}
 
 
 def test_closure_has_no_duplicates(planner, catalog):

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Caprine
+GenericName=Messenger
+Comment=Unofficial Facebook Messenger desktop app
+Exec=caprine %U
+Terminal=false
+Type=Application
+Icon=caprine
+StartupWMClass=Caprine
+Categories=Network;Chat;InstantMessaging;

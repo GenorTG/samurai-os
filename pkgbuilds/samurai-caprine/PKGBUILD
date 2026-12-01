@@ -1,0 +1,57 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Spec: docs/specs/02-PACKAGE-REPOSITORY.md "Repackaged upstream binaries". Repackages the
+# official release of the maintained Caprine fork, pinned by checksum. sindresorhus/caprine
+# (the AUR packages) last released 2026-01 and loads messenger.com, which Meta retired in 2026.
+# Reason for our own package: no Arch/CachyOS/Chaotic package, and the fork's own .deb/.pkg
+# ship world-writable program files and a self-updater that runs `pacman -U` (ADR-0002).
+# Review before every pin bump: pkgbuilds/samurai-caprine/REVIEW.md.
+pkgname=samurai-caprine
+pkgver=2.63.7
+pkgrel=1
+pkgdesc="Caprine, unofficial Facebook Messenger desktop app (community fork)"
+arch=(x86_64)
+url="https://github.com/bankjaneo/caprine"
+license=('MIT')
+depends=(alsa-lib at-spi2-core gtk3 libcups libdrm libnotify libsecret libxcomposite libxdamage
+         libxfixes libxkbcommon libxrandr libxss libxtst mesa nss xdg-utils)
+optdepends=('kwallet: keep the login key in KWallet'
+            'gnome-keyring: keep the login key in GNOME Keyring')
+provides=("caprine=$pkgver")
+conflicts=(caprine caprine-bin caprine-git caprine-ng-git)
+options=(!strip !debug)
+source=("caprine-$pkgver-amd64.deb::$url/releases/download/v$pkgver/Caprine-$pkgver-amd64.deb"
+        "caprine-$pkgver.license::https://raw.githubusercontent.com/bankjaneo/caprine/v$pkgver/license"
+        caprine.sh caprine.desktop LICENSE)
+sha256sums=(
+    '21aba1134b6e32d884806aedc6781326012e0e596c19ebffb3e8b574aa6ffd56'
+    '48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0'
+    'a72afa9932ee281559b934af8c901413a2edc2a32da94dfb4d3168477a7f1586'
+    '46af49f5fa77a9344d0208c9851d19178f8aa408698075680924715ba561b67f'
+    '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
+)
+
+package() {
+    install -d "$srcdir/data"
+    bsdtar -xf "$srcdir/data.tar.xz" -C "$srcdir/data"
+    local app="$pkgdir/usr/lib/caprine" licenses="$pkgdir/usr/share/licenses/$pkgname"
+    install -d "$app" "$pkgdir/usr/share/icons" "$licenses"
+    cp -r "$srcdir/data/opt/Caprine/." "$app/"
+    cp -r "$srcdir/data/usr/share/icons/hicolor" "$pkgdir/usr/share/icons/"
+    # No self-update: without these two files electron-updater only knows AppImages and stays
+    # off (the wrapper clears APPIMAGE). The AppArmor profile is for Ubuntu.
+    rm "$app/resources/app-update.yml" "$app/resources/package-type"
+    rm -f "$app/resources/apparmor-profile"
+    # upstream ships mode 0777/0666 files: nobody but root may write them, and no setuid
+    # (Arch kernels give Electron's sandbox unprivileged user namespaces)
+    chmod -R u=rwX,go=rX "$pkgdir"
+
+    install -Dm755 "$srcdir/caprine.sh" "$pkgdir/usr/bin/caprine"
+    install -Dm644 "$srcdir/caprine.desktop" "$pkgdir/usr/share/applications/caprine.desktop"
+    install -m644 "$srcdir/caprine-$pkgver.license" "$licenses/LICENSE.caprine"
+    install -m644 "$app/LICENSE.electron.txt" "$app/LICENSES.chromium.html" "$licenses/"
+    install -m644 "$srcdir/LICENSE" "$licenses/LICENSE.packaging"
+
+    local loose
+    loose=$(find "$pkgdir" ! -type l -perm /6022)
+    [ -z "$loose" ] || { error "writable or setuid files in the package: $loose"; return 1; }
+}

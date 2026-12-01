@@ -10,7 +10,31 @@ ColumnLayout {
     function listKey(app) { return app.category === "browsers" ? "browsers" : "apps" }
     function isOn(app) { return installer.choices[listKey(app)].indexOf(app.id) >= 0 }
 
-    readonly property var catalog: window.facts.apps.filter(a => a.category !== "ai-cli")
+    // one place per choice: an app another page decides is not offered here. It only shows
+    // when a loaded profile lists it anyway, so it can be seen and unticked.
+    // a string: it only changes (and rebuilds the list, losing the scroll position) when one of
+    // those listed ids changes, not on every tick
+    readonly property string listed: window.facts.apps.filter(a => a.owner !== "" && isOn(a))
+                                                      .map(a => a.id).join(" ")
+    readonly property var catalog: {
+        const extra = listed.split(" ")
+        return window.facts.apps.filter(a => a.owner === "" || extra.indexOf(a.id) >= 0)
+    }
+    function isIncluded(app) {
+        const desktop = installer.choices.desktop
+        return app.included === "all" || (app.included === "desktop" && desktop !== "none")
+               || (app.included === "kde" && desktop === "kde")
+    }
+    function conflicts(app) { return app.docker_conflict && installer.choices.docker !== "none" }
+    function detail(app) {
+        if (isIncluded(app))
+            return "Already included"
+        if (conflicts(app))
+            return "Not available with Docker (chosen on Development)"
+        if (app.owner !== "")
+            return "Listed by your profile; normally chosen by " + app.owner
+        return app.description !== "" ? app.packages + "  —  " + app.description : app.packages
+    }
     readonly property var shown: {
         const needle = search.text.trim().toLowerCase()
         return catalog.filter(a => {
@@ -27,6 +51,7 @@ ColumnLayout {
         Layout.rightMargin: 12
         TextField {
             id: search
+            objectName: "appSearch"
             Layout.fillWidth: true
             placeholderText: "Search " + page.catalog.length + " applications…"
         }
@@ -51,6 +76,12 @@ ColumnLayout {
         text: "Without a desktop, browsers are not installed."
         color: "#f67400"
     }
+    PlainLabel {
+        Layout.fillWidth: true
+        text: "Chosen on their own pages, not here: Docker, Ollama and AI command-line tools "
+              + "(Development); Steam, Heroic and GOverlay (Gaming)."
+        opacity: 0.75
+    }
     Frame {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -59,6 +90,7 @@ ColumnLayout {
         padding: 1
         ListView {
             id: list
+            objectName: "appList"
             anchors.fill: parent
             clip: true
             model: page.shown
@@ -88,16 +120,19 @@ ColumnLayout {
                         Layout.preferredWidth: 280
                         enabled: !(row.modelData.category === "browsers"
                                    && installer.choices.desktop === "none")
-                        checked: page.isOn(row.modelData)
+                                 && !page.isIncluded(row.modelData)
+                                 && !(page.conflicts(row.modelData) && !page.isOn(row.modelData))
+                        checked: page.isIncluded(row.modelData) || page.isOn(row.modelData)
                         onClicked: {
                             installer.toggle(page.listKey(row.modelData), row.modelData.id, checked)
-                            checked = Qt.binding(() => page.isOn(row.modelData))
+                            checked = Qt.binding(() => page.isIncluded(row.modelData)
+                                                       || page.isOn(row.modelData))
                         }
                     }
                     Label {
                         Layout.fillWidth: true
                         textFormat: Text.PlainText
-                        text: row.modelData.packages
+                        text: page.detail(row.modelData)
                         elide: Text.ElideRight
                         opacity: 0.7
                     }

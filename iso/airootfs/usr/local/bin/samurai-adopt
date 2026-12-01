@@ -102,6 +102,10 @@ def add_chaotic(conf: str, body: list[str] | None = None) -> str:
     return "\n".join(lines[:at] + block + lines[at:]) + "\n"
 
 
+# packages the repositories replaced under a new name (pacman's `replaces=`)
+RENAMED = {"heroic-games-launcher-bin": "heroic-games-launcher"}
+
+
 # ------------------------------------------------------------------ what the user chose
 def removed_packages(log_lines, installed: set[str]) -> set[str]:
     """Packages whose last pacman log action is a removal and that are still absent."""
@@ -109,7 +113,9 @@ def removed_packages(log_lines, installed: set[str]) -> set[str]:
     for line in log_lines:
         if m := ALPM_RE.search(line):
             last[m.group(2)] = m.group(1)
-    return {name for name, action in last.items() if action == "removed" and name not in installed}
+    gone = {name for name, action in last.items() if action == "removed" and name not in installed}
+    # whoever removed it under the old name does not get it back under the new one
+    return gone | {new for old, new in RENAMED.items() if old in gone and new not in installed}
 
 
 def read_pacman_logs(logfile: pathlib.Path):

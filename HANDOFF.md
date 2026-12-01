@@ -4,6 +4,24 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
+## Branch `feat/installer-apps` (2026-12-01, not merged, nothing published)
+- Vesktop (`vesktop-bin`, CachyOS), Cursor IDE (`cursor-bin`), Caprine (new `samurai-caprine`),
+  WhatSie (new `whatsie`) in the catalog; official `discord` id unchanged. One place per installer
+  choice (`OWNED_APPS`/`INCLUDED_APPS` in the planner); Gaming page groups launchers.
+- Heroic is now CachyOS `heroic-games-launcher`: it replaces the `-bin` package on the first
+  `-Su` (seen in a container; v0.0.1.149 asks for `-bin`). `samurai adopt` knows the rename.
+- Release order: build + publish repo (`samurai-tools` 0.4.0-22, `samurai-caprine` 2.63.7-1,
+  `whatsie` 6.2.0-1) BEFORE merging to main: CI `catalog` is red until the two new packages exist.
+- With `feat/upstream-sources`: move `samurai-caprine` (121 MB binary) into
+  `samurai-upstream/recipes` + `UPSTREAM_PACKAGES`; expect conflicts in planner, postinstall,
+  adopt, tools PKGBUILD (take the higher pkgrel).
+- Verified: unit tests, installer page renders (1280x800, 900x620), Arch container install and
+  launch of the new apps. No VM install, no ISO build, no account logins.
+- Cursor was renamed Grok Build on 2026-11-30; `cachyos/cursor-bin` 3.32.24-1 matches the official
+  files but runs them on `electron40` (vendor ships 43.8.9; AUR says `electron43`). Recheck.
+- Seen, not fixed: catalog `xtreme` asks for `xdman`, which CachyOS `xdm-app` replaces;
+  `libreOfficeFresh`/`Still` and the two VS Code builds can be ticked together.
+
 ## Released (2026-12-01): `v0.0.1.149`, fix release after v0.0.1.113
 - Release assets verified (7 files). Kept locally: ISOs in `build/rel-{online,offline}-19`, `build/repo`.
 - Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,

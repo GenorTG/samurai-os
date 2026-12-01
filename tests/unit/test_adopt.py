@@ -127,6 +127,13 @@ def test_removed_packages_follow_the_last_log_action(adopt, tmp_path):
     assert got == {"kate", "okular"}
 
 
+def test_a_removed_package_stays_removed_under_its_new_name(adopt):
+    log = ["[2026-11-02T10:00:00+0000] [ALPM] removed heroic-games-launcher-bin (2.22.1-2)\n"]
+    assert "heroic-games-launcher" in adopt.removed_packages(log, set())
+    # pacman's own replacement removes the old name and installs the new one: nothing is gone
+    assert "heroic-games-launcher" not in adopt.removed_packages(log, {"heroic-games-launcher"})
+
+
 def test_old_install_gets_the_defaults_without_optional_sets(adopt, planner, plan_catalog):
     profile, _ = adopt.target_profile(OLD_PROFILE, OLD_KDE_INSTALLED, set(), planner, plan_catalog)
     got = planned(planner, plan_catalog, profile)
@@ -149,7 +156,7 @@ def test_stored_choices_of_a_newer_install_are_kept(adopt, planner, plan_catalog
               "gaming": {"enabled": True, "steam": False}, "network": {"tailscale": True}}
     profile, _ = adopt.target_profile(stored, OLD_KDE_INSTALLED, set(), planner, plan_catalog)
     got = planned(planner, plan_catalog, profile)
-    assert {"firefox", "heroic-games-launcher-bin", "tailscale"} <= got and "steam" not in got
+    assert {"firefox", "heroic-games-launcher", "tailscale"} <= got and "steam" not in got
 
 
 def test_a_desktop_that_is_gone_is_not_reinstalled(adopt, planner, plan_catalog):
