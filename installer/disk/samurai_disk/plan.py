@@ -392,6 +392,10 @@ class _Builder:
 
     def format(self, entry: req.PartitionRequest) -> None:
         disk, part = _lookup(entry.partuuid, self.inventory)
+        # the system goes to the reviewed (fingerprinted) disk
+        if entry.mount == "/" and disk.path != self.plan.disk.path:
+            raise PlanError(f"{part.path} is not on {self.plan.disk.path}: the root partition "
+                            "must be on the target disk (choose its disk as the target)")
         self.plan.lost.append(part)
         self.volume(entry, part.partuuid, part.size, new=False)
         if disk.path == self.plan.disk.path:

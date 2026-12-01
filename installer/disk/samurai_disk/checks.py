@@ -78,9 +78,11 @@ def check_table(plan: Plan, runner: Runner) -> dict:
     if table.get("label") != "gpt":
         raise PlanError(f"{plan.disk.path} is not a GPT disk")
     sector = int(table.get("sectorsize", plan.disk.sector_size))
-    present = {str(p.get("uuid", "")).lower(): (int(p["start"]) * sector, int(p["size"]) * sector)
+    # the device name too: entries are changed by number, so the numbers must agree
+    present = {str(p.get("uuid", "")).lower():
+               (str(p.get("node", "")), int(p["start"]) * sector, int(p["size"]) * sector)
                for p in table.get("partitions", [])}
-    known = {p.partuuid: (p.start, p.size) for p in plan.disk.partitions}
+    known = {p.partuuid: (p.path, p.start, p.size) for p in plan.disk.partitions}
     if present != known:
         raise PlanError(f"the partition table of {plan.disk.path} does not match what the "
                         "system reports: reboot the installer and review the layout again")

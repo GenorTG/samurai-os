@@ -304,6 +304,14 @@ def test_manual_data_on_another_disk_is_only_formatted_or_mounted():
             build(manual(m, basic() + [action]), m)
 
 
+def test_the_root_partition_stays_on_the_target_disk():
+    m = machine(disk(), disk("vdb", parts=[part(1, 1, 50000, "vdb", fstype="ext4", partuuid=7)]))
+    entries = [create("/boot", "fat32", 2048),
+               {"action": "format", "partuuid": uid(7), "mount": "/", "filesystem": "ext4"}]
+    with pytest.raises(planning.PlanError, match="must be on the target disk"):
+        build(manual(m, entries, encryption=False), m)
+
+
 def test_manual_resize_rules():
     m = machine(disk(parts=[part(1, 1, 50 * 1024, fstype="ext4"),
                             part(2, 1 + 50 * 1024, 20 * 1024, fstype="xfs"),

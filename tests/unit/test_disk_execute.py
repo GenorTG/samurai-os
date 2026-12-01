@@ -288,6 +288,19 @@ def test_regions_beyond_the_tables_limit_are_refused(machine):
         checks.check_table(plan, ImageRunner(machine))
 
 
+def test_a_renumbered_table_is_refused(machine):
+    machine_ = inventory_of(machine)
+    plan = planning.build({"device": str(machine), "layout": "alongside",
+                           "table": machine_.disks[0].fingerprint()}, machine_, CTX)
+
+    class Renumbered(ImageRunner):
+        def capture(self, argv):
+            text = super().capture(argv)
+            return text.replace('img4"', 'img9"')
+    with pytest.raises(planning.PlanError, match="does not match"):
+        checks.check_table(plan, Renumbered(machine))
+
+
 # ------------------------------------------------------------------ the shared boot partition
 def shared_plan(machine, tmp_path):
     _, _, plan = prepare(machine, tmp_path, "alongside", esp=uid(1))
