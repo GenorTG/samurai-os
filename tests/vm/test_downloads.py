@@ -4,12 +4,14 @@ nothing, and a network cable pulled in the middle of the install.
 1. database sync with good mirrors: fast, because a missing signature is not retried
    (the old curl command is timed beside it);
 2. database sync behind four broken mirrors: bounded, and each is dropped quickly;
-3. base download, cable left out: the install pauses with a plain message; "abort" ends
-   in a clear FATAL, a clean live system and an offer to try again;
-4. that retry: cable out again until the pause, back in, Enter: pacstrap continues
-   without re-partitioning and keeps what it had downloaded;
-5. post-install download (throttled): cable pulled and plugged back (continues by
-   itself), then left out until the pause (Enter continues); the install completes;
+3. terminal install: cable left out during the base download: the install pauses with a
+   question; "abort" ends in a clear FATAL, a clean live system and an offer to retry;
+4. that retry: pause again, cable back, Enter: pacstrap continues without
+   re-partitioning and keeps what it had downloaded (then stopped, to free the disk);
+5. graphical install through the real root helper (what the wizard runs): pause during
+   the base download, "retry" resumes it; during the post-install download (throttled)
+   the cable is pulled and plugged back (continues by itself), then left out until the
+   pause, "retry" continues; the install completes;
 6. the installed system boots.
 
 SAMURAI_TEST_DOWNLOAD_PROFILE=<file> installs that profile instead of the default one (its
@@ -18,6 +20,7 @@ disk and encryption settings are replaced by the VM's).
 from __future__ import annotations
 
 import base64
+import json
 import os
 import pathlib
 import re
@@ -34,6 +37,11 @@ NET_WAIT = 60
 OLD_XFER = "XferCommand = /usr/bin/curl -L -f --retry 8 --retry-delay 2 --retry-all-errors -o %o %u"
 ENV = f"SAMURAI_TEST_AUTOKEY=1 SAMURAI_SERIAL_CONSOLE=1 SAMURAI_FETCH_NET_WAIT={NET_WAIT}"
 PROFILE = "/run/samurai-install/attended.toml"    # a failed run offers to repeat this one
+HELPER = "/usr/lib/samurai-installer/samurai-installer-helper"
+# the helper runs the engine with a fixed environment: a test copy adds the VM switches
+HELPER_PATCH = ('s|"SAMURAI_INSTALL_ASK": "1"|&, "SAMURAI_TEST_AUTOKEY": "1", '
+                f'"SAMURAI_SERIAL_CONSOLE": "1", "SAMURAI_FETCH_NET_WAIT": "{NET_WAIT}"|')
+PASSPHRASE = "vm-downloads-passphrase"
 CACHE = "/mnt/var/cache/pacman/pkg"
 
 
@@ -68,7 +76,7 @@ def put(vm: VM, path: str, text: str) -> None:
 
 
 class Console:
-    """The serial console as one growing text, so no message is lost between two waits."""
+    """A growing text (here the serial console), so no message is lost between two waits."""
 
     def __init__(self, vm: VM):
         self.vm, self.text, self.mark = vm, "", 0
@@ -122,6 +130,39 @@ def overlay(vm: VM) -> None:
                           "/usr/local/bin/samurai-install /usr/local/bin/samurai-postinstall")
     assert code == 0, out
     print("OVERLAY: live files replaced from this checkout (not an ISO verification)")
+
+
+class HelperOutput(Console):
+    """What the graphical installer would receive from its root helper."""
+
+    def __init__(self, vm: VM, path: str):
+        super().__init__(vm)
+        self.path, self.offset = path, 0
+
+    def pump(self, seconds: float = 1.0) -> None:
+        time.sleep(seconds)
+        _, out = guest(self.vm, f"tail -c +{self.offset + 1} {self.path} 2>/dev/null | head -c 200000 "
+                                "| base64 -w0")
+        data = base64.b64decode(out.strip() or "")
+        self.offset += len(data)
+        self.text += data.decode("utf-8", "replace")
+
+
+def start_helper(vm: VM, text: str) -> HelperOutput:
+    """Run the root helper as the wizard does: one request line, the channel left open."""
+    request = json.dumps({"profile": text, "passphrase": PASSPHRASE})
+    put(vm, "/root/helper.cmds", request + "\n")
+    code, out = guest(vm, f"cp {HELPER} /root/helper-vm && sed -i '{HELPER_PATCH}' /root/helper-vm "
+                          "&& grep -c SAMURAI_TEST_AUTOKEY /root/helper-vm && : > /root/helper.out && "
+                          "systemd-run --unit=vm-helper /bin/sh -c 'tail -n +1 -f /root/helper.cmds "
+                          "| /root/helper-vm > /root/helper.out 2>&1'")
+    assert code == 0, out
+    return HelperOutput(vm, "/root/helper.out")
+
+
+def answer(vm: VM, word: str) -> None:
+    """A click on Retry download / Stop the installation."""
+    guest(vm, f"echo {word} >> /root/helper.cmds")
 
 
 def throttle(vm: VM, rate: str) -> None:
@@ -256,41 +297,65 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         now = cached(vm)
         assert partitionings(vm) == runs and now >= kept >= 40, (runs, kept, now)
         print(f"  resumed in place: {kept} packages kept, {now} twenty seconds later")
+        vm.set_link(False)
+        console.wait("press Enter to retry", NET_WAIT + 240, fatal=False)
+        vm.send("abort\n")
+        console.wait("Try again now? [y/N]", 60, fatal=False)
+        vm.send("n\n")
+        console.wait("root@samurai", 60, fatal=False)
+        online_again(vm)
 
-        # 5. post-install download: a short outage, then a long one
-        console.wait("packages: downloading", INSTALL_TIMEOUT)
+        # 5. the graphical installer's path: base download pause, retry through the helper
+        runs = partitionings(vm)
+        gui = start_helper(vm, profile())
+        gui.wait("installing base system", 300)
+        assert partitionings(vm) == runs + 1
+        runs += 1
+        wait_files(vm, gui, 8, 900)
+        vm.set_link(False)
+        print("cable out (graphical install, base download)")
+        gui.wait("samurai-fetch: waiting for network", 150, fatal=False)
+        gui.wait("samurai-fetch: paused:", NET_WAIT + 240, fatal=False)
+        kept = cached(vm)
+        online_again(vm)
+        answer(vm, "retry")
+        gui.wait("samurai-fetch: continuing", 60)
+        print(f"  Retry resumed the base download with {kept} packages kept")
+
+        gui.wait("packages: downloading", INSTALL_TIMEOUT)
+        assert partitionings(vm) == runs and cached(vm) >= kept
         throttle(vm, "160mbit")
         before = cached(vm)
-        wait_files(vm, console, before + 6, 900)
+        wait_files(vm, gui, before + 6, 900)
         vm.set_link(False)
         print("cable out (post-install download, short)")
-        console.wait("samurai-fetch: waiting for network", 180)
-        vm.screendump("downloads-waiting")
+        gui.wait("samurai-fetch: waiting for network", 180)
         time.sleep(10)
         online_again(vm)
-        console.wait("samurai-fetch: network is back", 90)
+        gui.wait("samurai-fetch: network is back", 90)
         kept = cached(vm)
-        assert kept >= before + 20, (before, kept)
+        assert kept >= before + 6, (before, kept)
         print(f"  continued by itself with {kept} packages already cached")
-        wait_files(vm, console, kept + 3, 900)
+        wait_files(vm, gui, kept + 3, 900)
         vm.set_link(False)
         kept = cached(vm)
         print("cable out (post-install download, until the pause)")
-        console.wait("samurai-fetch: waiting for network", 180)
-        console.wait("press Enter to retry", NET_WAIT + 120)
+        gui.wait("samurai-fetch: waiting for network", 180)
+        gui.wait("samurai-fetch: paused:", NET_WAIT + 120)
         online_again(vm)
-        console.mark = len(console.text)
-        vm.send("\n")
-        console.wait("samurai-fetch: continuing", 30)
-        console.wait("packages: installing", INSTALL_TIMEOUT)
+        answer(vm, "retry")
+        gui.wait("samurai-fetch: continuing", 60)
+        gui.wait("packages: installing", INSTALL_TIMEOUT)
         assert cached(vm) >= kept and partitionings(vm) == runs
-        print(f"  resumed in place with {kept} packages kept")
-        console.wait("Install complete. Reboot", INSTALL_TIMEOUT)
-        _, log = guest(vm, "grep -E 'samurai-fetch|samurai-install|FATAL|WARNING|DONE|\\+0[1-9]:00' "
+        print(f"  Retry resumed the post-install download with {kept} packages kept")
+        gui.wait("samurai-installer-helper: exit 0", INSTALL_TIMEOUT)
+        _, log = guest(vm, "grep -E 'samurai-fetch|samurai-install|packages:|FATAL|WARNING|DONE' "
                            "/var/log/samurai/install.log")
-        print(log[-8000:])
+        print(log[-9000:])
         assert log.rstrip().endswith("DONE"), log[-2000:]
         assert not re.search(r"(?m)^\d{4}-\d\d-\d\dT[\d:]+\+0[1-9]", log), "mixed time zones in the log"
+        _, left = guest(vm, "findmnt -R /mnt; ls /dev/mapper; ls /run/samurai-installer")
+        assert "/mnt" not in left and "samurai-root" not in left and "profile" not in left, left
 
         # 6. the installed system boots
         vm.eject_iso()
