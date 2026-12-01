@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from conftest import INSTALL_TIMEOUT, find_iso
+from conftest import INSTALL_TIMEOUT, Mirror, find_iso, overlay
 from vm import VM
 
 PASSPHRASE = "gui-disk-2026"
@@ -63,6 +63,8 @@ def test_graphical_install():
     try:
         vm.serial_connect()
         vm.login_root(timeout=300)
+        with Mirror() as mirror:
+            overlay(vm, mirror.dir)
         vm.ensure_qga().close()
         wait_guest(vm, "pgrep -u live -x plasmashell >/dev/null && echo SHELL-UP", "SHELL-UP", 240)
         # the splash covers the desktop (and eats clicks) well after plasmashell has started
