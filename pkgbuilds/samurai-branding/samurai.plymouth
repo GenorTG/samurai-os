@@ -9,7 +9,8 @@ TitleFont=Sans 24
 MonospaceFont=Monospace 11
 ImageDir=/usr/share/plymouth/themes/samurai
 DialogHorizontalAlignment=.5
-DialogVerticalAlignment=.66
+# above the message line: a dialog lower than this overlaps it
+DialogVerticalAlignment=.46
 TitleHorizontalAlignment=.5
 TitleVerticalAlignment=.2
 HorizontalAlignment=.5

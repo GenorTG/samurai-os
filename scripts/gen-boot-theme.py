@@ -122,7 +122,7 @@ def throbber(out: pathlib.Path) -> None:
 
 
 def dialog(out: pathlib.Path) -> None:
-    """The passphrase entry, its bullets, the lock beside it and the caps lock warning."""
+    """The passphrase entry, its bullets, the icon beside it and the caps lock warning."""
     image, draw = canvas(340, 38)
     draw.rounded_rectangle((SCALE, SCALE, 339 * SCALE, 37 * SCALE), radius=7 * SCALE,
                            fill=(0x24, 0x2B, 0x3A), outline=MUTED, width=2 * SCALE)
@@ -130,11 +130,10 @@ def dialog(out: pathlib.Path) -> None:
     image, draw = canvas(11, 11)
     draw.ellipse((SCALE, SCALE, 10 * SCALE, 10 * SCALE), fill=INK)
     finish(image, out / "bullet.png")
-    image, draw = canvas(30, 38)
-    draw.arc((7 * SCALE, 5 * SCALE, 23 * SCALE, 29 * SCALE), 180, 360, fill=INK, width=3 * SCALE)
-    draw.line((8.5 * SCALE, 17 * SCALE, 8.5 * SCALE, 20 * SCALE), fill=INK, width=3 * SCALE)
-    draw.line((21.5 * SCALE, 17 * SCALE, 21.5 * SCALE, 20 * SCALE), fill=INK, width=3 * SCALE)
-    draw.rounded_rectangle((3 * SCALE, 18 * SCALE, 27 * SCALE, 35 * SCALE), radius=3 * SCALE, fill=INK)
+    # two-step hides the header while it asks for the passphrase: the icon beside the
+    # entry (its "lock" image) is the mark, so the prompt is still recognisably ours
+    image, draw = canvas(48, 48)
+    mark(draw, 0, 0, 48 * SCALE)
     finish(image, out / "lock.png")
     image, draw = canvas(180, 28)
     text(draw, 90 * SCALE, 3 * SCALE, "Caps Lock is on", PLEX, 16, VERMILION)
