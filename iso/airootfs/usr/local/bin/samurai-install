@@ -83,12 +83,6 @@ trap cleanup EXIT
 # a set -e abort must never be silent: say which line and command failed
 trap 'log "ERROR: line $LINENO: $BASH_COMMAND (exit $?)"' ERR
 
-mkdir -p /var/log/samurai
-( umask 077; : >> "$LOG" )             # the log stays root-only (it is copied to the target)
-install -d -m 700 "$RUNDIR" "$ANSWER_DIR"
-rm -f "$ANSWER_DIR/answer"
-log "samurai-install starting: $*"
-
 # A download that will not go through pauses the install instead of throwing it away.
 # The graphical installer answers through a file (SAMURAI_INSTALL_ASK=1, written by its
 # root helper), a terminal install through the terminal; without either it fails.
@@ -100,6 +94,12 @@ if [ "${SAMURAI_INSTALL_ASK:-0}" = 1 ]; then
 elif [ -t 0 ] && [ -t 1 ]; then
     ASK_CHANNEL=tty
 fi
+
+mkdir -p /var/log/samurai
+( umask 077; : >> "$LOG" )             # the log stays root-only (it is copied to the target)
+install -d -m 700 "$RUNDIR" "$ANSWER_DIR"
+rm -f "$ANSWER_DIR/answer"
+log "samurai-install starting: $*"
 
 ### Wizard input helpers: every answer is bounded before it reaches the profile ###
 ask_yes() {   # $1 question, $2 default (y|n): status 0 = yes

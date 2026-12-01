@@ -270,6 +270,26 @@ def test_the_answer_channel_is_decided_outside_a_subshell():
     assert "$(ask_channel)" not in driver and "ASK_CHANNEL=tty" in driver
 
 
+@pytest.mark.parametrize("ask", ["0", "1"])
+def test_the_engine_starts(tmp_path, ask):
+    """Executes the top of samurai-install under `set -u` (a variable used before it was
+    defined passed every syntax check and killed the install at once, 2026-12-01)."""
+    script = (REPO / "installer" / "samurai-install").read_text()
+    for old, new in (("LOG=/var/log/samurai/install.log", f"LOG={tmp_path}/install.log"),
+                     ("RUNDIR=/run/samurai-install ", f"RUNDIR={tmp_path}/run "),
+                     ("mkdir -p /var/log/samurai\n", "")):
+        assert script.count(old) == 1, old
+        script = script.replace(old, new)
+    path = tmp_path / "samurai-install"
+    path.write_text(script)
+    done = subprocess.run(["bash", str(path), "--profile", str(tmp_path / "missing.toml"), "--yes"],
+                          capture_output=True, text=True, timeout=30, check=False,
+                          env={"PATH": "/usr/bin:/bin", "SAMURAI_INSTALL_ASK": ask})
+    assert done.returncode == 1 and "profile not found" in done.stderr, done.stderr
+    assert "unbound variable" not in done.stderr
+    assert (tmp_path / "run" / "answer").is_dir()
+
+
 def request(profile="[disk]\nencryption = true\n", passphrase="long enough") -> str:
     return json.dumps({"profile": profile, "passphrase": passphrase})
 

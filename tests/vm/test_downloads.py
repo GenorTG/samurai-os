@@ -109,6 +109,21 @@ def partitionings(vm: VM) -> int:
     return int(out.split()[0])
 
 
+# live-medium files this branch changes: copied over an older ISO to rehearse a test run
+OVERLAY = ("etc/pacman.conf", "etc/pacman.d/mirrorlist",
+           "usr/lib/samurai-installer/samurai-fetch", "usr/local/bin/samurai-install",
+           "usr/local/bin/samurai-postinstall")
+
+
+def overlay(vm: VM) -> None:
+    for name in OVERLAY:
+        put(vm, f"/{name}", (REPO / "iso" / "airootfs" / name).read_text())
+    code, out = guest(vm, "chmod 755 /usr/lib/samurai-installer/samurai-fetch "
+                          "/usr/local/bin/samurai-install /usr/local/bin/samurai-postinstall")
+    assert code == 0, out
+    print("OVERLAY: live files replaced from this checkout (not an ISO verification)")
+
+
 def online_again(vm: VM) -> None:
     vm.set_link(True)
     code, out = guest(vm, "for i in $(seq 60); do /usr/lib/samurai-installer/samurai-fetch --online "
@@ -125,6 +140,37 @@ def sync_seconds(vm: VM, env: str = "", timeout: float = 600.0) -> tuple[float, 
     return float(found.group(2)), out
 
 
+def sync_stages(vm: VM, gone: BrokenMirror, busy: BrokenMirror, flaky: BrokenMirror,
+                silent: BrokenMirror) -> None:
+    # 1. good mirrors, old command against new
+    new, out = sync_seconds(vm)
+    guest(vm, f"sed 's|^XferCommand.*|{OLD_XFER}|' /etc/pacman.conf > /tmp/old.conf")
+    code, timed = guest(vm, "rm -rf /tmp/syncdb; mkdir -p /tmp/syncdb; s=$(date +%s); "
+                            "pacman -Syy --config /tmp/old.conf --dbpath /tmp/syncdb --noconfirm "
+                            ">/dev/null 2>&1; echo $?:$(( $(date +%s) - s ))", timeout=900)
+    status, old = (int(v) for v in timed.split()[-1].split(":"))
+    print(f"database sync, good mirrors: old command {old} s, samurai-fetch {new:.1f} s")
+    assert status == 0 and new < 30 and old > new + 30, (old, new)
+
+    # 2. four broken mirrors in front of the good ones
+    _, good = guest(vm, "cat /etc/pacman.d/mirrorlist")
+    broken = [gone, busy, flaky, silent]
+    put(vm, "/etc/pacman.d/mirrorlist", "\n".join(m.server_line for m in broken) + "\n" + good)
+    seconds, out = sync_seconds(vm, env="SAMURAI_FETCH_STALL_TIME=10")
+    print(out)
+    print(f"database sync behind 404/503/618/silent mirrors: {seconds:.1f} s")
+    print({m.mode: dict(m.hits) for m in broken})
+    assert seconds < 420, seconds
+    assert max(gone.hits.values()) == 1, "a 404 was retried"
+    assert gone.hits and busy.hits["/core/os/x86_64/core.db"] == 5, busy.hits
+    assert flaky.hits["/core/os/x86_64/core.db"] == 5, flaky.hits
+    assert silent.hits["/core/os/x86_64/core.db"] == 3, silent.hits
+    assert "HTTP 618" in out and "timed out" in out and "%" not in out
+    # the install keeps the three quick offenders: it must get past them
+    put(vm, "/etc/pacman.d/mirrorlist",
+        "\n".join(m.server_line for m in (gone, busy, flaky)) + "\n" + good)
+
+
 def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
     iso = find_iso()
     if "online" not in iso.name:
@@ -137,38 +183,16 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         vm.serial_connect()
         vm.login_root(timeout=300)
         vm.ensure_qga().close()
+        if os.environ.get("SAMURAI_TEST_OVERLAY") == "1":
+            overlay(vm)
         online_again(vm)
         code, out = guest(vm, "grep ^XferCommand /etc/pacman.conf; grep -c ^Server /etc/pacman.d/mirrorlist")
         print(out)
         assert "samurai-fetch %o %u" in out and int(out.split()[-1]) <= 8, out
 
-        # 1. good mirrors, old command against new
-        new, out = sync_seconds(vm)
-        guest(vm, f"sed 's|^XferCommand.*|{OLD_XFER}|' /etc/pacman.conf > /tmp/old.conf")
-        code, timed = guest(vm, "rm -rf /tmp/syncdb; mkdir -p /tmp/syncdb; s=$(date +%s); "
-                                "pacman -Syy --config /tmp/old.conf --dbpath /tmp/syncdb --noconfirm "
-                                ">/dev/null 2>&1; echo $?:$(( $(date +%s) - s ))", timeout=900)
-        status, old = (int(v) for v in timed.split()[-1].split(":"))
-        print(f"database sync, good mirrors: old command {old} s, samurai-fetch {new:.1f} s")
-        assert status == 0 and new < 30 and old > new + 30, (old, new)
-
-        # 2. four broken mirrors in front of the good ones
-        _, good = guest(vm, "cat /etc/pacman.d/mirrorlist")
-        broken = [gone, busy, flaky, silent]
-        put(vm, "/etc/pacman.d/mirrorlist", "\n".join(m.server_line for m in broken) + "\n" + good)
-        seconds, out = sync_seconds(vm, env="SAMURAI_FETCH_STALL_TIME=10")
-        print(out)
-        print(f"database sync behind 404/503/618/silent mirrors: {seconds:.1f} s")
-        print({m.mode: dict(m.hits) for m in broken})
-        assert seconds < 420, seconds
-        assert max(gone.hits.values()) == 1, "a 404 was retried"
-        assert gone.hits and busy.hits["/core/os/x86_64/core.db"] == 5, busy.hits
-        assert flaky.hits["/core/os/x86_64/core.db"] == 5, flaky.hits
-        assert silent.hits["/core/os/x86_64/core.db"] == 3, silent.hits
-        assert "HTTP 618" in out and "timed out" in out and "%" not in out
-        # the install keeps the three quick offenders: it must get past them
-        put(vm, "/etc/pacman.d/mirrorlist",
-            "\n".join(m.server_line for m in (gone, busy, flaky)) + "\n" + good)
+        # rehearsals may skip the two timing stages (a verification run never does)
+        if os.environ.get("SAMURAI_TEST_SKIP_SYNC") != "1":
+            sync_stages(vm, gone, busy, flaky, silent)
 
         # 3. base download, cable left out, then "abort" at the pause
         put(vm, PROFILE, profile())
