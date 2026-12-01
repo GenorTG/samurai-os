@@ -7,6 +7,8 @@ kernel images under Secure Boot.
   SAMURAI_TEST_SPLASH_PKGS=<dir>  samurai-branding built by ci/build-pkgs.sh (it is served
                                   to the installer as an extra repository: not published)
   SAMURAI_TEST_SPLASH_DISK=<qcow2>  optional: reuse an installed disk from an earlier run
+  SAMURAI_TEST_HEAD_SCRIPTS=1     optional: run this tree's install scripts on an ISO built
+                                  before they last changed
 """
 from __future__ import annotations
 
@@ -84,6 +86,11 @@ def install(mirror, disk: pathlib.Path) -> None:
         vm.serial_connect()
         vm.login_root(timeout=300)
         vm.ensure_qga().close()
+        if os.environ.get("SAMURAI_TEST_HEAD_SCRIPTS"):
+            for name in ("samurai-install", "samurai-postinstall"):
+                shutil.copy(REPO / "installer" / name, mirror.dir / name)
+                out = guest(vm, f"curl -fsSL {MIRROR_URL}/{name} -o /usr/local/bin/{name} && echo COPIED")
+                assert "COPIED" in out, out
         extra = (f"[samurai-local]\\nSigLevel = Never\\nServer = {MIRROR_URL}/localrepo\\n\\n[core]")
         guest(vm, "for f in /etc/pacman.conf /usr/share/samurai/pacman.conf.target; do "
                   f"sed -i '0,/^\\[core\\]/s##{extra}#' $f; grep -q samurai-local $f || exit 1; done")
