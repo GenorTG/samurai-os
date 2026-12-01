@@ -375,11 +375,12 @@ def ask(settings: Settings, reason: str, channel: str) -> bool:
     say(f"paused: {reason}. Nothing downloaded so far is lost.")
     if channel == "tty":
         try:
-            with open("/dev/tty", "r+", buffering=1) as tty:
-                tty.write("Reconnect if needed, then press Enter to retry "
-                          "(or type abort to stop): ")
-                tty.flush()
-                line = tty.readline()
+            # two handles: a terminal cannot seek, which text mode "r+" requires
+            with open("/dev/tty", "w") as screen, open("/dev/tty") as keyboard:
+                screen.write("Reconnect if needed, then press Enter to retry "
+                             "(or type abort to stop): ")
+                screen.flush()
+                line = keyboard.readline()
         except OSError:
             say("aborting: no terminal to ask on")
             return False

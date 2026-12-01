@@ -8,7 +8,9 @@ import importlib.machinery
 import importlib.util
 import os
 import pathlib
+import pty
 import re
+import select
 import shutil
 import socket
 import subprocess
@@ -436,6 +438,38 @@ def test_ask_command(tmp_path):
     later.join()
     assert done.returncode == 0 and "paused: base download failed" in done.stdout
     assert run("--ask", "x", SAMURAI_FETCH_ASK="").returncode == 1
+
+
+def ask_on_a_terminal(typed: bytes) -> tuple[int, str]:
+    """samurai-fetch --ask with a real controlling terminal; types ``typed`` at the prompt."""
+    pid, master = pty.fork()
+    if pid == 0:
+        os.environ["SAMURAI_FETCH_ASK"] = "tty"
+        os.execv(sys.executable, [sys.executable, str(SCRIPT), "--ask", "download failed"])
+    seen, sent = b"", False
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if select.select([master], [], [], 1)[0]:
+            try:
+                data = os.read(master, 4096)
+            except OSError:
+                break
+            if not data:
+                break
+            seen += data
+        if not sent and b"press Enter to retry" in seen:
+            os.write(master, typed)
+            sent = True
+    status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+    os.close(master)
+    return status, seen.decode()
+
+
+@pytest.mark.parametrize("typed, status, said", [
+    (b"\n", 0, "continuing"), (b"abort\n", 1, "aborting"), (b"\x04", 1, "aborting")])
+def test_ask_on_the_terminal(typed, status, said):
+    code, text = ask_on_a_terminal(typed)
+    assert code == status and said in text and "no terminal" not in text, text
 
 
 def test_retry_options_on_the_command_line(tmp_path, serve):
