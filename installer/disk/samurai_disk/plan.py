@@ -52,6 +52,7 @@ class New:
 class Retype:
     part: Partition
     parttype: str
+    name: str
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,7 @@ class Plan:
     request: req.DiskRequest
     disk: Disk
     wipe: bool = False
+    new_table: bool = False    # a blank disk: a partition table is created first
     shrink: list[Resize] = field(default_factory=list)
     delete: list[Partition] = field(default_factory=list)
     grow: list[Resize] = field(default_factory=list)
@@ -110,7 +112,7 @@ class Plan:
 
     @property
     def changes_table(self) -> bool:
-        return bool(self.wipe or self.shrink or self.delete or self.grow or self.create
+        return bool(self.wipe or self.new_table or self.shrink or self.delete or self.grow or self.create
                     or self.retype)
 
     def destroyed_uuids(self) -> set[str]:
@@ -160,9 +162,14 @@ def free_regions(disk: Disk, spans: list[tuple[int, int]]) -> list[tuple[int, in
 
 
 def disk_free_regions(disk: Disk) -> list[tuple[int, int]]:
-    if disk.table_type != "gpt":
+    if disk.table_type != "gpt" and not blank(disk):
         return []
     return free_regions(disk, [(p.start, p.end) for p in disk.partitions])
+
+
+def blank(disk: Disk) -> bool:
+    """No partition table, partition or file system: a new table loses nothing."""
+    return not (disk.table_type or disk.partitions or disk.fstype or disk.holders)
 
 
 def _check_target(request: req.DiskRequest, inventory: Inventory) -> Disk:
@@ -174,7 +181,7 @@ def _check_target(request: req.DiskRequest, inventory: Inventory) -> Disk:
     if request.table and request.table != disk.fingerprint():
         raise PlanError(f"{disk.path} is not as it was when this layout was reviewed "
                         "(partitions or file systems changed): review it again")
-    if request.layout != "erase" and disk.table_type != "gpt":
+    if request.layout != "erase" and disk.table_type != "gpt" and not blank(disk):
         what = {"dos": "an MBR (legacy) partition table", "": "no partition table"}.get(
             disk.table_type, f"a {disk.table_type} partition table")
         raise PlanError(f"{disk.path} has {what}: {request.layout} installs need GPT. "
@@ -389,8 +396,9 @@ class _Builder:
         self.volume(entry, part.partuuid, part.size, new=False)
         if disk.path == self.plan.disk.path:
             wanted = _type_for(entry.mount)
-            if part.parttype != wanted:
-                self.plan.retype.append(Retype(part, wanted))
+            name = _name_for(entry.mount) if entry.mount == "/" else part.partlabel
+            if part.parttype != wanted or part.partlabel != name:
+                self.plan.retype.append(Retype(part, wanted, name))
         lock = ", encrypted" if entry.encrypt else ""
         use = f" for {entry.mount}" if entry.mount else ""
         self.plan.destroys.append(f"FORMAT  {part.describe()}  as {entry.filesystem}{lock}{use}")
@@ -496,6 +504,22 @@ def _describe_risks(plan: Plan) -> None:
                              "may ask for it after the boot setup changes.")
 
 
+def _describe_windows(plan: Plan, inventory: Inventory, context: Context) -> None:
+    """Windows stays somewhere on this computer: what dual booting means."""
+    gone = plan.destroyed_uuids()
+    if not any(p.parttype == MSR_TYPE or p.fstype == "BitLocker"
+               for d in inventory.disks if not d.live
+               for p in d.partitions if p.partuuid not in gone):
+        return
+    plan.warnings.append(
+        "Windows stays. It is added to the boot menu; if BitLocker asks for the recovery key "
+        "there, start Windows from the computer's firmware boot menu instead. Turn Fast "
+        "Startup off in Windows before sharing files between the two.")
+    if context.bootloader == "limine":
+        plan.disabled.append("Secure Boot setup while the boot menu lists Windows (remove "
+                             "that entry first; Windows then starts from the firmware menu)")
+
+
 def build(table: object, inventory: Inventory, context: Context,
           new_uuid: Callable[[], str] = lambda: str(uuid.uuid4()), draft: bool = False) -> Plan:
     """The plan for a profile's ``[disk]`` table, or :class:`PlanError` /
@@ -510,6 +534,9 @@ def build(table: object, inventory: Inventory, context: Context,
     else:
         entries = list(request.partitions)
     plan = Plan(request=request, disk=disk, wipe=request.layout == "erase")
+    plan.new_table = not plan.wipe and blank(disk)
+    if plan.new_table:
+        plan.changes.append(f"CREATE  a new GPT partition table on {disk.path} (it is blank)")
     if plan.wipe:
         plan.destroys.append(f"ERASE   the whole disk {disk.path} "
                              f"({format_size(disk.size)}, {disk.model or 'unknown model'})")
@@ -551,6 +578,7 @@ def build(table: object, inventory: Inventory, context: Context,
             plan.incomplete = str(e)
         _describe_features(plan, context)
     _describe_risks(plan)
+    _describe_windows(plan, inventory, context)
     if not plan.wipe:
         touched = ({p.partuuid for p in plan.delete}
                    | {r.part.partuuid for r in [*plan.shrink, *plan.grow]}

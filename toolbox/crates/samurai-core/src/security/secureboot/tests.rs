@@ -215,6 +215,10 @@ fn setup_refuses_what_would_not_boot_or_not_verify() {
         assert!(sys.writes().is_empty());
     };
     refused(ready(OFF), "not in setup mode");
+    refused(
+        ready(OFF).path("/boot/EFI/samurai/install-owner"),
+        "shared with another system",
+    );
     refused(base().file(SETUPMODE_VAR, ON), "is missing");
     refused(
         ready(ON).file(SBCTL_FILES, "{\"/boot/vmlinuz-linux\":{}}"),

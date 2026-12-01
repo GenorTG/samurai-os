@@ -634,6 +634,11 @@ enable_unit systemd-timesyncd.service
 if [ "$ROOT_FSTYPE" != btrfs ]; then
     # ADR-0012: stated by the installer when the file system was chosen
     log "snapshots: snapper root config skipped, the root file system is $ROOT_FSTYPE (no snapshots, no rollback)"
+    # samurai update, samurai snap and samurai health read this: the choice was stated
+    # to the user at install time, so an update does not stop for the missing snapshot
+    install -d -m 755 /etc/samurai
+    printf 'root file system: %s (no btrfs snapshots)\n' "$ROOT_FSTYPE" > /etc/samurai/no-snapshots
+    chmod 644 /etc/samurai/no-snapshots
     cat > /etc/snap-pac.ini <<'EOF'
 # Samurai OS: the root file system is not btrfs, so there are no snapshots
 [root]

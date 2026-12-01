@@ -71,7 +71,7 @@ def read_table(runner: Runner, disk: str) -> dict:
 def check_table(plan: Plan, runner: Runner) -> dict:
     """sfdisk must agree with the reviewed layout, and every new or grown region must lie
     inside the area the table itself allows."""
-    if plan.wipe:
+    if plan.wipe or plan.new_table:
         return {}
     table = read_table(runner, plan.disk.path)
     if table.get("label") != "gpt":

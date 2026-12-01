@@ -169,6 +169,16 @@ def test_only_gpt_disks_keep_their_partitions(layout):
         build(table, m)
 
 
+def test_a_blank_disk_gets_a_table_in_manual_mode():
+    m = machine(disk(pttype=None))
+    plan = build(manual(m, basic()), m)
+    assert plan.new_table and not plan.wipe and not plan.destroys
+    assert any("new GPT" in line for line in plan.changes)
+    with_data = machine(disk(pttype=None, fstype="ext4"))
+    with pytest.raises(planning.PlanError, match="no partition table"):
+        build(manual(with_data, basic()), with_data)
+
+
 def test_non_erase_layouts_need_the_reviewed_table():
     with pytest.raises(RequestError, match="disk.table"):
         build({"device": "/dev/vda", "layout": "alongside"}, windows())
@@ -193,6 +203,9 @@ def test_alongside_windows_uses_free_space_and_touches_nothing():
     assert all(n.start >= last_windows for n in plan.create)
     assert not plan.shared_esp and not plan.destroys
     assert len(plan.keeps) == 4
+    assert any("Windows stays" in w for w in plan.warnings)
+    assert any("Secure Boot setup while" in line for line in plan.disabled)
+    assert not any("Windows stays" in w for w in build({"device": "/dev/vda"}, m).warnings)
     no_overlap(plan)
 
 

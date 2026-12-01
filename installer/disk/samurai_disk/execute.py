@@ -144,6 +144,8 @@ class Executor:
             self._reread()
         for item in plan.retype:
             self._sfdisk("--part-type", self.disk, str(item.part.number), item.parttype)
+            if item.name != item.part.partlabel:
+                self._sfdisk("--part-label", self.disk, str(item.part.number), item.name)
         if plan.retype:
             self._reread()
 
@@ -163,7 +165,7 @@ class Executor:
         table = read_table(self.runner, self.disk)
         sector = int(table.get("sectorsize", self.sector))
         after = {str(p["uuid"]).lower(): p for p in table.get("partitions", [])}
-        before = {} if self.plan.wipe else {
+        before = {} if self.plan.wipe or self.plan.new_table else {
             str(p["uuid"]).lower(): dict(p) for p in self.checked.table.get("partitions", [])}
         for part in self.plan.delete:
             before.pop(part.partuuid, None)
@@ -171,6 +173,8 @@ class Executor:
             before[item.part.partuuid]["size"] = item.size // sector
         for item in self.plan.retype:
             before[item.part.partuuid]["type"] = item.parttype
+            if item.name != item.part.partlabel:
+                before[item.part.partuuid]["name"] = item.name
         expected = set(before) | {n.partuuid for n in self.plan.create}
         problems = []
         if set(after) != expected:
@@ -406,7 +410,7 @@ class Executor:
 
     def apply(self) -> State:
         self.backup_table()
-        if self.plan.wipe:
+        if self.plan.wipe or self.plan.new_table:
             self.erase()
         else:
             self.edit_table()
