@@ -4,35 +4,14 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
-## Branch test/vm-gaps (2026-11-30, not merged, not published)
-- Results and findings: `docs/releases/2026-11-30-vm-gaps.md`. Fixed: `--noconfirm` acknowledged
-  manual-intervention news (GUI and any non-terminal run); toolbox called every Limine install "GRUB"
-  on the gpu-unlock card; gpu-unlock build "succeeded" with no module without headers; systemd-boot
-  default left on a removed entry; keyring repair left a root gpg-agent; dead `nl.cachyos.org`.
-- Release together: `samurai-tools` 0.4.0-20, `samurai-toolbox-gui` 0.1.0-4, `samurai-gpu-unlock`
-  2.0.0-2 (the new GUI needs the new tools' `boot_readable`). `test/secureboot-gaps` also touches
-  `updates/` (rescue, snap): resolve pkgrel and rerun the samurai-tools checksums after merging both.
-- Rerun: `tests/vm/test_{boot_loaders,keyboard,toolbox_actions,gpu_unlock}.py` (docstrings name the
-  variables; parallel runs need distinct `SAMURAI_VM_MIRROR_PORT` and `SAMURAI_VM_RUN_ID`),
-  `tests/hw/gpu-unlock-e2e.sh <pkg dir>`.
-
-## Branch feat/secure-boot (2026-11-29, released as v0.0.1.113)
-- `samurai security secureboot` (ADR-0010, `docs/security/secure-boot.md`): firmware starts signed UKIs
-  itself, **no boot manager** (systemd-stub merges a loader's initrd). `samurai-tools` 0.4.0-19,
-  `samurai-toolbox-gui` 0.1.0-3 (card on Kernels & boot). `diag info` boot line fixed.
-- Test: `SAMURAI_TEST_SB_PKGS=<ci/build-pkgs.sh dir> SAMURAI_TEST_ISO=<iso> pytest -q -s
-  tests/vm/test_secureboot.py` under the VM lock (builds docker image `samurai-sb-fw` once).
-- 2026-11-29 results (commit `5bff771`): `test_secureboot` passed (18m46s, online install from the
-  v0.0.1.101 ISO), `ci/test-gui.sh`, fmt/clippy/cargo test, 450 unit tests (3 skipped) passed.
-  `ci/build-repo.sh` fails on the unchanged `samurai-chwd` (differs from the published 1.25.0-1: bump
-  its pkgrel at release); with the published-file check pointed elsewhere it builds all 22.
-- Release needs: repo first (new package depends: sbctl, sbsigntools, systemd-ukify, efibootmgr),
-  then an ISO from this code (older live ISOs' `rescue bootloader` does not know the chain; the offline
-  ISO closure was not built or tested with the new depends).
-- Not covered: real firmware, CachyOS/zen/NVIDIA-sized images, offline ISO, TPM PCR 7 with Secure Boot,
-  other boot loaders, snapshot boot entries (do not exist), panic of a validly signed image.
-- Merge: `feat/gpu-unlock` may also bump `samurai-tools` / GUI pkgrel; resolve and rerun
-  `ci/update-pkg-sums.py` + sums of `samurai-tools` (tests/unit/test_installer_apps.py).
+## Released (2026-12-01): fix release after v0.0.1.113
+- Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,
+  `samurai-gpu-unlock` 2.0.0-2, `samurai-chwd` 1.25.0-3. ISOs built from `f34cb14`.
+- Notes and evidence: `docs/releases/2026-11-30-{new,verified,vm-gaps}.md`.
+- GitHub answered HTTP 618 on repo downloads during the VM gate; reruns passed.
+- Next: retries for downloads; working second mirror (`repo.smart-samurai.pl` fails TLS; Genor to
+  decide hosting, GitHub Pages proposed); branch `feat/upstream-sources` (large third-party packages
+  from upstream, separate session).
 
 ## Released (2026-11-29): Secure Boot and optional gpu-unlock
 - GitHub release `v0.0.1.113` (latest): online ISO, offline ISO in 4 parts, signed `SHA256SUMS`; asset
