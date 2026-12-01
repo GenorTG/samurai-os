@@ -36,6 +36,7 @@ auto_unlock_keyfile = false # VM tests only
 [boot]                      # pages 5, 5a
 kernels = ["linux-cachyos", "linux-zen"]   # first entry boots by default
 bootloader = "limine"
+splash = true                              # boot screen (desktops only)
 
 [user]                      # page 4
 name = "samurai"
@@ -100,6 +101,11 @@ arch_mirror = "auto"
 |-----|------|--------|--------|
 | `browsers` | list | `["firefox"]` with a desktop, `[]` with `none` | catalog ids in category `browsers` (`samurai apps list --json`); `[]` = no browser |
 
+`[boot]` (page 5a)
+| Key | Type | Absent | Values |
+|-----|------|--------|--------|
+| `splash` | bool | `false` | the graphical boot screen: `plymouth` + `samurai-branding`, the plymouth initramfs hook, `quiet splash` on the normal boot entries (fallback entries stay verbose) and the keyboard layout for the disk passphrase prompt. Ignored with `desktop = "none"`. Absent = off, so saved profiles and `samurai adopt` change nothing |
+
 `[kde]` (page 6a)
 | Key | Type | Absent | Values |
 |-----|------|--------|--------|
@@ -149,7 +155,7 @@ desktop also `samurai-desktop-base` (audio, fonts, Bluetooth, Flatpak); with KDE
 `samurai-desktop-kde`.
 
 ## Offline installs
-The offline ISO carries the packages for: base, every desktop default above (KDE), Firefox, all
+The offline ISO carries the packages for: base, every desktop default above (KDE), the boot screen, Firefox, all
 gaming items, every Python version, Miniforge, Docker (both modes), Tailscale, the reverse proxies
 and both firewalls. Anything else a profile asks for (other browsers, AI CLIs, Ollama, catalog apps)
 is **deferred**: the install succeeds and writes the exact command to

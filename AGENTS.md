@@ -154,3 +154,17 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - `--noconfirm` (implied without a terminal; the toolbox passes it) must never answer a safety gate
   (`updates/samurai-update` news).
 - Screenshots viewed in a chat are downscaled: take click coordinates from the real PNG.
+- The LAST `console=` on a command line is `/dev/console`: systemd status and initramfs output go
+  only there. The live ISO had `console=ttyS0` last, so a laptop showed one kernel error and then a
+  black screen for minutes (2026-12-01). Keep `console=tty1` last on user-facing entries.
+- Plymouth (26.x source): a serial console on the command line turns the graphical splash off unless
+  `plymouth.ignore-serial-consoles`; its passphrase prompt reads `XKBLAYOUT` from `vconsole.conf`,
+  never `KEYMAP` (without it: US keys); simpledrm is ignored for `DeviceTimeout` unless
+  `plymouth.use-simpledrm`. Never add the plymouth hook to an existing install without writing the
+  XKB lines (that is why `samurai adopt` does not select the boot screen).
+- archiso's failure paths call `launch_interactive_shell` without the emergency hooks: the live
+  hook `samurai-loading` replaces that function so a splash never covers the shell.
+- Boot-screen and installer-network checks: `tests/unit/test_boot_splash.py`,
+  `tests/gui/network_gate.py` (Arch container), `tests/vm/test_boot_splash.py`,
+  `test_installer_network.py` (online ISO), `test_boot_installed.py` (+ `SAMURAI_TEST_SPLASH_PKGS`).
+
