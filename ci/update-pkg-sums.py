@@ -65,7 +65,8 @@ def refresh(pkgdir: pathlib.Path) -> tuple[str, str]:
 def main(argv: list[str]) -> int:
     check = "--check" in argv
     dirs = [pathlib.Path(a) for a in argv if a != "--check"] or sorted(
-        p.parent for p in (REPO / "pkgbuilds").glob("*/PKGBUILD"))
+        p.parent for pattern in ("*/PKGBUILD", "*/recipes/*/PKGBUILD")
+        for p in (REPO / "pkgbuilds").glob(pattern))
     stale = []
     for pkgdir in dirs:
         if pkgdir.name in STAGED_ELSEWHERE:

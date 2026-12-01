@@ -61,7 +61,7 @@ ITEMS = [
     ("10 Gaming", "Steam, Heroic, GameMode, MangoHud, GOverlay, gamescope",
      "steam heroic-games-launcher-bin gamemode lib32-gamemode mangohud lib32-mangohud goverlay gamescope",
      "profile [gaming] (default on)", "done"),
-    ("10 Gaming", "GE-Proton system-wide", "samurai-proton-ge", "new [samurai] package, pinned release", "done"),
+    ("10 Gaming", "GE-Proton system-wide", "samurai-proton-ge", "recipe: pinned official release (ADR-0011)", "done"),
     ("10 Gaming", "Proton-CachyOS, umu-launcher, protontricks", "proton-cachyos-slr umu-launcher protontricks",
      "profile [gaming]", "done"),
     ("10 Gaming", "samurai-wine; .exe opens with Wine", "samurai-wine wine-staging winetricks wine-mono wine-gecko",
@@ -71,11 +71,11 @@ ITEMS = [
     ("10 Gaming", "Heroic picks up system-wide Proton (M7 check)", "", "not verified: needs a Heroic account/UI", "gap"),
     ("10 Gaming", "Bottles, Lutris as toolbox options", "bottles lutris", "samurai apps", "optional"),
     ("13 Python", "3.10-3.13 checkboxes", "samurai-python310 samurai-python311 samurai-python312 samurai-python313",
-     "new [samurai] packages (python-build-standalone)", "optional"),
+     "recipes (python-build-standalone, ADR-0011)", "optional"),
     ("13 Python", "CI bump of new patch releases; toolbox EOL notice for 3.10", "", "not built", "gap"),
     ("13 Python", "uv config, PEP 668 hint, ~/.local/bin on PATH", "uv", "samurai-settings-dev / -shell", "done"),
     ("13 Conda", "Miniforge read-only in /opt, no base auto-activation, shell hooks", "samurai-miniforge",
-     "new [samurai] package + samurai-settings-dev", "done"),
+     "recipe (ADR-0011) + samurai-settings-dev", "done"),
     ("13 Conda", "Miniconda", "samurai-miniconda", "not packaged: Anaconda licence/redistribution (owner decision)", "gap"),
     ("13 Docker", "group or rootless mode", "docker-rootless-extras rootlesskit slirp4netns fuse-overlayfs",
      "profile [development] docker (rootless extras from chaotic-aur)", "done"),
@@ -120,10 +120,16 @@ def load_index(index_file: str, groups_file: str):
 
 def main() -> int:
     index, groups = load_index(*sys.argv[1:3])
-    local = {p.parent.name: next(l.split("=", 1)[1] for l in p.read_text().splitlines() if l.startswith("pkgver="))
-             for p in (REPO / "pkgbuilds").glob("*/PKGBUILD")}
+    def versions(pattern: str) -> dict[str, str]:
+        return {p.parent.name: next(l.split("=", 1)[1] for l in p.read_text().splitlines() if l.startswith("pkgver="))
+                for p in (REPO / "pkgbuilds").glob(pattern)}
+
+    upstream = versions("*/recipes/*/PKGBUILD")      # built by `samurai upstream`, ADR-0011
+    local = {**versions("*/PKGBUILD"), **upstream}
 
     def resolve(name: str) -> str:
+        if name in upstream:
+            return f"{name} `upstream` (recipe, {upstream[name]})"
         if name in local:
             return f"{name} `samurai` (pkgbuilds, {local[name]})"
         if name in index:

@@ -7,15 +7,17 @@ Where a tool has its own self-updater, we turn the self-updater off.
 | Version | Comes from | Path | Role |
 |---------|-----------|------|------|
 | 3.14 | Arch `core/python` (3.14.8 on 2026-10-27) | `/usr/bin/python`, `python3`, `python3.14` | **system python**: Arch's `python-*` packages are built against it |
-| 3.13, 3.12, 3.11, 3.10 | `samurai-python313` … `samurai-python310` in `[samurai]` | `/opt/samurai/python/3.X/`, symlinks `/usr/bin/python3.X`, `pip3.X` | extra interpreters for venvs and projects |
+| 3.13, 3.12, 3.11, 3.10 | `samurai-python313` … `samurai-python310`, built by `samurai upstream` from the official release (ADR-0011) | `/opt/samurai/python/3.X/`, symlinks `/usr/bin/python3.X`, `pip3.X` | extra interpreters for venvs and projects |
 
 - **Installer choice (Genor 2026-11-17):** every version is a separate checkbox on page 9,
   **all unticked by default**. uv's `python-downloads = "automatic"` covers versions not installed,
   so nothing is missing functionally; the checkboxes only pre-download them.
 
 - The extra packages repackage **python-build-standalone** (Astral's prebuilt CPython, the same builds
-  `uv python install` downloads). No compiling during install. CI bumps a package when a new patch
-  release appears and runs `python3.X -c "import ssl, sqlite3, ctypes, venv"` in the VM test.
+  `uv python install` downloads). No compiling. They are not hosted by us: `samurai upstream` downloads
+  the pinned release and packages it during an online install or later; the offline ISO carries them
+  already built (ADR-0011). A pin bump runs `python3.X -c "import ssl, sqlite3, ctypes, venv"` as the
+  recipe's `check()`.
 - "Latest is system-wide" holds on its own: Arch already ships 3.14. We never replace `/usr/bin/python`
   with another build, because every pacman-installed Python tool and library would break. When Arch
   moves to 3.15, it becomes the system python, and CI adds `samurai-python314` automatically. The rule
@@ -39,8 +41,9 @@ Recommendation: **Miniforge** instead of Miniconda. It is the same `conda` comma
 and it uses the conda-forge channel. Miniconda's default channel falls under Anaconda's terms of
 service (free for personal use, paid for organisations above 200 people). Both are offered; the
 setup is the same:
-- Installed read-only under `/opt/miniforge` (or `/opt/miniconda`) by `samurai-miniforge` /
-  `samurai-miniconda` (repackaged official installers, updated by pacman).
+- Installed read-only under `/opt/miniforge` by `samurai-miniforge` (the official installer, packaged
+  by `samurai upstream`, ADR-0011; pacman owns the files, `samurai update` rebuilds it on a new pin).
+  `samurai-miniconda` is not built.
 - `/opt/miniforge/.condarc`: `auto_activate_base: false`, `envs_dirs: [~/.conda/envs]`,
   `pkgs_dirs: [~/.conda/pkgs]`. Users create their own envs without root.
 - Shell hooks in `/etc/fish/conf.d/` and `/etc/profile.d/` make the `conda` command available

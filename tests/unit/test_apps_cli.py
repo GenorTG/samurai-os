@@ -66,6 +66,38 @@ def test_plan_flatpak(apps, catalog, make_index):
     assert cmds[1][:4] == ["flatpak", "install", "--noninteractive", "flathub"]
 
 
+def test_upstream_packages_are_built_after_pacman(apps, catalog, make_index, monkeypatch):
+    recipes = ["samurai-proton-ge", "samurai-python312"]
+    idx, _ = make_index(missing=set(recipes) | {"samurai-python310", "samurai-python311",
+                                                "samurai-python313"},
+                        upstream=recipes + ["samurai-python310", "samurai-python311",
+                                            "samurai-python313"])
+    st = apps.app_state(catalog.toggles["python-versions"], catalog, idx)
+    assert st.status == "available" and "upstream" in st.reason
+    p = plan(apps, catalog, idx, ["@gaming"])
+    assert "steam" in p.pacman and p.upstream == ["samurai-proton-ge"]
+    monkeypatch.setattr(apps, "upstream_tool", lambda: "/usr/local/bin/samurai-upstream")
+    cmds = apps.install_commands(p, idx, False, ["sudo"])
+    assert cmds[0][:3] == ["sudo", "pacman", "-S"] and "samurai-proton-ge" not in cmds[0]
+    assert cmds[1] == ["sudo", "/usr/local/bin/samurai-upstream", "install", "--noconfirm", *p.upstream]
+
+
+def test_a_repository_package_wins_over_a_recipe(apps, catalog, make_index):
+    idx, _ = make_index(upstream=["samurai-proton-ge"])
+    assert idx.repo_of("samurai-proton-ge") == "extra"
+
+
+def test_installed_upstream_packages_can_be_removed(apps, catalog, make_index):
+    idx, _ = make_index(missing={"samurai-proton-ge"}, upstream=["samurai-proton-ge"],
+                        installed={"samurai-proton-ge"})
+    p = apps.plan_remove(apps.resolve_targets(catalog, ["@gaming"], allow_hidden=True), catalog, idx)
+    assert "samurai-proton-ge" in p.pacman
+
+
+def test_the_checkout_tool_lists_the_recipes(apps):
+    assert {"samurai-proton-ge", "samurai-miniforge", "samurai-python310"} <= apps.upstream_packages()
+
+
 def test_install_commands(apps, catalog, make_index, monkeypatch):
     idx, _ = make_index()
     p = plan(apps, catalog, idx, ["docker"])

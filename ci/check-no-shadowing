@@ -32,7 +32,10 @@ pkgbuild_names() {   # $1 = PKGBUILD, $2 = key
 }
 
 fail=0
-for p in "$dir"/*/PKGBUILD; do
+shopt -s nullglob
+# recipes/: packages `samurai upstream` builds on a machine; their names count too (ADR-0011)
+pkgbuilds=("$dir"/*/PKGBUILD "$dir"/*/recipes/*/PKGBUILD)
+for p in "${pkgbuilds[@]}"; do
     for name in $(pkgbuild_names "$p" pkgname); do
         if grep -qx "$name" "$arch_names"; then
             echo "SHADOWING: '$name' exists in Arch repos and would be shadowed by [samurai]" >&2
@@ -53,4 +56,4 @@ if [ "$fail" -eq 1 ]; then
     echo "==> FAIL: shadowing check" >&2
     exit 1
 fi
-echo "==> no-shadowing OK ($(find "$dir" -name PKGBUILD | wc -l) packages against $(wc -l < "$arch_names") Arch names)"
+echo "==> no-shadowing OK (${#pkgbuilds[@]} packages against $(wc -l < "$arch_names") Arch names)"

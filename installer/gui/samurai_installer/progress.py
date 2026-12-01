@@ -24,6 +24,7 @@ STAGES: tuple[Stage, ...] = (
     Stage("identity: ", "Setting language, time zone and name", 42),
     Stage("repos: enabling [samurai]", "Setting up package repositories", 45),
     Stage("packages: ", "Installing the desktop and your software", 50),
+    Stage(": downloading the official release", "Downloading software from its publishers", 70),
     Stage("desktop: ", "Setting up the desktop", 80),
     Stage("mkinitcpio for ", "Building the boot images", 84),
     Stage("kernel cmdline: ", "Installing the bootloader", 90),

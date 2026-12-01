@@ -134,7 +134,8 @@ def test_line_and_json_output(tmp_path):
     base = ["python3", str(PLANNER), str(DEFAULT_PROFILE), "--catalog", str(REPO / "catalog")]
     lines = subprocess.run(base, capture_output=True, text=True, check=True).stdout.splitlines()
     assert "pkg samurai-base" in lines and "group docker" in lines
-    assert all(line.split(" ", 1)[0] in {"pkg", "service", "user-service", "group", "defer", "note"} for line in lines)
+    assert all(line.split(" ", 1)[0] in {"pkg", "upstream", "service", "user-service", "group", "defer", "note"}
+               for line in lines)
     data = json.loads(subprocess.run(base + ["--json"], capture_output=True, text=True, check=True).stdout)
     assert set(data) == {"packages", "services", "user_services", "user_groups", "deferred", "notes"}
 
@@ -147,7 +148,10 @@ def test_closure_has_no_duplicates(planner, catalog):
 def test_every_samurai_package_in_the_closure_has_a_pkgbuild(planner, catalog):
     for name in planner.offline_closure(catalog):
         if name.startswith("samurai-"):
-            assert (REPO / "pkgbuilds" / name / "PKGBUILD").is_file(), name
+            parent = REPO / "pkgbuilds"
+            if name in planner.UPSTREAM_PACKAGES:       # not in the repository: a recipe
+                parent = parent / "samurai-upstream" / "recipes"
+            assert (parent / name / "PKGBUILD").is_file(), name
 
 
 def test_meta_dependencies_on_samurai_packages_exist():

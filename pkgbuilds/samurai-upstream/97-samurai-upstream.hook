@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = samurai-upstream
+
+[Action]
+Description = Checking packages built from upstream releases...
+When = PostTransaction
+Exec = /usr/local/bin/samurai-upstream check

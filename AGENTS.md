@@ -154,3 +154,6 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - `--noconfirm` (implied without a terminal; the toolbox passes it) must never answer a safety gate
   (`updates/samurai-update` news).
 - Screenshots viewed in a chat are downscaled: take click coordinates from the real PNG.
+- GE-Proton, Miniforge and the extra Pythons are NOT `[samurai]` packages (ADR-0011): recipes live in
+  `pkgbuilds/samurai-upstream/recipes/` (a bump also bumps `samurai-upstream` pkgrel), the planner's
+  `UPSTREAM_PACKAGES` must match, and no `[samurai]` package may depend on one.

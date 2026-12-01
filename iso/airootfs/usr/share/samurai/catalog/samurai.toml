@@ -155,7 +155,7 @@ id = "conda"
 mode = "single"
 default = "miniforge"
 options = [
-  { id = "miniforge", name = "Miniforge (conda + mamba, conda-forge channel)", packages = ["samurai-miniforge"], source = "samurai" },
+  { id = "miniforge", name = "Miniforge (conda + mamba, conda-forge channel)", packages = ["samurai-miniforge"], source = "upstream" },
   { id = "none", name = "None (uv only)" },
 ]
 

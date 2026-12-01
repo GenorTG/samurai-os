@@ -193,6 +193,7 @@ fi
 PLAN=$(samurai-profile-plan "$PROFILE" "${PLAN_ARGS[@]}") || fatal "cannot plan the package set" 12
 plan_get() { sed -n "s/^$1 //p" <<<"$PLAN"; }
 mapfile -t PLAN_PKGS < <(plan_get pkg)
+mapfile -t PLAN_UPSTREAM < <(plan_get upstream)
 mapfile -t PLAN_SERVICES < <(plan_get service)
 mapfile -t PLAN_USER_SERVICES < <(plan_get user-service)
 mapfile -t PLAN_GROUPS < <(plan_get group)
@@ -215,6 +216,21 @@ for line in "${PLAN_DEFERRED[@]}"; do
     [ -n "$line" ] || continue
     log "deferred to first boot: ${line%%$'\t'*} (${line#*$'\t'})"
     note "${line%%$'\t'*}" "${line#*$'\t'}"
+done
+
+### packages built from upstream releases (ADR-0011) ###
+# Online only: the offline medium carries them as packages, installed by pac_install above.
+# Each is optional software from another server, built here by `samurai upstream`: a failed
+# download leaves a first-boot note and never fails the install.
+for name in "${PLAN_UPSTREAM[@]}"; do
+    [ -n "$name" ] || continue
+    log "upstream: $name: downloading the official release and building the package"
+    if samurai-upstream install --noconfirm "$name" 2>&1; then
+        log "upstream: $name installed"
+    else
+        log "WARNING: upstream: $name was not installed; first-boot note written"
+        note "sudo samurai upstream install $name" "failed during install, see /var/log/samurai/install.log"
+    fi
 done
 
 ### desktop (spec 14: files and defaults come from samurai-settings-kde) ###

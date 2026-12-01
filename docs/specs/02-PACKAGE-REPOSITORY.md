@@ -32,13 +32,30 @@ Repos page. The page warns which installed packages would then stop getting upda
 |------|----------|------|
 | Our own packages | toolbox, settings, meta, keyring, branding, hooks | the ≤ 30 target from spec 00 |
 | Builders | `samurai-gpu-unlock` | ships source pins + build scripts only; output is built on the user's machine (spec 07) |
-| Repackaged upstream binaries | `samurai-proton-ge` (GE-Proton from its GitHub releases), `samurai-python310…313` (python-build-standalone), `samurai-miniforge`, `samurai-miniconda`, `samurai-theme-otto/scratchy` | only when no Arch/CachyOS/Chaotic package exists; a CI job watches each upstream's releases and opens a version-bump PR |
+| Builders for large upstream binaries | `samurai-upstream` (recipes for GE-Proton, Miniforge, `samurai-python310…313`) | never hosted by us: pinned official release + checksum, packaged on the user's machine or at offline ISO build time (below, ADR-0011) |
+| Repackaged upstream binaries | `samurai-miniconda`, `samurai-theme-otto/scratchy` (not built yet) | only when no Arch/CachyOS/Chaotic package exists; decide hosting under ADR-0011 first |
 | AUR-only packages Chaotic lacks | `openai-codex-bin`, `opencode-bin`, `vectorcraft-bin`, `artcraft-launcher-appimage` | built from the AUR PKGBUILD (pinned commit, reviewed diff); dropped again when Chaotic or Arch picks them up. Not offered in the catalog until built (`ci/check-catalog.sh`) |
 
 Names: AUR names are kept where we rebuild an AUR package unchanged, so yay sees the same package. Our
 own repackages use the `samurai-` prefix and `provides=` the common name (e.g. `samurai-proton-ge`
 provides `proton-ge-custom`), which avoids epochs (the AUR `proton-ge-custom-bin` has one; the epoch ban
 below forbids them).
+
+## Upstream binaries (ADR-0011)
+`samurai-upstream` ships one recipe per package (`pkgbuilds/samurai-upstream/recipes/<name>/PKGBUILD`:
+official release URL, version, checksum) and the tool that runs it. The packages are in no repository.
+
+| Where | What happens |
+|-------|--------------|
+| Online install | the planner prints `upstream <name>`; postinstall runs `samurai-upstream install` after the pacman transaction. A failure becomes a first-boot note |
+| Offline ISO build | `ci/build-iso.sh` runs the same tool; the built packages go into the offline repository with their versions |
+| Update | a pin bump ships as a new `samurai-upstream`; `samurai update` stage 6b rebuilds installed packages behind their pin |
+| By hand | `samurai upstream list`, `sudo samurai upstream install <name>`, `sudo samurai upstream update` |
+
+The build runs as the system account `samurai-upstream`; root installs only the one file whose name
+and version match the recipe (`pacman -U`). A pin bump = edit the recipe, bump `samurai-upstream`'s
+`pkgrel` (CI refuses changed contents under a published file name). A CI job that watches the upstream
+releases and opens the bump is not built.
 
 ## Hosting
 | What | Where | Why |

@@ -53,7 +53,7 @@ can be ticked instead or as well.
 | Feral GameMode | `gamemode`, `lib32-gamemode` | Arch |
 | MangoHud (+ GOverlay to configure it) | `mangohud`, `lib32-mangohud`, `goverlay` | Arch |
 | gamescope | `gamescope` | Arch |
-| GE-Proton, latest | `samurai-proton-ge` → `/usr/share/steam/compatibilitytools.d/` | `[samurai]`, auto-bumped from GE's GitHub releases |
+| GE-Proton, latest | `samurai-proton-ge` → `/usr/share/steam/compatibilitytools.d/` | GE's GitHub release, packaged by `samurai upstream` (ADR-0011) |
 | Proton-CachyOS | `proton-cachyos` | CachyOS repo |
 | umu-launcher, protontricks | `umu-launcher`, `protontricks` | Arch |
 | Wine stack | `samurai-wine` meta: `wine-staging`, `winetricks`, `wine-mono`, `wine-gecko`, plus Wine's lib32 optional deps for sound, fonts, GnuTLS, GStreamer codecs, Vulkan, OpenCL | Arch + multilib |

@@ -22,6 +22,7 @@ where noted.
 | 4 | Pre interventions | run pending interventions of phase `pre` | an intervention fails → stop, nothing changed yet |
 | 5 | Snapshot | snap-pac takes the pre/post pair automatically. We tag the pre snapshot `samurai-update <updater version>`, and refuse to continue if snapper is broken unless `--no-snapshot` is given | snapper unhealthy → stop, suggest `samurai snap repair` |
 | 6 | Transaction | `pacman -Syu` + arguments contributed by interventions (e.g. `--overwrite <path>` for a known file conflict, answers to a replace prompt). `--noconfirm` only if `update.noconfirm = true` | pacman fails → print the snapshot id and the exact rollback command; exit 1 |
+| 6b | Upstream packages | `samurai upstream update`: rebuild installed packages built from upstream releases (ADR-0011) whose pin is newer | download or build fails → warning; the installed version stays |
 | 7 | Post checks | DKMS modules built for every installed kernel; initramfs and bootloader entry generation succeeded (parsed from the pacman log); kernel modules dir present for the running kernel; `.pacnew` count; failed units | any boot-critical check fails → big "do not reboot" warning, run `samurai health --fix boot` |
 | 8 | Post interventions | phase `post` | — |
 | 9 | Housekeeping | `paccache -rk3` (keep 3), `paccache -ruk0` (uninstalled); orphan notice (never auto-remove); Flatpak update if installed; AUR as the user only if `update.aur = true` | — |

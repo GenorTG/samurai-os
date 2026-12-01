@@ -31,6 +31,7 @@ commands
   rescue      recovery tool (spec 06): mount/chroot/bootloader/initramfs/kernel/rollback
   status      last update check and report (--json, --report: report only, --check)
   adopt       add the current defaults to an older install: samurai adopt --preview
+  upstream    GE-Proton, Miniforge, extra Pythons from their official releases: list/install/update
   health      read-only health checks (spec 05): samurai health --help
   diag        diagnostics and the redacted support bundle: samurai diag --help
   clean       free disk space (preview first): samurai clean --help
@@ -108,6 +109,10 @@ pub fn parse(cmd: &str) -> Action {
             tool: "adopt",
             prefix: &[],
         },
+        "upstream" => Action::Exec {
+            tool: "upstream",
+            prefix: &[],
+        },
         "status" => Action::Status,
         "health" => Action::Health,
         "diag" => Action::Diag,
@@ -181,6 +186,13 @@ mod tests {
             parse("update"),
             Action::Exec {
                 tool: "update",
+                prefix: &[]
+            }
+        );
+        assert_eq!(
+            parse("upstream"),
+            Action::Exec {
+                tool: "upstream",
                 prefix: &[]
             }
         );

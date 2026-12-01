@@ -8,7 +8,7 @@
 #   for f in ...; do sha256sum "$f"; done   (or updpkgsums in the staged dir)
 pkgname=samurai-tools
 pkgver=0.4.0
-pkgrel=21
+pkgrel=22
 pkgdesc="Samurai OS CLI (Rust dispatcher), updater, adopt, executors, app catalog tool, update notifier and shell completions"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
@@ -27,6 +27,7 @@ depends=(
     pacman-contrib   # checkupdates (samurai-notifier), paccache (samurai-update housekeeping)
     python
     reflector        # samurai mirrors refresh, samurai update stage 2
+    samurai-upstream # packages built from upstream releases (update, apps, adopt, installer)
     sbctl            # Secure Boot: own keys, enrolled beside Microsoft's
     sbsigntools      # sbsign / sbverify of the boot images
     efibootmgr
@@ -76,12 +77,12 @@ source=(
     LICENSE
 )
 sha256sums=(
-    'f52fccd2689165d65728e21557a4ec7779865716a822d3b5e498889c9da45c33'
+    '4e5e0773af54d01daef828f037815ccc8e4977e45d568a87f342a38d88d7c27b'
     'dcdd083bcf83191268f37f934a361e4ed16081a3bb8ed2982eaa3452128a09f7'
     '4ac9f200fd4ce5a0f37bd94b43ef5bf5f539e937b8b86fb79f36725189d5749c'
-    'da381e665bce627e5da101459bf9d3c48d62b046f305c761b83b2c8fd3aca189'
-    '073bf1e4f47833877c11e06904e2094faa67588bdc7845864c0160816a07b0d6'
-    'deb41fb0abe9562fb87371d8ef95b2b1ee1e4d25a8e69514ad30ad40fbc6b1f2'
+    '811f5bb959dd065fbc16c53ac43ad54f69dc4c045ecfa9131baa105c485767d7'
+    '182b5b4053e67be977d543ec13e7e8b551d9d23fc57840cc5436578fc6296f15'
+    'ec1bf8501e71501c77b38055eb91495543e0d47a0910591d53baad0a6989f027'
     'a781bb934e5d22ddf319dd3549fded544ba95c1693d513afa279c1d9f36e9cee'
     '481a52e8389bc7ac1dbb074a1bfd3a7e384484917d383a358a8136299a0d69aa'
     '35359d65d64abd558463cdb39b2d334746dce065598a64353fc183f01f0bff0c'
@@ -94,12 +95,12 @@ sha256sums=(
     '26db7bdcb41748337f86415b53b0f0bd0b6c9ae9bc7e67904aa6fbf4e6973eed'
     '94dcec7612becf0118a645a6db8be9345823e85cff4d17a471b88676bdf3ba59'
     '1d60fc1f073174772a98e21f690d48cc0dc903cd6029a4bd409429ba920109dc'
-    '5f62a4a25dfc45430280687db50a9cb09245afc1408524cba5dc045daf5d7257'
-    '37ad42583df23a0db653f0295ab7bddab58110398b25facdffe9394939cebef6'
+    '32b58e7d6c54ea2f00fec2b4a41d6303b9a010875b674d8af395a8722a4cba7d'
+    '969b4e76f1aa82ceb53d744b2b0c4be5822f1a5a3f00e0109b9f380834b73cef'
     '3fbf554fe2729136489e72fe11a162bd17d25cb170fb72863c793d0664eeb877'
     '60a47ce64a90aab079c0a8d50c126ee795fd9263d0304a3b63128862066c7331'
     'c03375cb3acd7ead49fbe319a44a596b493b1e716388a10346271b33ca47fdf8'
-    '7a05d4503a3576683236e64df3407af08dbf222f35e9a7d7037a25901abccddd'
+    '1131c8f423133119c02c037148101139d1f6430b9174ec1ef892437a56790d53'
     'd0dfb80c5e60d29900dd6bc672d0bd8185fc8bc434f8e1f97f164e16f2d29c97'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
 )

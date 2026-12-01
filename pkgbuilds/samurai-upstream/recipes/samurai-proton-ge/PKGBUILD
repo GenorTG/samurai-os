@@ -1,6 +1,8 @@
 # Maintainer: Samurai OS <build@smart-samurai.pl>
 # Spec: docs/specs/10-DEFAULTS-AND-SOFTWARE.md "Gaming". Repackages the official
 # GE-Proton release, pinned by the .sha512sum published with the release.
+# Built where it is needed, not hosted in [samurai] (`samurai upstream`, ADR-0011).
+# upstream-space-mib: 7000
 pkgname=samurai-proton-ge
 _tag=GE-Proton11-14
 pkgver=11.14
