@@ -29,7 +29,10 @@ ALLOWED_TOP = {"version", "system", "disk", "boot", "user", "packages", "repos",
                "kde", "gaming", "development", "network"}
 ALLOWED = {
     "system": {"hostname", "timezone", "locale", "keyboard"},
-    "disk": {"device", "layout", "filesystem", "encryption", "auto_unlock_keyfile"},
+    # the keys, their types and rules belong to the disk planner (samurai_disk.request)
+    "disk": {"device", "layout", "filesystem", "encryption", "auto_unlock_keyfile", "swap",
+             "swap_size_gib", "hibernate", "table", "esp", "size_gib", "start_mib", "shrink",
+             "shrink_to_gib", "partitions"},
     "boot": {"kernels", "bootloader"},
     "user": {"name", "shell", "groups", "root_locked", "password_hash"},
     "packages": {"install", "desktop", "apps", "browsers"},
@@ -46,8 +49,6 @@ KNOWN_KERNELS = {"linux", "linux-lts", "linux-zen", "linux-cachyos", "linux-cach
 KNOWN_BOOTLOADERS = {"limine", "grub", "systemd-boot", "refind"}
 KNOWN_DESKTOPS = {"kde", "gnome", "xfce", "lxqt", "none"}
 KNOWN_SHELLS = {"bash", "fish", "zsh"}
-KNOWN_LAYOUTS = {"erase"}
-KNOWN_FS = {"btrfs"}
 KNOWN_FIREWALLS = {"none", "firewalld", "ufw"}
 KNOWN_NVIDIA = {"auto", "yes", "no"}
 KNOWN_THEMES = {"breeze"}
@@ -98,6 +99,32 @@ def _load_apps_module():
             loader.exec_module(mod)
             return mod
     return None
+
+
+def _load_disk_request():
+    """samurai_disk.request, the one reader of [disk]: in a checkout next to this script, on
+    the live medium with the installer."""
+    here = pathlib.Path(__file__).resolve().parent
+    for cand in (here / "disk", pathlib.Path("/usr/lib/samurai-installer/disk")):
+        if (cand / "samurai_disk" / "request.py").is_file():
+            sys.path.insert(0, str(cand))
+            sys.dont_write_bytecode = True
+            from samurai_disk import request  # noqa: PLC0415
+            return request
+    return None
+
+
+def validate_disk(disk: dict) -> None:
+    request = _load_disk_request()
+    if request is None:
+        fail("the disk planner (samurai_disk) is not installed: cannot check [disk]")
+    try:
+        parsed = request.parse(disk)
+    except request.RequestError as e:
+        fail(str(e))
+    if parsed.auto_unlock_keyfile and os.environ.get("SAMURAI_TEST_AUTOKEY") != "1":
+        fail("auto_unlock_keyfile stores the disk key unencrypted on the ESP; it is a VM-test "
+             "affordance, refused unless the environment has SAMURAI_TEST_AUTOKEY=1")
 
 
 def validate_apps(apps) -> list[str]:
@@ -305,17 +332,7 @@ def validate(path: str) -> dict:
 
     disk = profile.get("disk", {})
     check_device(_str(disk, "device", "", "disk"))
-    if _str(disk, "layout", "erase", "disk") not in KNOWN_LAYOUTS:
-        fail(f"unsupported disk layout: {disk.get('layout')!r} (M2 supports 'erase' only)")
-    if _str(disk, "filesystem", "btrfs", "disk") not in KNOWN_FS:
-        fail(f"unsupported filesystem: {disk.get('filesystem')!r}")
-    enc = _bool(disk, "encryption", True, "disk")
-    autokey = _bool(disk, "auto_unlock_keyfile", False, "disk")
-    if autokey and not enc:
-        fail("auto_unlock_keyfile requires encryption")
-    if autokey and os.environ.get("SAMURAI_TEST_AUTOKEY") != "1":
-        fail("auto_unlock_keyfile stores the disk key unencrypted on the ESP; it is a VM-test "
-             "affordance, refused unless the environment has SAMURAI_TEST_AUTOKEY=1")
+    validate_disk(disk)
 
     boot = profile.get("boot", {})
     kernels = _str_list(boot, "kernels", ["linux"], "boot")
