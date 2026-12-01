@@ -8,8 +8,8 @@ nothing, and a network cable pulled in the middle of the install.
    in a clear FATAL, a clean live system and an offer to try again;
 4. that retry: cable out again until the pause, back in, Enter: pacstrap continues
    without re-partitioning and keeps what it had downloaded;
-5. post-install download: cable pulled and plugged back (continues by itself), then left
-   out until the pause (Enter continues); the install completes;
+5. post-install download (throttled): cable pulled and plugged back (continues by
+   itself), then left out until the pause (Enter continues); the install completes;
 6. the installed system boots.
 
 SAMURAI_TEST_DOWNLOAD_PROFILE=<file> installs that profile instead of the default one (its
@@ -122,6 +122,16 @@ def overlay(vm: VM) -> None:
                           "/usr/local/bin/samurai-install /usr/local/bin/samurai-postinstall")
     assert code == 0, out
     print("OVERLAY: live files replaced from this checkout (not an ISO verification)")
+
+
+def throttle(vm: VM, rate: str) -> None:
+    """Police the guest's incoming traffic, so a cable pull lands in the middle of the
+    download instead of after it (it survives the link going down and up)."""
+    code, out = guest(vm, "dev=$(ip -o -4 route show default | awk '{print $5; exit}'); "
+                          "tc qdisc add dev $dev handle ffff: ingress && tc filter add dev $dev "
+                          f"parent ffff: protocol all u32 match u32 0 0 police rate {rate} "
+                          "burst 2m drop && echo THROTTLED $dev")
+    assert code == 0 and "THROTTLED" in out, out
 
 
 def online_again(vm: VM) -> None:
@@ -249,8 +259,9 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
 
         # 5. post-install download: a short outage, then a long one
         console.wait("packages: downloading", INSTALL_TIMEOUT)
+        throttle(vm, "160mbit")
         before = cached(vm)
-        wait_files(vm, console, before + 20, 900)
+        wait_files(vm, console, before + 6, 900)
         vm.set_link(False)
         print("cable out (post-install download, short)")
         console.wait("samurai-fetch: waiting for network", 180)
@@ -261,7 +272,7 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         kept = cached(vm)
         assert kept >= before + 20, (before, kept)
         print(f"  continued by itself with {kept} packages already cached")
-        wait_files(vm, console, kept + 20, 900)
+        wait_files(vm, console, kept + 3, 900)
         vm.set_link(False)
         kept = cached(vm)
         print("cable out (post-install download, until the pause)")
