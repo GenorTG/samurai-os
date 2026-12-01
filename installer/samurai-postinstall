@@ -88,6 +88,7 @@ log "samurai-postinstall starting"
     read -r KDE_EFFECTS
     read -r KDE_WIDGETS
     read -r DOCKER_MODE
+    read -r SPLASH
 } < <(python3 - "$PROFILE" <<'PY'
 import sys, tomllib
 p = tomllib.loads(open(sys.argv[1], "rb").read().decode())
@@ -112,6 +113,8 @@ print(k.get("theme", "breeze"))
 print("reduced" if k.get("reduced_effects", True) else "default")
 print("on" if k.get("monitor_widgets", True) else "off")
 print(p.get("development", {}).get("docker", "none"))
+# same rule as samurai-profile-plan: [boot] splash, and only with a desktop
+print(int(bool(b.get("splash", False)) and pk.get("desktop", "kde") != "none"))
 PY
 ) || fatal "profile read failed"
 [ -n "$HOSTNAME" ] && [ ${#KERNEL_ARR[@]} -gt 0 ] && [ -n "$UNAME" ] || fatal "profile read incomplete"
@@ -217,18 +220,32 @@ for line in "${PLAN_DEFERRED[@]}"; do
     note "${line%%$'\t'*}" "${line#*$'\t'}"
 done
 
+### graphical keyboard layout ###
+# The XKB equivalent of the console keymap (systemd's own table; names it does not list,
+# like "pl", match an XKB layout of the same name). Empty = no graphical equivalent.
+XKB_LAYOUT=""; XKB_MODEL=""; XKB_VARIANT=""; XKB_OPTIONS=""
+read -r XKB_LAYOUT XKB_MODEL XKB_VARIANT XKB_OPTIONS < <(awk -v k="$KB" '$1==k {print $2, $3, $4, $5; exit}' \
+    /usr/share/systemd/kbd-model-map 2>/dev/null) || true
+[ -n "$XKB_LAYOUT" ] || [ ! -f "/usr/share/X11/xkb/symbols/$KB" ] || XKB_LAYOUT=$KB
+[ "$XKB_MODEL" != - ] || XKB_MODEL=""
+[ "$XKB_VARIANT" != - ] || XKB_VARIANT=""
+[ "$XKB_OPTIONS" != - ] || XKB_OPTIONS=""
+if [ -n "$XKB_LAYOUT" ]; then
+    # Plymouth reads the keyboard itself and takes the layout from XKB* here, NOT from
+    # KEYMAP: without these lines the disk passphrase prompt would type US letters.
+    printf 'XKBLAYOUT=%s\n' "$XKB_LAYOUT" >> /etc/vconsole.conf
+    [ -z "$XKB_MODEL" ] || printf 'XKBMODEL=%s\n' "$XKB_MODEL" >> /etc/vconsole.conf
+    [ -z "$XKB_VARIANT" ] || printf 'XKBVARIANT=%s\n' "$XKB_VARIANT" >> /etc/vconsole.conf
+    [ -z "$XKB_OPTIONS" ] || printf 'XKBOPTIONS=%s\n' "$XKB_OPTIONS" >> /etc/vconsole.conf
+    log "keyboard: graphical layout $XKB_LAYOUT ${XKB_VARIANT}"
+fi
+
 ### desktop (spec 14: files and defaults come from samurai-settings-kde) ###
 log "desktop: $DESKTOP"
 # The login screen and the desktop follow the chosen keyboard too (vconsole.conf
 # only covers the console): without this a password typed in another layout at
 # install time cannot be typed at the first login.
 if [ "$DESKTOP" != none ]; then
-    XKB_LAYOUT=""; XKB_VARIANT=""
-    read -r XKB_LAYOUT XKB_VARIANT < <(awk -v k="$KB" '$1==k {print $2, $4; exit}' \
-        /usr/share/systemd/kbd-model-map 2>/dev/null) || true
-    # names the table does not list ("pl") match an XKB layout of the same name
-    [ -n "$XKB_LAYOUT" ] || [ ! -f "/usr/share/X11/xkb/symbols/$KB" ] || XKB_LAYOUT=$KB
-    [ "$XKB_VARIANT" != - ] || XKB_VARIANT=""
     if [ -n "$XKB_LAYOUT" ]; then
         install -d -m 755 /etc/X11/xorg.conf.d /etc/xdg
         printf 'Section "InputClass"\n    Identifier "system-keyboard"\n    MatchIsKeyboard "on"\n    Option "XkbLayout" "%s"\n    Option "XkbVariant" "%s"\nEndSection\n' \
@@ -236,7 +253,6 @@ if [ "$DESKTOP" != none ]; then
         printf '[Layout]\nLayoutList=%s\nVariantList=%s\nUse=true\n' \
             "$XKB_LAYOUT" "$XKB_VARIANT" > /etc/xdg/kxkbrc
         chmod 644 /etc/X11/xorg.conf.d/00-keyboard.conf /etc/xdg/kxkbrc
-        log "keyboard: graphical layout $XKB_LAYOUT ${XKB_VARIANT}"
     else
         log "WARNING: keyboard: no graphical layout known for keymap $KB (login screen stays us)"
     fi
@@ -451,6 +467,21 @@ EOF
 chmod 440 /etc/sudoers.d/10-wheel
 visudo -c -q || { rm -f /etc/sudoers.d/10-wheel; fatal "sudoers check failed"; }
 
+### graphical boot screen ([boot] splash) ###
+if [ "$SPLASH" -eq 1 ]; then
+    [ -f /usr/share/plymouth/themes/samurai/samurai.plymouth ] \
+        || fatal "boot splash: the Samurai theme is missing (samurai-branding)" 19
+    plymouth-set-default-theme samurai || fatal "boot splash: cannot select the theme" 19
+    # after sd-vconsole (keyboard data) and before sd-encrypt: the passphrase prompt is
+    # Plymouth's
+    HOOKS_CONF=/etc/mkinitcpio.conf.d/10-samurai.conf
+    grep -q '^HOOKS=(.* plymouth ' "$HOOKS_CONF" \
+        || sed -i 's/^\(HOOKS=(.* sd-vconsole\) /\1 plymouth /' "$HOOKS_CONF"
+    grep -q '^HOOKS=(.* sd-vconsole plymouth ' "$HOOKS_CONF" \
+        || fatal "boot splash: cannot add the plymouth hook to $HOOKS_CONF" 19
+    log "boot splash: Samurai theme, hook added ($(grep '^HOOKS=' "$HOOKS_CONF"))"
+fi
+
 ### mkinitcpio (hooks are written pre-pacstrap by the driver) ###
 # The kernel packages' hooks already built the images with our conf; this
 # rebuild is the explicit, fail-closed one the boot entries depend on.
@@ -490,7 +521,21 @@ kernel_cmdline() {
     printf '%s' "$opts"
 }
 KOPTS=$(kernel_cmdline)
-log "kernel cmdline: $KOPTS"
+# KOPTS_SPLASH starts a normal entry, KOPTS (no splash, no quiet) a fallback or
+# verbose one. Errors stay on screen: loglevel=3 hides only routine kernel noise (all
+# of it stays in the journal) and systemd prints status when a boot is slow or fails.
+# Esc on the boot screen shows the messages.
+SPLASH_OPTS=""
+if [ "$SPLASH" -eq 1 ]; then
+    SPLASH_OPTS="quiet splash loglevel=3 rd.udev.log_level=3 systemd.show_status=auto"
+    # no graphical equivalent of the keymap: read keys through the console keymap
+    [ -n "$XKB_LAYOUT" ] || SPLASH_OPTS="$SPLASH_OPTS plymouth.use-legacy-input"
+    # the NVIDIA modules are not in the initramfs: draw on the firmware framebuffer at
+    # once instead of a black screen until the device timeout
+    [ "$NVIDIA" != 1 ] || SPLASH_OPTS="$SPLASH_OPTS plymouth.use-simpledrm"
+fi
+KOPTS_SPLASH="$KOPTS${SPLASH_OPTS:+ $SPLASH_OPTS}"
+log "kernel cmdline: $KOPTS_SPLASH"
 # no /etc/crypttab: the initramfs unlock (rd.luks.uuid + embedded keyfile)
 # names the mapper luks-<uuid> and the fstab addresses everything by UUID —
 # a crypttab re-open of the same device just produces a failed unit.
@@ -509,7 +554,7 @@ limine)
             printf '/Samurai OS (%s)\n' "$k"
             printf '    protocol: linux\n'
             printf '    path: boot():/vmlinuz-%s\n' "$k"
-            printf '    cmdline: %s\n' "$KOPTS"
+            printf '    cmdline: %s\n' "$KOPTS_SPLASH"
             printf '    module_path: boot():/initramfs-%s.img\n' "$k"
             printf '\n'
         done
@@ -530,6 +575,11 @@ grub)
     # ESP is mounted at /boot; kernel cmdline matches the Limine branch so the
     # rescue/rollback path (rd.luks, embedded keyfile) behaves identically.
     sed -i "s|^GRUB_CMDLINE_LINUX=.*|GRUB_CMDLINE_LINUX=\"$KOPTS\"|" /etc/default/grub
+    if [ -n "$SPLASH_OPTS" ]; then
+        sed -i "s|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT=\"$SPLASH_OPTS\"|" /etc/default/grub
+        grep -q '^GRUB_CMDLINE_LINUX_DEFAULT=.*splash' /etc/default/grub \
+            || fatal "boot splash: GRUB_CMDLINE_LINUX_DEFAULT not set" 14
+    fi
     sed -i 's|^GRUB_TIMEOUT=.*|GRUB_TIMEOUT=3|' /etc/default/grub
     grub-install --target=x86_64-efi --efi-directory=/boot \
         --bootloader-id=SamuraiOS --recheck 2>&1 || fatal "grub-install failed" 14
@@ -547,7 +597,7 @@ systemd-boot)
             printf 'title   Samurai OS (%s)\n' "$k"
             printf 'linux   /vmlinuz-%s\n' "$k"
             printf 'initrd  /initramfs-%s.img\n' "$k"
-            printf 'options %s\n' "$KOPTS"
+            printf 'options %s\n' "$KOPTS_SPLASH"
         } > "/boot/loader/entries/samurai-$k.conf"
         [ -s "/boot/initramfs-$k-fallback.img" ] || continue  # preset without a fallback image (linux-cachyos)
         {
@@ -564,8 +614,9 @@ refind)
     # refind-install in chroot targets the ESP at /boot; kernel autodetect
     # plus our refind_linux.conf carrying the same cmdline contract
     refind-install --yes 2>&1 || fatal "refind-install failed" 14
-    printf '%s\n%s\n%s\n' \
-        "\"Boot Samurai OS\" \"$KOPTS\"" \
+    printf '%s\n%s\n%s\n%s\n' \
+        "\"Boot Samurai OS\" \"$KOPTS_SPLASH\"" \
+        "\"Boot Samurai OS (show boot messages)\" \"$KOPTS\"" \
         "\"Boot Samurai OS (fallback)\" \"$KOPTS nomodeset\"" \
         "\"Boot to EFI shell\" \"\"" > /boot/refind_linux.conf
     log "refind_linux.conf: $(tr '\n' ' ' < /boot/refind_linux.conf)"

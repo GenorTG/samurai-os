@@ -18,7 +18,8 @@ PageBody {
             ["Computer", c.hostname + "  ·  " + c.timezone + "  ·  " + c.locale + "  ·  keyboard " + c.keyboard],
             ["User", c.username + "  ·  shell " + c.shell + "  ·  root locked"],
             ["Kernels", c.kernels.join(", ") + "  (default: " + c.default_kernel + ")"],
-            ["Bootloader", c.bootloader],
+            ["Bootloader", c.bootloader + "  ·  boot screen "
+                           + (c.boot_splash && c.desktop !== "none" ? "on" : "off")],
             ["Desktop", c.desktop === "kde" ? "KDE Plasma, Breeze Dark, widgets "
                         + (c.monitor_widgets ? "on" : "off") + ", reduced effects "
                         + (c.reduced_effects ? "on" : "off") : c.desktop],

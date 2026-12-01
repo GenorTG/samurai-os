@@ -24,6 +24,7 @@ auto_unlock_keyfile = false  # true = VM-TEST AFFORDANCE ONLY: the LUKS key is s
 [boot]
 kernels = ["linux-cachyos", "linux-zen"]   # release default (ADR-0001); tests override to ["linux"]
 bootloader = "limine"        # ADR-0003: Limine + snapshot boot (M4); spike pending for Secure Boot
+splash = true                # graphical boot screen (Esc shows the messages); desktops only
 
 [user]
 name = "samurai"

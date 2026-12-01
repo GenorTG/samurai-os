@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+build() {
+    add_runscript
+}
+
+help() {
+    cat <<HELPEOF
+Samurai OS live medium: progress messages on the Plymouth boot screen while the
+system is loaded, and a visible emergency shell when that fails.
+HELPEOF
+}

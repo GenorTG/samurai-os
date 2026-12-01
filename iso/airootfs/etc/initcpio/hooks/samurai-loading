@@ -1,0 +1,67 @@
+#!/usr/bin/ash
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Live medium only: say on the boot screen what is happening while archiso finds the
+# medium and copies the system into memory (minutes on a slow USB drive), and make
+# sure a failure is never hidden behind the boot screen. Runs after `archiso`.
+
+_samurai_say() {
+    plymouth --ping 2>/dev/null && plymouth display-message --text="$1" 2>/dev/null
+}
+
+# archiso reports the copy to memory only on the console: show it on the boot screen
+_samurai_copy_progress() {
+    local total=0 copied source percent last=-1
+    while :; do
+        sleep 1
+        for copied in /run/archiso/copytoram/airootfs.*; do :; done
+        [ -f "$copied" ] || continue
+        if [ "$total" -eq 0 ]; then
+            source="/run/archiso/bootmnt/${archisobasedir}/${arch}/${copied##*/}"
+            [ -f "$source" ] || continue
+            total="$(stat -c %s "$source")"
+        fi
+        percent=$(( $(stat -c %s "$copied") / (total / 100 + 1) ))
+        [ "$percent" -ne "$last" ] || continue
+        last=$percent
+        _samurai_say "Copying the system into memory: ${percent}%  (keep the drive plugged in)"
+    done
+}
+
+_samurai_stop_progress() {
+    [ -n "${_samurai_progress_pid:-}" ] || return 0
+    kill "$_samurai_progress_pid" 2>/dev/null
+    wait "$_samurai_progress_pid" 2>/dev/null
+    _samurai_progress_pid=""
+}
+
+run_hook() {
+    _samurai_say "Loading Samurai OS. A slow USB drive can take a few minutes."
+    _samurai_copy_progress &
+    _samurai_progress_pid=$!
+
+    # archiso drops to a shell when the medium is missing or damaged, without running
+    # the emergency hooks: the boot screen would cover the shell and hide the failure.
+    # This replaces mkinitcpio's function of the same name.
+    launch_interactive_shell() {
+        _samurai_stop_progress
+        plymouth --wait quit 2>/dev/null
+        {
+            printf '\n\n  Samurai OS could not start from the install medium.\n'
+            printf '  Usual causes: the USB drive was unplugged or badly written, or the USB port.\n'
+            printf '  Details: dmesg | tail -n 40\n'
+            printf '  To watch every message, restart and choose "show boot messages" in the menu.\n\n'
+        } >/dev/console
+        export PS1='[rootfs \W]\$ '
+        {
+            [ "$1" = "--exec" ] && exec sh -i
+            sh -i
+        } 0</dev/console 1>/dev/console 2>/dev/console
+    }
+}
+
+run_latehook() {
+    _samurai_stop_progress
+    _samurai_say "Starting the live system..."
+}
