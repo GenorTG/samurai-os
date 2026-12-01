@@ -22,7 +22,7 @@ PageBody {
 
     RowLayout {
         Layout.fillWidth: true
-        PlainLabel { Layout.fillWidth: true; text: "Pick the disk to erase and install on." }
+        PlainLabel { Layout.fillWidth: true; text: "Pick the disk to install on." }
         Button { text: "Rescan"; icon.name: "view-refresh"; onClicked: installer.refreshDisks() }
     }
 
@@ -52,7 +52,8 @@ PageBody {
                     text: card.modelData.path + "   —   " + card.modelData.size + "   —   "
                           + card.modelData.model + (card.modelData.removable ? "  (removable)" : "")
                     onClicked: {
-                        installer.choices.disk = card.modelData.path
+                        if (!card.selected)
+                            installer.selectDisk(card.modelData.path)
                         checked = Qt.binding(() => card.selected)
                     }
                 }
@@ -80,17 +81,6 @@ PageBody {
         kind: "danger"
         title: "No disks found"
         text: "Attach a disk, then press Rescan."
-    }
-
-    Notice {
-        visible: page.chosen !== null
-        kind: "danger"
-        title: page.chosen ? "Everything on " + page.chosen.path + " (" + page.chosen.size + ", "
-                             + page.chosen.model + ") will be permanently erased." : ""
-        text: "New layout: a 2 GiB boot (EFI) partition and one "
-              + (installer.choices.encryption ? "encrypted " : "")
-              + "btrfs partition with separate subvolumes for snapshots. "
-              + "Nothing is written until you confirm on the Summary page."
     }
 
     Heading { text: "Encryption" }
@@ -137,4 +127,58 @@ PageBody {
         kind: "warning"
         text: "Without encryption anyone with physical access to the disk can read your files."
     }
+
+    Heading { text: "How to install"; visible: page.chosen !== null }
+    Repeater {
+        model: page.chosen !== null ? window.options.diskModes : []
+        delegate: Choice {
+            required property var modelData
+            exclusive: true
+            label: modelData.name
+            text: modelData.text
+            checked: installer.choices.layout === modelData.id
+            onToggled: installer.choices.layout = modelData.id
+        }
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: page.chosen !== null && installer.choices.layout === "alongside"
+        visible: active
+        sourceComponent: AlongsideOptions {}
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: page.chosen !== null && installer.choices.layout === "manual"
+        visible: active
+        sourceComponent: ManualEditor {}
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: page.chosen !== null
+        visible: active
+        sourceComponent: GuidedOptions {}
+    }
+
+    LayoutBar {
+        visible: page.chosen !== null
+        title: "Now"
+        states: false
+        segments: installer.plan.before ?? installer.disk.layout ?? []
+    }
+    LayoutBar {
+        visible: page.chosen !== null && (installer.plan.layout ?? []).length > 0
+        title: "After the install"
+        segments: installer.plan.layout ?? []
+    }
+    DiskPlan {
+        visible: page.chosen !== null
+        plan: installer.plan
+    }
+    PlainLabel {
+        Layout.fillWidth: true
+        visible: page.chosen !== null
+        text: "Nothing is written until you confirm on the Summary page."
+        font.bold: true
+    }
+    Item { Layout.preferredHeight: 8 }
 }

@@ -101,6 +101,9 @@ printf '%s\n' "$flavor" > "$profile_dir/airootfs/etc/samurai-iso-flavor"
 gui_dir="$profile_dir/airootfs/usr/lib/samurai-installer"
 mkdir -p "$gui_dir"
 tar --exclude='__pycache__' -C "$repo_root/installer/gui" -cf - . | tar -C "$gui_dir" -xf -
+# the disk planner and engine (ADR-0012): used by both installers and the validator
+mkdir -p "$gui_dir/disk"
+tar --exclude='__pycache__' -C "$repo_root/installer/disk" -cf - . | tar -C "$gui_dir/disk" -xf -
 chmod 755 "$bin_dir"/samurai-install "$bin_dir"/samurai-postinstall \
     "$bin_dir"/samurai-profile-plan "$bin_dir"/validate-profile.py
 # profiledef's file_permissions would otherwise reset copied tools to 644

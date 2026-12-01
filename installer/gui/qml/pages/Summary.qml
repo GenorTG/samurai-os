@@ -36,15 +36,13 @@ PageBody {
         ].concat(c.arch_mirror === "auto" ? [] : [["Package mirror", c.arch_mirror + "  (from the loaded profile)"]])
     }
 
-    Notice {
-        kind: "danger"
-        title: "ERASE " + (page.disk.path ?? "?") + "  —  " + (page.disk.size ?? "") + "  "
-               + (page.disk.model ?? "")
-        text: ((page.disk.partitions ?? []).length > 0
-                   ? "These will be destroyed:\n" + page.disk.partitions.join("\n") + "\n\n" : "")
-              + "New: 2 GiB EFI partition + " + (installer.choices.encryption ? "LUKS2-encrypted" : "UNENCRYPTED")
-              + " btrfs system."
+    Heading {
+        text: "Disk: " + (page.disk.path ?? "?") + "  —  " + (page.disk.size ?? "") + "  "
+              + (page.disk.model ?? "")
     }
+    LayoutBar { title: "Now"; states: false; segments: installer.summary.plan?.before ?? [] }
+    LayoutBar { title: "After the install"; segments: installer.summary.plan?.layout ?? [] }
+    DiskPlan { plan: installer.summary.plan ?? ({}) }
     GridLayout {
         Layout.fillWidth: true
         columns: 2
