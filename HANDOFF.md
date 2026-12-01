@@ -4,7 +4,8 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
-## Released (2026-12-01): fix release after v0.0.1.113
+## Released (2026-12-01): `v0.0.1.149`, fix release after v0.0.1.113
+- Release assets verified (7 files). Kept locally: ISOs in `build/rel-{online,offline}-19`, `build/repo`.
 - Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,
   `samurai-gpu-unlock` 2.0.0-2, `samurai-chwd` 1.25.0-3. ISOs built from `f34cb14`.
 - Notes and evidence: `docs/releases/2026-11-30-{new,verified,vm-gaps}.md`.
@@ -14,14 +15,14 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   from upstream, separate session).
 
 ## Released (2026-11-29): Secure Boot and optional gpu-unlock
-- GitHub release `v0.0.1.113` (latest): online ISO, offline ISO in 4 parts, signed `SHA256SUMS`; asset
+- GitHub release `v0.0.1.113`: online ISO, offline ISO in 4 parts, signed `SHA256SUMS`; asset
   digests match. Stable and testing carry 23 packages (`samurai-tools` 0.4.0-19, `samurai-toolbox-gui`
   0.1.0-3, `samurai-chwd` 1.25.0-2, new `samurai-gpu-unlock` 2.0.0-1).
 - Secure Boot (ADR-0010): firmware boots signed UKIs, no boot menu. `docs/security/secure-boot.md`.
 - gpu-unlock (ADR-0008): off by default; toolbox Hardware page or `samurai hw gpu-unlock
   build|enable`. Pins and review: `pkgbuilds/samurai-gpu-unlock/REVIEW.md`.
 - Tested / not tested: `docs/releases/2026-11-29-verified.md`.
-- Local copies: `build/rel-online-18` (released online ISO), `build/repo` (published packages).
+- Local copies: see the `v0.0.1.149` entry above.
   `repo.smart-samurai.pl` fallback mirror: not checked/synced.
 - Website: Pages from `pages.yml` on changes under `site/`; keep its claims true on each release.
 
