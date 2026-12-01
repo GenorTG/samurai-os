@@ -210,11 +210,16 @@ def test_only_the_expected_package_is_taken(upstream, recipes, tmp_path, monkeyp
 
 
 def test_a_link_in_place_of_the_package_is_refused(upstream, recipes, tmp_path):
+    victim = tmp_path / "victim"
+    victim.write_text("secret")
+    victim.chmod(0o600)
     out = tmp_path / "out"
     out.mkdir()
-    (out / "x.pkg.tar").symlink_to("/etc/hostname")
+    (out / "x.pkg.tar").symlink_to(victim)
     with pytest.raises(upstream.UpstreamError, match="regular file"):
         upstream.collect(recipes["samurai-python313"], out, tmp_path / "ready")
+    assert victim.stat().st_mode & 0o777 == 0o600, "root must not chmod through the link"
+    assert list((tmp_path / "ready").iterdir()) == []
 
 
 def test_install_hands_pacman_exactly_one_checked_file(upstream, recipes, tmp_path, monkeypatch):

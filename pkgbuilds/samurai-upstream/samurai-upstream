@@ -327,11 +327,14 @@ def collect(recipe: Recipe, out: pathlib.Path, destination: pathlib.Path) -> pat
     built = [p for p in out.iterdir() if ".pkg.tar" in p.name and not p.name.endswith(".sig")]
     if len(built) != 1:
         raise UpstreamError(f"{recipe.name}: expected one built package, found {len(built)}")
-    if not stat.S_ISREG(built[0].lstat().st_mode):
-        raise UpstreamError(f"{recipe.name}: the built package is not a regular file")
     destination.mkdir(parents=True, exist_ok=True)
     target = destination / built[0].name
     shutil.move(built[0], target)
+    # checked after the move: in root's directory the build account can no longer swap the entry
+    # (a link here would make the chmod below act on its target)
+    if not stat.S_ISREG(target.lstat().st_mode):
+        target.unlink()
+        raise UpstreamError(f"{recipe.name}: the built package is not a regular file")
     os.chown(target, 0, 0, follow_symlinks=False)
     os.chmod(target, 0o644)
     info = package_info(target)
