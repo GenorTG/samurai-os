@@ -227,6 +227,8 @@ class Desktop:
 
     def confirm(self, label: str) -> None:
         """Press the button `label` of the open confirmation dialog: the one beside Cancel."""
+        self.vm.move(1, 799)     # the pointer can cover the label of the button we look for
+        time.sleep(1)
         cancel = self.wait_text("Cancel")[-1]
         beside = [p for p in self.wait_text(label) if abs(p[1] - cancel[1]) < 12]
         assert beside, f"no {label!r} button beside Cancel"
