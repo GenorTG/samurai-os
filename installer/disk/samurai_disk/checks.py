@@ -8,6 +8,7 @@ import pathlib
 import re
 import shutil
 from dataclasses import dataclass, field
+from typing import Callable
 
 from .inventory import MIB, Inventory, Partition, format_size
 from .plan import Context, Plan, PlanError, Resize
@@ -17,8 +18,8 @@ SHARED_ESP_FREE_MIB = 768
 # the marker a Samurai install leaves on a shared boot partition
 OWNER_FILE = "EFI/samurai/install-owner"
 WINDOWS_LOADER = "EFI/Microsoft/Boot/bootmgfw.efi"
-# directories of EFI/ that are not another system's boot loader
-OWN_EFI_DIRS = ("boot", "samurai", "samuraios", "linux", "systemd", "tools", "refind")
+# directories of EFI/ that formatting may take with it: ours and the fallback path
+OWN_EFI_DIRS = ("boot", "samurai", "samuraios")
 
 
 @dataclass
@@ -176,7 +177,16 @@ def check_esps(plan: Plan, context: Context, inventory: Inventory, runner: Runne
     for part in _esp_partitions(inventory):
         if part.mounts:
             continue
-        with runner.read_only_mount(part.path, "vfat") as root:
+        needed = part.partuuid in formatted or part.partuuid == boot.partuuid
+        try:
+            mounted = runner.read_only_mount(part.path, "vfat")
+            root = mounted.__enter__()
+        except CommandError as e:
+            if needed:
+                raise PlanError(f"cannot read the boot partition {part.path}: {e}") from e
+            runner.log(f"{part.path} cannot be read; it is left alone")
+            continue
+        try:
             if part.partuuid not in gone and _exists(root, WINDOWS_LOADER):
                 result.windows_esps.append(part.partuuid)
             # formatting must never be the quiet way to destroy another system's loader;
@@ -191,6 +201,8 @@ def check_esps(plan: Plan, context: Context, inventory: Inventory, runner: Runne
                 stat = os.statvfs(root)
                 result.stale_files = inspect_shared_esp(
                     root, stat.f_bavail * stat.f_frsize, context, plan, inventory)
+        finally:
+            mounted.__exit__(None, None, None)
 
 
 def _ext4_minimum(runner: Runner, node: str) -> int:
@@ -237,10 +249,35 @@ def check_resize(item: Resize, runner: Runner) -> None:
                         f"or e2fsck): {e}") from e
 
 
+def exclusive(path: str) -> None:
+    """The kernel's own answer to "is anything using this device?": an exclusive open
+    fails for mounts, swap, device-mapper and RAID holders and for members of a mounted
+    multi-device btrfs, which no mount list shows."""
+    os.close(os.open(path, os.O_RDONLY | os.O_EXCL))
+
+
+def check_unused(plan: Plan, inventory: Inventory,
+                 probe: Callable[[str], None] = exclusive) -> None:
+    uuids = {v.partuuid for v in plan.volumes if not v.new}
+    uuids |= {p.partuuid for p in plan.lost}
+    uuids |= {r.part.partuuid for r in [*plan.shrink, *plan.grow]}
+    paths = sorted({p.path for d in inventory.disks for p in d.partitions
+                    if p.partuuid in uuids})
+    if plan.changes_table:
+        paths.append(plan.disk.path)       # busy if any of its partitions is
+    for path in paths:
+        try:
+            probe(path)
+        except OSError as e:
+            raise PlanError(f"{path} is in use or cannot be opened ({e.strerror}): close "
+                            "what uses it and try again") from e
+
+
 def check(plan: Plan, context: Context, inventory: Inventory, runner: Runner) -> CheckResult:
     missing = [tool for tool in required_tools(plan) if shutil.which(tool) is None]
     if missing:
         raise PlanError(f"this live system lacks: {', '.join(missing)}")
+    check_unused(plan, inventory)
     result = CheckResult(table=check_table(plan, runner))
     check_esps(plan, context, inventory, runner, result)
     for item in [*plan.shrink, *plan.grow]:

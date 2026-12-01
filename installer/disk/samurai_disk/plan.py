@@ -504,6 +504,13 @@ def _describe_risks(plan: Plan) -> None:
                              "may ask for it after the boot setup changes.")
 
 
+def _describe_kept_files(plan: Plan) -> None:
+    if any(v.mount == "/home" and not v.format for v in plan.volumes):
+        plan.warnings.append(
+            "The files in the kept /home stay. A folder named like your new user becomes "
+            "that user's home as it is, with its old settings.")
+
+
 def _describe_windows(plan: Plan, inventory: Inventory, context: Context) -> None:
     """Windows stays somewhere on this computer: what dual booting means."""
     gone = plan.destroyed_uuids()
@@ -579,6 +586,7 @@ def build(table: object, inventory: Inventory, context: Context,
         _describe_features(plan, context)
     _describe_risks(plan)
     _describe_windows(plan, inventory, context)
+    _describe_kept_files(plan)
     if not plan.wipe:
         touched = ({p.partuuid for p in plan.delete}
                    | {r.part.partuuid for r in [*plan.shrink, *plan.grow]}

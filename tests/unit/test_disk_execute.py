@@ -331,3 +331,24 @@ def test_only_a_replaced_installs_leftovers_may_be_removed(machine, tmp_path):
     (gone / checks.OWNER_FILE).write_text(f"root={uid(4)}\n")       # that install stays
     with pytest.raises(planning.PlanError, match="another Samurai"):
         checks.inspect_shared_esp(gone, 900 * MiB, CTX, plan, machine_)
+
+
+# ------------------------------------------------------------------ busy devices, other ESPs
+def test_a_device_the_kernel_calls_busy_stops_the_plan(machine, tmp_path):
+    _, _, plan = prepare(machine, tmp_path, "erase")
+    asked: list[str] = []
+    checks.check_unused(plan, inventory_of(machine), asked.append)
+    assert str(machine) in asked and len(asked) == len(LAYOUT) + 1
+
+    def busy(path: str) -> None:
+        if path.endswith("img4"):
+            raise OSError(16, "Device or resource busy")
+    with pytest.raises(planning.PlanError, match="in use"):
+        checks.check_unused(plan, inventory_of(machine), busy)
+
+
+def test_partitions_a_layout_does_not_name_are_not_probed(machine, tmp_path):
+    _, _, plan = prepare(machine, tmp_path, "alongside")
+    asked: list[str] = []
+    checks.check_unused(plan, inventory_of(machine), asked.append)
+    assert asked == [str(machine)]

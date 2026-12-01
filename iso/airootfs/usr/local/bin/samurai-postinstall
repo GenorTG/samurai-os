@@ -395,7 +395,19 @@ fi
 
 ### users ###
 if ! id -u -- "$UNAME" >/dev/null 2>&1; then
-    useradd -m -G wheel -s "/bin/$USHELL" -- "$UNAME"
+    # a kept /home (ADR-0012): an existing folder of this name keeps its owner's id, so
+    # the files stay the user's own
+    UID_ARGS=()
+    if [ -d "/home/$UNAME" ] && [ ! -L "/home/$UNAME" ]; then
+        owner=$(stat -c %u "/home/$UNAME")
+        if [ "$owner" -ge 1000 ] && [ "$owner" -lt 60000 ] && ! getent passwd "$owner" >/dev/null; then
+            UID_ARGS=(-u "$owner")
+            log "user: /home/$UNAME exists, reusing its user id $owner"
+        else
+            log "WARNING: /home/$UNAME exists and is owned by user id $owner: check its ownership after the install"
+        fi
+    fi
+    useradd -m -G wheel -s "/bin/$USHELL" "${UID_ARGS[@]}" -- "$UNAME"
     if [ -n "$UPWHASH" ]; then
         # crypt hash from the profile (unattended installs): fed to chpasswd -e
         # on stdin — never on a command line (visible in /proc/*/cmdline)

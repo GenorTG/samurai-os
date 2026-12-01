@@ -95,6 +95,12 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
   `ksplashqml` to exit); the pointer hides the label it clicked from tesseract, which also misses large
   page headers (assert on page content).
 - A fresh offline install has no sync databases: VM tests that install packages run `pacman -Syu` first.
+- Disk behaviour lives only in `installer/disk/samurai_disk` (ADR-0012): `samurai-install` and both
+  installers never call partition, mkfs or cryptsetup tools themselves. New disk choice = `request.py`
+  + `plan.py` + validator key list + schema doc + unit tests (`test_disk_*`) + `tests/vm/test_disk.py`
+  with before/after hashes of untouched partitions. Never `wipefs --force` a partition.
+- `-drive ...,serial=` is rejected by QEMU (VM dies silently, "serial socket never appeared").
+- VM tests run a branch's installer on a released ISO with `SAMURAI_TEST_OVERLAY=1` (no ISO build).
 - Live-only files live in `/usr/lib/samurai-installer/`: `samurai-install` copies every
   `/usr/local/bin/samurai-*` into the installed system.
 - VM tests must keep draining the serial socket: with nobody reading, the guest blocks on the serial

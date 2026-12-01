@@ -178,6 +178,10 @@ def windows_layout(guest: Guest, disk: str, system: str = "4G") -> None:
 # ------------------------------------------------------------------ alongside
 def test_alongside_windows_leaves_it_byte_identical(live):
     windows_layout(live, "vdb")
+    # the wizard plans unprivileged, the engine as root: both must see the same disks
+    as_user = live.out(f"su -s /bin/sh nobody -c '{TOOL} probe --json'")
+    seen = {d["path"]: d["table"] for d in json.loads(as_user)}
+    assert seen["/dev/vdb"] == live.table("vdb"), seen
     nodes = [f"/dev/vdb{n}" for n in (1, 2, 3, 4)]
     before, entries = live.partition_sums(*nodes), live.dump("vdb")
     env, text = live.apply("alongside", {

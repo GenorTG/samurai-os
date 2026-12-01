@@ -67,6 +67,15 @@ manual partitioning.
 | Table type | `alongside` and `manual` need GPT. An MBR disk can only be erased |
 | LVM, RAID, existing LUKS containers | not mountable by the installer; they can be kept untouched or deleted |
 
+## Limits of the safety checks
+- The fingerprint covers the target disk. A partition on another disk (manual `keep` or `format`)
+  is bound by its partition UUID only.
+- The engine asks the kernel before writing (exclusive open of every device it will change), checks
+  the table's usable area, and reads the table back; it cannot undo a format. The saved table dump
+  restores partition entries, not contents.
+- Formatting an EFI partition that holds another vendor's directory under `EFI/` is refused;
+  deleting it is allowed and named in the summary.
+
 ## Consequences
 - `samurai-install` no longer partitions in bash; the static security checks (LUKS parameters, ESP
   mount mode, no extra keyslot on the root volume) moved to the executor's tests.

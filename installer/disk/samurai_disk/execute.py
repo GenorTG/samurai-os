@@ -97,7 +97,8 @@ class Executor:
 
     def erase(self) -> None:
         for part in self.plan.disk.partitions:
-            self.runner.run(["wipefs", "--all", "--force", part.path])
+            # no --force: wipefs then refuses a device something still uses
+            self.runner.run(["wipefs", "--all", part.path])
         self.runner.run(["wipefs", "--all", "--force", self.disk])
         script = "label: gpt\n\n" + "".join(self._line(n) + "\n" for n in self.plan.create)
         # a new table on a disk the plan erases: the one place signatures are wiped
@@ -271,7 +272,7 @@ class Executor:
             node = self.nodes[volume.partuuid]
             device = node
             if volume.format:
-                self.runner.run(["wipefs", "--all", "--force", node])
+                self.runner.run(["wipefs", "--all", node])
                 if volume.random_key:
                     continue        # crypttab makes a new swap area at every start
                 if volume.encrypt:
