@@ -4,6 +4,25 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
+## Branch `feat/boot-ux` (2026-12-01, unmerged, VM verification NOT run yet)
+From Genor's first laptop test: silent text screen on the live ISO, Next enabled without network.
+- Cause (reproduced on the .149 online ISO): `console=ttyS0` last, so copy-to-RAM progress and
+  boot status went to the serial port only; the monitor kept one kernel error line.
+- Live + installed Plymouth screen (`samurai-branding`, NEW package: publish before an online ISO
+  from this branch can install), XKB layout for the passphrase prompt, verbose entries, network
+  gate in both installers (the terminal one erased the disk before failing offline).
+- Proven: unit 506 pass; Arch container: page renders, `tests/gui/network_gate.py`, real
+  `plymouthd` theme render; online ISO `build/bux-iso1` built (older than the last theme/XKB
+  commits).
+- NOT run: `test_boot_splash.py`, `test_installer_network.py`, `test_boot_installed.py`. Queued as
+  user unit `samurai-bux-vm` (`.tmp/vm-after-net.sh`: starts after the downloads lane's
+  `vm-downloads.log` has VM-RC); results in `.tmp/vm-summary.log`, ends with `end   r2`.
+- Merge conflicts: `fix/installer-downloads` (samurai-install + ISO copy, AGENTS; keep BOTH the
+  pre-erase check and their retry loop) and `feat/upstream-sources` (postinstall, profile-plan,
+  samurai-tools pkgrel/sums, VERSION, AGENTS). `vm.py` gets `network()` and their `set_link()`.
+- Gaps: existing installs get no boot screen; kernels added later copy `splash` into fallback
+  entries; no real hardware, NVIDIA or high-DPI check; `repo` release order: packages first.
+
 ## Released (2026-12-01): `v0.0.1.149`, fix release after v0.0.1.113
 - Release assets verified (7 files). Kept locally: ISOs in `build/rel-{online,offline}-19`, `build/repo`.
 - Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,
@@ -64,7 +83,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 ## Next
 1. Hardware checks: Secure Boot on a spare machine; gpu-unlock on a 3090 (Genor's machine, with OK).
 2. Installer: Expert mode, geo-IP, size estimate, chwd step, manual/dual-boot disks, translations,
-   NVIDIA live entry. Defaults: Plymouth/branding.
+   NVIDIA live entry. Branding: SDDM and Limine themes.
 3. CLI/GUI: more spec-05 checks, `fix audio|pacman|reinstall-all`, `queue`, D-Bus helper,
    `firewall watch`.
 4. Module signing + lockdown for Secure Boot; independent review of the boot chain.
