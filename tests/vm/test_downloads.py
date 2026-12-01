@@ -1,24 +1,32 @@
-"""Downloads on real hardware conditions (online ISO): mirrors that answer 404/503/618 or
+"""Downloads under real hardware conditions (online ISO): mirrors that answer 404/503/618 or
 nothing, and a network cable pulled in the middle of the install.
 
 1. database sync with good mirrors: fast, because a missing signature is not retried
    (the old curl command is timed beside it);
 2. database sync behind four broken mirrors: bounded, and each is dropped quickly;
-3. install #1: cable pulled during the base download and left out: clear FATAL, a retry
-   offer, a clean live system;
-4. install #2 (that retry): cable pulled and plugged back during the base download and again
-   during the post-install download: both continue and the install completes.
+3. base download, cable left out: the install pauses with a plain message; "abort" ends
+   in a clear FATAL, a clean live system and an offer to try again;
+4. that retry: cable out again until the pause, back in, Enter: pacstrap continues
+   without re-partitioning and keeps what it had downloaded;
+5. post-install download: cable pulled and plugged back (continues by itself), then left
+   out until the pause (Enter continues); the install completes;
+6. the installed system boots.
+
+SAMURAI_TEST_DOWNLOAD_PROFILE=<file> installs that profile instead of the default one (its
+disk and encryption settings are replaced by the VM's).
 """
 from __future__ import annotations
 
 import base64
+import os
+import pathlib
 import re
 import time
 
 import pytest
 
 from conftest import (INSTALL_TIMEOUT, find_iso, password_hash, with_test_autokey,
-                      without_software)
+                      )
 from netfault import BrokenMirror
 from vm import REPO, VM
 
@@ -30,14 +38,18 @@ CACHE = "/mnt/var/cache/pacman/pkg"
 
 
 def profile() -> str:
-    """A desktop big enough to still be downloading when the cable goes (XFCE, no extras)."""
-    text = (REPO / "installer" / "profile-default.toml").read_text()
-    text = re.sub(r"\[user\].*?(?=\n\[|\Z)",
-                  '[user]\nname = "samurai"\nshell = "bash"\ngroups = ["wheel"]\n'
-                  f'password_hash = "{password_hash()}"\n', text, flags=re.S)
-    text = text.replace('desktop = "kde"', 'desktop = "xfce"')
-    text = text.replace('kernels = ["linux-cachyos", "linux-zen"]', 'kernels = ["linux"]')
-    return with_test_autokey(without_software(text))
+    """The release default (KDE, gaming set, development tools) unless a file is named."""
+    named = os.environ.get("SAMURAI_TEST_DOWNLOAD_PROFILE", "")
+    source = pathlib.Path(named) if named else REPO / "installer" / "profile-default.toml"
+    text = source.read_text()
+    user = re.search(r'(?ms)^\[user\].*?(?=^\[|\Z)', text)
+    assert user, "profile without a [user] table"
+    table = re.sub(r"(?m)^password_hash = .*\n", "", user.group(0).rstrip("\n") + "\n")
+    text = text.replace(user.group(0), f'{table}password_hash = "{password_hash()}"\n\n')
+    text = re.sub(r'(?m)^device = .*$', 'device = "/dev/vda"', text)
+    if not re.search(r"(?m)^auto_unlock_keyfile\s*=", text):
+        text = text.replace("[disk]\n", "[disk]\nauto_unlock_keyfile = false\n")
+    return with_test_autokey(text)
 
 
 def guest(vm: VM, command: str, timeout: float = 120.0) -> tuple[int, str]:
@@ -78,15 +90,23 @@ class Console:
             self.pump()
 
 
+def cached(vm: VM) -> int:
+    # finished files only; a running pacman holds them in a download-* directory
+    _, out = guest(vm, f"find {CACHE} -name '*.pkg.tar.zst' 2>/dev/null | wc -l")
+    return int(out.split()[0]) if out.split() else 0
+
+
 def wait_files(vm: VM, console: Console, wanted: int, timeout: float) -> int:
     deadline = time.time() + timeout
-    while True:
-        _, out = guest(vm, f"ls {CACHE} 2>/dev/null | grep -c 'pkg.tar.zst$'")
-        count = int(out.split()[0]) if out.split() else 0
-        if count >= wanted:
-            return count
+    while (count := cached(vm)) < wanted:
         assert time.time() < deadline, f"only {count} packages downloaded"
         console.pump(2)
+    return count
+
+
+def partitionings(vm: VM) -> int:
+    _, out = guest(vm, "grep -c ' partitioning /dev/vda' /var/log/samurai/install.log")
+    return int(out.split()[0])
 
 
 def online_again(vm: VM) -> None:
@@ -150,7 +170,7 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         put(vm, "/etc/pacman.d/mirrorlist",
             "\n".join(m.server_line for m in (gone, busy, flaky)) + "\n" + good)
 
-        # 3. cable pulled during the base download and left out
+        # 3. base download, cable left out, then "abort" at the pause
         put(vm, PROFILE, profile())
         console = Console(vm)
         vm.send("\n")
@@ -160,52 +180,97 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         vm.send(f"{ENV} samurai-install --profile {PROFILE}\n")
         console.wait("Proceed? [yes/no]", 120)
         vm.send("yes\n")
-        console.wait("installing base system", 180)
+        console.wait("installing base system", 300)
         wait_files(vm, console, 8, 900)
         cut = time.time()
         vm.set_link(False)
-        print("cable out (install 1)")
-        console.wait("samurai-fetch: waiting for network", 120, fatal=False)
+        print("cable out (base download, install 1)")
+        console.wait("samurai-fetch: waiting for network", 150, fatal=False)
         print(f"  'waiting for network' after {time.time() - cut:.0f} s")
-        console.wait("samurai-fetch: giving up: no network", NET_WAIT + 60, fatal=False)
-        console.wait("FATAL: the network connection was lost", 120, fatal=False)
-        print(f"  clear FATAL after {time.time() - cut:.0f} s")
+        console.wait("samurai-fetch: giving up: no network", NET_WAIT + 90, fatal=False)
+        console.wait("samurai-fetch: paused:", 180, fatal=False)
+        console.wait("press Enter to retry", 30, fatal=False)
+        print(f"  paused with a question after {time.time() - cut:.0f} s")
+        time.sleep(1)
+        vm.send("abort\n")
+        console.wait("FATAL: the network connection was lost", 60, fatal=False)
         console.wait("To try again later with the same answers", 60, fatal=False)
         console.wait("Try again now? [y/N]", 30, fatal=False)
-        assert time.time() - cut < NET_WAIT + 180
-        code, out = guest(vm, "findmnt -R /mnt; ls /dev/mapper; pgrep -x pacman; true")
+        _, out = guest(vm, "findmnt -R /mnt; ls /dev/mapper; pgrep -x pacman; true")
         assert "/mnt" not in out and "samurai-root" not in out and not re.search(r"(?m)^\d+$", out), out
+        print("  stopped cleanly: nothing mounted, no mapping, no pacman")
 
-        # 4. plug it back, take the offer, then pull and replug twice
+        # 4. take the offer; pause again during the base download and resume in place
         online_again(vm)
         console.mark = len(console.text)
         vm.send("y\n")
         console.wait("Proceed? [yes/no]", 120)
         vm.send("yes\n")
-        console.wait("installing base system", 180)
-        wait_files(vm, console, 8, 900)
+        console.wait("installing base system", 300)
+        wait_files(vm, console, 40, 900)
         vm.set_link(False)
-        print("cable out (base download)")
-        console.wait("samurai-fetch: waiting for network", 120)
-        vm.screendump("downloads-waiting")
+        print("cable out (base download, install 2)")
+        console.wait("samurai-fetch: waiting for network", 150, fatal=False)
+        console.wait("press Enter to retry", NET_WAIT + 240, fatal=False)
+        kept, runs = cached(vm), partitionings(vm)
         online_again(vm)
-        console.wait("samurai-fetch: network is back", 90)
-        print("  continued")
+        console.mark = len(console.text)
+        vm.send("\n")
+        console.wait("samurai-fetch: continuing", 30)
+        time.sleep(20)
+        console.pump()
+        now = cached(vm)
+        assert partitionings(vm) == runs and now >= kept >= 40, (runs, kept, now)
+        print(f"  resumed in place: {kept} packages kept, {now} twenty seconds later")
 
+        # 5. post-install download: a short outage, then a long one
         console.wait("packages: downloading", INSTALL_TIMEOUT)
-        before = wait_files(vm, console, 1, 60)
-        wait_files(vm, console, before + 5, 600)
+        before = cached(vm)
+        wait_files(vm, console, before + 20, 900)
         vm.set_link(False)
-        print("cable out (post-install download)")
+        print("cable out (post-install download, short)")
         console.wait("samurai-fetch: waiting for network", 180)
+        vm.screendump("downloads-waiting")
+        time.sleep(10)
         online_again(vm)
         console.wait("samurai-fetch: network is back", 90)
+        kept = cached(vm)
+        assert kept >= before + 20, (before, kept)
+        print(f"  continued by itself with {kept} packages already cached")
+        wait_files(vm, console, kept + 20, 900)
+        vm.set_link(False)
+        kept = cached(vm)
+        print("cable out (post-install download, until the pause)")
+        console.wait("samurai-fetch: waiting for network", 180)
+        console.wait("press Enter to retry", NET_WAIT + 120)
+        online_again(vm)
+        console.mark = len(console.text)
+        vm.send("\n")
+        console.wait("samurai-fetch: continuing", 30)
         console.wait("packages: installing", INSTALL_TIMEOUT)
-        print("  continued")
+        assert cached(vm) >= kept and partitionings(vm) == runs
+        print(f"  resumed in place with {kept} packages kept")
         console.wait("Install complete. Reboot", INSTALL_TIMEOUT)
-        _, log = guest(vm, "grep -E 'samurai-fetch|FATAL|WARNING|DONE' /var/log/samurai/install.log")
-        print(log[-6000:])
+        _, log = guest(vm, "grep -E 'samurai-fetch|samurai-install|FATAL|WARNING|DONE|\\+0[1-9]:00' "
+                           "/var/log/samurai/install.log")
+        print(log[-8000:])
         assert log.rstrip().endswith("DONE"), log[-2000:]
+        assert not re.search(r"(?m)^\d{4}-\d\d-\d\dT[\d:]+\+0[1-9]", log), "mixed time zones in the log"
+
+        # 6. the installed system boots
+        vm.eject_iso()
+        vm.reboot()
+        vm.serial_connect()
+        vm.wait_for_any([" login:"], timeout=420)
+        vm.ensure_qga().close()
+        code, out = guest(vm, "pacman -Q linux-cachyos pacman samurai-tools; grep -c ^XferCommand "
+                              "/etc/pacman.conf | sed s/^/XFER=/; ls /var/lib/samurai; "
+                              "grep -c ^Server /etc/pacman.d/mirrorlist; "
+                              "systemctl --failed --no-legend | wc -l; "
+                              "findmnt -no FSTYPE,SOURCE /; systemctl is-active NetworkManager", timeout=180)
+        print(out)
+        assert "samurai-tools" in out and "answer" not in out and "samurai-fetch" not in out, out
+        assert "XFER=0" in out, "the live downloader reached the installed pacman.conf"
     finally:
         vm.stop()
         for mirror in (gone, busy, flaky, silent):
