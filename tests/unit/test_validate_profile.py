@@ -133,18 +133,21 @@ def test_no_eval_no_hidden_failures():
     assert "PasswordAuthentication no" in pi                # L4
     assert ". /etc/samurai-install-env" not in pi and ". /var/lib/samurai/install-env" not in pi  # L8
     si = (REPO / "installer" / "samurai-install").read_text()
-    assert 'ESP="${DISK}1"' not in si and 'ESP="${DISK}${PSEP}1"' in si   # H1
+    # H1/M4/M15: partitioning and LUKS live in samurai-disk (tests/unit/test_disk_execute.py)
+    assert not re.search(r"(?m)^\s*(sgdisk|sfdisk|parted|wipefs|mkfs\.|cryptsetup luks)", si)
+    disk = (REPO / "installer" / "disk" / "samurai_disk" / "execute.py").read_text()
     assert "trap cleanup EXIT" in si                        # M12
-    assert "fmask=0077,dmask=0077" in si                    # M7
-    assert "--allow-discards" in si and "discard=async" in si             # M15
+    assert "fmask=0077,dmask=0077" in disk                  # M7
+    assert "--allow-discards" in disk and "discard=async" in disk         # M15
     assert "luksAddKey" not in si                           # M4
-    assert "--pbkdf argon2id" in si and "--key-size 512" in si
+    assert '"--pbkdf", "argon2id"' in disk and '"--key-size",\n                "512"' in disk
     assert "openssl passwd -6 -stdin" in si                 # L1
     assert 'firewall = "none"' not in si.split("[security]")[0] or 'firewall = "%s"' in si   # H4
     assert "cp -a /etc/pacman.d/." not in si                # M3
     assert "pacman.conf.target" in si                       # M2
     assert "grep -v '^password_hash = '" in si              # H6
-    assert "chattr +C" in si and "nodatacow" not in si.split("# no-CoW")[0].split("mount -o")[-1]   # M14
+    assert '"chattr", "+C"' in disk                         # M14
+    assert "nodatacow" not in disk.replace("(btrfs applies nodatacow", "")
 
 
 # --- what the ISO ships ----------------------------------------------------

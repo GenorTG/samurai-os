@@ -172,8 +172,9 @@ def test_gpus_locales_keymaps_parsing():
 
 # ------------------------------------------------------------------ progress
 def test_every_progress_marker_is_printed_by_the_engine():
-    sources = ((REPO / "installer" / "samurai-install").read_text()
-               + (REPO / "installer" / "samurai-postinstall").read_text())
+    sources = "".join((REPO / "installer" / name).read_text() for name in
+                      ("samurai-install", "samurai-postinstall",
+                       "disk/samurai_disk/execute.py"))
     missing = [s.marker for s in progress.STAGES if s.marker not in sources]
     assert missing == []
     assert [s.percent for s in progress.STAGES] == sorted(s.percent for s in progress.STAGES)
