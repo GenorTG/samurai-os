@@ -133,10 +133,28 @@ def type_passphrase(vm: VM, text: str) -> None:
     vm.key("ret")
 
 
-def restart(vm: VM) -> None:
+def restart(vm: VM, screen: Screen) -> None:
     """A restart asked for inside the guest (graphical VMs pause on it)."""
+    # resume_after_restart() changes QEMU's reboot action to reset so its own
+    # QMP reset can resume the VM. Restore pause-on-guest-reboot behavior before
+    # every later guest reboot, or wait_guest_restart() cannot see `shutdown`.
+    reply = vm.qmp_command("set-action", reboot="shutdown", shutdown="pause")
+    if "error" in reply:
+        raise RuntimeError(f"set-action failed: {reply['error']}")
     guest(vm, "sync; systemd-run --on-active=2 systemctl reboot >/dev/null 2>&1; true")
-    vm.wait_guest_restart(timeout=240)
+    try:
+        vm.wait_guest_restart(timeout=240)
+    except TimeoutError:
+        png = screen.shot("bootinst-restart-timeout")
+        print(f"QMP status: {vm.qmp_command('query-status')}", flush=True)
+        print(f"Screen at restart timeout: {screen.text(png)[:2000]}", flush=True)
+        try:
+            out = guest(vm, "systemctl --failed --no-legend; journalctl -xb --no-pager -o cat | tail -n 100",
+                        timeout=20)
+            print(f"Guest boot diagnostics:\n{out[-10000:]}", flush=True)
+        except Exception as error:
+            print(f"Guest boot diagnostics unavailable: {error}", flush=True)
+        raise
     vm.resume_after_restart()
 
 
@@ -190,7 +208,7 @@ def test_installed_boot_screen(mirror):
         screen.shot("bootinst-05-sddm")
 
         step("Esc at the prompt shows the boot messages; typing still works there")
-        restart(vm)
+        restart(vm, screen)
         wait_prompt(screen, "bootinst-06")
         vm.key("esc")
         time.sleep(3)
@@ -210,7 +228,7 @@ def test_installed_boot_screen(mirror):
                         "printf 'KEYMAP=pl\\nXKBLAYOUT=pl\\n' >/etc/vconsole.conf && "
                         "mkinitcpio -P >/dev/null 2>&1; echo RC=$?", timeout=600)
         assert "RC=0" in out, out
-        restart(vm)
+        restart(vm, screen)
         wait_prompt(screen, "bootinst-08-pl")
         press(vm, keys)
         assert agent_answers(vm, 240), f"typing {secret!r} on the Polish layout did not unlock"
@@ -223,7 +241,7 @@ def test_installed_boot_screen(mirror):
         guest(vm, "cp /boot/limine/limine.conf /root/limine.graphical && "
                   "sed -i 's/^\\(    cmdline: .*\\)$/\\1 console=tty1 console=ttyS0,115200/' /boot/limine/limine.conf")
         vm.serial_read(max_wait=1.0)
-        restart(vm)
+        restart(vm, screen)
         seen = vm.wait_for(PROMPT, timeout=240)
         print(seen[-800:], flush=True)
         time.sleep(1)
