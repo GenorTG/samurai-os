@@ -191,6 +191,25 @@ def test_progress_moves_forward_and_keeps_the_first_error():
 
 
 # ------------------------------------------------------------------ root helper
+def test_progress_says_when_it_waits_for_the_network():
+    state = progress.Progress()
+    state.feed("2026-12-01 samurai-install: installing base system")
+    assert state.feed("samurai-fetch: waiting for network: no connection while downloading x")
+    assert state.waiting and state.label == "Installing the base system"
+    assert not state.feed("samurai-fetch: waiting for network: still offline after 30 s")
+    assert state.feed("samurai-fetch: network is back after 41 s, continuing")
+    assert not state.waiting
+    state.feed("samurai-fetch: waiting for network: no connection")
+    assert state.feed("samurai-fetch: giving up: no network for 900 s.") and not state.waiting
+
+
+def test_progress_markers_match_the_downloader():
+    fetcher = (REPO / "installer" / "samurai-fetch").read_text()
+    for marker in (progress.OFFLINE_MARKER, *progress.ONLINE_MARKERS):
+        assert marker.removeprefix("samurai-fetch: ") in fetcher
+    assert 'PREFIX = "samurai-fetch: "' in fetcher
+
+
 def request(profile="[disk]\nencryption = true\n", passphrase="long enough") -> str:
     return json.dumps({"profile": profile, "passphrase": passphrase})
 

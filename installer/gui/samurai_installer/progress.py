@@ -33,6 +33,10 @@ STAGES: tuple[Stage, ...] = (
     Stage("install complete; unmounting", "Unmounting the new system", 99),
 )
 FAILURE_MARKERS = ("FATAL: ",)
+# samurai-fetch's lines while the network is gone (installer/samurai-fetch)
+OFFLINE_MARKER = "samurai-fetch: waiting for network"
+ONLINE_MARKERS = ("samurai-fetch: network is back", "samurai-fetch: giving up")
+WAITING_LABEL = "Waiting for the network (check the cable or Wi-Fi)"
 
 
 @dataclass
@@ -40,6 +44,7 @@ class Progress:
     percent: int = 0
     label: str = "Starting"
     error: str = ""
+    waiting: bool = False      # a download is paused until the network returns
     _index: int = -1
 
     def feed(self, line: str) -> bool:
@@ -47,7 +52,12 @@ class Progress:
         for marker in FAILURE_MARKERS:
             if marker in line and not self.error:
                 self.error = line.split(marker, 1)[1].strip()
+                self.waiting = False
                 return True
+        if OFFLINE_MARKER in line or any(marker in line for marker in ONLINE_MARKERS):
+            waiting = OFFLINE_MARKER in line
+            changed, self.waiting = waiting != self.waiting, waiting
+            return changed
         for index in range(self._index + 1, len(STAGES)):
             stage = STAGES[index]
             if stage.marker in line:

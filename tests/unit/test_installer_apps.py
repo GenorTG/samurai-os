@@ -79,6 +79,7 @@ COPIES = {
     "iso/airootfs/usr/local/bin/samurai-rescue": "updates/samurai-rescue",
     "iso/airootfs/usr/local/bin/samurai-notifier": "updates/samurai-notifier",
     "iso/airootfs/usr/local/bin/validate-profile.py": "installer/validate-profile.py",
+    "iso/airootfs/usr/lib/samurai-installer/samurai-fetch": "installer/samurai-fetch",
     "iso/airootfs/usr/local/bin/samurai-postinstall": "installer/samurai-postinstall",
     "iso/airootfs/usr/share/samurai/catalog/samurai.toml": "catalog/samurai.toml",
     "iso/airootfs/usr/share/samurai/catalog/garuda-setup-wizard.toml": "catalog/garuda-setup-wizard.toml",

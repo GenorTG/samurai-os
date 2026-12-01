@@ -1,0 +1,367 @@
+#!/usr/bin/env python3
+"""samurai-fetch OUTPUT URL: pacman's XferCommand on the live medium (and in ISO builds).
+
+    samurai-fetch OUTPUT URL            download one file
+    samurai-fetch --retry -- COMMAND    run a repeatable download command (pacman -Sy, -Sw),
+                                        waiting for the network and trying again
+    samurai-fetch --online              exit 0 when the network is up, 75 when it is not
+
+curl does the transfer; this decides what a failure means:
+
+* the server has no such file (404 and the other 4xx): give up at once, pacman asks the
+  next mirror (``*.db.sig`` of an unsigned repository is a 404 on every one of them);
+* a passing failure (TLS, reset, stall, 5xx, 429, GitHub's 618): a few bounded retries,
+  fewer for a server that cannot be reached at all; a host that used them all up three
+  times in one pacman run gets one attempt per file from then on;
+* the network itself is gone: say so, wait for it, then carry on with the same file. After
+  ``SAMURAI_FETCH_NET_WAIT`` seconds give up, and fail every further call of the same
+  pacman run at once (pacman would otherwise wait again for every mirror).
+
+No resume (``curl -C -``): a resumed file that changed on the server is corrupt.
+Output is one plain line per event, prefixed ``samurai-fetch:``; the installers read the
+``waiting for network``/``network is back``/``giving up`` lines.
+
+Environment (all optional): SAMURAI_FETCH_RETRIES, SAMURAI_FETCH_BACKOFF,
+SAMURAI_FETCH_CONNECT_TIMEOUT, SAMURAI_FETCH_STALL_TIME, SAMURAI_FETCH_STALL_BYTES,
+SAMURAI_FETCH_NET_WAIT, SAMURAI_FETCH_NET_POLL, SAMURAI_FETCH_PROBES ("host:port ..."),
+SAMURAI_FETCH_STATE (directory), SAMURAI_FETCH_CURL.
+"""
+from __future__ import annotations
+
+import os
+import pathlib
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import Enum
+
+PREFIX = "samurai-fetch: "
+# connectivity is judged from hosts of independent operators: one of them being down is
+# not "no network"
+DEFAULT_PROBES = ("geo.mirror.pkgbuild.com:443", "github.com:443", "mirror.cachyos.org:443",
+                  "geo-mirror.chaotic.cx:443")
+EXIT_NOT_THERE = 22      # curl's own code for an HTTP error
+EXIT_NO_NETWORK = 75     # EX_TEMPFAIL
+EXIT_USAGE = 64
+# curl exit codes that mean "try again"; everything else is final for this URL
+TRANSIENT_CURL = frozenset({
+    5, 6, 7,        # resolve / connect
+    16, 92, 95,     # HTTP/2 and HTTP/3 stream errors
+    18,             # partial file
+    28,             # timeout, including the stall limit
+    35, 55, 56,     # TLS handshake, send, receive (the SSL_ERROR_SSL windows)
+    52,             # empty reply
+})
+# failures that can mean the machine lost its network
+NETWORK_CURL = frozenset({5, 6, 7, 18, 28, 35, 52, 55, 56, 92})
+TRANSIENT_HTTP = frozenset({408, 425, 429, 618})
+# a TLS server that does not serve this name fails the same way for ever
+PERMANENT_TLS = ("unrecognized name",)
+# retry caps for failures that cost a long wait or will most likely repeat: the next
+# mirror is the better use of the time
+RETRY_CAPS = {5: 1, 6: 1, 7: 1, 28: 2}
+HOST_STRIKES = 3         # like libalpm's own server error limit
+COMMAND_RETRIES = 3      # --retry: further attempts while the network is up
+# the installers show this line to the user
+GIVING_UP = ("giving up: no network for {seconds} s. "
+             "Reconnect, then start the installation again.")
+
+
+class Verdict(Enum):
+    OK = "ok"
+    MISSING = "missing"          # final: ask another mirror
+    TRANSIENT = "transient"      # worth another attempt
+
+
+@dataclass(frozen=True)
+class Attempt:
+    curl: int                    # curl's exit status
+    http: int                    # last HTTP status, 0 when there was none
+    error: str = ""              # curl's message
+
+
+@dataclass(frozen=True)
+class Settings:
+    retries: int = 4
+    backoff: float = 2.0
+    connect_timeout: int = 10
+    stall_time: int = 30
+    stall_bytes: int = 1024
+    net_wait: float = 900.0
+    net_poll: float = 3.0
+    probes: tuple[str, ...] = DEFAULT_PROBES
+    state: pathlib.Path = pathlib.Path(tempfile.gettempdir())
+    curl: str = "/usr/bin/curl"
+
+    @staticmethod
+    def from_env(env: Mapping[str, str]) -> Settings:
+        base = Settings()
+
+        def number(name: str, default: float, low: float = 0) -> float:
+            try:
+                return max(low, float(env[name]))
+            except (KeyError, ValueError):
+                return default
+
+        probes = tuple(env.get("SAMURAI_FETCH_PROBES", "").split()) or base.probes
+        return Settings(
+            retries=int(number("SAMURAI_FETCH_RETRIES", base.retries)),
+            backoff=number("SAMURAI_FETCH_BACKOFF", base.backoff),
+            connect_timeout=int(number("SAMURAI_FETCH_CONNECT_TIMEOUT", base.connect_timeout, 1)),
+            stall_time=int(number("SAMURAI_FETCH_STALL_TIME", base.stall_time, 1)),
+            stall_bytes=int(number("SAMURAI_FETCH_STALL_BYTES", base.stall_bytes, 1)),
+            net_wait=number("SAMURAI_FETCH_NET_WAIT", base.net_wait),
+            net_poll=number("SAMURAI_FETCH_NET_POLL", base.net_poll, 0.05),
+            probes=probes,
+            state=pathlib.Path(env.get("SAMURAI_FETCH_STATE") or base.state),
+            curl=env.get("SAMURAI_FETCH_CURL") or base.curl)
+
+
+def classify(attempt: Attempt) -> Verdict:
+    if attempt.curl == 0:
+        return Verdict.OK
+    if attempt.curl == 22:       # --fail: the server answered with an error status
+        if attempt.http in TRANSIENT_HTTP or 500 <= attempt.http < 600:
+            return Verdict.TRANSIENT
+        return Verdict.MISSING
+    if attempt.curl == 35 and any(text in attempt.error for text in PERMANENT_TLS):
+        return Verdict.MISSING
+    return Verdict.TRANSIENT if attempt.curl in TRANSIENT_CURL else Verdict.MISSING
+
+
+def retry_limit(settings: Settings, attempt: Attempt) -> int:
+    return min(settings.retries, RETRY_CAPS.get(attempt.curl, settings.retries))
+
+
+def curl_argv(settings: Settings, output: str, url: str) -> list[str]:
+    return [settings.curl, "--location", "--fail", "--silent", "--show-error",
+            "--connect-timeout", str(settings.connect_timeout),
+            "--speed-limit", str(settings.stall_bytes), "--speed-time", str(settings.stall_time),
+            "--write-out", "%{http_code}", "--output", output, "--", url]
+
+
+def run_curl(settings: Settings, output: str, url: str) -> Attempt:
+    try:
+        done = subprocess.run(curl_argv(settings, output, url), capture_output=True, text=True,
+                              errors="replace", check=False)
+    except OSError as e:
+        return Attempt(2, 0, f"cannot run {settings.curl}: {e}")
+    status = done.stdout.strip()[-3:]
+    lines = done.stderr.strip().splitlines()
+    return Attempt(done.returncode, int(status) if status.isdigit() else 0,
+                   lines[-1] if lines else "")
+
+
+def reachable(probe: str, timeout: float) -> bool:
+    """True when a TCP connection to ``host:port`` opens. Name resolution has no timeout
+    of its own, so the whole attempt runs under one."""
+    host, _, port = probe.rpartition(":")
+    result = threading.Event()
+
+    def connect() -> None:
+        try:
+            with socket.create_connection((host, int(port)), timeout=timeout):
+                result.set()
+        except (OSError, ValueError):
+            pass
+
+    worker = threading.Thread(target=connect, daemon=True)
+    worker.start()
+    worker.join(timeout)
+    return result.is_set()
+
+
+def online(settings: Settings, url: str = "", env: Mapping[str, str] = os.environ) -> bool:
+    """Any probe, or the server of ``url`` itself, answers. Probed together: a dead network
+    costs one timeout, not five. Behind a proxy direct connections prove nothing, so the
+    network counts as up and the normal retry limits apply."""
+    if any(env.get(name) for name in ("http_proxy", "https_proxy", "HTTPS_PROXY", "ALL_PROXY")):
+        return True
+    probes = list(settings.probes)
+    parts = urllib.parse.urlsplit(url)
+    if parts.hostname:
+        probes.append(f"{parts.hostname}:{parts.port or (80 if parts.scheme == 'http' else 443)}")
+    found = threading.Event()
+    timeout = min(5.0, float(settings.connect_timeout))
+
+    def one(probe: str) -> None:
+        if reachable(probe, timeout):
+            found.set()
+
+    workers = [threading.Thread(target=one, args=(p,), daemon=True) for p in probes]
+    for worker in workers:
+        worker.start()
+    deadline = time.monotonic() + timeout + 0.5
+    while not found.is_set() and any(w.is_alive() for w in workers):
+        if time.monotonic() > deadline:
+            break
+        found.wait(0.05)
+    return found.is_set()
+
+
+def say(message: str) -> None:
+    print(PREFIX + message, flush=True)
+
+
+def describe(attempt: Attempt) -> str:
+    if attempt.curl == 22 and attempt.http:
+        return f"HTTP {attempt.http}"
+    if attempt.curl == 28:
+        return "timed out (no data)"
+    return attempt.error.removeprefix(f"curl: ({attempt.curl}) ") or f"curl error {attempt.curl}"
+
+
+class RunNote:
+    """A small number remembered for one pacman run (XferCommand starts a new process per
+    file, and libalpm keeps no server error count for external downloaders)."""
+
+    def __init__(self, directory: pathlib.Path, owner: int, key: str) -> None:
+        safe = "".join(c if c.isalnum() or c in ".-" else "_" for c in key)[:100]
+        self.path = directory / f"samurai-fetch-{os.getuid()}-{owner}-{safe}"
+        self.owner = owner
+
+    def _started(self) -> str:
+        """The owner's start time: a recycled PID must not inherit the note."""
+        try:
+            stat = pathlib.Path(f"/proc/{self.owner}/stat").read_text()
+            return stat.rsplit(")", 1)[1].split()[19]
+        except (OSError, IndexError):
+            return "?"
+
+    def read(self) -> int:
+        try:
+            started, _, value = self.path.read_text().partition(" ")
+            return int(value) if started == self._started() else 0
+        except (OSError, ValueError):
+            return 0
+
+    def write(self, value: int) -> None:
+        try:
+            self.path.unlink(missing_ok=True)
+            fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "w") as handle:
+                handle.write(f"{self._started()} {value}")
+        except OSError:
+            pass     # only costs a second wait
+
+    def clear(self) -> None:
+        try:
+            self.path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def wait_for_network(settings: Settings, name: str, url: str) -> bool:
+    say(f"waiting for network: no connection while downloading {name} "
+        f"(check the cable or Wi-Fi; giving up in {int(settings.net_wait)} s)")
+    started = last_note = time.monotonic()
+    while time.monotonic() - started < settings.net_wait:
+        time.sleep(settings.net_poll)
+        if online(settings, url):
+            say(f"network is back after {int(time.monotonic() - started)} s, continuing")
+            return True
+        if time.monotonic() - last_note >= 30:
+            last_note = time.monotonic()
+            say(f"waiting for network: still offline after {int(last_note - started)} s")
+    return False
+
+
+def fetch(settings: Settings, output: str, url: str, owner: int) -> int:
+    parts = urllib.parse.urlsplit(url)
+    name = parts.path.rsplit("/", 1)[-1] or url
+    host = parts.hostname or "local file"
+    gave_up = RunNote(settings.state, owner, "offline")
+    strikes = RunNote(settings.state, owner, f"host-{host}")
+    if gave_up.read() and not online(settings, url):
+        return EXIT_NO_NETWORK
+    failures = 0
+    while True:
+        attempt = run_curl(settings, output, url)
+        verdict = classify(attempt)
+        if verdict is Verdict.OK:
+            gave_up.clear()
+            strikes.clear()
+            return 0
+        pathlib.Path(output).unlink(missing_ok=True)     # never leave a partial file
+        if verdict is Verdict.MISSING:
+            # an absent signature is normal (Arch signs packages, not databases)
+            if not (name.endswith(".sig") and attempt.http == 404):
+                say(f"{name} not available from {host}: {describe(attempt)}")
+            return EXIT_NOT_THERE
+        if attempt.curl in NETWORK_CURL and parts.scheme != "file" and not online(settings, url):
+            if not wait_for_network(settings, name, url):
+                gave_up.write(1)
+                say(GIVING_UP.format(seconds=int(settings.net_wait)))
+                return EXIT_NO_NETWORK
+            failures = 0     # the outage was not this server's fault
+            continue
+        failures += 1
+        struck = strikes.read()
+        limit = 0 if struck >= HOST_STRIKES else retry_limit(settings, attempt)
+        if failures > limit:
+            strikes.write(struck + 1)
+            say(f"{name} failed from {host} after {failures} "
+                f"attempt{'s' if failures > 1 else ''}: {describe(attempt)}")
+            return EXIT_NOT_THERE
+        delay = min(30.0, settings.backoff * 2 ** (failures - 1))
+        say(f"{name} from {host}: {describe(attempt)}; retry {failures}/{limit} in {delay:g} s")
+        time.sleep(delay)
+
+
+def retry(settings: Settings, command: list[str]) -> int:
+    """Run ``command`` until it succeeds. Only for downloads: they can be repeated, an
+    install transaction cannot. A lost network is waited for and costs no attempt."""
+    failures = 0
+    while True:
+        try:
+            status = subprocess.run(command, check=False).returncode
+        except OSError as e:
+            say(f"cannot run {command[0]}: {e.strerror}")
+            return 127
+        if status == 0:
+            return 0
+        if status < 0 or status in (130, 143):     # interrupted: the user means it
+            return 130
+        if not online(settings):
+            if not wait_for_network(settings, "packages", ""):
+                say(GIVING_UP.format(seconds=int(settings.net_wait)))
+                return EXIT_NO_NETWORK
+            failures = 0
+            continue
+        failures += 1
+        if failures > COMMAND_RETRIES:
+            say(f"download still failing after {failures} attempts")
+            return status
+        delay = min(60.0, settings.backoff * 5 * failures)
+        say(f"download failed; retry {failures}/{COMMAND_RETRIES} in {delay:g} s")
+        time.sleep(delay)
+
+
+def main(argv: list[str]) -> int:
+    settings = Settings.from_env(os.environ)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        if argv == ["--online"]:
+            return 0 if online(settings) else EXIT_NO_NETWORK
+        if argv[:2] == ["--retry", "--"] and len(argv) > 2:
+            return retry(settings, argv[2:])
+        if len(argv) == 2 and not argv[0].startswith("-"):
+            return fetch(settings, argv[0], argv[1], os.getppid())
+    except KeyboardInterrupt:
+        if len(argv) == 2:
+            pathlib.Path(argv[0]).unlink(missing_ok=True)
+        return 130
+    print(PREFIX + "usage: samurai-fetch OUTPUT URL | --retry -- COMMAND... | --online",
+          file=sys.stderr)
+    return EXIT_USAGE
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

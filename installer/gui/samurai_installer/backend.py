@@ -9,7 +9,7 @@ from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
 from PySide6.QtQml import QQmlPropertyMap
 
 from . import engine, model, system
-from .progress import Progress
+from .progress import WAITING_LABEL, Progress
 
 HELPER_COMMAND = ("sudo", "-n", "/usr/lib/samurai-installer/samurai-installer-helper")
 EXIT_MARKER = "samurai-installer-helper: exit "
@@ -305,7 +305,11 @@ class Backend(QObject):
 
     @Property(str, notify=progressChanged)
     def stage(self) -> str:
-        return self._progress.label
+        return WAITING_LABEL if self._progress.waiting else self._progress.label
+
+    @Property(bool, notify=progressChanged)
+    def waitingForNetwork(self) -> bool:
+        return self._state == "running" and self._progress.waiting
 
     @Property(str, notify=progressChanged)
     def failure(self) -> str:

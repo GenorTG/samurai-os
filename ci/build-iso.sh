@@ -63,6 +63,9 @@ cp -f "$repo_root/iso/pacman.conf" "$profile_dir/airootfs/etc/pacman.conf"
 for f in samurai-install samurai-postinstall samurai-profile-plan validate-profile.py; do
     cp -f "$repo_root/installer/$f" "$bin_dir/$f"
 done
+# the live medium's pacman downloader (XferCommand in pacman.conf)
+install -D -m 755 "$repo_root/installer/samurai-fetch" \
+    "$profile_dir/airootfs/usr/lib/samurai-installer/samurai-fetch"
 # target pacman.conf template (samurai-install installs it on the new system)
 mkdir -p "$profile_dir/airootfs/usr/share/samurai"
 cp -f "$repo_root/installer/pacman.conf.target" "$profile_dir/airootfs/usr/share/samurai/pacman.conf.target"
@@ -255,17 +258,17 @@ set -euo pipefail
 pacman-key --init >/dev/null 2>&1
 # The base-devel image is often stale vs the repos: upgrade everything
 # together first, then install archiso (openssl/pacman soname drift).
-# ALSO: pacman parallel libcurl downloads have been flaking against the
-# CDN (SSL_ERROR_SSL, errno 0) while a single curl works — switch to a
-# curl-based XferCommand with retries and reduce parallelism.
 pacman -Syu --noconfirm >/dev/null
 # pacman parallel libcurl downloads have been flaking against the CDN
-# (SSL_ERROR_SSL, errno 0) while a single curl works — switch to a curl-based
-# XferCommand with retries and reduce parallelism. (double-quoted seds: this
-# whole script sits inside single quotes)
-sed -i -e "s|^#XferCommand = /usr/bin/wget.*||" -e "s|^#XferCommand = /usr/bin/curl.*|XferCommand = /usr/bin/curl -L -f --retry 8 --retry-delay 2 --retry-all-errors -o %o %u|" /etc/pacman.conf
-# no -C - (resume) in the XferCommand: resumed offsets corrupt files mid-retry
-# (GPGME No data on sync dbs — seen 2026-11-20 on the Arch CDN)
+# (SSL_ERROR_SSL, errno 0) while a single curl works: use the same downloader
+# as the live medium (curl, bounded retries, no resume). mkarchiso resolves
+# through iso/pacman.conf, which names this path. (double-quoted sed: this whole
+# script sits inside single quotes)
+pacman -S --noconfirm --needed python >/dev/null
+install -D -m 755 /src/installer/samurai-fetch /usr/lib/samurai-installer/samurai-fetch
+sed -i -e "s|^#XferCommand = /usr/bin/wget.*||" -e "s|^#XferCommand = /usr/bin/curl.*|XferCommand = /usr/lib/samurai-installer/samurai-fetch %o %u|" /etc/pacman.conf
+grep -q "^XferCommand = /usr/lib/samurai-installer/samurai-fetch " /etc/pacman.conf ||
+    { echo "error: could not set the container XferCommand" >&2; exit 1; }
 sed -i "s|^ParallelDownloads.*|ParallelDownloads = 2|" /etc/pacman.conf
 pacman -S --noconfirm --needed archiso >/dev/null
 # the cachyos db IS signed: a present sig from an unknown key fails even

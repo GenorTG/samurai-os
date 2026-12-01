@@ -27,6 +27,13 @@ ColumnLayout {
     }
     Notice {
         Layout.rightMargin: 12
+        visible: installer.waitingForNetwork
+        kind: "warning"
+        title: "Waiting for the network"
+        text: "The download paused because the connection was lost. Check the cable or reconnect Wi-Fi: the installation continues by itself."
+    }
+    Notice {
+        Layout.rightMargin: 12
         visible: page.failed
         kind: "danger"
         title: "Installation failed"
@@ -56,6 +63,13 @@ ColumnLayout {
             text: "Back to the summary"
             icon.name: "go-previous"
             onClicked: window.go(window.summaryIndex)
+        }
+        Button {
+            visible: page.failed
+            text: "Try again"
+            icon.name: "view-refresh"
+            highlighted: true
+            onClicked: installer.startInstall()
         }
     }
 }

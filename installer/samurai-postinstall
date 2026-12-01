@@ -62,6 +62,21 @@ pac() {
         pacman "$op" "${extra[@]}" "$@"
     fi
 }
+# Online installs download in a step of their own, which can safely be repeated after a
+# network loss (samurai-install passes the retry helper); a transaction never is.
+net_retry() {
+    if [ -n "${SAMURAI_FETCH:-}" ]; then
+        "$SAMURAI_FETCH" --retry -- "$@"
+    else
+        "$@"
+    fi
+}
+pac_download() {
+    [ "${SAMURAI_OFFLINE:-0}" != 1 ] || return 0
+    local conf=()
+    [ -z "${SAMURAI_PACMAN_CONF:-}" ] || conf=(--config "$SAMURAI_PACMAN_CONF")
+    net_retry pacman "${conf[@]}" -Sw --noconfirm --needed -- "$@"
+}
 pac_install() { pac -S --noconfirm --needed -- "$@"; }
 installed() { pacman -Q -- "$1" >/dev/null 2>&1; }
 log "samurai-postinstall starting"
@@ -175,7 +190,7 @@ gpg --homedir /etc/pacman.d/gnupg --batch --with-colons --list-keys "$CHAOTIC_FP
 if [ "${SAMURAI_OFFLINE:-0}" = 1 ]; then
     log "repos: offline install — no repo sync in the target"
 else
-    pacman -Syy
+    net_retry pacman -Syy || fatal "cannot download the package databases (check the network connection)" 15
 fi
 
 ### one transaction with everything the profile selects (spec 08 step 6) ###
@@ -202,6 +217,9 @@ while IFS= read -r note; do
 done < <(plan_get note)
 [ "${#PLAN_PKGS[@]}" -gt 0 ] || fatal "the package plan is empty" 12
 log "packages: ${#PLAN_PKGS[@]} selected: ${PLAN_PKGS[*]}"
+log "packages: downloading"
+pac_download "${PLAN_PKGS[@]}" || fatal "package download failed (check the network connection)" 16
+log "packages: installing"
 pac_install "${PLAN_PKGS[@]}" || fatal "package installation failed" 16
 
 if [ -f "$SAMURAI_ML" ] && grep -q "^Include = $SAMURAI_ML_BOOT\$" /etc/pacman.conf; then
