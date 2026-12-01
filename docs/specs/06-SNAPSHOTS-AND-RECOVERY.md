@@ -1,12 +1,17 @@
 # 06 — Snapshots, rollback, boot repair, rescue
 
 ## Disk layout (installer default)
+This is the default. Other layouts (ADR-0012) keep these rules: `/boot` is a FAT32 ESP; everything
+under "snapshots, rollback, snapshot boot" needs a **btrfs root**. On ext4 or xfs `samurai update`
+says so and runs without a rollback point, `samurai snap` and `rescue rollback` refuse, and the other
+rescue actions work.
 | Partition | Size | FS | Notes |
 |-----------|------|----|-------|
 | ESP, mounted at `/boot` | 2 GiB | FAT32 | kernels and initramfs live here (Limine reads them; ADR-0003). Not encrypted and not integrity-protected yet: no file hashes, no Secure Boot (spec 09, `docs/security/secure-boot.md`) |
 | root | rest | LUKS2 (default on) → btrfs | `zstd:1` compression, `noatime` |
 
-Swap: zram (spec 10). There is no swap partition, because hibernation is a non-goal for v1.
+Swap: zram by default (spec 10). A swap partition or swap file (btrfs: its own `@swap` subvolume,
+never snapshotted) is optional and is what hibernation needs (ADR-0012).
 
 btrfs subvolumes (flat layout, same as Garuda/CachyOS):
 | Subvolume | Mount | Snapshotted | Why separate |
