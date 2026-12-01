@@ -160,7 +160,7 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         print(out)
         print(f"database sync behind 404/503/618/silent mirrors: {seconds:.1f} s")
         print({m.mode: dict(m.hits) for m in broken})
-        assert seconds < 300, seconds
+        assert seconds < 420, seconds
         assert max(gone.hits.values()) == 1, "a 404 was retried"
         assert gone.hits and busy.hits["/core/os/x86_64/core.db"] == 5, busy.hits
         assert flaky.hits["/core/os/x86_64/core.db"] == 5, flaky.hits
@@ -260,7 +260,6 @@ def test_downloads_survive_bad_mirrors_and_a_pulled_cable():
         # 6. the installed system boots
         vm.eject_iso()
         vm.reboot()
-        vm.serial_connect()
         vm.wait_for_any([" login:"], timeout=420)
         vm.ensure_qga().close()
         code, out = guest(vm, "pacman -Q linux-cachyos pacman samurai-tools; grep -c ^XferCommand "

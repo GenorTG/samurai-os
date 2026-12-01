@@ -93,13 +93,13 @@ log "samurai-install starting: $*"
 # The graphical installer answers through a file (SAMURAI_INSTALL_ASK=1, written by its
 # root helper), a terminal install through the terminal; without either it fails.
 ANSWER_DIR=$RUNDIR/answer
-ask_channel() {
-    if [ "${SAMURAI_INSTALL_ASK:-0}" = 1 ]; then
-        printf '%s' "$ANSWER_DIR/answer"
-    elif [ -t 0 ] && [ -t 1 ]; then
-        printf 'tty'
-    fi
-}
+# decided here, once: inside $(...) stdout is never a terminal
+ASK_CHANNEL=""
+if [ "${SAMURAI_INSTALL_ASK:-0}" = 1 ]; then
+    ASK_CHANNEL=$ANSWER_DIR/answer
+elif [ -t 0 ] && [ -t 1 ]; then
+    ASK_CHANNEL=tty
+fi
 
 ### Wizard input helpers: every answer is bounded before it reaches the profile ###
 ask_yes() {   # $1 question, $2 default (y|n): status 0 = yes
@@ -806,10 +806,9 @@ if [ "$OFFLINE_OK" -ne 1 ]; then
         # nothing installed yet = it failed while downloading: safe to repeat, and the
         # packages already in the target's cache are not fetched again
         [ -z "$(ls -A /mnt/var/lib/pacman/local 2>/dev/null | grep -v '^ALPM_DB_VERSION$' || true)" ] || break
-        channel=$(ask_channel)
-        [ -n "$channel" ] || break
+        [ -n "$ASK_CHANNEL" ] || break
         # (pipefail: "stop" is the downloader's exit status, not tee's)
-        SAMURAI_FETCH_ASK=$channel "$FETCH" --ask "the base system could not be downloaded" 2>&1 \
+        SAMURAI_FETCH_ASK=$ASK_CHANNEL "$FETCH" --ask "the base system could not be downloaded" 2>&1 \
             | TLOG "$LOG" || break
     done
 fi
@@ -893,7 +892,7 @@ PI_ASK=""
 if [ "$OFFLINE_OK" -ne 1 ]; then
     install -m 755 "$FETCH" /mnt/var/lib/samurai/samurai-fetch
     PI_FETCH=/var/lib/samurai/samurai-fetch
-    PI_ASK=$(ask_channel)
+    PI_ASK=$ASK_CHANNEL
     if [ -n "$PI_ASK" ] && [ "$PI_ASK" != tty ]; then
         # the chroot has its own /run: show it the answer directory
         install -d -m 700 /mnt/var/lib/samurai/answer

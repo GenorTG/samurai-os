@@ -275,7 +275,7 @@ def test_gives_up_once_per_pacman_run(tmp_path, settings, capsys):
     url = f"http://127.0.0.1:{free_port()}/p"
     assert fetch.fetch(config, str(tmp_path / "p"), url, os.getpid()) == fetch.EXIT_NO_NETWORK
     text = capsys.readouterr().out
-    assert "giving up: no network" in text and "start the installation again" in text
+    assert "giving up: no network" in text and "Check the cable or Wi-Fi" in text
     started = time.monotonic()      # pacman asks the next mirror: no second wait
     assert fetch.fetch(config, str(tmp_path / "p"), url, os.getpid()) == fetch.EXIT_NO_NETWORK
     assert time.monotonic() - started < 0.5 and capsys.readouterr().out == ""

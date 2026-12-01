@@ -127,12 +127,13 @@ def write_answer(path: pathlib.Path, answer: str) -> None:
     os.replace(pending, path)
 
 
-def relay_answers(stream: typing.TextIO, path: pathlib.Path = ANSWER) -> None:
+def relay_answers(stream: typing.IO[bytes], path: pathlib.Path = ANSWER) -> None:
     """Pass the wizard's answers on; nothing but the two known words reaches the file."""
     try:
         while line := stream.readline(64):
-            if line.strip() in ANSWERS:
-                write_answer(path, line.strip())
+            word = line.decode("ascii", "replace").strip()
+            if word in ANSWERS:
+                write_answer(path, word)
         write_answer(path, "abort")
     except (OSError, ValueError):
         pass     # the backend keeps waiting; a restart of the live system ends it
@@ -172,8 +173,11 @@ def main() -> int:
         return refuse("this helper takes no arguments")
     if os.geteuid() != 0:
         return refuse("this helper must run as root")
+    # unbuffered: the thread that later waits on it must not hold a lock of sys.stdin
+    # when the interpreter shuts down (that aborts a finished install with a crash)
+    stdin = open(0, "rb", buffering=0, closefd=False)
     try:
-        profile, passphrase = parse_request(sys.stdin.readline(MAX_REQUEST + 1))
+        profile, passphrase = parse_request(stdin.readline(MAX_REQUEST + 1).decode("utf-8"))
     except (ValueError, tomllib.TOMLDecodeError) as e:
         return refuse(f"bad request: {e}")
     RUNDIR.mkdir(mode=0o700, exist_ok=True)
@@ -191,7 +195,7 @@ def main() -> int:
                 return refuse(check.stderr.strip() or "the profile is invalid")
             out = Output()
             # the backend creates the directory and clears old answers before it asks
-            threading.Thread(target=relay_answers, args=(sys.stdin,), daemon=True).start()
+            threading.Thread(target=relay_answers, args=(stdin,), daemon=True).start()
             status = run_backend(path, passphrase, out, wrapper=INHIBIT)
             out.line(f"samurai-installer-helper: exit {status}")
             return status

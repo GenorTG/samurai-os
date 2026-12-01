@@ -86,8 +86,7 @@ RANK_BYTES = 1 << 20      # --rank: how much of extra.db each mirror is asked fo
 RANK_SECONDS = 6
 ANSWERS = ("retry", "abort")
 # the installers show this line to the user
-GIVING_UP = ("giving up: no network for {seconds} s. "
-             "Reconnect, then start the installation again.")
+GIVING_UP = "giving up: no network for {seconds} s. Check the cable or Wi-Fi."
 
 
 class Verdict(Enum):
