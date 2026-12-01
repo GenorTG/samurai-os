@@ -2,8 +2,13 @@
 """samurai-fetch OUTPUT URL: pacman's XferCommand on the live medium (and in ISO builds).
 
     samurai-fetch OUTPUT URL            download one file
-    samurai-fetch --retry -- COMMAND    run a repeatable download command (pacman -Sy, -Sw),
-                                        waiting for the network and trying again
+    samurai-fetch --retry [--progress DIR] [--rotate MIRRORLIST] -- COMMAND
+                                        run a repeatable download command (pacman -Sy, -Sw)
+                                        until it succeeds: wait for the network, try again
+                                        (attempts count only while DIR stops growing), move
+                                        the first mirror to the back
+    samurai-fetch --ask REASON          pause until the user answers: 0 retry, 1 stop
+    samurai-fetch --rank MIRRORLIST     reorder the list, fastest answering mirror first
     samurai-fetch --online              exit 0 when the network is up, 75 when it is not
 
 curl does the transfer; this decides what a failure means:
@@ -22,15 +27,20 @@ No resume (``curl -C -``): a resumed file that changed on the server is corrupt.
 Output is one plain line per event, prefixed ``samurai-fetch:``; the installers read the
 ``waiting for network``/``network is back``/``giving up`` lines.
 
-Environment (all optional): SAMURAI_FETCH_RETRIES, SAMURAI_FETCH_BACKOFF,
+When SAMURAI_FETCH_ASK is set ("tty", or the path of an answer file), --retry does not
+give up: it pauses and asks, so nothing downloaded or installed so far is lost.
+
+Environment (all optional): SAMURAI_FETCH_ASK, SAMURAI_FETCH_RETRIES, SAMURAI_FETCH_BACKOFF,
 SAMURAI_FETCH_CONNECT_TIMEOUT, SAMURAI_FETCH_STALL_TIME, SAMURAI_FETCH_STALL_BYTES,
 SAMURAI_FETCH_NET_WAIT, SAMURAI_FETCH_NET_POLL, SAMURAI_FETCH_PROBES ("host:port ..."),
 SAMURAI_FETCH_STATE (directory), SAMURAI_FETCH_CURL.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import os
 import pathlib
+import re
 import signal
 import socket
 import subprocess
@@ -70,7 +80,11 @@ PERMANENT_TLS = ("unrecognized name",)
 # mirror is the better use of the time
 RETRY_CAPS = {5: 1, 6: 1, 7: 1, 28: 2}
 HOST_STRIKES = 3         # like libalpm's own server error limit
-COMMAND_RETRIES = 3      # --retry: further attempts while the network is up
+COMMAND_RETRIES = 5      # --retry: attempts without progress while the network is up
+PROGRESS_BYTES = 1 << 20  # an attempt that added this much was not a wasted one
+RANK_BYTES = 1 << 20      # --rank: how much of extra.db each mirror is asked for
+RANK_SECONDS = 6
+ANSWERS = ("retry", "abort")
 # the installers show this line to the user
 GIVING_UP = ("giving up: no network for {seconds} s. "
              "Reconnect, then start the installation again.")
@@ -267,7 +281,7 @@ class RunNote:
 
 def wait_for_network(settings: Settings, name: str, url: str) -> bool:
     say(f"waiting for network: no connection while downloading {name} "
-        f"(check the cable or Wi-Fi; giving up in {int(settings.net_wait)} s)")
+        f"(check the cable or Wi-Fi; waiting up to {int(settings.net_wait)} s)")
     started = last_note = time.monotonic()
     while time.monotonic() - started < settings.net_wait:
         time.sleep(settings.net_poll)
@@ -283,7 +297,7 @@ def wait_for_network(settings: Settings, name: str, url: str) -> bool:
 def fetch(settings: Settings, output: str, url: str, owner: int) -> int:
     parts = urllib.parse.urlsplit(url)
     name = parts.path.rsplit("/", 1)[-1] or url
-    host = parts.hostname or "local file"
+    host = parts.netloc.rpartition("@")[2] or "local file"
     gave_up = RunNote(settings.state, owner, "offline")
     strikes = RunNote(settings.state, owner, f"host-{host}")
     # mirrors of one repository set share the end of their path (.../os/x86_64)
@@ -330,11 +344,81 @@ def fetch(settings: Settings, output: str, url: str, owner: int) -> int:
         time.sleep(delay)
 
 
-def retry(settings: Settings, command: list[str]) -> int:
+def directory_bytes(directory: str) -> int:
+    total = 0
+    for root, _, files in os.walk(directory):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                pass     # a download was renamed between the listing and the stat
+    return total
+
+
+def rotate_mirrors(path: str) -> str:
+    """Move the first Server line behind the others; returns its host ("" = unchanged)."""
+    try:
+        lines = pathlib.Path(path).read_text().splitlines()
+        servers = [i for i, line in enumerate(lines) if line.startswith("Server")]
+        if len(servers) < 2:
+            return ""
+        first = lines.pop(servers[0])
+        lines.insert(servers[-1], first)
+        pathlib.Path(path).write_text("\n".join(lines) + "\n")
+    except OSError as e:
+        say(f"cannot reorder {path}: {e.strerror}")
+        return ""
+    return urllib.parse.urlsplit(first.partition("=")[2].strip()).netloc
+
+
+def ask(settings: Settings, reason: str, channel: str) -> bool:
+    """Pause until the user answers on the terminal or in the answer file; True = retry."""
+    say(f"paused: {reason}. Nothing downloaded so far is lost.")
+    if channel == "tty":
+        try:
+            with open("/dev/tty", "r+", buffering=1) as tty:
+                tty.write("Reconnect if needed, then press Enter to retry "
+                          "(or type abort to stop): ")
+                tty.flush()
+                line = tty.readline()
+        except OSError:
+            say("aborting: no terminal to ask on")
+            return False
+        answer = "abort" if not line or line.strip().lower().startswith("a") else "retry"
+    else:
+        path = pathlib.Path(channel)
+        if read_answer(path) != "abort":     # an earlier "abort" stands: nobody is left to ask
+            path.unlink(missing_ok=True)
+        while (answer := read_answer(path)) not in ANSWERS:
+            time.sleep(settings.net_poll)
+        if answer == "retry":
+            path.unlink(missing_ok=True)
+    say("continuing: retrying the download" if answer == "retry"
+        else "aborting: the installation was stopped")
+    return answer == "retry"
+
+
+def read_answer(path: pathlib.Path) -> str:
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+@dataclass(frozen=True)
+class RetryOptions:
+    progress: str = ""       # a directory that grows while the download advances
+    rotate: str = ""         # a mirrorlist to rotate between attempts
+    ask: str = ""            # "tty" or an answer file
+
+
+def retry(settings: Settings, command: list[str], options: RetryOptions | None = None) -> int:
     """Run ``command`` until it succeeds. Only for downloads: they can be repeated, an
     install transaction cannot. A lost network is waited for and costs no attempt."""
+    options = options or RetryOptions()
     failures = 0
     while True:
+        before = directory_bytes(options.progress) if options.progress else 0
         try:
             status = subprocess.run(command, check=False).returncode
         except OSError as e:
@@ -344,19 +428,86 @@ def retry(settings: Settings, command: list[str]) -> int:
             return 0
         if status < 0 or status in (130, 143):     # interrupted: the user means it
             return 130
-        if not online(settings):
-            if not wait_for_network(settings, "packages", ""):
-                say(GIVING_UP.format(seconds=int(settings.net_wait)))
-                return EXIT_NO_NETWORK
+        if options.progress and directory_bytes(options.progress) - before >= PROGRESS_BYTES:
             failures = 0
-            continue
-        failures += 1
-        if failures > COMMAND_RETRIES:
-            say(f"download still failing after {failures} attempts")
+        reason = ""
+        if not online(settings):
+            if wait_for_network(settings, "packages", ""):
+                failures = 0
+                continue
+            reason, status = f"no network for {int(settings.net_wait)} s", EXIT_NO_NETWORK
+        else:
+            failures += 1
+            if failures > COMMAND_RETRIES:
+                reason = f"the download still fails after {failures} attempts"
+        if reason:
+            if options.ask and ask(settings, reason, options.ask):
+                failures = 0
+                continue
+            say(GIVING_UP.format(seconds=int(settings.net_wait)) if status == EXIT_NO_NETWORK
+                else f"giving up: {reason}")
             return status
         delay = min(60.0, settings.backoff * 5 * failures)
-        say(f"download failed; retry {failures}/{COMMAND_RETRIES} in {delay:g} s")
+        moved = rotate_mirrors(options.rotate) if options.rotate and failures else ""
+        say(f"download failed; retry {failures}/{COMMAND_RETRIES} in {delay:g} s"
+            + (f" (trying other mirrors before {moved})" if moved else ""))
         time.sleep(delay)
+
+
+def measure(settings: Settings, server: str) -> float:
+    """Bytes per second a mirror delivers the first part of extra.db at; 0 when it fails."""
+    url = server.replace("$repo", "extra").replace("$arch", "x86_64") + "/extra.db"
+    argv = [settings.curl, "--location", "--fail", "--silent", "--output", os.devnull,
+            "--connect-timeout", str(min(settings.connect_timeout, RANK_SECONDS)),
+            "--max-time", str(RANK_SECONDS), "--range", f"0-{RANK_BYTES - 1}",
+            "--write-out", "%{speed_download} %{size_download}", "--", url]
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, check=False)
+        speed, size = (float(v) for v in done.stdout.split())
+    except (OSError, ValueError):
+        return 0.0
+    # cut off by --max-time (28) with data: slow, but working
+    return speed if done.returncode == 0 or (done.returncode == 28 and size > 0) else 0.0
+
+
+def rank(settings: Settings, path: str) -> int:
+    try:
+        lines = pathlib.Path(path).read_text().splitlines()
+    except OSError as e:
+        say(f"cannot read {path}: {e.strerror}")
+        return 1
+    servers = [m for line in lines if (m := re.match(r"Server\s*=\s*(\S+)", line))]
+    urls = [m.group(1) for m in servers]
+    if len(urls) < 2:
+        return 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        speeds = list(pool.map(lambda url: measure(settings, url), urls))
+    if not any(speeds):
+        say("mirror test: none answered, keeping the order")
+        return 1
+    order = sorted(range(len(urls)), key=lambda i: -speeds[i])    # stable: failures keep order
+    for i in order:
+        host = urllib.parse.urlsplit(urls[i]).netloc
+        say(f"mirror test: {host} " + (f"{speeds[i] / 1e6:.1f} MB/s" if speeds[i] else "no answer"))
+    comments = [line for line in lines if not line.startswith("Server")]
+    pathlib.Path(path).write_text(
+        "\n".join(comments + [f"Server = {urls[i]}" for i in order]) + "\n")
+    return 0
+
+
+def parse_retry(argv: list[str], env: Mapping[str, str]) -> tuple[RetryOptions, list[str]] | None:
+    """The options and the command of ``--retry [--progress D] [--rotate F] -- CMD...``."""
+    if "--" not in argv:
+        return None
+    split = argv.index("--")
+    head, command = argv[:split], argv[split + 1:]
+    values = {"--progress": "", "--rotate": ""}
+    while len(head) >= 2 and head[0] in values:
+        values[head[0]], head = head[1], head[2:]
+    if head or not command:
+        return None
+    return RetryOptions(values["--progress"], values["--rotate"],
+                        env.get("SAMURAI_FETCH_ASK", "")), command
 
 
 def main(argv: list[str]) -> int:
@@ -365,16 +516,21 @@ def main(argv: list[str]) -> int:
     try:
         if argv == ["--online"]:
             return 0 if online(settings) else EXIT_NO_NETWORK
-        if argv[:2] == ["--retry", "--"] and len(argv) > 2:
-            return retry(settings, argv[2:])
+        if argv[:1] == ["--retry"] and (parsed := parse_retry(argv[1:], os.environ)):
+            return retry(settings, parsed[1], parsed[0])
+        if argv[:1] == ["--ask"] and len(argv) == 2:
+            channel = os.environ.get("SAMURAI_FETCH_ASK", "")
+            return 0 if channel and ask(settings, argv[1], channel) else 1
+        if argv[:1] == ["--rank"] and len(argv) == 2:
+            return rank(settings, argv[1])
         if len(argv) == 2 and not argv[0].startswith("-"):
             return fetch(settings, argv[0], argv[1], os.getppid())
     except KeyboardInterrupt:
-        if len(argv) == 2:
+        if len(argv) == 2 and not argv[0].startswith("-"):
             pathlib.Path(argv[0]).unlink(missing_ok=True)
         return 130
-    print(PREFIX + "usage: samurai-fetch OUTPUT URL | --retry -- COMMAND... | --online",
-          file=sys.stderr)
+    print(PREFIX + "usage: samurai-fetch OUTPUT URL | --retry [options] -- COMMAND... | "
+          "--ask REASON | --rank MIRRORLIST | --online", file=sys.stderr)
     return EXIT_USAGE
 
 

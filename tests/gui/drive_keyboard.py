@@ -39,7 +39,7 @@ def main() -> int:
     tools = engine.Tools.from_checkout(REPO)
     work = pathlib.Path(tempfile.mkdtemp())
     stand_in = work / "helper"
-    stand_in.write_text(f"#!/bin/sh\ncat > {work}/request.json\n"
+    stand_in.write_text(f"#!/bin/sh\nhead -n 1 > {work}/request.json\n"
                         "echo 'x partitioning /dev/vda'\necho 'x install complete; unmounting'\n"
                         "sleep 1\necho 'samurai-installer-helper: exit 0'\n")
     stand_in.chmod(0o755)

@@ -31,7 +31,7 @@ DEVICE_RE='^/dev/[a-z0-9]+$'          # same shape validate-profile.py enforces
 # Mirror to stdout only for a real terminal; otherwise log file only.
 TLOG() { if [ -t 1 ]; then tee -a "$1"; else cat >> "$1"; fi; }
 
-log() { printf '%s %s\n' "$(date -Is)" "$*" >> "$LOG"; [ -t 1 ] && printf '%s %s\n' "$(date -Is)" "$*" >&2 || true; }
+log() { printf '%s %s\n' "$(date -u -Is)" "$*" >> "$LOG"; [ -t 1 ] && printf '%s %s\n' "$(date -u -Is)" "$*" >&2 || true; }
 die() { log "FATAL: $*"; echo "FATAL: $*" >&2; exit 1; }
 # a failed download step: name the cause when it is the network
 die_download() {
@@ -85,8 +85,21 @@ trap 'log "ERROR: line $LINENO: $BASH_COMMAND (exit $?)"' ERR
 
 mkdir -p /var/log/samurai
 ( umask 077; : >> "$LOG" )             # the log stays root-only (it is copied to the target)
-install -d -m 700 "$RUNDIR"
+install -d -m 700 "$RUNDIR" "$ANSWER_DIR"
+rm -f "$ANSWER_DIR/answer"
 log "samurai-install starting: $*"
+
+# A download that will not go through pauses the install instead of throwing it away.
+# The graphical installer answers through a file (SAMURAI_INSTALL_ASK=1, written by its
+# root helper), a terminal install through the terminal; without either it fails.
+ANSWER_DIR=$RUNDIR/answer
+ask_channel() {
+    if [ "${SAMURAI_INSTALL_ASK:-0}" = 1 ]; then
+        printf '%s' "$ANSWER_DIR/answer"
+    elif [ -t 0 ] && [ -t 1 ]; then
+        printf 'tty'
+    fi
+}
 
 ### Wizard input helpers: every answer is bounded before it reaches the profile ###
 ask_yes() {   # $1 question, $2 default (y|n): status 0 = yes
@@ -775,15 +788,30 @@ fi
 if [ "$OFFLINE_OK" -ne 1 ]; then
     [ -x "$FETCH" ] || die "missing $FETCH on the live medium"
     "$FETCH" --online || log "WARNING: no network connection yet; the downloads will wait for it"
+    # the live list is copied to the new system too: best mirror first for both
+    if [ "$ARCH_MIRROR" = auto ] || [ -z "$ARCH_MIRROR" ]; then
+        "$FETCH" --rank /etc/pacman.d/mirrorlist 2>&1 | TLOG "$LOG" || log "WARNING: mirror test failed; keeping the order"
+    fi
     pacman -Sy --noconfirm --needed archlinux-keyring 2>&1 | TLOG "$LOG" \
         || log "WARNING: live keyring refresh failed (pacstrap verifies every package anyway)"
-    set +e
-    # no `--` here: pacstrap appends --config/--cachedir/--noconfirm AFTER the
-    # package list, and a `--` would turn them into package names. Every name
-    # in BASE_PKGS is a literal or comes from the validator's allowlists.
-    pacstrap -K /mnt "${BASE_PKGS[@]}" "${PIN_PKGS[@]}" 2>&1 | TLOG "$LOG"
-    PACSTAT=${PIPESTATUS[0]}
-    set -e
+    while :; do
+        set +e
+        # no `--` here: pacstrap appends --config/--cachedir/--noconfirm AFTER the
+        # package list, and a `--` would turn them into package names. Every name
+        # in BASE_PKGS is a literal or comes from the validator's allowlists.
+        pacstrap -K /mnt "${BASE_PKGS[@]}" "${PIN_PKGS[@]}" 2>&1 | TLOG "$LOG"
+        PACSTAT=${PIPESTATUS[0]}
+        set -e
+        [ "$PACSTAT" -ne 0 ] || break
+        # nothing installed yet = it failed while downloading: safe to repeat, and the
+        # packages already in the target's cache are not fetched again
+        [ -z "$(ls -A /mnt/var/lib/pacman/local 2>/dev/null | grep -v '^ALPM_DB_VERSION$' || true)" ] || break
+        channel=$(ask_channel)
+        [ -n "$channel" ] || break
+        # (pipefail: "stop" is the downloader's exit status, not tee's)
+        SAMURAI_FETCH_ASK=$channel "$FETCH" --ask "the base system could not be downloaded" 2>&1 \
+            | TLOG "$LOG" || break
+    done
 fi
 [ "$PACSTAT" -eq 0 ] && [ -x /mnt/usr/bin/pacman ] || die_download "base install failed (exit $PACSTAT)"
 # The installed system gets its OWN pacman.conf (installer/pacman.conf.target):
@@ -861,21 +889,32 @@ EOF
 unset PI_PWHASH
 # postinstall downloads from inside the target: give it the same retry helper
 PI_FETCH=""
+PI_ASK=""
 if [ "$OFFLINE_OK" -ne 1 ]; then
     install -m 755 "$FETCH" /mnt/var/lib/samurai/samurai-fetch
     PI_FETCH=/var/lib/samurai/samurai-fetch
+    PI_ASK=$(ask_channel)
+    if [ -n "$PI_ASK" ] && [ "$PI_ASK" != tty ]; then
+        # the chroot has its own /run: show it the answer directory
+        install -d -m 700 /mnt/var/lib/samurai/answer
+        mount --bind "$ANSWER_DIR" /mnt/var/lib/samurai/answer
+        PI_ASK=/var/lib/samurai/answer/answer
+    fi
 fi
 log "running samurai-postinstall"
 PI_CONF=""
 [ "$OFFLINE_OK" -eq 1 ] && PI_CONF="$OFFLINE_CONF"
 set +e
 arch-chroot /mnt env SAMURAI_CHROOT=1 SAMURAI_OFFLINE=$OFFLINE_OK SAMURAI_PACMAN_CONF="$PI_CONF" \
-    SAMURAI_SERIAL_CONSOLE="${SAMURAI_SERIAL_CONSOLE:-0}" SAMURAI_FETCH="$PI_FETCH" \
+    SAMURAI_SERIAL_CONSOLE="${SAMURAI_SERIAL_CONSOLE:-0}" SAMURAI_FETCH="$PI_FETCH" SAMURAI_FETCH_ASK="$PI_ASK" \
     /usr/local/bin/samurai-postinstall /var/lib/samurai/install-profile.toml 2>&1 | TLOG "$LOG"
 # postinstall's exit status, not tee's: a FATAL in the target must fail the install
 PI_STAT=${PIPESTATUS[0]}
 set -e
 rm -f /mnt/var/lib/samurai/samurai-fetch
+if mountpoint -q /mnt/var/lib/samurai/answer; then
+    umount /mnt/var/lib/samurai/answer && rmdir /mnt/var/lib/samurai/answer
+fi
 if [ "$OFFLINE_OK" -eq 1 ]; then
     # the medium's repo is install-time only: the installed system never sees it
     kill_target_gpg_agent

@@ -210,6 +210,39 @@ def test_progress_markers_match_the_downloader():
     assert 'PREFIX = "samurai-fetch: "' in fetcher
 
 
+def test_progress_pauses_until_answered():
+    state = progress.Progress()
+    assert state.feed("samurai-fetch: paused: no network for 900 s. Nothing downloaded so far is lost.")
+    assert state.paused.startswith("no network for 900 s") and not state.waiting
+    assert state.feed("samurai-fetch: continuing: retrying the download") and not state.paused
+    state.feed("samurai-fetch: paused: x")
+    assert state.feed("samurai-fetch: aborting: the installation was stopped") and not state.paused
+    fetcher = (REPO / "installer" / "samurai-fetch").read_text()
+    for marker in (progress.PAUSE_MARKER, *progress.RESUME_MARKERS):
+        assert marker.removeprefix("samurai-fetch: ").strip() in fetcher
+
+
+def test_helper_relays_only_known_answers(tmp_path):
+    answer = tmp_path / "answer" / "answer"
+    seen = []
+
+    class Stream:
+        lines = ["retry\n", "rm -rf /\n", ""]
+
+        def readline(self, _limit):
+            if answer.exists():
+                seen.append(answer.read_text())
+            return self.lines.pop(0)
+
+    helper.relay_answers(Stream(), answer)
+    assert seen == ["retry\n", "retry\n"]          # the junk line changed nothing
+    assert answer.read_text() == "abort\n"          # the wizard went away
+    assert stat.S_IMODE(answer.stat().st_mode) == 0o600
+    assert helper.ENVIRONMENT["SAMURAI_INSTALL_ASK"] == "1"
+    assert str(helper.ANSWER) == "/run/samurai-install/answer/answer"
+    assert 'ANSWER_DIR=$RUNDIR/answer' in (REPO / "installer" / "samurai-install").read_text()
+
+
 def request(profile="[disk]\nencryption = true\n", passphrase="long enough") -> str:
     return json.dumps({"profile": profile, "passphrase": passphrase})
 

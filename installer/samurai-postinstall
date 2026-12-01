@@ -22,7 +22,8 @@ PROFILE="${1:?usage: samurai-postinstall /path/to/profile.toml}"
 [ -f "$PROFILE" ] || { echo "profile not found: $PROFILE" >&2; exit 1; }
 INSTALL_ENV=/var/lib/samurai/install-env
 
-log() { printf '%s %s\n' "$(date -Is)" "$*"; }
+# UTC: the chosen time zone applies inside the target half way through this script
+log() { printf '%s %s\n' "$(date -u -Is)" "$*"; }
 fatal() { log "FATAL: $1"; exit "${2:-1}"; }
 # systemctl enable with the failure visible and fatal: a typo'd unit name used
 # to disable snapshot cleanup silently (2026-11-22)
@@ -66,7 +67,10 @@ pac() {
 # network loss (samurai-install passes the retry helper); a transaction never is.
 net_retry() {
     if [ -n "${SAMURAI_FETCH:-}" ]; then
-        "$SAMURAI_FETCH" --retry -- "$@"
+        # a finished package stays in the cache, so every attempt only fetches the rest;
+        # pacman gives a package signature no second mirror, hence the rotation
+        "$SAMURAI_FETCH" --retry --progress /var/cache/pacman/pkg \
+            --rotate /etc/pacman.d/mirrorlist -- "$@"
     else
         "$@"
     fi

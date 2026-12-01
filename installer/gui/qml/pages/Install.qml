@@ -34,6 +34,29 @@ ColumnLayout {
     }
     Notice {
         Layout.rightMargin: 12
+        visible: installer.pauseReason !== ""
+        kind: "warning"
+        title: "The download stopped"
+        text: installer.pauseReason + "\nCheck the network, then retry: the installation continues where it is, without erasing the disk again."
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.rightMargin: 12
+        visible: installer.pauseReason !== ""
+        Button {
+            text: "Retry download"
+            icon.name: "view-refresh"
+            highlighted: true
+            onClicked: installer.retryDownload()
+        }
+        Button {
+            text: "Stop the installation"
+            icon.name: "process-stop"
+            onClicked: installer.stopInstall()
+        }
+    }
+    Notice {
+        Layout.rightMargin: 12
         visible: page.failed
         kind: "danger"
         title: "Installation failed"

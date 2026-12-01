@@ -37,6 +37,10 @@ FAILURE_MARKERS = ("FATAL: ",)
 OFFLINE_MARKER = "samurai-fetch: waiting for network"
 ONLINE_MARKERS = ("samurai-fetch: network is back", "samurai-fetch: giving up")
 WAITING_LABEL = "Waiting for the network (check the cable or Wi-Fi)"
+# a download that will not go through: the engine waits for the user's answer
+PAUSE_MARKER = "samurai-fetch: paused: "
+RESUME_MARKERS = ("samurai-fetch: continuing", "samurai-fetch: aborting")
+PAUSED_LABEL = "Paused: the download failed"
 
 
 @dataclass
@@ -44,7 +48,8 @@ class Progress:
     percent: int = 0
     label: str = "Starting"
     error: str = ""
-    waiting: bool = False      # a download is paused until the network returns
+    waiting: bool = False      # a download waits for the network to return
+    paused: str = ""           # why the engine waits for "retry" or "stop" ("" = it does not)
     _index: int = -1
 
     def feed(self, line: str) -> bool:
@@ -52,8 +57,15 @@ class Progress:
         for marker in FAILURE_MARKERS:
             if marker in line and not self.error:
                 self.error = line.split(marker, 1)[1].strip()
-                self.waiting = False
+                self.waiting, self.paused = False, ""
                 return True
+        if PAUSE_MARKER in line:
+            self.paused = line.split(PAUSE_MARKER, 1)[1].strip()
+            self.waiting = False
+            return True
+        if any(marker in line for marker in RESUME_MARKERS):
+            changed, self.paused = bool(self.paused), ""
+            return changed
         if OFFLINE_MARKER in line or any(marker in line for marker in ONLINE_MARKERS):
             waiting = OFFLINE_MARKER in line
             changed, self.waiting = waiting != self.waiting, waiting

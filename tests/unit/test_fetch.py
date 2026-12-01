@@ -327,10 +327,10 @@ def test_retry_repeats_a_download_command(tmp_path, serve):
     command = f"n=$(cat {tmp_path}/n 2>/dev/null || echo 0); echo $((n+1)) > {tmp_path}/n; [ $n -ge 2 ]"
     done = run("--retry", "--", "sh", "-c", command, SAMURAI_FETCH_BACKOFF="0",
                SAMURAI_FETCH_PROBES=f"127.0.0.1:{server.port}")
-    assert done.returncode == 0 and "retry 2/3" in done.stdout, done.stdout
+    assert done.returncode == 0 and "retry 1/5" in done.stdout, done.stdout
     done = run("--retry", "--", "false", SAMURAI_FETCH_BACKOFF="0",
                SAMURAI_FETCH_PROBES=f"127.0.0.1:{server.port}")
-    assert done.returncode == 1 and "after 4 attempts" in done.stdout
+    assert done.returncode == 1 and "after 6 attempts" in done.stdout
 
 
 def test_retry_gives_up_without_network():
@@ -345,6 +345,135 @@ def test_online_and_usage(serve):
     assert run("--online", SAMURAI_FETCH_PROBES=f"127.0.0.1:{free_port()}").returncode == 75
     for bad in ((), ("one",), ("--retry", "--"), ("--bogus", "x")):
         assert run(*bad).returncode == 64
+
+
+# ---------------------------------------------------------------- retry, pause, mirrors
+
+def counting(tmp_path, body: str) -> list[str]:
+    """A command that counts its runs in $tmp/n (available to ``body`` as $n)."""
+    script = f"n=$(($(cat {tmp_path}/n 2>/dev/null || echo 0)+1)); echo $n > {tmp_path}/n; "
+    return ["sh", "-c", script + body]
+
+
+def test_progress_resets_the_attempt_count(tmp_path, serve, settings):
+    server = serve({})
+    cache = tmp_path / "cache" / "download-x"
+    cache.mkdir(parents=True)
+    config = settings(backoff=0, probes=(f"127.0.0.1:{server.port}",))
+    # fails nine times, but adds 2 MiB each time: more than the attempt limit, still fine
+    command = counting(tmp_path, f"head -c 2097152 /dev/zero > {cache}/$n; [ $n -ge 10 ]")
+    assert fetch.retry(config, command, fetch.RetryOptions(progress=str(tmp_path / "cache"))) == 0
+    assert (tmp_path / "n").read_text().strip() == "10"
+
+
+def test_without_progress_the_attempts_run_out(tmp_path, serve, settings, capsys):
+    server = serve({})
+    config = settings(backoff=0, probes=(f"127.0.0.1:{server.port}",))
+    options = fetch.RetryOptions(progress=str(tmp_path / "nothing"))
+    assert fetch.retry(config, counting(tmp_path, "exit 1"), options) == 1
+    assert (tmp_path / "n").read_text().strip() == str(fetch.COMMAND_RETRIES + 1)
+    assert "giving up: the download still fails" in capsys.readouterr().out
+
+
+MIRRORS = "## list\nServer = https://a.example/$repo/os/$arch\n" \
+          "Server = https://b.example/$repo/os/$arch\nServer = https://c.example/$repo/os/$arch\n"
+
+
+def servers(path) -> list[str]:
+    return re.findall(r"(?m)^Server = https?://([^/]+)", path.read_text())
+
+
+def test_retry_moves_the_first_mirror_back(tmp_path, serve, settings, capsys):
+    server = serve({})
+    mirrors = tmp_path / "mirrorlist"
+    mirrors.write_text(MIRRORS)
+    config = settings(backoff=0, probes=(f"127.0.0.1:{server.port}",))
+    options = fetch.RetryOptions(rotate=str(mirrors))
+    assert fetch.retry(config, counting(tmp_path, "[ $n -ge 3 ]"), options) == 0
+    assert servers(mirrors) == ["c.example", "a.example", "b.example"]
+    assert mirrors.read_text().startswith("## list\n")
+    assert "trying other mirrors before a.example" in capsys.readouterr().out
+
+
+def answer_later(path, word: str, after: float = 0.5) -> threading.Timer:
+    timer = threading.Timer(after, path.write_text, args=(word + "\n",))
+    timer.start()
+    return timer
+
+
+def test_pause_and_retry_instead_of_giving_up(tmp_path, serve, settings, capsys):
+    server = serve({})
+    answer = tmp_path / "answer"
+    answer.write_text("retry\n")                     # stale: must not answer this pause
+    config = settings(backoff=0, probes=(f"127.0.0.1:{server.port}",))
+    later = answer_later(answer, "retry")
+    command = counting(tmp_path, f"[ $n -ge {fetch.COMMAND_RETRIES + 3} ]")
+    started = time.monotonic()
+    assert fetch.retry(config, command, fetch.RetryOptions(ask=str(answer))) == 0
+    later.join()
+    assert time.monotonic() - started >= 0.4 and not answer.exists()
+    text = capsys.readouterr().out
+    assert "samurai-fetch: paused:" in text and "samurai-fetch: continuing" in text
+
+
+def test_pause_without_network_can_be_stopped(tmp_path, settings, capsys):
+    answer = tmp_path / "answer"
+    later = answer_later(answer, "abort", 1.0)
+    options = fetch.RetryOptions(ask=str(answer))
+    assert fetch.retry(settings(net_wait=0.3), ["false"], options) == fetch.EXIT_NO_NETWORK
+    later.join()
+    text = capsys.readouterr().out
+    assert "paused: no network" in text and "aborting" in text
+    # the wizard is gone ("abort" stays): the next pause does not wait for anyone
+    assert fetch.ask(settings(), "again", str(answer)) is False
+
+
+def test_ask_command(tmp_path):
+    answer = tmp_path / "answer"
+    later = answer_later(answer, "retry", 1.0)
+    done = run("--ask", "base download failed", SAMURAI_FETCH_ASK=str(answer),
+               SAMURAI_FETCH_NET_POLL="0.1")
+    later.join()
+    assert done.returncode == 0 and "paused: base download failed" in done.stdout
+    assert run("--ask", "x", SAMURAI_FETCH_ASK="").returncode == 1
+
+
+def test_retry_options_on_the_command_line(tmp_path, serve):
+    server = serve({})
+    mirrors = tmp_path / "mirrorlist"
+    mirrors.write_text(MIRRORS)
+    done = run("--retry", "--progress", str(tmp_path), "--rotate", str(mirrors), "--",
+               *counting(tmp_path, "[ $n -ge 2 ]"), SAMURAI_FETCH_BACKOFF="0",
+               SAMURAI_FETCH_PROBES=f"127.0.0.1:{server.port}", SAMURAI_FETCH_ASK="")
+    assert done.returncode == 0 and servers(mirrors)[0] == "b.example", done.stdout
+    assert run("--retry", "--bogus", "x", "--", "true").returncode == 64
+
+
+def test_rank_puts_the_fastest_answering_mirror_first(tmp_path, serve, settings, capsys):
+    good = serve({"/extra/os/x86_64/extra.db": [200]})
+    bad = serve({})
+    dead = free_port()
+    mirrors = tmp_path / "mirrorlist"
+    mirrors.write_text("## list\n" + "".join(
+        f"Server = http://127.0.0.1:{port}/$repo/os/$arch\n" for port in (dead, bad.port, good.port)))
+    assert fetch.rank(settings(), str(mirrors)) == 0
+    assert servers(mirrors) == [f"127.0.0.1:{p}" for p in (good.port, dead, bad.port)]
+    assert "no answer" in capsys.readouterr().out
+    before = f"Server = http://127.0.0.1:{dead}/$repo\nServer = http://127.0.0.1:{free_port()}/$repo\n"
+    mirrors.write_text(before)
+    assert fetch.rank(settings(), str(mirrors)) == 1 and mirrors.read_text() == before
+
+
+def test_installers_use_retry_pause_and_utc():
+    driver = (REPO / "installer" / "samurai-install").read_text()
+    post = (REPO / "installer" / "samurai-postinstall").read_text()
+    assert "--retry --progress /var/cache/pacman/pkg" in post
+    assert "--rotate /etc/pacman.d/mirrorlist" in post
+    assert post.index('pac_download "${PLAN_PKGS[@]}"') < post.index('pac_install "${PLAN_PKGS[@]}"')
+    assert '"$FETCH" --rank /etc/pacman.d/mirrorlist' in driver
+    assert '"$FETCH" --ask' in driver and 'SAMURAI_FETCH_ASK="$PI_ASK"' in driver
+    for script in (driver, post):
+        assert "date -Is" not in script
 
 
 # ---------------------------------------------------------------- wiring

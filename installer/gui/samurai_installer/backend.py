@@ -9,7 +9,7 @@ from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
 from PySide6.QtQml import QQmlPropertyMap
 
 from . import engine, model, system
-from .progress import WAITING_LABEL, Progress
+from .progress import PAUSED_LABEL, WAITING_LABEL, Progress
 
 HELPER_COMMAND = ("sudo", "-n", "/usr/lib/samurai-installer/samurai-installer-helper")
 EXIT_MARKER = "samurai-installer-helper: exit "
@@ -305,6 +305,8 @@ class Backend(QObject):
 
     @Property(str, notify=progressChanged)
     def stage(self) -> str:
+        if self._progress.paused:
+            return PAUSED_LABEL
         return WAITING_LABEL if self._progress.waiting else self._progress.label
 
     @Property(bool, notify=progressChanged)
@@ -314,6 +316,26 @@ class Backend(QObject):
     @Property(str, notify=progressChanged)
     def failure(self) -> str:
         return self._progress.error
+
+    @Property(str, notify=progressChanged)
+    def pauseReason(self) -> str:
+        return self._progress.paused if self._state == "running" else ""
+
+    @Slot()
+    def retryDownload(self) -> None:
+        self._answer("retry")
+
+    @Slot()
+    def stopInstall(self) -> None:
+        """Only while paused: nothing is being written, so stopping is safe."""
+        self._answer("abort")
+
+    def _answer(self, word: str) -> None:
+        if self._process is None or self._state != "running" or not self._progress.paused:
+            return
+        self._progress.paused = ""
+        self._process.write(f"{word}\n".encode())
+        self.progressChanged.emit()
 
     @Slot(result=str)
     def logText(self) -> str:
@@ -347,8 +369,8 @@ class Backend(QObject):
         self._set_state("running")
         self.progressChanged.emit()
         process.start(self._helper[0], list(self._helper[1:]))
-        process.write(request)
-        process.closeWriteChannel()
+        # the channel stays open: later lines answer a paused download
+        process.write(request + b"\n")
 
     def _set_state(self, state: str) -> None:
         self._state = state
