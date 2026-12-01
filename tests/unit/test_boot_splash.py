@@ -8,6 +8,7 @@ import importlib.util
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -163,7 +164,7 @@ def block(text: str, start: str, end: str) -> str:
 
 
 def postinstall_keyboard_and_cmdline(tmp_path: pathlib.Path, keymap: str, splash: int,
-                                     nvidia: str = "0") -> tuple[str, str, str]:
+                                     nvidia: str = "0", compiles: bool = True) -> tuple[str, str, str]:
     """Run postinstall's own keyboard and command line blocks against a fixed table."""
     table = tmp_path / "kbd-model-map"
     table.write_text("# consolelayout xlayout xmodel xvariant xoptions\n"
@@ -179,7 +180,8 @@ def postinstall_keyboard_and_cmdline(tmp_path: pathlib.Path, keymap: str, splash
         .replace("/etc/vconsole.conf", str(tmp_path / "vconsole.conf"))
     cmdline = block(POSTINSTALL, "# KOPTS_SPLASH starts a normal entry", 'case "$BLDR" in\nlimine)')
     (tmp_path / "vconsole.conf").write_text(f"KEYMAP={keymap}\n")
-    script = (f"set -euo pipefail\nlog() {{ :; }}\nKB={keymap}\nSPLASH={splash}\nNVIDIA={nvidia}\n"
+    xkbcli = f"xkbcli() {{ return {0 if compiles else 1}; }}"
+    script = (f"set -euo pipefail\nlog() {{ :; }}\n{xkbcli}\nKB={keymap}\nSPLASH={splash}\nNVIDIA={nvidia}\n"
               f"{keyboard}\nKOPTS='root=UUID=x rw'\n{cmdline}\n"
               'printf "%s\\n%s\\n" "$KOPTS" "$KOPTS_SPLASH"\n')
     out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout
@@ -206,6 +208,54 @@ def test_a_keymap_without_a_graphical_layout_is_read_through_the_console(tmp_pat
     conf, _, splash = postinstall_keyboard_and_cmdline(tmp_path, "oddmap", splash=1)
     assert conf == "KEYMAP=oddmap\n"
     assert "plymouth.use-legacy-input" in splash.split()
+
+
+def test_a_layout_that_does_not_compile_is_read_through_the_console(tmp_path):
+    conf, _, splash = postinstall_keyboard_and_cmdline(tmp_path, "de-latin1", splash=1, compiles=False)
+    assert conf == "KEYMAP=de-latin1\n"
+    assert "plymouth.use-legacy-input" in splash.split()
+
+
+# ------------------------------------------------------------------ live initramfs hook
+BUSYBOX = shutil.which("busybox")
+
+
+def run_live_hook(tmp_path: pathlib.Path, body: str) -> str:
+    """The live hook under busybox ash (what the initramfs runs), with a fake plymouth."""
+    hook = (ISO / "airootfs" / "etc" / "initcpio" / "hooks" / "samurai-loading").read_text()
+    hook = hook.replace("/run/archiso", f"{tmp_path}/run").replace("/dev/console", f"{tmp_path}/console")
+    (tmp_path / "hook").write_text(hook)
+    script = (f'set -u\nplymouth() {{ echo "$*" >>"{tmp_path}/said"; }}\n'
+              'sh() { echo "SHELL $*"; }\narchisobasedir=arch; arch=x86_64\n'
+              f'. "{tmp_path}/hook"\n{body}\n')
+    (tmp_path / "console").write_text("")
+    done = subprocess.run([BUSYBOX, "ash", "-c", script], capture_output=True, text=True,
+                          check=True, timeout=60)
+    return done.stdout
+
+
+@pytest.mark.skipif(not BUSYBOX, reason="no busybox on this host")
+def test_the_live_hook_reports_the_copy_to_memory(tmp_path):
+    source = tmp_path / "run" / "bootmnt" / "arch" / "x86_64"
+    source.mkdir(parents=True)
+    (source / "airootfs.sfs").write_bytes(b"x" * 100_000)
+    copy = tmp_path / "run" / "copytoram"
+    copy.mkdir()
+    run_live_hook(tmp_path, f"""run_hook
+for size in 25000 75000 100000; do head -c $size /dev/zero >{copy}/airootfs.sfs; sleep 2; done
+run_latehook
+[ -z "$_samurai_progress_pid" ]""")
+    said = (tmp_path / "said").read_text()
+    percents = [int(p) for p in re.findall(r"into memory: (\d+)%", said)]
+    assert percents == [24, 74, 99], said
+    assert said.index("Loading Samurai OS") < said.index("into memory") < said.index("Starting the live")
+
+
+@pytest.mark.skipif(not BUSYBOX, reason="no busybox on this host")
+def test_the_live_hook_uncovers_the_emergency_shell(tmp_path):
+    out = run_live_hook(tmp_path, "run_hook\nlaunch_interactive_shell")
+    assert "SHELL -i" in (out + (tmp_path / "console").read_text())
+    assert "--wait quit" in (tmp_path / "said").read_text()
 
 
 def test_nvidia_draws_on_the_firmware_framebuffer_and_no_splash_adds_nothing(tmp_path):

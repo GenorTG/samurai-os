@@ -230,6 +230,14 @@ read -r XKB_LAYOUT XKB_MODEL XKB_VARIANT XKB_OPTIONS < <(awk -v k="$KB" '$1==k {
 [ "$XKB_MODEL" != - ] || XKB_MODEL=""
 [ "$XKB_VARIANT" != - ] || XKB_VARIANT=""
 [ "$XKB_OPTIONS" != - ] || XKB_OPTIONS=""
+# a few table rows name variants the current XKB data no longer has (bg_pho-utf8,
+# ro-cedilla): a layout that does not compile counts as no layout
+if [ -n "$XKB_LAYOUT" ] && command -v xkbcli >/dev/null \
+    && ! xkbcli compile-keymap --layout "$XKB_LAYOUT" ${XKB_MODEL:+--model "$XKB_MODEL"} \
+        ${XKB_VARIANT:+--variant "$XKB_VARIANT"} ${XKB_OPTIONS:+--options "$XKB_OPTIONS"} >/dev/null 2>&1; then
+    log "WARNING: keyboard: the graphical layout $XKB_LAYOUT ${XKB_VARIANT} for $KB does not compile"
+    XKB_LAYOUT=""; XKB_MODEL=""; XKB_VARIANT=""; XKB_OPTIONS=""
+fi
 if [ -n "$XKB_LAYOUT" ]; then
     # Plymouth reads the keyboard itself and takes the layout from XKB* here, NOT from
     # KEYMAP: without these lines the disk passphrase prompt would type US letters.

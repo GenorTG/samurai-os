@@ -55,7 +55,7 @@ run_hook() {
         } >/dev/console
         export PS1='[rootfs \W]\$ '
         {
-            [ "$1" = "--exec" ] && exec sh -i
+            [ "${1:-}" = "--exec" ] && exec sh -i
             sh -i
         } 0</dev/console 1>/dev/console 2>/dev/console
     }
