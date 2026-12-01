@@ -14,12 +14,20 @@ from .progress import Progress
 HELPER_COMMAND = ("sudo", "-n", "/usr/lib/samurai-installer/samurai-installer-helper")
 EXIT_MARKER = "samurai-installer-helper: exit "
 RESCUE_TERMINAL = "/usr/lib/samurai-installer/rescue-terminal"
+NETWORK_SETTINGS = ("kcmshell6", ("kcm_networkmanagement",))
+POLL_ONLINE_MS, POLL_OFFLINE_MS = 5000, 2000
+NETWORK_PROBLEMS = {
+    "offline": "No network connection.",
+    "limited": "Connected to a network, but the internet is not reachable.",
+    "portal": "This network wants you to sign in first: open any web page, then check again.",
+}
 LOG_LINES_KEPT = 4000
 
 
 class Backend(QObject):
     disksChanged = Signal()
     onlineChanged = Signal()
+    checkingChanged = Signal()
     summaryChanged = Signal()
     progressChanged = Signal()
     logAppended = Signal(str)
@@ -48,10 +56,11 @@ class Backend(QObject):
         self._buffer = b""
         self._exit_status: int | None = None
         self._process: QProcess | None = None
+        self._checker: QProcess | None = None
         self.onlineChanged.connect(self._touch)
         self.disksChanged.connect(self._touch)
         self._refresh = QTimer(self)
-        self._refresh.setInterval(5000)
+        self._refresh.setInterval(POLL_ONLINE_MS if self.online else POLL_OFFLINE_MS)
         self._refresh.timeout.connect(self._poll_network)
         if facts is None:
             self._refresh.start()
@@ -106,7 +115,7 @@ class Backend(QObject):
     # ------------------------------------------------------------ facts
     @Property("QVariantMap", constant=True)
     def facts(self) -> dict:
-        return {k: v for k, v in self._facts.items() if k not in ("disks", "online")}
+        return {k: v for k, v in self._facts.items() if k not in ("disks", "network")}
 
     @Property("QVariantList", notify=disksChanged)
     def disks(self) -> list:
@@ -114,7 +123,11 @@ class Backend(QObject):
 
     @Property(bool, notify=onlineChanged)
     def online(self) -> bool:
-        return bool(self._facts.get("online", False))
+        return self.networkState == "online"
+
+    @Property(str, notify=onlineChanged)
+    def networkState(self) -> str:
+        return self._facts.get("network", "offline")
 
     @Property("QVariantMap", constant=True)
     def options(self) -> dict:
@@ -139,10 +152,39 @@ class Backend(QObject):
         self.disksChanged.emit()
 
     def _poll_network(self) -> None:
-        online = system.network_online()      # nmcli: milliseconds
-        if online != self.online:
-            self._facts["online"] = online
+        state = system.network_state()      # nmcli: milliseconds
+        if state != self.networkState:
+            self._facts["network"] = state
+            self._refresh.setInterval(POLL_ONLINE_MS if state == "online" else POLL_OFFLINE_MS)
             self.onlineChanged.emit()
+
+    @Property(bool, notify=checkingChanged)
+    def checkingNetwork(self) -> bool:
+        return self._checker is not None
+
+    @Slot()
+    def checkNetwork(self) -> None:
+        """Ask the connectivity server now instead of waiting for NetworkManager's
+        next periodic check (the "Check again" button)."""
+        if "live" not in self._facts or self._checker is not None:
+            return
+        checker = QProcess(self)
+        checker.finished.connect(self._checked)
+        checker.errorOccurred.connect(self._checked)
+        self._checker = checker
+        self.checkingChanged.emit()
+        checker.start(system.CONNECTIVITY_CHECK[0], system.CONNECTIVITY_CHECK[1:])
+
+    def _checked(self, *_args: object) -> None:
+        if self._checker is None:
+            return
+        self._checker = None
+        self.checkingChanged.emit()
+        self._poll_network()
+
+    @Slot()
+    def openNetworkSettings(self) -> None:
+        QProcess.startDetached(NETWORK_SETTINGS[0], list(NETWORK_SETTINGS[1]))
 
     @Property(bool, notify=revisionChanged)
     def offlineInstall(self) -> bool:
@@ -151,14 +193,19 @@ class Backend(QObject):
 
     @Slot(result=str)
     def networkRequirement(self) -> str:
-        """Why the install cannot proceed without a network ("" when it can)."""
+        """Why the install cannot proceed without internet ("" when it can)."""
         if self.online:
             return ""
+        problem = NETWORK_PROBLEMS.get(self.networkState, NETWORK_PROBLEMS["offline"])
         if self._facts.get("flavor") != "offline":
-            return "This is the online edition: connect to a network to install."
+            return f"{problem} The online edition needs internet to install."
         if self._model.desktop not in ("kde", "none"):
-            return "This desktop is downloaded during the install: connect to a network."
+            return f"{problem} This desktop is downloaded during the install."
         return ""
+
+    @Property(str, notify=revisionChanged)
+    def networkProblem(self) -> str:
+        return self.networkRequirement()
 
     @Slot(str, result=bool)
     def hasGraphicalLayout(self, keymap: str) -> bool:
@@ -200,6 +247,11 @@ class Backend(QObject):
             memory = self._facts.get("memory", 0)
             if memory and memory < system.MIN_MEMORY_MIB:
                 return "At least 4 GiB of memory is needed."
+            # the online edition cannot install anything without internet: stop at the
+            # first page. (The offline edition depends on the desktop chosen later;
+            # the banner and the Install button cover that.)
+            if self._facts.get("flavor") != "offline":
+                return self.networkRequirement()
         if page == "region":
             for value, known in ((c.timezone, "timezones"), (c.locale, "locales"),
                                  (c.keyboard, "keymaps")):
@@ -319,11 +371,17 @@ class Backend(QObject):
     def startInstall(self) -> None:
         if self._state in ("running", "done"):
             return
+        if "live" in self._facts:      # the network may have dropped since the last poll
+            system.run(system.CONNECTIVITY_CHECK)
+            self._poll_network()
         for page in ("welcome", "region", "disk", "user", "kernels"):
             problem = self.pageError(page)
             if problem:
                 self._fail(problem)
                 return
+        if problem := self.networkRequirement():
+            self._fail(problem)
+            return
         try:
             password_hash = engine.hash_password(self._tools, self._password[0])
         except engine.EngineError as e:
@@ -421,7 +479,7 @@ def gather_facts(tools: engine.Tools) -> dict:
         "flavor": system.iso_flavor(),
         "uefi": system.uefi(),
         "memory": system.memory_mib(),
-        "online": system.network_online(),
+        "network": system.network_state(),
         "disks": [d.as_dict() for d in system.list_disks()],
         "gpus": system.list_gpus(),
         "timezones": system.timezones(),

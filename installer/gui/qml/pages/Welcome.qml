@@ -5,6 +5,33 @@ import QtQuick.Layouts
 import "../components"
 
 PageBody {
+    readonly property bool onlineEdition: window.facts.flavor !== "offline"
+
+    // first thing on the page: which edition this is and whether it can install now
+    NetworkCard {
+        visible: onlineEdition && !installer.online
+        howTo: true
+        title: "Online edition: connect to the internet to continue"
+        text: {
+            installer.revision
+            return installer.networkRequirement() + " The system is downloaded during the "
+                   + "installation, so Next stays off until the internet is reachable."
+        }
+    }
+    Notice {
+        visible: onlineEdition && installer.online
+        kind: "ok"
+        title: "Online edition: internet connected"
+        text: "The system is downloaded during the installation. Keep this connection until it ends."
+    }
+    Notice {
+        visible: !onlineEdition
+        kind: installer.online ? "ok" : "info"
+        title: installer.online ? "Offline edition: network connected"
+                                : "Offline edition: no network needed for the standard system"
+        text: installer.online ? ""
+              : "The default KDE system installs without network. Extra apps wait for the first boot."
+    }
     PlainLabel {
         Layout.fillWidth: true
         text: "This guide asks a few questions, shows you exactly what will happen, and only then "
@@ -21,14 +48,6 @@ PageBody {
         title: "Memory: " + (window.facts.memory / 1024).toFixed(1) + " GiB"
         text: window.facts.memory >= 7500 ? ""
               : "4 GiB is the minimum; 8 GiB is recommended for KDE with gaming."
-    }
-    Notice {
-        kind: installer.online ? "ok" : "warning"
-        title: installer.online ? "Network connected" : "No network connection"
-        text: installer.online ? ""
-              : window.facts.flavor === "offline"
-                ? "The default KDE system installs without network. Extra apps wait for the first boot."
-                : "This is the online edition: connect with the network icon in the panel."
     }
     Notice {
         kind: "info"

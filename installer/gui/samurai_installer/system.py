@@ -220,12 +220,18 @@ def iso_flavor() -> str:
     return value if value in ("online", "offline") else "online"
 
 
-def network_online() -> bool:
-    """NetworkManager's connectivity verdict; a default route counts when it has none."""
+NETWORK_STATES = {"full": "online", "limited": "limited", "portal": "portal", "none": "offline"}
+CONNECTIVITY_CHECK = ["nmcli", "networking", "connectivity", "check"]   # asks the server now
+
+
+def network_state() -> str:
+    """"online", "portal" (sign-in page), "limited" (no internet) or "offline", from
+    NetworkManager's connectivity verdict; a default route counts when it has none."""
     state = run(["nmcli", "-t", "-f", "CONNECTIVITY", "general"]).strip()
-    if state in ("full", "limited", "portal"):
-        return state == "full"
-    return bool(run(["ip", "-4", "route", "show", "default"]).strip())
+    if state in NETWORK_STATES:
+        return NETWORK_STATES[state]
+    routed = run(["ip", "-4", "route", "show", "default"]).strip()
+    return "online" if routed else "offline"
 
 
 def uefi() -> bool:

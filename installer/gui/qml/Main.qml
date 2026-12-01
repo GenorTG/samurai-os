@@ -7,7 +7,7 @@ import "components"
 
 ApplicationWindow {
     id: window
-    title: "Install Samurai OS"
+    title: "Install Samurai OS (" + (facts.flavor === "offline" ? "offline" : "online") + " edition)"
     width: 1024
     height: 720
     minimumWidth: 900
@@ -170,14 +170,22 @@ ApplicationWindow {
                     }
                 }
                 Item { Layout.fillHeight: true }
-                Label {
-                    text: (window.facts.flavor === "offline" ? "Offline" : "Online") + " edition  ·  "
-                          + (installer.online ? "network connected" : "no network")
-                    opacity: 0.7
-                    font.pointSize: 9
+                ColumnLayout {
                     Layout.leftMargin: 8
                     Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
+                    spacing: 2
+                    Label {
+                        text: window.facts.flavor === "offline" ? "Offline edition" : "Online edition"
+                        font.bold: true
+                    }
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        text: installer.online ? "● internet connected"
+                              : window.facts.flavor === "offline" ? "● no network (not needed for KDE)"
+                              : "● no internet: required"
+                        color: installer.online ? "#27ae60"
+                               : window.facts.flavor === "offline" ? palette.windowText : "#da4453"
+                    }
                 }
             }
         }
@@ -200,6 +208,16 @@ ApplicationWindow {
                     font.bold: true
                 }
                 Label { text: window.pages[window.index].hint; opacity: 0.75 }
+            }
+
+            // stays on screen on every later page until the connection is back
+            NetworkCard {
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.bottomMargin: 8
+                visible: window.wizard && window.index > 0 && installer.networkProblem !== ""
+                title: "No internet: the installation cannot start"
+                text: installer.networkProblem
             }
 
             StackLayout {

@@ -2,11 +2,15 @@
 
     QT_QPA_PLATFORM=offscreen python3 tests/gui/render_pages.py OUT_DIR [WIDTH HEIGHT]
 
+SAMURAI_RENDER_FLAVOR=online renders the online edition without a network (the summary
+is then blocked on purpose).
+
 Uses the real validator, planner and catalog from this checkout with made-up machine facts;
 nothing is installed. Exits non-zero on any QML warning or a blocked summary.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import sys
 
@@ -34,7 +38,8 @@ LSBLK = """{"blockdevices": [
 
 def facts(tools: engine.Tools) -> dict:
     return {
-        "flavor": "offline", "uefi": True, "memory": 7900, "online": False,
+        "flavor": os.environ.get("SAMURAI_RENDER_FLAVOR", "offline"), "uefi": True,
+        "memory": 7900, "network": "offline",
         "disks": [d.as_dict() for d in system.parse_disks(LSBLK)],
         "gpus": [{"address": "0000:00:02.0", "vendor": "Red Hat, Inc. [1af4]",
                   "device": "Virtio 1.0 GPU [1050]", "nvidia": False, "cuda": False, "legacy": False}],
@@ -104,8 +109,9 @@ def main() -> int:
     blocker = window.property("blocker")
     window.setProperty("confirmed", True)
     shot("13-summary-confirmed")
-    if blocker:
-        print(f"summary blocked: {blocker}")
+    online_offline = backend.facts["flavor"] != "offline"
+    if online_offline != bool(blocker):
+        print(f"summary blocker unexpected: {blocker!r}")
         return 1
     # progress, failure and done pages
     go(13)
