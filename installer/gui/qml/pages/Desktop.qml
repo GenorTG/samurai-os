@@ -11,8 +11,9 @@ PageBody {
             exclusive: true
             label: modelData.name
             text: modelData.text
+            badge: modelData.id === "kde" ? "Recommended" : ""
             checked: installer.choices.desktop === modelData.id
-            onToggled: installer.choices.desktop = modelData.id
+            onPicked: installer.choices.desktop = modelData.id
         }
     }
     ColumnLayout {
@@ -31,13 +32,13 @@ PageBody {
             label: "Monitor widgets in the top panel"
             text: "CPU and GPU usage, clock and temperature."
             checked: installer.choices.monitor_widgets
-            onToggled: on => installer.choices.monitor_widgets = on
+            onPicked: on => installer.choices.monitor_widgets = on
         }
         Choice {
             label: "Reduced effects"
             text: "No animations or blur: a faster desktop. Change it any time in System Settings."
             checked: installer.choices.reduced_effects
-            onToggled: on => installer.choices.reduced_effects = on
+            onPicked: on => installer.choices.reduced_effects = on
         }
     }
     Notice {
@@ -45,4 +46,5 @@ PageBody {
         kind: "warning"
         text: "This desktop is not on the installation medium: the whole install needs a network."
     }
+    Item { Layout.preferredHeight: Theme.s4 }
 }

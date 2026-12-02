@@ -7,46 +7,81 @@ import "../components"
 PageBody {
     PlainLabel {
         Layout.fillWidth: true
-        text: "This guide asks a few questions, shows you exactly what will happen, and only then "
-              + "touches your disk. The recommended answers are already filled in."
+        text: "A few questions, then a summary of exactly what will happen. Nothing touches your "
+              + "disk until you confirm at the end, and the recommended answers are already filled in."
+        font.pointSize: Theme.fsBody + 0.5
     }
+
     Heading { text: "This computer" }
-    Notice {
-        kind: window.facts.uefi ? "ok" : "danger"
-        title: window.facts.uefi ? "UEFI firmware" : "Legacy BIOS boot: not supported"
-        text: window.facts.uefi ? "" : "Switch the firmware to UEFI mode and boot this medium again."
+    Card {
+        padding: Theme.s2
+        spacing: 0
+        Repeater {
+            model: [
+                { kind: window.facts.uefi ? "ok" : "danger",
+                  title: window.facts.uefi ? "UEFI firmware" : "Legacy BIOS boot is not supported",
+                  text: window.facts.uefi ? "" : "Switch the firmware to UEFI mode and boot this medium again." },
+                { kind: window.facts.memory >= 7500 ? "ok" : window.facts.memory >= 3500 ? "warning" : "danger",
+                  title: "Memory: " + (window.facts.memory / 1024).toFixed(1) + " GiB",
+                  text: window.facts.memory >= 7500 ? ""
+                        : "4 GiB is the minimum; 8 GiB is recommended for KDE with gaming." },
+                { kind: installer.online ? "ok" : "warning",
+                  title: installer.online ? "Network connected" : "No network connection",
+                  text: installer.online ? ""
+                        : window.facts.flavor === "offline"
+                          ? "The default KDE system installs without network. Extra apps wait for the first boot."
+                          : "This is the online edition: connect with the network icon in the panel." }
+            ]
+            delegate: RowLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.margins: Theme.s2
+                spacing: Theme.s3
+                Rectangle {
+                    Layout.alignment: Qt.AlignTop
+                    implicitWidth: 22
+                    implicitHeight: 22
+                    radius: 11
+                    color: Theme.kindColor(modelData.kind)
+                    Label {
+                        anchors.centerIn: parent
+                        text: modelData.kind === "ok" ? "✓" : "!"
+                        font.bold: true
+                        font.pointSize: Theme.fsCaption
+                        color: "#1b1e20"
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    PlainLabel { Layout.fillWidth: true; text: modelData.title; font.bold: true }
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        visible: modelData.text !== ""
+                        text: modelData.text
+                        color: Theme.muted
+                    }
+                }
+            }
+        }
     }
+
     Notice {
-        kind: window.facts.memory >= 7500 ? "ok" : window.facts.memory >= 3500 ? "warning" : "danger"
-        title: "Memory: " + (window.facts.memory / 1024).toFixed(1) + " GiB"
-        text: window.facts.memory >= 7500 ? ""
-              : "4 GiB is the minimum; 8 GiB is recommended for KDE with gaming."
-    }
-    Notice {
-        kind: installer.online ? "ok" : "warning"
-        title: installer.online ? "Network connected" : "No network connection"
-        text: installer.online ? ""
-              : window.facts.flavor === "offline"
-                ? "The default KDE system installs without network. Extra apps wait for the first boot."
-                : "This is the online edition: connect with the network icon in the panel."
-    }
-    Notice {
-        kind: "info"
-        title: "Before you continue"
-        text: "Plug a laptop into AC power. The chosen disk is erased completely (installing beside "
-              + "another system is not supported yet): back up anything you want to keep. "
-              + "At least 40 GiB of disk space is recommended."
+        kind: "warning"
+        title: "The chosen disk is erased completely"
+        text: "Installing beside another system is not supported yet: back up anything you want to keep, "
+              + "and plug a laptop into AC power. At least 40 GiB of disk space is recommended."
     }
 
     Heading { text: "Reuse an earlier setup" }
     RowLayout {
-        spacing: 10
+        spacing: Theme.s3
         Button {
             text: "Load a saved profile…"
             icon.name: "document-open"
             onClicked: dialog.open()
         }
-        PlainLabel { Layout.fillWidth: true; text: window.welcomeMessage }
+        PlainLabel { Layout.fillWidth: true; text: window.welcomeMessage; color: Theme.muted }
     }
     FileDialog {
         id: dialog
@@ -54,4 +89,5 @@ PageBody {
         nameFilters: ["Install profiles (*.toml)"]
         onAccepted: window.welcomeMessage = installer.loadProfile(decodeURIComponent(selectedFile.toString()))
     }
+    Item { Layout.preferredHeight: Theme.s4 }
 }

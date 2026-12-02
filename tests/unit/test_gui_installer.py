@@ -287,3 +287,62 @@ def test_live_medium_ships_what_it_refers_to():
     polkit = (airootfs / "etc/polkit-1/rules.d/50-samurai-live.rules").read_text()
     granted = polkit.split("var allowed = [")[1].split("]")[0]
     assert "ignore-inhibit" not in granted and 'subject.user === "live"' in polkit
+
+
+# ------------------------------------------------------------------ application list
+def test_applications_page_never_repeats_what_another_page_decides(monkeypatch):
+    """Docker and Ollama have their own choices on the Development page (2026-12-02: Docker showed
+    up again, unticked, under Applications)."""
+    import json
+    listing = {"apps": [
+        {"id": "docker", "name": "Docker", "category": "development", "packages": [{"name": "docker"}]},
+        {"id": "ollama", "name": "Ollama", "category": "ai-local", "packages": [{"name": "ollama"}]},
+        {"id": "vesktop", "name": "Vesktop", "category": "communication", "description": "Discord",
+         "packages": [{"name": "vesktop"}]},
+    ]}
+    cats = {"categories": [{"id": "development", "name": "Development"},
+                           {"id": "ai-local", "name": "Local AI"},
+                           {"id": "communication", "name": "Communication"}]}
+
+    class Done:
+        returncode = 0
+        stderr = ""
+
+        def __init__(self, payload):
+            self.stdout = json.dumps(payload)
+
+    monkeypatch.setattr(engine, "_run", lambda cmd, **_: Done(cats if "categories" in cmd else listing))
+    shown = engine.catalog(TOOLS)
+    assert [a["id"] for a in shown] == ["vesktop"]
+    assert shown[0]["description"] == "Discord" and shown[0]["category_name"] == "Communication"
+
+
+def test_vesktop_is_offered_as_a_discord_client(catalog):
+    app = catalog.apps["vesktop"]
+    assert app.category == "communication" and app.packages == ["vesktop"] and not app.hidden
+
+
+def test_pacman_downloads_and_installs_move_the_bar_and_say_what_happens():
+    p = progress.Progress()
+    p.feed("installing base system")
+    start = p.percent
+    for line in ("Packages (3) a-1-1 b-1-1 c-1-1", "Total Download Size:   100.00 MiB"):
+        p.feed(line)
+    assert "0 of 3 packages" in p.counters and "100.0 MiB" in p.counters
+    p.feed(" glibc-2.40-1-x86_64.pkg.tar.zst  40.0 MiB  25.0 MiB/s 00:02 [######] 100%")
+    assert p.detail == "Downloaded glibc" and "1 of 3" in p.counters and "40.0 MiB" in p.counters
+    mid = p.percent
+    assert start < mid
+    p.feed("(2/3) installing b")
+    assert p.detail == "Installing b" and p.counters == "Installed 2 of 3 packages" and p.percent > mid
+    nxt = [s for s in progress.STAGES if s.percent > start][0].percent
+    p.feed("(3/3) installing c")
+    assert p.percent < nxt                       # never reaches the next stage by itself
+    p.feed("fstab written")
+    assert p.detail == "" and p.counters == ""   # a new stage starts clean
+
+
+def test_other_output_becomes_the_current_activity_without_its_time_stamp():
+    p = progress.Progress()
+    assert p.note("2026-12-02T10:01:00+01:00 enabling services") and p.detail == "enabling services"
+    assert not p.note("   ")

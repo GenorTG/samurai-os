@@ -1,4 +1,4 @@
-// A scrollable page: children stack vertically at a readable width.
+// A scrollable page: children stack vertically in a centred, readable column.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,7 +12,8 @@ ScrollView {
 
     ColumnLayout {
         id: column
-        width: Math.min(view.availableWidth - 16, 860)
-        spacing: 10
+        x: Math.max(0, (view.availableWidth - width) / 2)
+        width: Math.min(view.availableWidth - Theme.s5, Theme.contentWidth)
+        spacing: Theme.s2
     }
 }

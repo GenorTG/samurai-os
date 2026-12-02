@@ -3,9 +3,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Frame {
+Rectangle {
     id: frame
-    padding: 1
+    radius: Theme.radius
+    color: Qt.darker(Theme.window, 1.35)
+    border.color: Theme.border
+    clip: true
     function copyAll() {
         clipboard.text = installer.logText()
         clipboard.selectAll()
@@ -32,6 +35,7 @@ Frame {
     ListView {
         id: list
         anchors.fill: parent
+        anchors.margins: 1
         clip: true
         model: lines
         ScrollBar.vertical: ScrollBar {}

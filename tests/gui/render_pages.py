@@ -56,7 +56,7 @@ def main() -> int:
     width, height = (int(v) for v in sys.argv[2:4]) if len(sys.argv) > 3 else (1280, 800)
     warnings: list[str] = []
     qInstallMessageHandler(lambda _mode, _ctx, text: warnings.append(text))
-    app = QApplication(sys.argv[:1])
+    _app = QApplication(sys.argv[:1])
     QQuickStyle.setStyle("org.kde.desktop")
     QQuickStyle.setFallbackStyle("Fusion")
     tools = engine.Tools.from_checkout(REPO)
@@ -111,7 +111,9 @@ def main() -> int:
     go(13)
     for line in ("samurai-install starting: --profile x", "partitioning /dev/vda",
                  "creating btrfs on /dev/mapper/samurai-root", "installing base system",
-                 "(1/412) installing glibc ..."):
+                 "Packages (412) glibc-2.40-1", "Total Download Size:   1900.00 MiB",
+                 " glibc-2.40-1-x86_64.pkg.tar.zst  9.1 MiB  25.0 MiB/s 00:00 [######] 100%",
+                 "(1/412) installing glibc"):
         backend._progress.feed(line)
         backend._append(f"2026-11-26T12:00:00+01:00 {line}")
     backend.progressChanged.emit()

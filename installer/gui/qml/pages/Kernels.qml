@@ -8,10 +8,11 @@ PageBody {
         model: window.options.kernels
         delegate: Choice {
             required property var modelData
-            label: modelData.name + "  (" + modelData.id + ")"
+            label: modelData.name + "  ·  " + modelData.id
             text: modelData.text
+            badge: modelData.id === "linux-cachyos" ? "Recommended" : ""
             checked: installer.choices.kernels.indexOf(modelData.id) >= 0
-            onToggled: on => installer.toggle("kernels", modelData.id, on)
+            onPicked: on => installer.toggle("kernels", modelData.id, on)
         }
     }
     Heading { text: "Start by default with" }
@@ -24,4 +25,5 @@ PageBody {
         onActivated: at => installer.choices.default_kernel = model[at]
     }
     Notice { text: "The other kernels stay in the boot menu. You can add or remove kernels later with “samurai kernel”." }
+    Item { Layout.preferredHeight: Theme.s4 }
 }

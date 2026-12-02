@@ -1,4 +1,5 @@
-// A framed message. kind: "info" | "warning" | "danger" | "ok".
+// A message with a status glyph and a coloured edge. kind: "info" | "warning" | "danger" | "ok".
+// Colour is never the only signal: each kind also has its own glyph and a title where it matters.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -8,33 +9,49 @@ Rectangle {
     property string kind: "info"
     property string title: ""
     property string text: ""
-    readonly property color accent: kind === "danger" ? "#da4453"
-                                  : kind === "warning" ? "#f67400"
-                                  : kind === "ok" ? "#27ae60" : "#3daee9"
+    readonly property color accent: Theme.kindColor(kind)
 
     Layout.fillWidth: true
-    implicitHeight: body.implicitHeight + 20
-    radius: 6
-    color: Qt.rgba(accent.r, accent.g, accent.b, 0.14)
-    border.color: accent
-    border.width: kind === "danger" ? 2 : 1
+    implicitHeight: body.implicitHeight + 2 * Theme.s3
+    radius: Theme.radius
+    color: Theme.alpha(accent, kind === "info" ? 0.09 : 0.12)
+    border.color: Theme.alpha(accent, kind === "danger" ? 0.9 : 0.35)
+    border.width: 1
 
-    ColumnLayout {
+    RowLayout {
         id: body
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 4
-        PlainLabel {
-            Layout.fillWidth: true
-            visible: notice.title !== ""
-            text: notice.title
-            font.bold: true
-            color: notice.kind === "danger" ? notice.accent : palette.windowText
+        anchors.margins: Theme.s3
+        spacing: Theme.s3
+        Rectangle {
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 22
+            Layout.preferredHeight: 22
+            radius: 11
+            color: notice.accent
+            Label {
+                anchors.centerIn: parent
+                text: notice.kind === "ok" ? "✓" : notice.kind === "info" ? "i" : "!"
+                font.bold: true
+                font.pointSize: Theme.fsCaption
+                color: "#1b1e20"
+            }
         }
-        PlainLabel {
+        ColumnLayout {
             Layout.fillWidth: true
-            visible: notice.text !== ""
-            text: notice.text
+            spacing: 2
+            PlainLabel {
+                Layout.fillWidth: true
+                visible: notice.title !== ""
+                text: notice.title
+                font.bold: true
+            }
+            PlainLabel {
+                Layout.fillWidth: true
+                visible: notice.text !== ""
+                text: notice.text
+                color: notice.title !== "" ? Theme.muted : Theme.text
+            }
         }
     }
 }

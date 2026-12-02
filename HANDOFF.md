@@ -4,6 +4,18 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
+## Unreleased (2026-12-02): installer redesign + fixes (committed, not published)
+- Graphical installer restyled: `components/Theme.qml` tokens, grouped step sidebar with ticks, card
+  choices (whole row is a button, `Recommended`/`Default` badges), summary cards with "Change" links,
+  collapsible log. Tab order kept (`tests/gui/drive_keyboard.py` OK); the VM GUI test is NOT rerun.
+- Applications list no longer repeats Docker/Ollama (`engine.WIZARD_OWNED_APPS`); `vesktop` added
+  (chaotic, communication); `samurai-tools` pkgrel 22 (catalog changed) — needs repo publish + new ISO.
+- Install page shows pacman download/install progress (`progress.py`: bytes, package counts, current
+  package, bar moves inside a stage) and "no output for N s" after 20 s. Real pacman output in the
+  live ISO is unverified: needs one VM install.
+- Screens: Arch image with pyside6+plasma-integration, `tests/gui/render_pages.py OUT` (Breeze Dark
+  needs `~/.config/kdeglobals` = BreezeDark.colors).
+
 ## Released (2026-12-01): `v0.0.1.149`, fix release after v0.0.1.113
 - Release assets verified (7 files). Kept locally: ISOs in `build/rel-{online,offline}-19`, `build/repo`.
 - Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,

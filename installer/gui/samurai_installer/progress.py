@@ -4,6 +4,7 @@ Each stage is recognised by a message samurai-install or samurai-postinstall pri
 (tests/unit/test_gui_progress.py fails when a marker disappears from those scripts)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 
@@ -34,13 +35,95 @@ STAGES: tuple[Stage, ...] = (
 )
 FAILURE_MARKERS = ("FATAL: ",)
 
+# pacman prints these whether or not it has a terminal (checked against pacman 7 output)
+UNITS = {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3, "TiB": 1024 ** 4}
+SIZE = r"([\d.,]+)\s(B|KiB|MiB|GiB|TiB)"
+TOTAL_DOWNLOAD = re.compile(r"Total Download Size:\s+" + SIZE)
+PACKAGES_HEADER = re.compile(r"^Packages \((\d+)\)")
+# a finished download: "name-1.0-1-x86_64.pkg.tar.zst  9.1 MiB  25.0 MiB/s 00:00 [####] 100%"
+DOWNLOADED = re.compile(r"^\s*(\S+\.pkg\.tar\.\S+)\s+" + SIZE + r"\s+[\d.,]+\s\S+/s\s+[\d:]+")
+DOWNLOADING = re.compile(r"^downloading (\S+?)\.\.\.$")
+INSTALLING = re.compile(r"^\((\d+)/(\d+)\) (installing|upgrading|reinstalling|checking|loading|retrieving)\s*(.*?)\.*$")
+STAMP = re.compile(r"^\d{4}-\d\d-\d\dT\S+\s")
+DOWNLOAD_SHARE = 0.5      # of a stage's span, when a stage downloads before it installs
+
+
+def _bytes(number: str, unit: str) -> float:
+    try:
+        return float(number.replace(",", ".")) * UNITS[unit]
+    except ValueError:
+        return 0.0
+
+
+def human(size: float) -> str:
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if size < 1024 or unit == "GiB":
+            return f"{size:.0f} {unit}" if unit in ("B", "KiB") else f"{size:.1f} {unit}"
+        size /= 1024
+    return ""
+
 
 @dataclass
 class Progress:
     percent: int = 0
     label: str = "Starting"
     error: str = ""
+    detail: str = ""          # what is happening right now, in words
+    counters: str = ""        # "Downloaded 34 of 412 packages · 410 MiB of 1.9 GiB"
     _index: int = -1
+    _total_bytes: float = 0.0
+    _done_bytes: float = 0.0
+    _files: int = 0
+    _packages: int = 0
+    _step: int = 0
+    _steps: int = 0
+
+    def _enter_stage(self, index: int) -> None:
+        stage = STAGES[index]
+        self._index, self.percent, self.label = index, stage.percent, stage.label
+        self.detail = self.counters = ""
+        self._total_bytes = self._done_bytes = 0.0
+        self._files = self._packages = self._step = self._steps = 0
+
+    def _interpolate(self) -> None:
+        """Move the bar inside the current stage from what pacman reports."""
+        if self._index < 0:
+            return
+        start = STAGES[self._index].percent
+        end = STAGES[self._index + 1].percent if self._index + 1 < len(STAGES) else 100
+        downloading = self._total_bytes > 0
+        got = min(1.0, self._done_bytes / self._total_bytes) if downloading else 0.0
+        installed = self._step / self._steps if self._steps else 0.0
+        fraction = DOWNLOAD_SHARE * got + (1 - DOWNLOAD_SHARE) * installed if downloading else installed
+        self.percent = max(self.percent, start + int((end - start) * 0.95 * fraction))
+
+    def _pacman(self, line: str) -> bool:
+        """Download and install progress from pacman's own lines; True when it changed."""
+        text = line.strip()
+        if match := TOTAL_DOWNLOAD.search(text):
+            self._total_bytes = _bytes(*match.groups())
+            self.detail = "Downloading packages"
+        elif match := PACKAGES_HEADER.match(text):
+            self._packages = int(match.group(1))
+        elif match := DOWNLOADED.match(line):
+            self._files += 1
+            self._done_bytes += _bytes(*match.groups()[1:3])
+            self.detail = f"Downloaded {match.group(1).rsplit('-', 3)[0]}"
+        elif match := DOWNLOADING.match(text):
+            self.detail = f"Downloading {match.group(1).rsplit('-', 3)[0]}"
+        elif match := INSTALLING.match(text):
+            self._step, self._steps = int(match.group(1)), int(match.group(2))
+            self.detail = f"{match.group(3).capitalize()} {match.group(4)}".strip()
+            if self._steps and match.group(3) == "installing":
+                self.counters = f"Installed {self._step} of {self._steps} packages"
+        else:
+            return False
+        if self._total_bytes and self._step == 0:
+            wanted = self._packages or self._files
+            self.counters = (f"Downloaded {self._files} of {wanted} packages  ·  " if wanted else "Downloaded  ")
+            self.counters += f"{human(self._done_bytes)} of {human(self._total_bytes)}"
+        self._interpolate()
+        return True
 
     def feed(self, line: str) -> bool:
         """Update from one log line; True when something visible changed."""
@@ -51,6 +134,14 @@ class Progress:
         for index in range(self._index + 1, len(STAGES)):
             stage = STAGES[index]
             if stage.marker in line:
-                self._index, self.percent, self.label = index, stage.percent, stage.label
+                self._enter_stage(index)
                 return True
-        return False
+        return self._pacman(line)
+
+    def note(self, line: str) -> bool:
+        """Show any other log line as the current activity (without its time stamp)."""
+        text = STAMP.sub("", line).strip()
+        if not text or text == self.detail or len(text) > 200:
+            return False
+        self.detail = text
+        return True

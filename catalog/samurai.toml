@@ -291,6 +291,14 @@ name = "FigCraft, CADCraft, SoundCraft"
 packages = ["figcraft", "cadcraft", "soundcraft"]
 source = "chaotic"
 
+[[app]]
+category = "communication"
+id = "vesktop"
+name = "Vesktop (Discord with Vencord)"
+packages = ["vesktop"]
+source = "chaotic"
+description = "Discord client with Wayland screen sharing and Vencord built in."
+
 # AI command-line tools (spec 13). One checkbox each; all updated by pacman.
 [[app]]
 category = "ai-cli"

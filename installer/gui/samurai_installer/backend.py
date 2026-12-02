@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import time
 
 from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
 from PySide6.QtQml import QQmlPropertyMap
@@ -50,6 +51,11 @@ class Backend(QObject):
         self._process: QProcess | None = None
         self.onlineChanged.connect(self._touch)
         self.disksChanged.connect(self._touch)
+        self._last_output = time.monotonic()
+        self._clock = QTimer(self)          # lets the page say "no output for N s"
+        self._clock.setInterval(1000)
+        self._clock.timeout.connect(self._tick)
+        self._clock.start()
         self._refresh = QTimer(self)
         self._refresh.setInterval(5000)
         self._refresh.timeout.connect(self._poll_network)
@@ -340,6 +346,7 @@ class Backend(QObject):
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._error)
         self._process = process
+        self._last_output = time.monotonic()
         self._set_state("running")
         self.progressChanged.emit()
         process.start(self._helper[0], list(self._helper[1:]))
@@ -361,6 +368,25 @@ class Backend(QObject):
         del self._log[:-LOG_LINES_KEPT]
         self.logAppended.emit(line)
 
+    @Property(str, notify=progressChanged)
+    def detail(self) -> str:
+        return self._progress.detail
+
+    @Property(str, notify=progressChanged)
+    def counters(self) -> str:
+        return self._progress.counters
+
+    @Property(int, notify=progressChanged)
+    def idleSeconds(self) -> int:
+        """Seconds since the installer last printed anything (0 unless it is running)."""
+        if self._state != "running":
+            return 0
+        return int(time.monotonic() - self._last_output)
+
+    def _tick(self) -> None:
+        if self._state == "running":
+            self.progressChanged.emit()
+
     def _read(self) -> None:
         assert self._process is not None
         *lines, self._buffer = (self._buffer +
@@ -372,7 +398,12 @@ class Backend(QObject):
                 status = line.removeprefix(EXIT_MARKER).strip()
                 self._exit_status = int(status) if status.isdigit() else 1
                 continue
-            changed = self._progress.feed(line) or changed
+            matched = self._progress.feed(line)
+            changed = matched or changed
+            if line.strip():
+                self._last_output = time.monotonic()
+                if not matched:
+                    changed = self._progress.note(line) or changed
             self._append(line)
         if changed:
             self.progressChanged.emit()

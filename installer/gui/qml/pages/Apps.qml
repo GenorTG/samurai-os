@@ -5,7 +5,7 @@ import "../components"
 
 ColumnLayout {
     id: page
-    spacing: 8
+    spacing: Theme.s2
     function activate() { search.forceActiveFocus() }
     function listKey(app) { return app.category === "browsers" ? "browsers" : "apps" }
     function isOn(app) { return installer.choices[listKey(app)].indexOf(app.id) >= 0 }
@@ -24,89 +24,152 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        Layout.rightMargin: 12
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
+        spacing: Theme.s3
         TextField {
             id: search
             Layout.fillWidth: true
             placeholderText: "Search " + page.catalog.length + " applications…"
         }
         CheckBox { id: onlySelected; text: "Selected only" }
-        Label { text: "Selected: " + page.selected }
+        Rectangle {
+            implicitWidth: count.implicitWidth + 20
+            implicitHeight: 26
+            radius: 13
+            color: page.selected > 0 ? Theme.alpha(Theme.accent, 0.25) : Theme.surface
+            Label {
+                id: count
+                anchors.centerIn: parent
+                text: page.selected + " selected"
+                font.pointSize: Theme.fsCaption
+            }
+        }
     }
     Notice {
-        Layout.rightMargin: 12
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
         visible: window.facts.catalogError !== ""
         kind: "danger"
         title: "The application list could not be read"
         text: window.facts.catalogError
     }
-    PlainLabel {
-        Layout.fillWidth: true
+    Notice {
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
         visible: installer.offlineInstall
         text: "Offline install: everything except Firefox installs after the first boot."
-        opacity: 0.75
     }
-    PlainLabel {
+    Notice {
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
         visible: installer.choices.desktop === "none"
+        kind: "warning"
         text: "Without a desktop, browsers are not installed."
-        color: "#f67400"
     }
-    Frame {
+    Rectangle {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.rightMargin: 12
-        Layout.bottomMargin: 8
-        padding: 1
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
+        Layout.bottomMargin: Theme.s3
+        radius: Theme.radius
+        color: Theme.surface
+        border.color: Theme.border
+        clip: true
         ListView {
             id: list
             anchors.fill: parent
+            anchors.margins: 1
             clip: true
             model: page.shown
             reuseItems: false
+            boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
-            // keep the scroll position when a tick rebuilds the "selected only" view
-            delegate: ColumnLayout {
+            // category titles stick to the top while their apps scroll by
+            section.property: "category_name"
+            section.criteria: ViewSection.FullString
+            section.labelPositioning: ViewSection.CurrentLabelAtStart | ViewSection.InlineLabels
+            section.delegate: Rectangle {
+                required property string section
+                width: list.width
+                height: 32
+                color: Theme.mix(Theme.window, Theme.text, 0.08)
+                PlainLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    leftPadding: Theme.s4
+                    text: parent.section
+                    font.bold: true
+                    font.pointSize: Theme.fsCaption
+                    color: Theme.muted
+                }
+            }
+            delegate: ItemDelegate {
                 id: row
                 required property var modelData
-                required property int index
-                width: list.width - 14
-                spacing: 0
-                PlainLabel {
-                    visible: row.index === 0
-                             || page.shown[row.index - 1].category !== row.modelData.category
-                    text: row.modelData.category_name
-                    font.bold: true
-                    leftPadding: 10
-                    topPadding: 10
-                    bottomPadding: 4
+                width: list.width
+                implicitHeight: 44
+                hoverEnabled: true
+                enabled: !(modelData.category === "browsers" && installer.choices.desktop === "none")
+                readonly property bool on: page.isOn(modelData)
+                onClicked: installer.toggle(page.listKey(modelData), modelData.id, !on)
+                background: Rectangle {
+                    color: row.on ? Theme.alpha(Theme.accent, 0.10)
+                           : row.hovered ? Theme.alpha(Theme.text, 0.06) : "transparent"
+                    border.width: row.visualFocus ? 2 : 0
+                    border.color: Theme.accent
                 }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 10
-                    CheckBox {
-                        text: row.modelData.name
-                        Layout.preferredWidth: 280
-                        enabled: !(row.modelData.category === "browsers"
-                                   && installer.choices.desktop === "none")
-                        checked: page.isOn(row.modelData)
-                        onClicked: {
-                            installer.toggle(page.listKey(row.modelData), row.modelData.id, checked)
-                            checked = Qt.binding(() => page.isOn(row.modelData))
+                contentItem: RowLayout {
+                    spacing: Theme.s3
+                    opacity: row.enabled ? 1 : 0.5
+                    Rectangle {
+                        Layout.leftMargin: Theme.s2
+                        implicitWidth: 18
+                        implicitHeight: 18
+                        radius: 4
+                        color: row.on ? Theme.accent : "transparent"
+                        border.width: 2
+                        border.color: row.on ? Theme.accent : Theme.faint
+                        Label {
+                            visible: row.on
+                            anchors.centerIn: parent
+                            text: "✓"
+                            font.bold: true
+                            font.pointSize: Theme.fsCaption - 1
+                            color: Theme.window
                         }
                     }
-                    Label {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        textFormat: Text.PlainText
-                        text: row.modelData.packages
-                        elide: Text.ElideRight
-                        opacity: 0.7
+                        spacing: 0
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            text: row.modelData.name
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            font.bold: row.on
+                        }
+                        PlainLabel {
+                            Layout.fillWidth: true
+                            text: row.modelData.description || row.modelData.packages
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                            color: Theme.muted
+                            font.pointSize: Theme.fsCaption
+                        }
                     }
                 }
             }
             Label {
                 anchors.centerIn: parent
                 visible: list.count === 0
-                text: "Nothing matches."
+                text: "Nothing matches “" + search.text + "”."
+                color: Theme.muted
             }
         }
     }

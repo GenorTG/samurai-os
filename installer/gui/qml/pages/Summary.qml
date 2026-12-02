@@ -15,25 +15,25 @@ PageBody {
         const gaming = c.gaming_enabled && c.desktop !== "none"
                        ? window.options.gaming.filter(g => c[g.id]).map(g => g.name).join(", ") : "off"
         return [
-            ["Computer", c.hostname + "  ·  " + c.timezone + "  ·  " + c.locale + "  ·  keyboard " + c.keyboard],
-            ["User", c.username + "  ·  shell " + c.shell + "  ·  root locked"],
-            ["Kernels", c.kernels.join(", ") + "  (default: " + c.default_kernel + ")"],
-            ["Bootloader", c.bootloader],
-            ["Desktop", c.desktop === "kde" ? "KDE Plasma, Breeze Dark, widgets "
+            ["Computer", 1, c.hostname + "  ·  " + c.timezone + "  ·  " + c.locale + "  ·  keyboard " + c.keyboard],
+            ["User", 3, c.username + "  ·  shell " + c.shell + "  ·  root locked"],
+            ["Kernels", 4, c.kernels.join(", ") + "  (default: " + c.default_kernel + ")"],
+            ["Bootloader", 5, c.bootloader],
+            ["Desktop", 6, c.desktop === "kde" ? "KDE Plasma, Breeze Dark, widgets "
                         + (c.monitor_widgets ? "on" : "off") + ", reduced effects "
                         + (c.reduced_effects ? "on" : "off") : c.desktop],
-            ["Graphics", "NVIDIA driver: " + c.nvidia + "  ·  CUDA "
+            ["Graphics", 7, "NVIDIA driver: " + c.nvidia + "  ·  CUDA "
                         + (c.cuda && window.facts.gpus.some(g => g.cuda)
                            && (c.nvidia === "yes" || (c.nvidia === "auto" && !window.facts.gpus.some(g => g.legacy)))
                            ? "on (about 4 GB)" : "off")],
-            ["Gaming", gaming],
-            ["Development", "Python: " + on(c.python) + "  ·  conda: " + c.conda + "  ·  Docker: " + c.docker
+            ["Gaming", 8, gaming],
+            ["Development", 9, "Python: " + on(c.python) + "  ·  conda: " + c.conda + "  ·  Docker: " + c.docker
                             + "  ·  AI tools: " + on(c.ai_clis) + (c.ollama ? "  ·  Ollama" : "")],
-            ["Browsers", c.desktop === "none" ? "none" : on(c.browsers)],
-            ["Applications", on(c.apps)],
-            ["Network", "Firewall: " + c.firewall + "  ·  Tailscale " + (c.tailscale ? "on" : "off")
+            ["Browsers", 10, c.desktop === "none" ? "none" : on(c.browsers)],
+            ["Applications", 10, on(c.apps)],
+            ["Network", 11, "Firewall: " + c.firewall + "  ·  Tailscale " + (c.tailscale ? "on" : "off")
                         + "  ·  SSH " + (c.ssh_server ? "on" : "off") + "  ·  proxy " + c.reverse_proxy],
-        ].concat(c.arch_mirror === "auto" ? [] : [["Package mirror", c.arch_mirror + "  (from the loaded profile)"]])
+        ].concat(c.arch_mirror === "auto" ? [] : [["Package mirror", -1, c.arch_mirror + "  (from the loaded profile)"]])
     }
 
     Notice {
@@ -45,20 +45,48 @@ PageBody {
               + "New: 2 GiB EFI partition + " + (installer.choices.encryption ? "LUKS2-encrypted" : "UNENCRYPTED")
               + " btrfs system."
     }
-    GridLayout {
-        Layout.fillWidth: true
-        columns: 2
-        columnSpacing: 16
-        rowSpacing: 4
+    Card {
+        padding: Theme.s2
+        spacing: 0
         Repeater {
-            model: page.rows.length * 2
-            delegate: PlainLabel {
+            model: page.rows
+            delegate: ColumnLayout {
+                id: line
+                required property var modelData
                 required property int index
-                readonly property bool isName: index % 2 === 0
-                Layout.fillWidth: !isName
-                Layout.alignment: Qt.AlignTop
-                font.bold: isName
-                text: page.rows[Math.floor(index / 2)][index % 2]
+                Layout.fillWidth: true
+                spacing: 0
+                Rectangle {
+                    visible: line.index > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 1
+                    color: Theme.border
+                    opacity: 0.6
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: Theme.s2
+                    spacing: Theme.s3
+                    PlainLabel {
+                        Layout.preferredWidth: 120
+                        Layout.alignment: Qt.AlignTop
+                        text: line.modelData[0]
+                        font.bold: true
+                    }
+                    PlainLabel {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        text: line.modelData[2]
+                        color: Theme.muted
+                    }
+                    Button {
+                        visible: line.modelData[1] >= 0
+                        Layout.alignment: Qt.AlignTop
+                        text: "Change"
+                        flat: true
+                        onClicked: window.go(line.modelData[1])
+                    }
+                }
             }
         }
     }
@@ -89,6 +117,11 @@ PageBody {
     }
 
     Heading { text: "Save this setup" }
+    PlainLabel {
+        Layout.fillWidth: true
+        text: "Keep these answers (without passwords) to reuse them on another computer."
+        color: Theme.muted
+    }
     RowLayout {
         Layout.fillWidth: true
         TextField { id: path; Layout.fillWidth: true; text: installer.defaultProfilePath }

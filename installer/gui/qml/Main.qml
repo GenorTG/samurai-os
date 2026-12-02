@@ -14,7 +14,7 @@ ApplicationWindow {
     minimumHeight: 620
     visible: true
     visibility: Window.Maximized
-    color: palette.window
+    color: Theme.window
 
     readonly property var facts: installer.facts
     readonly property var options: installer.options
@@ -23,21 +23,21 @@ ApplicationWindow {
     property bool confirmed: false
 
     readonly property var pages: [
-        { id: "welcome", file: "Welcome", title: "Welcome", hint: "Check this computer before you start" },
-        { id: "region", file: "Region", title: "Language & region", hint: "Language, time zone and keyboard" },
-        { id: "disk", file: "Disk", title: "Disk", hint: "Where Samurai OS goes, and its encryption" },
-        { id: "user", file: "User", title: "User", hint: "Your account and the computer's name" },
-        { id: "kernels", file: "Kernels", title: "Kernels", hint: "At least one; two give you a fallback" },
-        { id: "bootloader", file: "Bootloader", title: "Bootloader", hint: "The menu that starts the system" },
-        { id: "desktop", file: "Desktop", title: "Desktop & theme", hint: "How your system looks" },
-        { id: "hardware", file: "Hardware", title: "Hardware", hint: "Graphics drivers" },
-        { id: "gaming", file: "Gaming", title: "Gaming", hint: "Launchers, tools and compatibility layers" },
-        { id: "development", file: "Development", title: "Development", hint: "Languages, containers and AI tools" },
-        { id: "apps", file: "Apps", title: "Applications", hint: "Search and tick what you want" },
-        { id: "network", file: "Network", title: "Network & security", hint: "Firewall and remote access" },
-        { id: "summary", file: "Summary", title: "Summary", hint: "Nothing has been changed yet" },
-        { id: "install", file: "Install", title: "Installing", hint: "Keep the computer powered on" },
-        { id: "done", file: "Done", title: "Done", hint: "Samurai OS is installed" }
+        { id: "welcome", group: "Start", file: "Welcome", title: "Welcome", hint: "Check this computer before you start" },
+        { id: "region", group: "Start", file: "Region", title: "Language & region", hint: "Language, time zone and keyboard" },
+        { id: "disk", group: "Your system", file: "Disk", title: "Disk", hint: "Where Samurai OS goes, and its encryption" },
+        { id: "user", group: "Your system", file: "User", title: "User", hint: "Your account and the computer's name" },
+        { id: "kernels", group: "Your system", file: "Kernels", title: "Kernels", hint: "At least one; two give you a fallback" },
+        { id: "bootloader", group: "Your system", file: "Bootloader", title: "Bootloader", hint: "The menu that starts the system" },
+        { id: "desktop", group: "Your system", file: "Desktop", title: "Desktop & theme", hint: "How your system looks" },
+        { id: "hardware", group: "Your system", file: "Hardware", title: "Hardware", hint: "Graphics drivers" },
+        { id: "gaming", group: "Software", file: "Gaming", title: "Gaming", hint: "Launchers, tools and compatibility layers" },
+        { id: "development", group: "Software", file: "Development", title: "Development", hint: "Languages, containers and AI tools" },
+        { id: "apps", group: "Software", file: "Apps", title: "Applications", hint: "Search and tick what you want" },
+        { id: "network", group: "Software", file: "Network", title: "Network & security", hint: "Firewall and remote access" },
+        { id: "summary", group: "Finish", file: "Summary", title: "Summary", hint: "Nothing has been changed yet" },
+        { id: "install", group: "Finish", file: "Install", title: "Installing", hint: "Keep the computer powered on" },
+        { id: "done", group: "Finish", file: "Done", title: "Done", hint: "Samurai OS is installed" }
     ]
     readonly property string pageId: pages[index].id
     readonly property int summaryIndex: 12
@@ -136,77 +136,177 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
+        // ---- step list: grouped (4 chunks instead of 15 loose items), done steps get a tick
         Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: 220
-            color: palette.base
+            Layout.preferredWidth: Theme.sidebarWidth
+            color: Theme.sidebar
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 2
+                anchors.topMargin: Theme.s5
+                anchors.bottomMargin: Theme.s4
+                anchors.leftMargin: Theme.s3
+                anchors.rightMargin: Theme.s3
+                spacing: 0
 
-                Label {
-                    text: "Samurai OS"
-                    font.pointSize: 17
-                    font.bold: true
-                    Layout.bottomMargin: 10
-                    Layout.leftMargin: 8
+                RowLayout {
+                    Layout.leftMargin: Theme.s2
+                    Layout.bottomMargin: Theme.s4
+                    spacing: Theme.s3
+                    Rectangle {
+                        implicitWidth: 36
+                        implicitHeight: 36
+                        radius: 9
+                        color: Theme.accent
+                        Label {
+                            anchors.centerIn: parent
+                            text: "S"
+                            font.bold: true
+                            font.pointSize: 16
+                            color: Theme.window
+                        }
+                    }
+                    ColumnLayout {
+                        spacing: 0
+                        Label { text: "Samurai OS"; font.bold: true; font.pointSize: 14 }
+                        Label { text: "Installer"; color: Theme.muted; font.pointSize: Theme.fsCaption }
+                    }
                 }
+
                 Repeater {
                     model: window.pages
-                    delegate: ItemDelegate {
+                    delegate: ColumnLayout {
+                        id: step
                         required property var modelData
                         required property int index
-                        Layout.fillWidth: true
-                        text: (index + 1) + ".  " + modelData.title
-                        highlighted: index === window.index
+                        readonly property bool current: index === window.index
+                        readonly property bool done: index < window.index
                         // going back is always safe; forward only through Next
                         readonly property bool reachable: window.wizard && index <= window.index
-                        hoverEnabled: reachable
-                        focusPolicy: reachable ? Qt.StrongFocus : Qt.NoFocus
-                        opacity: reachable || highlighted ? 1 : 0.6
-                        onClicked: if (reachable) window.go(index)
+                        readonly property bool firstOfGroup: index === 0
+                                || window.pages[index - 1].group !== modelData.group
+                        // after the summary the sidebar only shows where the install is
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        Label {
+                            visible: step.firstOfGroup
+                            Layout.topMargin: step.index === 0 ? 0 : Theme.s3
+                            Layout.leftMargin: Theme.s2
+                            Layout.bottomMargin: 2
+                            text: step.modelData.group.toUpperCase()
+                            font.pointSize: Theme.fsCaption - 1
+                            font.letterSpacing: 1.2
+                            font.bold: true
+                            color: Theme.faint
+                        }
+                        AbstractButton {
+                            id: button
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            hoverEnabled: step.reachable
+                            focusPolicy: step.reachable ? Qt.StrongFocus : Qt.NoFocus
+                            text: step.modelData.title
+                            onClicked: if (step.reachable) window.go(step.index)
+                            background: Rectangle {
+                                radius: Theme.radiusSmall
+                                color: step.current ? Theme.alpha(Theme.accent, 0.20)
+                                       : button.hovered ? Theme.alpha(Theme.text, 0.07) : "transparent"
+                                border.width: button.visualFocus ? 2 : 0
+                                border.color: Theme.accent
+                            }
+                            contentItem: RowLayout {
+                                spacing: Theme.s3
+                                Rectangle {
+                                    Layout.leftMargin: Theme.s2
+                                    implicitWidth: 20
+                                    implicitHeight: 20
+                                    radius: 10
+                                    color: step.current ? Theme.accent
+                                           : step.done ? Theme.alpha(Theme.ok, 0.9) : "transparent"
+                                    border.width: step.current || step.done ? 0 : 1
+                                    border.color: Theme.faint
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: step.done ? "✓" : String(step.index + 1)
+                                        font.pointSize: Theme.fsCaption - 1
+                                        font.bold: step.current || step.done
+                                        color: step.current || step.done ? "#1b1e20" : Theme.faint
+                                    }
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: button.text
+                                    elide: Text.ElideRight
+                                    font.bold: step.current
+                                    color: step.current ? Theme.text : step.reachable ? Theme.text : Theme.faint
+                                }
+                            }
+                        }
                     }
                 }
                 Item { Layout.fillHeight: true }
-                Label {
-                    text: (window.facts.flavor === "offline" ? "Offline" : "Online") + " edition  ·  "
-                          + (installer.online ? "network connected" : "no network")
-                    opacity: 0.7
-                    font.pointSize: 9
-                    Layout.leftMargin: 8
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
+                RowLayout {
+                    Layout.leftMargin: Theme.s2
+                    spacing: Theme.s2
+                    Rectangle {
+                        implicitWidth: 8
+                        implicitHeight: 8
+                        radius: 4
+                        color: installer.online ? Theme.ok : Theme.warning
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: (window.facts.flavor === "offline" ? "Offline" : "Online") + " edition  ·  "
+                              + (installer.online ? "connected" : "no network")
+                        color: Theme.muted
+                        font.pointSize: Theme.fsCaption
+                        wrapMode: Text.WordWrap
+                    }
                 }
             }
         }
-        Rectangle { Layout.fillHeight: true; Layout.preferredWidth: 1; color: palette.mid; opacity: 0.4 }
 
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 0
 
+            // ---- page header
             ColumnLayout {
                 Layout.fillWidth: true
-                Layout.margins: 20
-                Layout.bottomMargin: 8
+                Layout.leftMargin: Theme.s6
+                Layout.rightMargin: Theme.s6
+                Layout.topMargin: Theme.s5
+                Layout.bottomMargin: Theme.s3
                 spacing: 2
+                Label {
+                    visible: window.wizard
+                    text: "STEP " + (window.index + 1) + " OF " + (window.summaryIndex + 1)
+                    font.pointSize: Theme.fsCaption - 1
+                    font.letterSpacing: 1.2
+                    font.bold: true
+                    color: Theme.accent
+                }
                 Label {
                     text: window.pages[window.index].title
                     textFormat: Text.PlainText
-                    font.pointSize: 18
+                    font.pointSize: Theme.fsTitle
                     font.bold: true
                 }
-                Label { text: window.pages[window.index].hint; opacity: 0.75 }
+                Label {
+                    text: window.pages[window.index].hint
+                    color: Theme.muted
+                    font.pointSize: Theme.fsBody
+                }
             }
 
             StackLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.leftMargin: 20
-                Layout.rightMargin: 8
+                Layout.leftMargin: Theme.s6
+                Layout.rightMargin: Theme.s3
                 currentIndex: window.index
                 Repeater {
                     id: pageRepeater
@@ -220,24 +320,46 @@ ApplicationWindow {
                 }
             }
 
-            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: palette.mid; opacity: 0.4 }
+            // ---- footer: what is blocking Next is said right next to the button
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Theme.border
+                visible: window.wizard
+            }
             RowLayout {
                 Layout.fillWidth: true
-                Layout.margins: 12
-                spacing: 12
+                Layout.leftMargin: Theme.s6
+                Layout.rightMargin: Theme.s6
+                Layout.topMargin: Theme.s3
+                Layout.bottomMargin: Theme.s3
+                spacing: Theme.s3
                 visible: window.wizard
 
                 Button {
                     text: "Back"
                     icon.name: "go-previous"
+                    flat: true
                     enabled: window.index > 0
                     onClicked: window.back()
                 }
-                PlainLabel {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: window.blocker
-                    horizontalAlignment: Text.AlignRight
-                    opacity: 0.85
+                    spacing: Theme.s2
+                    Item { Layout.fillWidth: true }
+                    Rectangle {
+                        visible: window.blocker !== ""
+                        implicitWidth: 8
+                        implicitHeight: 8
+                        radius: 4
+                        color: Theme.warning
+                    }
+                    PlainLabel {
+                        Layout.maximumWidth: 520
+                        text: window.blocker
+                        horizontalAlignment: Text.AlignRight
+                        color: Theme.muted
+                    }
                 }
                 // in the footer so it is on screen however long the summary is
                 CheckBox {
@@ -257,6 +379,8 @@ ApplicationWindow {
                     text: "Next"
                     icon.name: "go-next"
                     highlighted: true
+                    implicitWidth: 120
+                    implicitHeight: 38
                     enabled: window.blocker === ""
                     onClicked: window.next()
                 }
@@ -265,6 +389,7 @@ ApplicationWindow {
                     text: "Install now"
                     icon.name: "run-install"
                     highlighted: enabled
+                    implicitHeight: 38
                     enabled: window.blocker === "" && window.confirmed
                     onClicked: window.install()
                 }
