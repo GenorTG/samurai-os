@@ -49,7 +49,7 @@ can be ticked instead or as well.
 | Component | Package | Source |
 |-----------|---------|--------|
 | Steam (native) | `steam` | Arch multilib |
-| Heroic Games Launcher (Epic, GOG, Amazon) | `heroic-games-launcher-bin` | Chaotic-AUR |
+| Heroic Games Launcher (Epic, GOG, Amazon) | `heroic-games-launcher` | CachyOS |
 | Feral GameMode | `gamemode`, `lib32-gamemode` | Arch |
 | MangoHud (+ GOverlay to configure it) | `mangohud`, `lib32-mangohud`, `goverlay` | Arch |
 | gamescope | `gamescope` | Arch |

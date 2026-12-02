@@ -118,7 +118,7 @@ arch_mirror = "auto"
 |-----|------|--------|----------|
 | `enabled` | bool | `false` | master switch; `false` = nothing from this table (the items must then be absent or `false`) |
 | `steam` | bool | `true` | `steam`, 32-bit Mesa/Vulkan drivers (`lib32-nvidia-utils` with NVIDIA), `protontricks` |
-| `heroic` | bool | `true` | `heroic-games-launcher-bin` |
+| `heroic` | bool | `true` | `heroic-games-launcher` |
 | `gamemode` | bool | `true` | `gamemode`, `lib32-gamemode` |
 | `mangohud` | bool | `true` | `mangohud`, `lib32-mangohud`, `goverlay` |
 | `gamescope` | bool | `true` | `gamescope` |

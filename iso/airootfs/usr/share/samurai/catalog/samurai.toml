@@ -220,7 +220,7 @@ note = "python (3.14) from Arch core stays the system python"
 id = "gaming"
 default = true
 packages = [
-  "steam", "heroic-games-launcher-bin", "gamemode", "lib32-gamemode", "mangohud", "lib32-mangohud",
+  "steam", "heroic-games-launcher", "gamemode", "lib32-gamemode", "mangohud", "lib32-mangohud",
   "goverlay", "gamescope", "protontricks", "umu-launcher", "samurai-proton-ge", "proton-cachyos-slr",
   "samurai-wine",
   # proton-cachyos-slr: CachyOS split proton-cachyos into -native/-slr (checked 2026-11-21);

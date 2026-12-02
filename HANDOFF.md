@@ -19,7 +19,15 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   use" after `umount -R` and aborted a finished install. Fixed: retry + `--deferred`, DONE still logged
   (cause of the busy mapping not found: log now records holders/users on the next occurrence). Initramfs
   was built 6x (base, package set, apps transactions + postinstall); pacman's hook is now masked until
-  postinstall's single explicit build. NOT yet run in a VM/ISO.
+  postinstall's explicit build (now 4 builds: base transaction + postinstall; the base transaction must keep
+  the hook, it creates presets + vmlinuz; pacstrap reads hooks from the LIVE system, only chroot
+  transactions honour the target mask).
+- VM proof (2026-12-02, `tests/vm/test_user_defaults.py`, online ISO `build/dev-online-1`, Genor's laptop
+  choices: pl locale/keyboard, encrypted, cachyos+zen, limine, all gaming, py3.11-3.13, docker, 3 AI CLIs,
+  18 apps): install rc 0 + DONE in ~12 min, boots to login, all chosen packages present. The VM test
+  copies the checkout's install scripts over the ISO's; the ISO itself predates the last script fixes
+  (rebuild before publishing). Heroic is now `heroic-games-launcher` (cachyos): `-bin` was silently
+  replaced by it in the apps transaction.
 - Open from that log: user apps run as a second `pacman -Su` after the 956-package set (extra 1.2 GiB
   download, and a `heroic-games-launcher-bin` -> cachyos replace prompt answered by default); folding
   them into the first transaction needs the apps planner in `samurai-profile-plan`. `snapper post

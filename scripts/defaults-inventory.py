@@ -59,7 +59,7 @@ ITEMS = [
      "samurai-settings-system", "done"),
     ("10 Performance", "scx-scheds installed, sched_ext off", "scx-scheds", "samurai-settings-system", "done"),
     ("10 Gaming", "Steam, Heroic, GameMode, MangoHud, GOverlay, gamescope",
-     "steam heroic-games-launcher-bin gamemode lib32-gamemode mangohud lib32-mangohud goverlay gamescope",
+     "steam heroic-games-launcher gamemode lib32-gamemode mangohud lib32-mangohud goverlay gamescope",
      "profile [gaming] (default on)", "done"),
     ("10 Gaming", "GE-Proton system-wide", "samurai-proton-ge", "new [samurai] package, pinned release", "done"),
     ("10 Gaming", "Proton-CachyOS, umu-launcher, protontricks", "proton-cachyos-slr umu-launcher protontricks",

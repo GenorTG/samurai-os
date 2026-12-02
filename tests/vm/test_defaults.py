@@ -33,7 +33,7 @@ pipewire wireplumber pipewire-pulse pipewire-jack realtime-privileges
 noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-liberation
 plasma-meta sddm konsole dolphin kate ark spectacle gwenview okular kcalc partitionmanager kdeconnect haruna elisa
 discover flatpak firefox bluez plasma-firewall firewalld
-steam heroic-games-launcher-bin gamemode lib32-gamemode mangohud lib32-mangohud goverlay gamescope
+steam heroic-games-launcher gamemode lib32-gamemode mangohud lib32-mangohud goverlay gamescope
 proton-cachyos-slr umu-launcher protontricks wine-staging winetricks wine-mono wine-gecko
 lib32-mesa lib32-vulkan-radeon lib32-vulkan-intel
 docker docker-compose docker-buildx uv python tailscale

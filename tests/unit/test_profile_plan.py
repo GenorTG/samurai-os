@@ -60,7 +60,7 @@ def test_untick_individual_gaming_items(planner, catalog):
     profile = default_profile()
     profile["gaming"].update(heroic=False, wine=False)
     got = names(planner.build_plan(profile, catalog))
-    assert "heroic-games-launcher-bin" not in got
+    assert "heroic-games-launcher" not in got
     assert "samurai-wine" not in got and "umu-launcher" not in got
     assert {"steam", "gamescope", "samurai-proton-ge"} <= got
 

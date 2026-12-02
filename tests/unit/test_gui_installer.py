@@ -349,16 +349,16 @@ def test_other_output_becomes_the_current_activity_without_its_time_stamp():
 
 
 # ------------------------------------------------------------------ install script guards
-def test_initramfs_is_built_once_per_kernel_not_once_per_transaction():
-    """2026-12-02 log: pacman's initcpio hook rebuilt every kernel's image in the base, package
-    and app transactions (6 builds). The driver masks the hook; postinstall builds once, unmasks."""
+def test_initramfs_hook_is_masked_after_the_base_install_only():
+    """2026-12-02: the package-set and app transactions rebuilt every initramfs (6 builds). The base
+    transaction must keep the hook (it makes the presets and copies vmlinuz: masking it broke
+    postinstall's explicit build in a VM run); the target mask follows it and postinstall removes it."""
     install = (REPO / "installer" / "samurai-install").read_text()
     post = (REPO / "installer" / "samurai-postinstall").read_text()
     mask = "ln -sf /dev/null /mnt/etc/pacman.d/hooks/90-mkinitcpio-install.hook"
-    assert mask in install and install.index(mask) < install.index('pacstrap -K /mnt')
-    assert install.index(mask) < install.index("pacman --config \"$OFFLINE_CONF\" --sysroot /mnt -Sy")
-    build = post.index('mkinitcpio --preset "$k"')
-    assert build < post.index("rm -f /etc/pacman.d/hooks/90-mkinitcpio-install.hook")
+    assert install.index("pacstrap -K /mnt") < install.index(mask)
+    assert install.index(mask) < install.index("running samurai-postinstall")
+    assert post.index('mkinitcpio --preset "$k"') < post.index("rm -f /etc/pacman.d/hooks/90-mkinitcpio-install.hook")
 
 
 def test_a_busy_encrypted_root_mapping_cannot_fail_a_finished_install():

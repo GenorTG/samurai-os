@@ -588,11 +588,6 @@ install -d -m 755 /mnt/etc/mkinitcpio.conf.d
     fi
 } > /mnt/etc/mkinitcpio.conf.d/10-samurai.conf
 chmod 644 /mnt/etc/mkinitcpio.conf.d/10-samurai.conf
-# Mask pacman's "Updating linux initcpios" hook for the whole install: every transaction
-# (base, packages, apps) otherwise rebuilt every kernel's initramfs (6 builds seen in the
-# 2026-12-02 log). samurai-postinstall builds each image once, fail-closed, and removes the mask.
-install -d -m 755 /mnt/etc/pacman.d/hooks
-ln -sf /dev/null /mnt/etc/pacman.d/hooks/90-mkinitcpio-install.hook
 
 ### LUKS boot wiring (before postinstall: boot entries reference the keyfile) ###
 if [ "$DEVICE_ENCRYPT" -eq 1 ] && [ "$AUTOKEY" -eq 1 ]; then
@@ -767,6 +762,14 @@ if [ "$OFFLINE_OK" -ne 1 ]; then
     set -e
 fi
 [ "$PACSTAT" -eq 0 ] && [ -x /mnt/usr/bin/pacman ] || die "base install failed (exit $PACSTAT)"
+# Mask pacman's "Updating linux initcpios" hook in the target from here on. The base transaction must
+# run it (it also creates the presets and copies each vmlinuz to /boot: masking it there left
+# samurai-postinstall without /etc/mkinitcpio.d/*.preset, 2026-12-02 VM run), but the package-set
+# and app transactions rebuilt every kernel's image again (6 builds in total on the laptop log).
+# samurai-postinstall builds each image once more, fail-closed, and removes the mask. (pacstrap
+# itself reads hooks from the live system, so this file only affects transactions run in the target.)
+install -d -m 755 /mnt/etc/pacman.d/hooks
+ln -sf /dev/null /mnt/etc/pacman.d/hooks/90-mkinitcpio-install.hook
 # The installed system gets its OWN pacman.conf (installer/pacman.conf.target):
 # stock options, unprivileged downloads, CheckSpace; repos core/extra/multilib/
 # cachyos in order. The live conf's archiso workarounds (curl XferCommand) stay

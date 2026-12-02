@@ -149,7 +149,7 @@ def test_stored_choices_of_a_newer_install_are_kept(adopt, planner, plan_catalog
               "gaming": {"enabled": True, "steam": False}, "network": {"tailscale": True}}
     profile, _ = adopt.target_profile(stored, OLD_KDE_INSTALLED, set(), planner, plan_catalog)
     got = planned(planner, plan_catalog, profile)
-    assert {"firefox", "heroic-games-launcher-bin", "tailscale"} <= got and "steam" not in got
+    assert {"firefox", "heroic-games-launcher", "tailscale"} <= got and "steam" not in got
 
 
 def test_a_desktop_that_is_gone_is_not_reinstalled(adopt, planner, plan_catalog):
