@@ -65,6 +65,9 @@ CUDA_TOO_OLD = ("CUDA not installed: it needs an NVIDIA Turing (RTX 20) or newer
                 "older CUDA versions are a manual install")
 # the graphical boot screen (Plymouth + the Samurai theme), only with a desktop
 SPLASH_PACKAGES = ["plymouth", "samurai-branding"]
+# tools of the file systems a disk layout can use ([disk], ADR-0012); btrfs comes with
+# samurai-base
+FILESYSTEM_PACKAGES = {"ext4": ["e2fsprogs"], "xfs": ["xfsprogs"]}
 # browsers whose packages the offline ISO carries
 OFFLINE_BROWSERS = ["firefox"]
 
@@ -252,6 +255,17 @@ def splash_enabled(profile: dict) -> bool:
     never on a system without a desktop, whose text boot already shows progress."""
     desktop = profile.get("packages", {}).get("desktop", "kde")
     return bool(profile.get("boot", {}).get("splash", False)) and desktop != "none"
+
+
+def disk_filesystems(profile: dict) -> list[str]:
+    disk = profile.get("disk", {})
+    used = {disk.get("filesystem", "btrfs")}
+    used |= {p.get("filesystem") for p in disk.get("partitions", [])}
+    # a partition mounted as it is keeps a file system the profile does not name
+    if any(p.get("action") == "keep" and p.get("mount") not in (None, "", "/boot", "swap")
+           for p in disk.get("partitions", [])):
+        used |= set(FILESYSTEM_PACKAGES)
+    return sorted(f for f in used if f in FILESYSTEM_PACKAGES)
 
 
 def features(profile: dict, catalog, nvidia: bool = False, amd: bool = False,

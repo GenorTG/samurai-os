@@ -11,12 +11,15 @@ nothing is installed. Exits non-zero on any QML warning or a blocked summary.
 from __future__ import annotations
 
 import os
+import json
 import pathlib
 import sys
+import tempfile
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 GUI = REPO / "installer" / "gui"
 sys.path.insert(0, str(GUI))
+sys.path.insert(0, str(REPO / "installer" / "disk"))
 sys.dont_write_bytecode = True
 
 from PySide6.QtCore import QEventLoop, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
@@ -24,20 +27,37 @@ from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 from PySide6.QtQuickControls2 import QQuickStyle  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from samurai_disk import inventory  # noqa: E402
 from samurai_installer import engine, system  # noqa: E402
 from samurai_installer.backend import Backend  # noqa: E402
 
-LSBLK = """{"blockdevices": [
- {"name":"vda","path":"/dev/vda","size":42949672960,"type":"disk","model":null,"tran":"virtio",
-  "rm":false,"ro":false,"mountpoints":[null],"children":[
-   {"name":"vda1","size":536870912,"type":"part","fstype":"vfat","label":"EFI","mountpoints":[null]},
-   {"name":"vda2","size":42411753472,"type":"part","fstype":"ntfs","label":"Windows <b>x</b>","mountpoints":[null]}]},
- {"name":"sdb","path":"/dev/sdb","size":15728640000,"type":"disk","model":"USB Flash","tran":"usb",
-  "rm":true,"ro":false,"mountpoints":[null]}]}"""
+def _part(number: int, start_mib: int, size_mib: int, parttype: str, fstype: str,
+          label: str = "") -> dict:
+    return {"name": f"vda{number}", "path": f"/dev/vda{number}", "type": "part",
+            "start": start_mib * 2048, "size": size_mib * 1024 ** 2, "parttype": parttype,
+            "partuuid": f"00000000-0000-4000-8000-{number:012d}", "fstype": fstype or None,
+            "label": label or None, "mountpoints": [None]}
+
+
+# a 200 GiB computer with Windows and free space, and a USB stick
+LSBLK = json.dumps({"blockdevices": [
+    {"name": "vda", "path": "/dev/vda", "size": 200 * 1024 ** 3, "type": "disk", "model": None,
+     "tran": "virtio", "rm": False, "ro": False, "pttype": "gpt", "ptuuid": "t", "log-sec": 512,
+     "mountpoints": [None], "children": [
+         _part(1, 1, 100, inventory.ESP_TYPE, "vfat", "SYSTEM"),
+         _part(2, 101, 16, inventory.MSR_TYPE, ""),
+         _part(3, 117, 100 * 1024, inventory.WINDOWS_DATA_TYPE, "ntfs", "Windows <b>x</b>"),
+         _part(4, 117 + 100 * 1024, 800, inventory.WINDOWS_RECOVERY_TYPE, "ntfs", "Recovery")]},
+    {"name": "sdb", "path": "/dev/sdb", "size": 15728640000, "type": "disk",
+     "model": "USB Flash", "tran": "usb", "rm": True, "ro": False, "mountpoints": [None]}]})
 
 
 def facts(tools: engine.Tools) -> dict:
+    saved = pathlib.Path(tempfile.mkdtemp()) / "lsblk.json"
+    saved.write_text(LSBLK)
     return {
+        "inventory": str(saved),
+        "probe": engine.disk_probe(tools, str(saved)),
         "flavor": os.environ.get("SAMURAI_RENDER_FLAVOR", "offline"), "uefi": True,
         "memory": 7900, "network": "offline",
         "disks": [d.as_dict() for d in system.parse_disks(LSBLK)],
@@ -97,8 +117,24 @@ def main() -> int:
         go(index)
         if name == "disk":
             shot("03-disk-empty")
-            set_choice(backend, "disk", "/dev/vda")
+            backend.selectDisk("/dev/vda")
             backend.setPassphrase("correct horse", "correct horse")
+            shot("03-disk-erase")
+            scroll_shots(window, shot, "03-disk-erase")
+            set_choice(backend, "layout", "alongside")
+            shot("03-disk-alongside")
+            scroll_shots(window, shot, "03-disk-alongside")
+            set_choice(backend, "layout", "manual")
+            backend.addPartition(2, "fat32", "/boot")
+            backend.addPartition(0, "btrfs", "/")
+            backend.setPartitionAction("00000000-0000-4000-8000-000000000004", "delete")
+            shot("03-disk-manual")
+            scroll_shots(window, shot, "03-disk-manual")
+            problem = backend.pageError("disk")
+            if problem:
+                raise SystemExit(f"manual layout blocked: {problem}")
+            backend.resetPartitions()
+            set_choice(backend, "layout", "alongside")
         if name == "user":
             shot("04-user-empty")
             set_choice(backend, "username", "alex")
@@ -125,6 +161,7 @@ def main() -> int:
                 raise SystemExit(f"ticking an app scrolled the list to {view.property('contentY')}")
             backend.toggle("apps", "vlc", False)
             view.setProperty("contentY", 0.0)
+    scroll_shots(window, shot, "13-summary")
     blocker = window.property("blocker")
     window.setProperty("confirmed", True)
     shot("13-summary-confirmed")
@@ -162,6 +199,31 @@ def find_item(item, name: str):
         if found is not None:
             return found
     return None
+
+
+def scroll_shots(window, shot, name: str, steps: int = 4) -> None:
+    """Pictures further down the visible page (its ScrollView's flickable)."""
+    pages: list = []
+
+    def walk(item) -> None:
+        if (item.isVisible() and item.metaObject().className().startswith("QQuickFlickable")
+                and item.property("contentHeight") > item.height() + 20):
+            pages.append(item)
+        for child in item.childItems():
+            walk(child)
+
+    walk(window.contentItem())
+    if not pages:
+        return
+    flick = max(pages, key=lambda item: item.width())
+    height, total = flick.height(), flick.property("contentHeight")
+    for step in range(1, steps + 1):
+        position = min(step * (height - 40), total - height)
+        flick.setProperty("contentY", position)
+        shot(f"{name}-scroll{step}")
+        if position >= total - height:
+            break
+    flick.setProperty("contentY", 0)
 
 
 def set_choice(backend: Backend, key: str, value: object) -> None:

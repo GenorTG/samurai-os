@@ -78,6 +78,8 @@ class VM:
         self.bios = bios             # legacy BIOS firmware (SeaBIOS) instead of UEFI
         self.display = display             # preferred guest resolution for graphical runs
         self.extra_args: list[str] = []   # further QEMU arguments (e.g. a hot-added device)
+        # keep the firmware variables of the last start (boot entries, HibernateLocation)
+        self.keep_vars = False
         # Secure Boot firmware (SMM) with a variable store that persists across VM objects:
         # created empty (setup mode) when the file does not exist yet
         self.secure_vars = secure_vars
@@ -107,7 +109,8 @@ class VM:
     def start(self) -> None:
         code, vars_rw, machine = self.code, self.vars_rw, "q35,accel=kvm"
         if self.secure_vars is None:
-            subprocess.run(["cp", self.vars, vars_rw], check=True)
+            if not (self.keep_vars and os.path.exists(vars_rw)):
+                subprocess.run(["cp", self.vars, vars_rw], check=True)
         else:
             code, vars_rw = SECBOOT_CODE, self.secure_vars
             machine += ",smm=on"

@@ -14,7 +14,7 @@ PageBody {
         for (let i = 0; i < cards.count; i++) {
             const card = cards.itemAt(i)
             if (card && card.modelData.blocked === "") {
-                card.forceActiveFocus(Qt.TabFocusReason)
+                card.focusChoice()
                 return
             }
         }
@@ -22,98 +22,56 @@ PageBody {
 
     RowLayout {
         Layout.fillWidth: true
-        PlainLabel {
-            Layout.fillWidth: true
-            text: "Pick the disk to erase and install on."
-            font.pointSize: Theme.fsBody + 0.5
-        }
-        Button { text: "Rescan"; icon.name: "view-refresh"; flat: true; onClicked: installer.refreshDisks() }
+        PlainLabel { Layout.fillWidth: true; text: "Pick the disk to install on." }
+        Button { text: "Rescan"; icon.name: "view-refresh"; onClicked: installer.refreshDisks() }
     }
 
     Repeater {
         id: cards
         model: installer.disks
-        delegate: AbstractButton {
+        delegate: Frame {
             id: card
             required property var modelData
             readonly property bool selected: installer.choices.disk === modelData.path
             Layout.fillWidth: true
-            implicitHeight: body.implicitHeight + 2 * Theme.s3
-            enabled: modelData.blocked === ""
-            hoverEnabled: true
-            focusPolicy: Qt.StrongFocus
-            onClicked: installer.choices.disk = modelData.path
+            function focusChoice() { radio.forceActiveFocus(Qt.TabFocusReason) }
             background: Rectangle {
-                radius: Theme.radius
-                color: card.selected ? Theme.alpha(Theme.danger, 0.12)
-                       : card.hovered && card.enabled ? Theme.surfaceHover : Theme.surface
-                border.width: card.visualFocus || card.selected ? 2 : 1
-                border.color: card.selected ? Theme.danger : card.visualFocus ? Theme.accent : Theme.border
-                opacity: card.enabled ? 1 : 0.55
+                radius: 6
+                color: card.selected ? Qt.rgba(0.85, 0.27, 0.33, 0.12) : "transparent"
+                border.color: card.selected ? "#da4453" : palette.mid
+                border.width: card.selected ? 2 : 1
             }
-            contentItem: RowLayout {
-                id: body
-                spacing: Theme.s3
-                opacity: card.enabled ? 1 : 0.55
-                Rectangle {
-                    Layout.alignment: Qt.AlignTop
-                    Layout.leftMargin: Theme.s3
-                    Layout.topMargin: 2
-                    implicitWidth: 20
-                    implicitHeight: 20
-                    radius: 10
-                    color: "transparent"
-                    border.width: 2
-                    border.color: card.selected ? Theme.danger : Theme.faint
-                    Rectangle {
-                        visible: card.selected
-                        anchors.centerIn: parent
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: Theme.danger
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 2
+                RadioButton {
+                    id: radio
+                    autoExclusive: false
+                    enabled: card.modelData.blocked === ""
+                    checked: card.selected
+                    text: card.modelData.path + "   —   " + card.modelData.size + "   —   "
+                          + card.modelData.model + (card.modelData.removable ? "  (removable)" : "")
+                    onClicked: {
+                        if (!card.selected)
+                            installer.selectDisk(card.modelData.path)
+                        checked = Qt.binding(() => card.selected)
                     }
                 }
-                ColumnLayout {
+                PlainLabel {
                     Layout.fillWidth: true
-                    Layout.rightMargin: Theme.s3
-                    spacing: 2
-                    RowLayout {
-                        spacing: Theme.s3
-                        PlainLabel {
-                            text: card.modelData.size
-                            font.bold: true
-                            font.pointSize: Theme.fsSection + 1
-                        }
-                        PlainLabel {
-                            Layout.fillWidth: true
-                            text: card.modelData.model + (card.modelData.removable ? "  ·  removable" : "")
-                            elide: Text.ElideRight
-                            maximumLineCount: 1
-                        }
-                        PlainLabel {
-                            text: card.modelData.path
-                            color: Theme.muted
-                            font.family: "monospace"
-                            font.pointSize: Theme.fsCaption
-                        }
-                    }
-                    PlainLabel {
-                        Layout.fillWidth: true
-                        text: card.modelData.partitions.length > 0
-                              ? "On it now:\n" + card.modelData.partitions.join("\n")
-                              : "No partitions or file systems found."
-                        color: Theme.muted
-                        font.pointSize: Theme.fsCaption + 0.5
-                    }
-                    PlainLabel {
-                        Layout.fillWidth: true
-                        visible: text !== ""
-                        text: card.modelData.blocked !== "" ? card.modelData.blocked
-                              : card.modelData.small ? "Smaller than the recommended 40 GiB." : ""
-                        color: Theme.warning
-                        font.pointSize: Theme.fsCaption + 0.5
-                    }
+                    Layout.leftMargin: 30
+                    text: card.modelData.partitions.length > 0
+                          ? "On it now:\n" + card.modelData.partitions.join("\n")
+                          : "No partitions or file systems found."
+                    opacity: 0.8
+                }
+                PlainLabel {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 30
+                    visible: text !== ""
+                    text: card.modelData.blocked !== "" ? card.modelData.blocked
+                          : card.modelData.small ? "Smaller than the recommended 40 GiB." : ""
+                    color: "#f67400"
                 }
             }
         }
@@ -124,58 +82,103 @@ PageBody {
         title: "No disks found"
         text: "Attach a disk, then press Rescan."
     }
-    Notice {
-        visible: page.chosen !== null
-        kind: "danger"
-        title: page.chosen ? "Everything on " + page.chosen.path + " (" + page.chosen.size + ", "
-                             + page.chosen.model + ") will be permanently erased." : ""
-        text: "New layout: a 2 GiB boot (EFI) partition and one "
-              + (installer.choices.encryption ? "encrypted " : "")
-              + "btrfs partition with separate subvolumes for snapshots. "
-              + "Nothing is written until you confirm on the Summary page."
-    }
 
     Heading { text: "Encryption" }
-    Choice {
-        label: "Encrypt the system (LUKS2)"
-        badge: "Recommended"
-        text: "Protects your files if the computer is lost or stolen. You type the passphrase at every start."
+    CheckBox {
+        text: "Encrypt the system (LUKS2, recommended)"
         checked: installer.choices.encryption
-        onPicked: on => installer.choices.encryption = on
+        onClicked: {
+            installer.choices.encryption = checked
+            checked = Qt.binding(() => installer.choices.encryption)
+        }
     }
-    Card {
+    GridLayout {
+        columns: 2
+        columnSpacing: 12
         visible: installer.choices.encryption
-        spacing: Theme.s2
-        PlainLabel { text: "Passphrase"; font.bold: true }
+        Label { text: "Passphrase" }
         TextField {
             id: pass
-            Layout.fillWidth: true
+            Layout.preferredWidth: 360
             echoMode: reveal.checked ? TextInput.Normal : TextInput.Password
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             placeholderText: "At least 8 characters"
             onTextChanged: installer.setPassphrase(text, repeat.text)
         }
-        PlainLabel { text: "Repeat it"; font.bold: true }
+        Label { text: "Again" }
         TextField {
             id: repeat
-            Layout.fillWidth: true
+            Layout.preferredWidth: 360
             echoMode: pass.echoMode
             inputMethodHints: pass.inputMethodHints
             onTextChanged: installer.setPassphrase(pass.text, text)
         }
+        Item { width: 1 }
         CheckBox { id: reveal; text: "Show passphrase" }
-        PlainLabel {
-            Layout.fillWidth: true
-            color: Theme.muted
-            font.pointSize: Theme.fsCaption + 0.5
-            text: "It is typed with the “" + installer.choices.keyboard + "” keyboard layout. "
-                  + "If you lose it, your data cannot be recovered."
-        }
+    }
+    Notice {
+        visible: installer.choices.encryption
+        kind: "warning"
+        text: "You type this passphrase at every start, with the “" + installer.choices.keyboard
+              + "” keyboard layout. If you lose it, your data cannot be recovered."
     }
     Notice {
         visible: !installer.choices.encryption
         kind: "warning"
         text: "Without encryption anyone with physical access to the disk can read your files."
     }
-    Item { Layout.preferredHeight: Theme.s4 }
+
+    Heading { text: "How to install"; visible: page.chosen !== null }
+    Repeater {
+        model: page.chosen !== null ? window.options.diskModes : []
+        delegate: Choice {
+            required property var modelData
+            exclusive: true
+            label: modelData.name
+            text: modelData.text
+            checked: installer.choices.layout === modelData.id
+            onPicked: installer.choices.layout = modelData.id
+        }
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: page.chosen !== null && installer.choices.layout === "alongside"
+        visible: active
+        sourceComponent: AlongsideOptions {}
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: page.chosen !== null && installer.choices.layout === "manual"
+        visible: active
+        sourceComponent: ManualEditor {}
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: page.chosen !== null
+        visible: active
+        sourceComponent: GuidedOptions {}
+    }
+
+    LayoutBar {
+        visible: page.chosen !== null
+        title: "Now"
+        states: false
+        segments: installer.plan.before ?? installer.disk.layout ?? []
+    }
+    LayoutBar {
+        visible: page.chosen !== null && (installer.plan.layout ?? []).length > 0
+        title: "After the install"
+        segments: installer.plan.layout ?? []
+    }
+    DiskPlan {
+        visible: page.chosen !== null
+        plan: installer.plan
+    }
+    PlainLabel {
+        Layout.fillWidth: true
+        visible: page.chosen !== null
+        text: "Nothing is written until you confirm on the Summary page."
+        font.bold: true
+    }
+    Item { Layout.preferredHeight: 8 }
 }

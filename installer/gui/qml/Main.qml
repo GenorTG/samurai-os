@@ -379,7 +379,10 @@ ApplicationWindow {
                     visible: window.pageId === "summary"
                     enabled: window.blocker === ""
                     font.bold: true
-                    text: "Erase all data on " + (installer.choices.disk || "the disk")
+                    text: {
+                        installer.revision
+                        return installer.confirmText
+                    }
                     checked: window.confirmed
                     onClicked: {
                         window.confirmed = checked

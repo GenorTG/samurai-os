@@ -18,7 +18,7 @@ class Stage:
 STAGES: tuple[Stage, ...] = (
     Stage("samurai-install starting", "Checking the profile and the disk", 1),
     Stage("partitioning ", "Partitioning the disk", 3),
-    Stage("creating btrfs", "Creating the encrypted file system", 6),
+    Stage("creating file systems", "Creating the file systems", 6),
     Stage("installing base system", "Installing the base system", 9),
     Stage("fstab written", "Writing the file system table", 38),
     Stage("running samurai-postinstall", "Configuring the new system", 40),

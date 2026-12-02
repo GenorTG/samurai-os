@@ -26,11 +26,12 @@ timezone = "Europe/Warsaw"
 locale = "en_US.UTF-8"
 keyboard = "us"
 
-[disk]                      # page 3
+[disk]                      # page 3, see "[disk]" below
 device = "/dev/nvme0n1"
 layout = "erase"
 filesystem = "btrfs"
 encryption = true
+swap = "zram"
 auto_unlock_keyfile = false # VM tests only
 
 [boot]                      # pages 5, 5a
@@ -93,6 +94,67 @@ cachyos = true
 chaotic_aur = true
 arch_mirror = "auto"
 ```
+
+## `[disk]` (page 3, ADR-0012)
+The validator and the planner share one reader (`installer/disk/samurai_disk/request.py`). A key a
+layout does not use is an error. Check a layout without writing anything:
+`samurai-disk preview profile.toml`; list disks, UUIDs and fingerprints: `samurai-disk probe`.
+
+| Key | Layouts | Absent | Values |
+|-----|---------|--------|--------|
+| `device` | all | required | the target disk (partitions are created, deleted and resized only here) |
+| `layout` | all | `"erase"` | `"erase"`, `"alongside"`, `"manual"` |
+| `table` | all | required for alongside and manual | fingerprint of the disk as reviewed (`samurai-disk probe`); a different disk state is refused. Optional for erase (the graphical and terminal installers write it) |
+| `encryption` | all | `true` | LUKS2 root; also the swap partition |
+| `swap` | all | `"zram"` | `"zram"`, `"partition"`, `"file"`, `"none"` (also turns zram off) |
+| `swap_size_gib` | all | required for `file`, and for `partition` in erase/alongside | 1-256. Manual: the swap partition's own size counts |
+| `hibernate` | all | `false` | needs `partition` or `file` |
+| `filesystem` | erase, alongside | `"btrfs"` | root: `"btrfs"`, `"ext4"`, `"xfs"` (not btrfs = no snapshots or rollback) |
+| `esp` | alongside | `"new"` | `"new"` (2 GiB) or the PARTUUID of an EFI partition to share (>= 1 GiB, >= 768 MiB free, Limine or GRUB) |
+| `size_gib` | alongside | `0` | space for Samurai OS; 0 = the whole free area |
+| `start_mib` | alongside | `0` | start of the free area to use; 0 = the largest |
+| `shrink`, `shrink_to_gib` | alongside | none | PARTUUID of an ext4/NTFS partition to shrink first, and its new size |
+| `partitions` | manual | required | `[[disk.partitions]]` entries; unnamed partitions are never touched |
+
+`[[disk.partitions]]`:
+
+| `action` | Other keys | Meaning |
+|----------|------------|---------|
+| `"keep"` | `partuuid`, `mount` | use without formatting (never `/`) |
+| `"format"` | `partuuid`, `filesystem`, `mount`, `encrypt` | new file system |
+| `"delete"` | `partuuid` | remove the entry (target disk only) |
+| `"resize"` | `partuuid`, `size_mib`, `mount` | ext4/NTFS, the end moves, the start never (target disk only) |
+| `"create"` | `filesystem`, `size_mib` (0 = rest), `start_mib`, `mount`, `encrypt` | new partition on the target disk |
+
+`filesystem`: `btrfs`, `ext4`, `xfs`, `fat32`, `swap`, `unformatted` (create only). `mount`: `/`,
+`/boot` (FAT32 EFI partition), `swap`, `/home`, `/opt`, `/srv`, `/data`, `/mnt/<name>`,
+`/var/cache`, `/var/log`, `/var/lib/docker`, `/var/lib/libvirt/images`. `/` and `/boot` are
+required; `/` is always formatted; a kept `/boot` is a shared boot partition. With
+`encryption = true` the root and swap entries need `encrypt = true`.
+
+```toml
+[disk]
+device = "/dev/nvme0n1"
+layout = "manual"
+table = "0123456789abcdef0123456789abcdef"
+encryption = true
+swap = "zram"
+
+[[disk.partitions]]
+action = "keep"
+partuuid = "5b1c0f0e-7a2d-4a51-9d1e-1c2b3a4d5e6f"
+mount = "/boot"
+
+[[disk.partitions]]
+action = "create"
+mount = "/"
+filesystem = "btrfs"
+size_mib = 0
+encrypt = true
+```
+
+A saved profile that is loaded in the graphical installer keeps the layout type and the general
+choices, never a device, a partition or a fingerprint.
 
 ## New keys (this version)
 
@@ -182,6 +244,7 @@ is **deferred**: the install succeeds and writes the exact command to
  "notes": [],
  "apps": ["vesktop"]}
 ```
+Disk layouts that use ext4 or xfs add `e2fsprogs` / `xfsprogs` (group `disk`).
 Options: `--offline`, `--nvidia`, `--cuda-gpu`, `--amd` (GPU-dependent packages), `--catalog DIR`.
 `--list browsers|ai-cli` prints the selectable catalog ids with names;
 `--app-owners` prints the apps an installer must not offer again (`owned`, `included`,

@@ -141,6 +141,11 @@ v=$(env_get SAMURAI_AUTOKEY); [ -n "$v" ] && AUTOKEY=$v
 UPWHASH=$(env_get SAMURAI_PWHASH)
 unset v
 NVIDIA=$(env_get SAMURAI_NVIDIA)
+# the disk layout, measured by samurai-disk (ADR-0012); absent on a manual re-run
+ROOT_FSTYPE=$(env_get SAMURAI_ROOT_FSTYPE); ROOT_FSTYPE=${ROOT_FSTYPE:-$(findmnt -no FSTYPE / 2>/dev/null || echo btrfs)}
+ESP_SHARED=$(env_get SAMURAI_ESP_SHARED); ESP_SHARED=${ESP_SHARED:-0}
+WINDOWS_ESP=$(env_get SAMURAI_WINDOWS_ESP)
+RESUME_LUKS_UUID=$(env_get SAMURAI_RESUME_LUKS_UUID)
 
 ### identity ###
 log "identity: hostname=$HOSTNAME tz=$TZ locale=$LOCALE keymap=$KB"
@@ -436,7 +441,19 @@ fi
 
 ### users ###
 if ! id -u -- "$UNAME" >/dev/null 2>&1; then
-    useradd -m -G wheel -s "/bin/$USHELL" -- "$UNAME"
+    # a kept /home (ADR-0012): an existing folder of this name keeps its owner's id, so
+    # the files stay the user's own
+    UID_ARGS=()
+    if [ -d "/home/$UNAME" ] && [ ! -L "/home/$UNAME" ]; then
+        owner=$(stat -c %u "/home/$UNAME")
+        if [ "$owner" -ge 1000 ] && [ "$owner" -lt 60000 ] && ! getent passwd "$owner" >/dev/null; then
+            UID_ARGS=(-u "$owner")
+            log "user: /home/$UNAME exists, reusing its user id $owner"
+        else
+            log "WARNING: /home/$UNAME exists and is owned by user id $owner: check its ownership after the install"
+        fi
+    fi
+    useradd -m -G wheel -s "/bin/$USHELL" "${UID_ARGS[@]}" -- "$UNAME"
     if [ -n "$UPWHASH" ]; then
         # crypt hash from the profile (unattended installs): fed to chpasswd -e
         # on stdin — never on a command line (visible in /proc/*/cmdline)
@@ -535,9 +552,14 @@ log "disk facts: root=$ROOT_UUID esp=$ESP_UUID luks=${LUKS_UUID:-none} encrypt=$
 # hardware the last console= would make /dev/console a non-existent port and
 # hide every boot message.
 kernel_cmdline() {
-    local opts="root=UUID=$ROOT_UUID rw rootflags=subvol=@"
+    local opts="root=UUID=$ROOT_UUID rw"
+    [ "$ROOT_FSTYPE" != btrfs ] || opts="$opts rootflags=subvol=@"
     if [ "$ENCRYPT" -eq 1 ]; then
         opts="$opts rd.luks.uuid=$LUKS_UUID rd.luks.options=$LUKS_UUID=discard"
+        # the encrypted swap a hibernation image is read from: opened by the initramfs too
+        # (the same passphrase, asked once)
+        [ -z "$RESUME_LUKS_UUID" ] \
+            || opts="$opts rd.luks.uuid=$RESUME_LUKS_UUID rd.luks.options=$RESUME_LUKS_UUID=discard"
         if [ "$AUTOKEY" -eq 1 ]; then
             # keyfile is EMBEDDED in the initramfs (mkinitcpio FILES=()) — no
             # keydev mount needed during unlock
@@ -573,13 +595,24 @@ log "kernel cmdline: $KOPTS_SPLASH"
 # no /etc/crypttab: the initramfs unlock (rd.luks.uuid + embedded keyfile)
 # names the mapper luks-<uuid> and the fstab addresses everything by UUID —
 # a crypttab re-open of the same device just produces a failed unit.
+# A shared boot partition (ADR-0012): only our own paths, never EFI/BOOT/, which may be
+# another system's way to start.
+if [ "$ESP_SHARED" = 1 ]; then
+    case "$BLDR" in
+        limine|grub) ;;
+        *) fatal "$BLDR cannot share an existing boot partition" 14 ;;
+    esac
+    log "bootloader: the boot partition is shared with another system"
+fi
 case "$BLDR" in
 limine)
     log "bootloader: Limine (ADR-0003)"
     # UEFI install via the firmware fallback path; the config lives next to
     # the binary. boot(): inside the config refers to the ESP.
-    install -d /boot/EFI/BOOT /boot/limine
-    install -m644 /usr/share/limine/BOOTX64.EFI /boot/EFI/BOOT/BOOTX64.EFI
+    LIMINE_EFI=/boot/EFI/BOOT/BOOTX64.EFI
+    [ "$ESP_SHARED" != 1 ] || LIMINE_EFI=/boot/EFI/samurai/limine_x64.efi
+    install -d /boot/limine
+    install -D -m644 /usr/share/limine/BOOTX64.EFI "$LIMINE_EFI"
     {
         printf 'timeout: 3\n\n'
         printf '# Samurai OS boot entries (managed by samurai; snapshot\n'
@@ -601,6 +634,11 @@ limine)
             printf '    module_path: boot():/initramfs-%s-fallback.img\n' "$k"
             printf '\n'
         done
+        # Windows after our entries (Limine boots the first one)
+        if [ -n "$WINDOWS_ESP" ]; then
+            printf '/Windows\n    protocol: efi_chainload\n'
+            printf '    path: guid(%s):/EFI/Microsoft/Boot/bootmgfw.efi\n\n' "$WINDOWS_ESP"
+        fi
     } > /boot/limine/limine.conf
     log "limine.conf: $(tr '\n' ' ' < /boot/limine/limine.conf)"
     ;;
@@ -615,6 +653,11 @@ grub)
             || fatal "boot splash: GRUB_CMDLINE_LINUX_DEFAULT not set" 14
     fi
     sed -i 's|^GRUB_TIMEOUT=.*|GRUB_TIMEOUT=3|' /etc/default/grub
+    if [ -n "$WINDOWS_ESP" ]; then
+        # os-prober (off by default in GRUB) adds the Windows entry
+        sed -i '/^#\?GRUB_DISABLE_OS_PROBER=/d' /etc/default/grub
+        printf 'GRUB_DISABLE_OS_PROBER=false\n' >> /etc/default/grub
+    fi
     grub-install --target=x86_64-efi --efi-directory=/boot \
         --bootloader-id=SamuraiOS --recheck 2>&1 || fatal "grub-install failed" 14
     grub-mkconfig -o /boot/grub/grub.cfg 2>&1 | tail -3
@@ -685,6 +728,20 @@ fi
 enable_unit systemd-timesyncd.service
 
 ### snapshots (spec 06): snapper + snap-pac + maintenance timers ###
+if [ "$ROOT_FSTYPE" != btrfs ]; then
+    # ADR-0012: stated by the installer when the file system was chosen
+    log "snapshots: snapper root config skipped, the root file system is $ROOT_FSTYPE (no snapshots, no rollback)"
+    # samurai update, samurai snap and samurai health read this: the choice was stated
+    # to the user at install time, so an update does not stop for the missing snapshot
+    install -d -m 755 /etc/samurai
+    printf 'root file system: %s (no btrfs snapshots)\n' "$ROOT_FSTYPE" > /etc/samurai/no-snapshots
+    chmod 644 /etc/samurai/no-snapshots
+    cat > /etc/snap-pac.ini <<'EOF'
+# Samurai OS: the root file system is not btrfs, so there are no snapshots
+[root]
+snapshot = False
+EOF
+else
 log "snapshots: snapper root config + snap-pac"
 # @snapshots is pre-mounted at /.snapshots by the driver (spec 06 layout: it
 # must survive root-subvol replacement).
@@ -759,10 +816,11 @@ important_packages = ["linux", "linux-lts", "linux-zen", "linux-cachyos", "linux
 important_commands = ["pacman -Syu", "pacman -Syyu"]
 EOF
 enable_unit snapper-cleanup.timer
-enable_unit fstrim.timer
-# spec 06: monthly btrfs scrub of the root filesystem (`-` is systemd's escaped path for /);
-# `samurai health` (storage.btrfs-timers) reports and repairs it when it is off
 enable_unit 'btrfs-scrub@-.timer'
+fi
+# spec 06: weekly trim on every file system; the monthly btrfs scrub is enabled above
+# (`samurai health` storage.btrfs-timers reports and repairs it when it is off)
+enable_unit fstrim.timer
 # pacman cache hygiene (pacman-contrib also provides checkupdates for the notifier)
 enable_unit paccache.timer
 ### fingerprint + install info ###

@@ -68,7 +68,7 @@ The app lists come from `catalog/`:
 |---|------|----------|-------|
 | 1 | Welcome | mode **Guided**; Expert (every option visible); Load profile | requirements: UEFI, 4 GiB RAM (8 with KDE + gaming), 40 GiB disk, AC power |
 | 2 | Language & region | geo-IP suggestion when online | locale, timezone, keyboard |
-| 3 | Disk | erase disk; **encryption on**; btrfs layout from spec 06 | alongside another OS (dual boot), replace partition, manual |
+| 3 | Disk | no mode pre-applied to data: pick the disk, then **erase** (default), **alongside** or **manual**; **encryption on**; btrfs layout from spec 06 | see "Disk options" below (ADR-0012) |
 | 4 | User | user in `wheel`; login shell **fish** (bash and zsh offered; bash always installed); hostname | root locked |
 | 5 | Kernels | **linux-cachyos** (default boot) + **linux-zen** | also `linux`, `linux-lts`, `linux-cachyos-lts` (spec 10) |
 | 5a | Bootloader | **Limine** (ADR-0003; snapshot boot + clean Secure Boot) | alternatives: **GRUB**, **systemd-boot**, **rEFInd**; same kernel cmdline contract; Secure Boot story best on Limine/systemd-boot, GRUB ships with Secure Boot off (sbctl follow-up) |
@@ -91,10 +91,41 @@ desktop `flatpak`, `nvtop`; with KDE `discover`, `elisa`) show there as included
 unavailable next to Docker (its `docker` command conflicts). The table lives in
 `samurai-profile-plan` (`--app-owners`), used by both installers.
 
+## Disk options (page 3, ADR-0012)
+Both front-ends write `[disk]` (docs/plans/profile-schema.md). `samurai-disk` plans it, shows the
+exact operations and applies them; the engine plans again as root before the first write.
+
+| Mode | Choices | What is changed |
+|------|---------|-----------------|
+| **Erase** | root filesystem (btrfs, ext4, xfs), encryption, swap (zram, partition, file, none), swap size, hibernation | the whole disk: new GPT, 2 GiB ESP, root, optional swap partition |
+| **Alongside** | free region, size to use, optional shrink of one ext4/NTFS partition, new or reused ESP, plus the erase choices | only new partitions in free space (and the one shrunk partition) |
+| **Manual** | per partition: keep, format, delete, resize, create; mount point; filesystem; size; encrypt; unformatted partitions | exactly the listed partitions |
+
+Safety contract (each line is tested):
+1. Nothing is written before the whole plan passed the root-side checks and the passphrase is read.
+2. `alongside` and `manual` carry the fingerprint of the reviewed disk; a changed disk is refused.
+3. Partitions the profile does not name keep their table entry and bytes.
+4. The live medium and disks or partitions in use (mounted, swap, open LUKS/LVM/RAID) are refused.
+5. The summary lists every delete, format and resize with device, size, filesystem and label, and
+   what stays; Install needs an explicit confirmation.
+6. The old partition table is saved before the first change.
+7. A reused ESP: only Samurai's own paths are written, `EFI/BOOT/` never, other systems' boot
+   files never.
+
+Features a choice switches off are printed under the plan (ADR-0012 table).
+
+Not offered: LVM, software RAID, moving a partition, shrinking btrfs/xfs, BitLocker volumes, mounting
+an existing LUKS container, XBOOTLDR, legacy BIOS.
+
+Delivery slices (each testable on its own):
+1. planner, schema, validator; 2. executor and engine; 3. boot changes (shared ESP, NVRAM entry,
+Windows entry, swap/hibernation, non-btrfs); 4. terminal and graphical pages; 5. installed-system
+tools (update, health, rescue, Secure Boot); 6. VM tests.
+
 ## `samurai-postinstall` (applies the profile)
 Runs in the target chroot, idempotent, every step logged to `/var/log/samurai/install.log`:
-1. Partition, encrypt, create subvolumes, install the packages (`samurai-install`), generate fstab,
-   locale, users.
+1. `samurai-disk` partitions, encrypts, formats and mounts (ADR-0012); `samurai-install` installs the
+   packages and generates fstab; then locale, users.
 2. Remove live-only packages.
 3. Repos and keyrings: `[samurai]`, `[cachyos]`, `[chaotic-aur]` with their keyrings (spec 02).
 4. Kernels and headers.
@@ -110,7 +141,7 @@ Runs in the target chroot, idempotent, every step logged to `/var/log/samurai/in
    bootloader install — **Limine + `limine-snapper-sync`** by default, or the profile's
    `[boot].bootloader` choice (GRUB / systemd-boot / rEFInd; ADR-0003) — kernel command line via
    `samurai boot` (same `rd.luks.uuid` / keyfile contract for every bootloader).
-10. Snapper, snap-pac, btrfs timers (spec 06); security baseline (spec 09).
+10. Snapper, snap-pac, btrfs timers (spec 06; btrfs root only); security baseline (spec 09).
 11. Write `hw-fingerprint`, `install-info.json`, `install-profile.toml`; first snapshot `install-complete`.
 
 ## First boot

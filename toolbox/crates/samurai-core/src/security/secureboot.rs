@@ -22,6 +22,9 @@ use crate::health::{json_escape, system::System};
 pub const STATE: &str = "/etc/samurai/secureboot.conf";
 pub const CMDLINE: &str = "/etc/kernel/cmdline";
 pub const ESP_DIR: &str = "/boot/EFI/Linux";
+/// Written by the installer when the boot partition belongs to another system too (ADR-0012).
+/// Setup replaces `EFI/BOOT/BOOTX64.EFI`, which may then be that system's way to start.
+const SHARED_ESP_MARKER: &str = "/boot/EFI/samurai/install-owner";
 pub const LAST_GOOD: &str = "samurai-lkg.efi";
 /// Appended to every signed command line. systemd-stub hands credential files from the ESP to
 /// systemd, and without a TPM an unauthenticated one is accepted: it can write any file as root.
@@ -738,6 +741,10 @@ pub fn plan(sys: &dyn System) -> Result<Plan, String> {
     need_root(sys)?;
     if !sys.exists("/sys/firmware/efi") {
         return Err("not booted with UEFI".into());
+    }
+    // before asking for firmware changes: this one cannot be fixed in the firmware
+    if sys.exists(SHARED_ESP_MARKER) {
+        return Err("the boot partition is shared with another system (chosen at install time): setup would replace its default boot file (EFI/BOOT/BOOTX64.EFI). Secure Boot needs a boot partition of its own.".into());
     }
     if efi_flag(sys, SETUPMODE_VAR) != Some(true) {
         return Err("the firmware is not in setup mode. In the firmware setup choose \"delete / reset Secure Boot keys\" (or \"setup mode\"), keep Secure Boot as it is, boot this system again and re-run. Windows with BitLocker asks for its recovery key after key changes: have it ready.".into());

@@ -242,6 +242,9 @@ confirm() {   # $1 question; yes when --noconfirm; no when not interactive
     case "$answer" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
 }
 
+# written by the installer when the root file system cannot be snapshotted
+NO_SNAPSHOT_MARKER=/etc/samurai/no-snapshots
+
 root_subvol() {   # the btrfs subvolume mounted at /, e.g. /@ (empty when not btrfs)
     findmnt -n -o OPTIONS / 2>/dev/null | tr ',' '\n' | sed -n 's/^subvol=//p' | head -1 || true
 }
@@ -570,6 +573,10 @@ STAGE=snapshot
 log "stage 5: snapshot"
 if [ "$NO_SNAPSHOT" -eq 1 ]; then
     warn "snapshot: skipped (--no-snapshot) — no rollback point for this update"
+elif [ -f "$NO_SNAPSHOT_MARKER" ] && [ "$(findmnt -n -o FSTYPE / 2>/dev/null)" != btrfs ]; then
+    # chosen at install time (ADR-0012): ext4 and xfs roots have no snapshots
+    warn "snapshot: none possible, the root file system is not btrfs — no rollback point for this update"
+    NO_SNAPSHOT=1
 else
     command -v snapper >/dev/null 2>&1 \
         || die "$EXIT_REFUSED" "snapper is not installed — no rollback point; pass --no-snapshot to update anyway"

@@ -5,6 +5,8 @@
 # and call this (GUI wrapper comes at M5/M7).
 #
 # Usage: samurai-install [--profile FILE] [--disk /dev/...] [--yes]
+# Disk layouts (erase, alongside, manual; ADR-0012) are planned, checked and applied by
+# samurai-disk; this script never edits a partition table itself.
 #   no --profile  => attended guided wizard (writes $RUNDIR/attended.toml)
 # Environment (VM harness only):
 #   SAMURAI_TEST_AUTOKEY=1     lets the validator accept auto_unlock_keyfile
@@ -23,6 +25,7 @@ LOG=/var/log/samurai/install.log
 RUNDIR=/run/samurai-install           # private scratch dir (0700) on the live tmpfs
 ROOTMAP="samurai-root"
 FETCH=/usr/lib/samurai-installer/samurai-fetch   # downloader (live medium only)
+DISKTOOL=/usr/lib/samurai-installer/disk/samurai-disk
 DEVICE_RE='^/dev/[a-z0-9]+$'          # same shape validate-profile.py enforces
 
 # tee-to-stdout deadlocks when stdout is an undrained tty (agent-launched
@@ -60,6 +63,13 @@ offer_retry() {
     read -r -p "Try again now? [y/N]: " answer || return 0
     case "$answer" in y|Y) exec "$0" --profile "$PROFILE" ;; esac
 }
+# every encrypted volume the installer opens is named samurai-<what>
+close_mappings() {
+    local m
+    for m in /dev/mapper/samurai-*; do
+        if [ -e "$m" ]; then cryptsetup close "${m##*/}" 2>/dev/null || true; fi
+    done
+}
 # Every exit path (die, set -e, Ctrl-C) leaves no mount, mapping or key behind,
 # so a rerun starts from a clean live system and the keyfile never outlives
 # the install. Runs after the normal unmount too (every step tolerates "already
@@ -72,8 +82,10 @@ cleanup() {
         kill_target_gpg_agent
         umount -R /mnt 2>/dev/null || umount -lR /mnt 2>/dev/null || true
     fi
-    [ -e "/dev/mapper/$ROOTMAP" ] && cryptsetup close "$ROOTMAP" 2>/dev/null || true
+    close_mappings
     [ -n "${keyfile:-}" ] && [ -f "$keyfile" ] && shred -u "$keyfile" 2>/dev/null || true
+    # second keys of data volumes, left over when the install stopped before finalize
+    find "$RUNDIR" -maxdepth 1 -name 'samurai-*.key' -exec shred -u {} + 2>/dev/null || true
     [ "$rc" -eq 0 ] || log "install aborted (exit $rc); live system cleaned up"
     # the terminal wizard's answers survive on the live system until a reboot
     [ "$rc" -eq 0 ] || offer_retry
@@ -292,21 +304,6 @@ wizard() {
     echo "  UEFI boot: yes | RAM: ${memmb} MiB"
     wait_for_network
 
-    # disk pick: real fixed disks only — lsblk TYPE=="disk" excludes cdrom
-    # (rom), loop, ram and device-mapper; major-number filters are
-    # kernel-dependent (virtio-blk and dm swap major 254; seen 2026-11-20:
-    # -e 254 wiped out /dev/vda itself => "no disks found")
-    echo
-    echo "  Available disks:"
-    mapfile -t disks < <(lsblk -dpno NAME,SIZE,TYPE,MODEL | awk '$3 == "disk"')
-    [ ${#disks[@]} -gt 0 ] || die "no disks found"
-    i=1; for d in "${disks[@]}"; do printf '    %d) %s\n' "$i" "$d"; i=$((i+1)); done
-    read -r -p "  Disk to ERASE [1-${#disks[@]}]: " dnum
-    case "$dnum" in ''|*[!0-9]*) die "invalid disk choice" ;; esac
-    [ "$dnum" -ge 1 ] && [ "$dnum" -le ${#disks[@]} ] || die "invalid disk choice"
-    WIZ_DISK=${disks[$((dnum-1))]%% *}
-    echo "  -> $WIZ_DISK will be ERASED (all data lost)"
-
     # identity (the validator re-checks everything; these early checks only
     # give a readable error instead of a TOML parse failure)
     read -r -p "  Hostname [samurai]: " WIZ_HOST; WIZ_HOST=${WIZ_HOST:-samurai}
@@ -329,11 +326,6 @@ wizard() {
         WIZ_TZ="$region/${tzcities[$((cnum-1))]}"
     fi
     [ -f "/usr/share/zoneinfo/$WIZ_TZ" ] || die "bad timezone: $WIZ_TZ"
-
-    # encryption: on by default (spec 08 page 3). The LUKS passphrase itself is
-    # asked later by the backend (masked, confirmed) — the wizard never sees it.
-    read -r -p "  LUKS2 disk encryption [Y/n]: " enc
-    case "$enc" in n|N) WIZ_ENC=false ;; *) WIZ_ENC=true ;; esac
 
     # kernels (multi-select). Default = the release default (ADR-0001):
     # linux-cachyos + linux-zen — the ISO now ships the [cachyos] repo and
@@ -360,6 +352,16 @@ wizard() {
         1) WIZ_BLDR=limine ;; 2) WIZ_BLDR=grub ;; 3) WIZ_BLDR=systemd-boot ;; 4) WIZ_BLDR=refind ;;
         *) die "invalid bootloader choice" ;;
     esac
+
+    # disk (spec 08 page 3, ADR-0012): asked after kernels and bootloader, which decide
+    # what a shared boot partition may hold. The questions, the plan text and every rule
+    # are samurai-disk's; the LUKS passphrase is asked later by the backend (masked,
+    # confirmed) — the wizard never sees it.
+    WIZ_DISKFILE=$RUNDIR/attended-disk.toml
+    local kernel_args=() k
+    for k in $WIZ_KERNELS; do kernel_args+=(--kernel "$k"); done
+    "$DISKTOOL" wizard --out "$WIZ_DISKFILE" --bootloader "$WIZ_BLDR" "${kernel_args[@]}" \
+        || die "disk selection failed"
 
     # desktop (spec 08: KDE Plasma default; alternatives opt-in)
     echo "  Desktop: 1) KDE Plasma (default)  2) GNOME  3) XFCE  4) LXQt  5) CLI only"
@@ -415,8 +417,8 @@ wizard() {
     # summary + last-chance confirm (the backend asks its own Proceed? too)
     echo
     echo "  ---------------------------------------------"
-    echo "  ERASE:   $WIZ_DISK (all data lost)"
-    echo "  LUKS2:   $WIZ_ENC"
+    echo "  disk:    the plan printed above, from these answers:"
+    sed 's/^/           /' "$WIZ_DISKFILE"
     echo "  host:    $WIZ_HOST | tz: $WIZ_TZ"
     echo "  kernels:$(echo $WIZ_KERNELS) | bootloader: $WIZ_BLDR"
     echo "  desktop: $WIZ_DESKTOP | browsers: ${WIZ_BROWSERS[*]:-none} | CUDA: $WIZ_CUDA"
@@ -435,8 +437,8 @@ wizard() {
         {
         printf 'version = 1\n\n[system]\nhostname = "%s"\ntimezone = "%s"\nlocale = "en_US.UTF-8"\nkeyboard = "us"\n\n' \
             "$WIZ_HOST" "$WIZ_TZ"
-        printf '[disk]\ndevice = "%s"\nlayout = "erase"\nfilesystem = "btrfs"\nencryption = %s\nauto_unlock_keyfile = false\n\n' \
-            "$WIZ_DISK" "$WIZ_ENC"
+        cat "$WIZ_DISKFILE"
+        printf '\n'
         local splash=false
         [ "$WIZ_DESKTOP" = none ] || splash=true
         printf '[boot]\nkernels = [%s]\nbootloader = "%s"\nsplash = %s\n\n' \
@@ -452,7 +454,7 @@ wizard() {
             "$WIZ_FW" "$WIZ_SSH"
         } > "$WIZ_PROFILE"      # redirect inside the subshell: the umask applies to the file
     )
-    log "wizard wrote $WIZ_PROFILE (disk=$WIZ_DISK enc=$WIZ_ENC bldr=$WIZ_BLDR fw=$WIZ_FW)"
+    log "wizard wrote $WIZ_PROFILE (bldr=$WIZ_BLDR fw=$WIZ_FW)"
     PROFILE=$WIZ_PROFILE
 }
 
@@ -480,6 +482,9 @@ python3 "$validator" "$PROFILE" || die "profile validation failed"
 # reach the replacement, and the result is validated again.
 if [ -n "$DISK_OVERRIDE" ]; then
     [[ $DISK_OVERRIDE =~ $DEVICE_RE ]] || die "--disk must look like /dev/<disk> (got: $DISK_OVERRIDE)"
+    # other layouts name partitions of one reviewed disk: another disk is another review
+    python3 -c 'import sys, tomllib; d = tomllib.load(open(sys.argv[1], "rb")).get("disk", {}); sys.exit(d.get("layout", "erase") != "erase" or "table" in d)' \
+        "$PROFILE" || die "--disk only works with an erase profile without disk.table"
     ( umask 077; sed -E "s|^device = .*|device = \"${DISK_OVERRIDE}\"|" "$PROFILE" > "$RUNDIR/profile-disk.toml" )
     PROFILE=$RUNDIR/profile-disk.toml
     python3 "$validator" "$PROFILE" || die "disk override failed validation"
@@ -535,27 +540,26 @@ case "$BLDR" in
     *)            die "unsupported bootloader: $BLDR" ;;
 esac
 
-### target disk sanity (the validator checked the shape; the live medium checks the facts) ###
-[ -b "$DISK" ] || die "not a block device: $DISK"
-[ "$(lsblk -dno TYPE "$DISK")" = disk ] || die "$DISK is not a whole disk"
-live_src=$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null || true)
-if [ -n "$live_src" ]; then
-    live_disk=$(lsblk -no PKNAME "$live_src" 2>/dev/null | head -1 || true)
-    [ -z "$live_disk" ] && live_disk=$(basename "$live_src")
-    [ "/dev/$live_disk" != "$DISK" ] || die "$DISK holds the live medium you booted from"
-fi
-if findmnt -rno SOURCE | grep -q -x -e "$DISK" -e "${DISK}[0-9]*" -e "${DISK}p[0-9]*"; then
-    die "$DISK has mounted partitions; unmount them first"
-fi
-# a previous attempt that died mid-way leaves /mnt and the mapping busy
+### disk plan (ADR-0012) ###
+[ -x "$DISKTOOL" ] || die "missing $DISKTOOL on the live medium"
+# a previous attempt that died mid-way leaves /mnt and a mapping busy
 mountpoint -q /mnt && die "/mnt is still mounted (previous attempt?) — run: umount -R /mnt"
-[ -e "/dev/mapper/$ROOTMAP" ] && die "/dev/mapper/$ROOTMAP exists (previous attempt?) — run: cryptsetup close $ROOTMAP"
+compgen -G '/dev/mapper/samurai-*' >/dev/null \
+    && die "an encrypted volume of a previous attempt is still open — run: cryptsetup close /dev/mapper/samurai-*"
 
 cat >> "$LOG" <<EOF
-plan: erase $DISK, LUKS2=$DEVICE_ENCRYPT, hostname=$HOSTNAME, tz=$TZ
+plan: disk=$DISK LUKS2=$DEVICE_ENCRYPT, hostname=$HOSTNAME, tz=$TZ
 plan: kernels=$KERNELS user=$USER_NAME shell=$USER_SHELL bootloader=$BLDR desktop=$DESKTOP
 EOF
-echo "==> Plan: ERASE $DISK | LUKS2=$DEVICE_ENCRYPT | host=$HOSTNAME | kernels=$KERNELS"
+# Plans against the disks as they are now and runs every check; writes nothing to them.
+# Its summary (what is lost, what is kept) is what "Proceed?" confirms.
+log "checking the disk layout"
+"$DISKTOOL" check "$PROFILE" --rundir "$RUNDIR" 2>&1 | TLOG "$LOG" \
+    || die "the disk layout cannot be applied; nothing was written"
+check_get() { sed -n "s/^$1=//p" "$RUNDIR/disk-check.env" | head -1; }
+NEEDS_PASSPHRASE=$(check_get SAMURAI_NEEDS_PASSPHRASE)
+TABLE_ID=$(check_get SAMURAI_TABLE)
+[ -n "$TABLE_ID" ] || die "the disk check left no result"
 if [ "$AUTOKEY" -eq 1 ]; then
     warn_banner "auto_unlock_keyfile=true: the LUKS key will be stored UNENCRYPTED on the ESP" \
                 "and inside the initramfs. Anyone holding the disk can read everything." \
@@ -568,97 +572,39 @@ if [ "$ASSUME_YES" -ne 1 ]; then
     read -r -p "Proceed? [yes/no] " answer
     [ "$answer" = "yes" ] || die "aborted by user"
 fi
-
-### Partitioning (erase only in M2) ###
+# The passphrase is asked BEFORE the first write: a typo must not leave a changed disk.
+# It is the only keyslot of the root volume (an earlier version left a dead second slot
+# behind); it reaches samurai-disk on stdin only.
+pass1=""
+if [ "$NEEDS_PASSPHRASE" = 1 ]; then
+    IFS= read -r -s -p "LUKS passphrase: " pass1; echo
+    IFS= read -r -s -p "LUKS passphrase (again): " pass2; echo
+    [ "$pass1" = "$pass2" ] || die "passphrases do not match"
+    [ ${#pass1} -ge 8 ] || die "passphrase too short (minimum 8 characters)"
+    unset pass2
+fi
+APPLY_ARGS=(--rundir "$RUNDIR" --target /mnt --expect-table "$TABLE_ID")
+if [ "$DEVICE_ENCRYPT" -eq 1 ] && [ "$AUTOKEY" -eq 1 ]; then
+    # headless/VM path: a random keyfile is the ONLY key; it is embedded in the
+    # initramfs and copied to the ESP below so the boot entry can unlock unattended.
+    # Profile-gated (validator + SAMURAI_TEST_AUTOKEY).
+    keyfile=$RUNDIR/luks.key
+    ( umask 077; head -c 4096 /dev/urandom > "$keyfile" )
+    APPLY_ARGS+=(--keyfile "$keyfile")
+fi
 log "partitioning $DISK"
-sgdisk -Z "$DISK"
-sgdisk -n 1:0:+2G -t 1:ef00 -c 1:esp "$DISK"   # ESP (2 GiB: kernels each snapshot entry needs, spec 06)
-sgdisk -n 2:0:0 -t 2:8304 -c 2:samurai-root "$DISK"  # Linux x86-64 root (/usr split ok)
-# the kernel/udev may still be re-reading the new table: partprobe can fail
-# transiently ("device busy") and set -e used to kill the install silently here
-udevadm settle
-for _try in 1 2 3 4 5 6 7 8 9 10; do
-    partprobe "$DISK" 2>/dev/null && break
-    log "partprobe $DISK not ready (attempt $_try), waiting"
-    sleep 1; udevadm settle
-done
-udevadm settle
-# partition naming: sdX/vdX -> sdX1; nvmeXnY / mmcblkX -> nvmeXnYp1 (kernel rule:
-# a 'p' separator whenever the disk name ends in a digit)
-case "$DISK" in *[0-9]) PSEP=p ;; *) PSEP= ;; esac
-ESP="${DISK}${PSEP}1"; ROOTPART="${DISK}${PSEP}2"
-for _try in 1 2 3 4 5 6 7 8 9 10; do
-    [ -b "$ESP" ] && [ -b "$ROOTPART" ] && break
-    sleep 1
-done
-[ -b "$ESP" ] && [ -b "$ROOTPART" ] || die "partitioning failed (expected $ESP and $ROOTPART)"
-mkfs.fat -F32 -n ESP "$ESP"
-
-### LUKS2 + btrfs subvolumes (spec 06 flat layout) ###
-# Explicit LUKS2 parameters on both paths (cryptsetup's compiled-in defaults
-# match today, but a default is not a decision): AES-XTS 512-bit, argon2id,
-# 2 s unlock cost. 4 KiB sectors only when the device reports them.
-LUKS_OPTS=(--type luks2 --batch-mode --cipher aes-xts-plain64 --key-size 512
-           --hash sha256 --pbkdf argon2id --iter-time 2000)
-if [ "$(blockdev --getpbsz "$ROOTPART" 2>/dev/null || echo 512)" -ge 4096 ]; then
-    LUKS_OPTS+=(--sector-size 4096)
-fi
-BTRFS_OPTS="compress=zstd:1,noatime,discard=async"
-if [ "$DEVICE_ENCRYPT" -eq 1 ]; then
-    if [ "$AUTOKEY" -eq 1 ]; then
-        # headless/VM path: a random keyfile is the ONLY key; it is embedded in
-        # the initramfs and copied to the ESP below so the boot entry can unlock
-        # unattended. Profile-gated (validator + SAMURAI_TEST_AUTOKEY).
-        keyfile=$RUNDIR/luks.key
-        ( umask 077; head -c 4096 /dev/urandom > "$keyfile" )
-        cryptsetup luksFormat "${LUKS_OPTS[@]}" --key-file "$keyfile" "$ROOTPART"
-        cryptsetup open --allow-discards --key-file "$keyfile" "$ROOTPART" "$ROOTMAP"
-    else
-        # real install: the passphrase is the only keyslot. No helper keyfile
-        # is ever added (an earlier version left a dead second slot behind).
-        IFS= read -r -s -p "LUKS passphrase: " pass1; echo
-        IFS= read -r -s -p "LUKS passphrase (again): " pass2; echo
-        [ "$pass1" = "$pass2" ] || die "passphrases do not match"
-        [ ${#pass1} -ge 8 ] || die "passphrase too short (minimum 8 characters)"
-        printf '%s' "$pass1" | cryptsetup luksFormat "${LUKS_OPTS[@]}" "$ROOTPART"
-        printf '%s' "$pass1" | cryptsetup open --allow-discards --key-file - "$ROOTPART" "$ROOTMAP"
-        unset pass1 pass2
-    fi
-    ROOTDEV="/dev/mapper/$ROOTMAP"
-else
-    ROOTDEV="$ROOTPART"
-fi
-log "creating btrfs on $ROOTDEV"
-mkfs.btrfs -f -L samurai "$ROOTDEV"
-mount "$ROOTDEV" /mnt
-for sub in @ @home @root @srv @cache @log @tmp @docker @containers @vm @snapshots; do
-    btrfs subvolume create "/mnt/$sub"
-done
-umount /mnt
-mount -o "subvol=@,$BTRFS_OPTS" "$ROOTDEV" /mnt
-mkdir -p /mnt/{boot,home,root,srv,var/cache,var/log,var/tmp,var/lib/docker,var/lib/containers,var/lib/libvirt/images,.snapshots}
-mount -o "subvol=@home,$BTRFS_OPTS" "$ROOTDEV" /mnt/home
-mount -o "subvol=@root,$BTRFS_OPTS" "$ROOTDEV" /mnt/root
-mount -o "subvol=@srv,$BTRFS_OPTS" "$ROOTDEV" /mnt/srv
-mount -o "subvol=@cache,$BTRFS_OPTS" "$ROOTDEV" /mnt/var/cache
-mount -o "subvol=@log,$BTRFS_OPTS" "$ROOTDEV" /mnt/var/log
-mount -o "subvol=@tmp,$BTRFS_OPTS" "$ROOTDEV" /mnt/var/tmp
-# container stores live outside root snapshots (a rollback must never rewind
-# images and volumes): Docker and Podman/Buildah each get their own subvolume
-mount -o "subvol=@docker,$BTRFS_OPTS" "$ROOTDEV" /mnt/var/lib/docker
-mount -o "subvol=@containers,$BTRFS_OPTS" "$ROOTDEV" /mnt/var/lib/containers
-mount -o "subvol=@vm,noatime,discard=async" "$ROOTDEV" /mnt/var/lib/libvirt/images
-# no-CoW for VM images is a per-directory attribute, not a mount option
-# (btrfs applies nodatacow filesystem-wide, first mount wins)
-chattr +C /mnt/var/lib/libvirt/images
-mount -o "subvol=@snapshots,$BTRFS_OPTS" "$ROOTDEV" /mnt/.snapshots
-# pacman never changes the mode of a directory that already exists: the
-# mountpoints created above must carry the modes the filesystem package expects
-chmod 1777 /mnt/var/tmp
-chmod 750 /mnt/root /mnt/.snapshots
-# ESP: root-only (kernels, initramfs, and on the test path the keyfile); vfat has
-# no per-file modes, the mount masks are the permission. genfstab records them.
-mount -o fmask=0077,dmask=0077 "$ESP" /mnt/boot
+# printf is a builtin: the passphrase never appears in a process list
+( umask 022; printf '%s\n' "$pass1" | "$DISKTOOL" apply "$PROFILE" "${APPLY_ARGS[@]}" ) 2>&1 | TLOG "$LOG" \
+    || die "disk setup failed — see $LOG (the old partition table was saved in $RUNDIR)"
+unset pass1
+disk_get() { sed -n "s/^$1=//p" "$RUNDIR/disk.env" | head -1; }
+ROOT_UUID=$(disk_get SAMURAI_ROOT_UUID)
+ROOT_FSTYPE=$(disk_get SAMURAI_ROOT_FSTYPE)
+LUKS_UUID=$(disk_get SAMURAI_LUKS_UUID)
+ESP_UUID=$(disk_get SAMURAI_ESP_UUID)
+[ -n "$ROOT_UUID" ] && [ -n "$ESP_UUID" ] || die "could not read the root/ESP UUIDs"
+[ "$DEVICE_ENCRYPT" -eq 0 ] || [ -n "$LUKS_UUID" ] || die "could not read the LUKS UUID"
+mountpoint -q /mnt && mountpoint -q /mnt/boot || die "the new system is not mounted"
 
 # mkinitcpio hooks go in BEFORE pacstrap so the kernel's own mkinitcpio hook
 # inside the transaction builds with OUR hooks, not the base defaults
@@ -906,6 +852,9 @@ for f in build-key.txt samurai-mirrorlist; do
 done
 
 genfstab -U /mnt >> /mnt/etc/fstab
+# swap, crypttab and data-volume keys of this layout (after pacstrap: the filesystem
+# package owns those files)
+"$DISKTOOL" finalize --rundir "$RUNDIR" --target /mnt || die "could not write the layout's fstab/crypttab"
 log "fstab written"
 
 ### Apply the profile in the target ###
@@ -915,14 +864,6 @@ log "fstab written"
 install -d -m 755 /mnt/var/lib/samurai
 ( umask 077; grep -v '^password_hash = ' "$PROFILE" > /mnt/var/lib/samurai/install-profile.toml )
 chmod 600 /mnt/var/lib/samurai/install-profile.toml
-# pass the install-time facts to postinstall (never re-derive them in the
-# chroot: blkid/lsblk there gave garbage rd.luks params once already)
-ROOT_UUID=$(blkid -s UUID -o value "$ROOTDEV")
-LUKS_UUID=""; ESP_UUID=""
-[ "$DEVICE_ENCRYPT" -eq 1 ] && LUKS_UUID=$(cryptsetup luksUUID "$ROOTPART")
-ESP_UUID=$(blkid -s UUID -o value "$ESP")
-[ -n "$ROOT_UUID" ] && [ -n "$ESP_UUID" ] || die "could not read the root/ESP UUIDs"
-[ "$DEVICE_ENCRYPT" -eq 0 ] || [ -n "$LUKS_UUID" ] || die "could not read the LUKS UUID"
 # The password hash travels in this root-only file (postinstall deletes the
 # line once the user exists), never in a process argument list or the
 # stored profile.
@@ -931,11 +872,10 @@ import sys, tomllib
 print(tomllib.loads(open(sys.argv[1], "rb").read().decode()).get("user", {}).get("password_hash", ""))
 PY
 ) || die "profile read failed"
-( umask 077; cat > /mnt/var/lib/samurai/install-env <<EOF
-SAMURAI_ROOT_UUID=$ROOT_UUID
-SAMURAI_LUKS_UUID=$LUKS_UUID
-SAMURAI_ESP_UUID=$ESP_UUID
-SAMURAI_ENCRYPT=$DEVICE_ENCRYPT
+# pass the install-time facts to postinstall (never re-derived in the chroot: blkid/lsblk
+# there gave garbage rd.luks params once already): disk.env is samurai-disk's record
+( umask 077; cp "$RUNDIR/disk.env" /mnt/var/lib/samurai/install-env
+  cat >> /mnt/var/lib/samurai/install-env <<EOF
 SAMURAI_AUTOKEY=$AUTOKEY
 SAMURAI_NVIDIA=$WANT_NVIDIA
 SAMURAI_PWHASH=$PI_PWHASH
@@ -982,6 +922,20 @@ if [ "$PI_STAT" -ne 0 ]; then
     die "postinstall failed (exit $PI_STAT) — see $LOG"
 fi
 
+# The firmware entry, made from the live system. Without it a computer that already has
+# another system keeps starting that one.
+set +e
+"$DISKTOOL" boot-entry --rundir "$RUNDIR" --bootloader "$BLDR" 2>&1 | TLOG "$LOG"
+BE_STAT=${PIPESTATUS[0]}
+set -e
+if [ "$BE_STAT" -ne 0 ]; then
+    # a shared boot partition has no fallback path of ours: without the entry nothing
+    # starts the new system. Otherwise EFI/BOOT/BOOTX64.EFI still does.
+    [ "$(disk_get SAMURAI_ESP_SHARED)" != 1 ] \
+        || die "could not add the firmware boot entry (see $LOG); your other systems are unchanged"
+    warn_banner "could not add a firmware boot entry: choose the disk in the firmware boot menu"
+fi
+
 # A successful pacman transaction is not enough: kernel hooks can fail while
 # pacman itself exits 0. Refuse to produce an install whose selected Limine,
 # GRUB, systemd-boot, or rEFInd entries point at missing ESP artifacts.
@@ -1024,8 +978,10 @@ if [ -d /mnt/.snapshots ] && mountpoint -q /mnt/.snapshots; then
   <cleanup>number</cleanup>
 </snapshot>
 EOF
-else
+elif [ "$ROOT_FSTYPE" = btrfs ]; then
     log "WARNING: /mnt/.snapshots not mounted — skipping install-complete snapshot"
+else
+    log "snapshots: none (the root file system is $ROOT_FSTYPE)"
 fi
 
 kill_target_gpg_agent
@@ -1042,7 +998,8 @@ if [ "$DEVICE_ENCRYPT" -eq 1 ]; then
     closed=0
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         udevadm settle 2>/dev/null || true
-        if cryptsetup close "$ROOTMAP" 2>/dev/null; then closed=1; break; fi
+        close_mappings
+        if [ ! -e "/dev/mapper/$ROOTMAP" ]; then closed=1; break; fi
         sleep 1
     done
     if [ "$closed" -ne 1 ]; then

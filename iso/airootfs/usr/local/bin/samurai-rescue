@@ -39,30 +39,40 @@ find_install() {
     # then passphrase) and use the mapper. Before this fix the scan ran before
     # any unlock and always died with "no btrfs install found" on encrypted
     # disks (seen 2026-11-18 in the M4 rollback scenario).
-    local cand
-    for cand in /dev/vd*[0-9] /dev/nvme*n*[0-9] /dev/sd*[0-9]; do
-        [ -b "$cand" ] || continue
+    local cand named=()
+    # The installer names the root partition "samurai-root". Another system's encrypted or
+    # btrfs partitions (dual boot), our swap and data volumes are never taken for it.
+    if [ -n "${SAMURAI_RESCUE_ROOT:-}" ]; then
+        named=("$SAMURAI_RESCUE_ROOT")
+    else
+        mapfile -t named < <(blkid -t PARTLABEL=samurai-root -o device 2>/dev/null || true)
+    fi
+    [ "${#named[@]}" -le 1 ] \
+        || die "more than one Samurai OS root partition (${named[*]}): choose one with SAMURAI_RESCUE_ROOT=/dev/..."
+    if [ "${#named[@]}" -eq 1 ]; then
+        cand=${named[0]}
+        [ -b "$cand" ] || die "$cand is not a block device"
         if cryptsetup isLuks "$cand" 2>/dev/null; then
             CRYPT_DEV="$cand"
-        elif btrfs filesystem show "$cand" >/dev/null 2>&1; then
-            BTRFS_DEV="$cand"
+        else
+            BTRFS_DEV="$cand"     # the root file system (btrfs, ext4 or xfs)
         fi
-    done
+    else
+        # installs without that name: the earlier scan
+        for cand in /dev/vd*[0-9] /dev/nvme*n*[0-9] /dev/sd*[0-9]; do
+            [ -b "$cand" ] || continue
+            if cryptsetup isLuks "$cand" 2>/dev/null; then
+                CRYPT_DEV="$cand"
+            elif btrfs filesystem show "$cand" >/dev/null 2>&1; then
+                BTRFS_DEV="$cand"
+            fi
+        done
+    fi
     if [ -n "${CRYPT_DEV:-}" ] && [ -z "${BTRFS_DEV:-}" ]; then
         if cryptsetup status samurai-root >/dev/null 2>&1; then
             BTRFS_DEV=/dev/mapper/samurai-root
         else
-            espdev=$(find_esp)
-            keyfile=""
-            if [ -n "${espdev:-}" ]; then
-                mkdir -p /esp
-                # /esp may still be mounted from an earlier rescue mount in
-                # this session: a plain remount fails with EBUSY, silently
-                # emptying keyfile and leaving cryptsetup prompting on the
-                # console forever under QGA (2026-11-20, rollback flake)
-                mountpoint -q /esp || mount "/dev/$espdev" /esp 2>/dev/null || true
-                [ -f /esp/keys/samurai.key ] && keyfile=/esp/keys/samurai.key
-            fi
+            keyfile=$(find_keyfile)
             if [ -n "$keyfile" ] && [ -f "$keyfile" ]; then
                 cryptsetup open "$CRYPT_DEV" samurai-root --key-file "$keyfile" \
                     || cryptsetup open "$CRYPT_DEV" samurai-root || die "LUKS unlock failed"
@@ -73,8 +83,26 @@ find_install() {
             BTRFS_DEV=/dev/mapper/samurai-root
         fi
     fi
-    [ -n "${BTRFS_DEV:-}" ] || die "no btrfs install found (is the disk attached?)"
-    log "btrfs install: $BTRFS_DEV (LUKS container: ${CRYPT_DEV:-none})"
+    [ -n "${BTRFS_DEV:-}" ] || die "no Samurai OS install found (is the disk attached?)"
+    log "install: $BTRFS_DEV (LUKS container: ${CRYPT_DEV:-none})"
+}
+
+# The unlock key a VM-test install keeps on its boot partition. Every ESP of the machine
+# is looked at read-only: another system's boot partition must never be written.
+find_keyfile() {
+    local dev
+    # /esp may still be mounted from an earlier rescue mount in this session: a plain
+    # remount fails with EBUSY and cryptsetup then prompts forever (2026-11-20)
+    for dev in $(lsblk -lpno NAME,PARTTYPENAME 2>/dev/null | awk '$2 ~ /EFI/ {print $1}'); do
+        mkdir -p /esp
+        mountpoint -q /esp || mount -o ro "$dev" /esp 2>/dev/null || continue
+        if [ -f /esp/keys/samurai.key ]; then
+            printf '/esp/keys/samurai.key'
+            return 0
+        fi
+        umount /esp 2>/dev/null || return 0
+    done
+    return 0
 }
 
 # Resolve the ESP device: the EFI partition on the same disk as the install.
@@ -84,7 +112,21 @@ find_install() {
 # `set -euo pipefail` then killed the script silently (2026-11-18: rollback
 # died right after "remounting the restored root"). Every lsblk is guarded.
 find_esp() {
-    local probe parent esp
+    local probe parent esp spec
+    # The install's own fstab says which boot partition is its: with a second system on
+    # the disk "the first EFI partition" is usually the other one's.
+    spec=$(awk '$1 !~ /^#/ && $2 == "/boot" {print $1; exit}' "$MOUNT_DIR"/etc/fstab 2>/dev/null || true)
+    if [ -n "$spec" ]; then
+        case "$spec" in
+            UUID=*) esp=$(blkid -U "${spec#UUID=}" 2>/dev/null || true) ;;
+            PARTUUID=*) esp=$(blkid -t "$spec" -o device 2>/dev/null | head -1 || true) ;;
+            /dev/*) esp=$spec ;;
+            *) esp="" ;;
+        esac
+        # named but missing: never guess another one
+        printf '%s' "${esp#/dev/}"
+        return 0
+    fi
     if [ -n "${CRYPT_DEV:-}" ]; then
         probe="$CRYPT_DEV"
     else
@@ -98,8 +140,30 @@ find_esp() {
     parent=$(lsblk -lno NAME,PKNAME "$probe" 2>/dev/null \
         | awk -v p="${probe##*/}" '$1==p {print $2; exit}' || true)
     [ -n "$parent" ] || return 0
-    esp=$(lsblk -lno NAME,PARTTYPENAME "/dev/$parent" 2>/dev/null | awk '$2 ~ /EFI/ {print $1; exit}' || true)
+    esp=$(lsblk -lno NAME,PARTTYPENAME "/dev/$parent" 2>/dev/null | awk '$2 ~ /EFI/ {print $1}' || true)
+    # without an fstab only an unambiguous answer counts
+    [ "$(printf '%s\n' "$esp" | grep -c .)" -eq 1 ] || return 0
     printf '%s' "$esp"
+}
+
+root_fstype() { blkid -s TYPE -o value "$ROOTDEV" 2>/dev/null || true; }
+
+# file systems the install keeps on their own partitions (/home, /srv, ...). Encrypted
+# ones are opened by the installed system itself and are left out here.
+mount_fstab_extras() {
+    local spec target rest dev
+    while read -r spec target _ rest; do
+        case "$spec" in ''|'#'*) continue ;; esac
+        case "$target" in /|/boot|none|swap) continue ;; /*) ;; *) continue ;; esac
+        case "$spec" in UUID=*) dev=$(blkid -U "${spec#UUID=}" 2>/dev/null || true) ;; *) continue ;; esac
+        mountpoint -q "$MOUNT_DIR$target" 2>/dev/null && continue
+        if [ -z "$dev" ]; then
+            log "rescue: $target is not available (encrypted or detached)"
+        elif [ "$dev" != "$ROOTDEV" ]; then
+            mkdir -p "$MOUNT_DIR$target"
+            mount "$dev" "$MOUNT_DIR$target" || log "WARNING: could not mount $target"
+        fi
+    done < "$MOUNT_DIR"/etc/fstab
 }
 
 mount_install() {
@@ -108,15 +172,7 @@ mount_install() {
         if cryptsetup status samurai-root >/dev/null 2>&1; then :; else
             # the ESP may carry the unlock key (VM-test affordance / first-boot
             # state before TPM enrolment). Try it before asking for a passphrase.
-            espdev=$(find_esp)
-            keyfile=""
-            if [ -n "${espdev:-}" ]; then
-                mkdir -p /esp
-                # same /esp-already-mounted guard as in find_install: a silent
-                # EBUSY here empties keyfile and cryptsetup prompts forever
-                mountpoint -q /esp || mount "/dev/$espdev" /esp 2>/dev/null || true
-                [ -f /esp/keys/samurai.key ] && keyfile=/esp/keys/samurai.key
-            fi
+            keyfile=$(find_keyfile)
             if [ -n "$keyfile" ] && [ -f "$keyfile" ]; then
                 cryptsetup open "$CRYPT_DEV" samurai-root --key-file "$keyfile" \
                     || cryptsetup open "$CRYPT_DEV" samurai-root || die "LUKS unlock failed"
@@ -130,6 +186,12 @@ mount_install() {
         ROOTDEV="$BTRFS_DEV"
     fi
     mkdir -p "$MOUNT_DIR"
+    if [ "$(root_fstype)" != btrfs ]; then
+        mount -o noatime "$ROOTDEV" "$MOUNT_DIR" || die "cannot mount the root file system $ROOTDEV"
+        mount_boot
+        mount_fstab_extras
+        return 0
+    fi
     mount -o subvol=@,compress=zstd:1,noatime "$ROOTDEV" "$MOUNT_DIR"
     # the real mount points (spec 06 layout), not one directory per subvolume name
     mkdir -p "$MOUNT_DIR"/{home,root,srv,var/cache,var/log,var/tmp,var/lib/docker,var/lib/containers,var/lib/libvirt/images,.snapshots}
@@ -142,11 +204,33 @@ mount_install() {
     mount -o subvol=@containers,noatime "$ROOTDEV" "$MOUNT_DIR"/var/lib/containers 2>/dev/null || true
     mount -o subvol=@vm,noatime "$ROOTDEV" "$MOUNT_DIR"/var/lib/libvirt/images 2>/dev/null || true
     mount -o subvol=@snapshots,noatime "$ROOTDEV" "$MOUNT_DIR"/.snapshots 2>/dev/null || true
-    # the ESP: same disk as the install (see find_esp for why this is not
+    mount_boot
+    mount_fstab_extras
+}
+
+mount_boot() {
+    # the ESP: the one the install's fstab names (see find_esp for why this is not
     # derived from the mapper's PKNAME)
     esp=$(find_esp)
     [ -n "$esp" ] && mount "/dev/$esp" "$MOUNT_DIR"/boot 2>/dev/null || true
     log "install mounted at $MOUNT_DIR"
+}
+
+# On a shared boot partition nothing but our own firmware entry starts the system.
+restore_boot_entry() { # <loader path>
+    local dev uuid disk number
+    command -v efibootmgr >/dev/null 2>&1 || { log "WARNING: efibootmgr missing: add the boot entry $1 by hand"; return 0; }
+    dev=$(findmnt -nro SOURCE --mountpoint "$MOUNT_DIR"/boot | head -n 1)
+    uuid=$(blkid -s PARTUUID -o value "$dev")
+    if efibootmgr -v 2>/dev/null | grep -i -F "$uuid" | grep -q -F 'SamuraiOS'; then
+        log "rescue: the firmware boot entry is there"
+        return 0
+    fi
+    disk=/dev/$(lsblk -dno PKNAME "$dev")
+    number=${dev##*[!0-9]}
+    efibootmgr -q --create --disk "$disk" --part "$number" --label SamuraiOS --loader "$1" \
+        && log "rescue: firmware boot entry SamuraiOS added" \
+        || log "WARNING: could not add the firmware boot entry for $1"
 }
 
 case "$cmd" in
@@ -168,6 +252,10 @@ case "$cmd" in
         ;;
     bootloader)
         mount_install
+        # without the boot partition the loader would be written into the root file system
+        mountpoint -q "$MOUNT_DIR"/boot || die "the boot partition of this install could not be mounted"
+        shared=0
+        [ -f "$MOUNT_DIR"/boot/EFI/samurai/install-owner ] && shared=1
         # bootloader-aware reinstall: the profile's choice decides the fix
         # (limine default per ADR-0003; grub/systemd-boot/refind opt-in)
         if [ -f "$MOUNT_DIR"/etc/samurai/secureboot.conf ]; then
@@ -179,9 +267,13 @@ case "$cmd" in
                 || die "the boot chain still does not verify: turn Secure Boot off in the firmware before rebooting"
         elif [ -f "$MOUNT_DIR"/boot/limine/limine.conf ]; then
             log "rescue: reinstalling Limine to the ESP"
-            install -d "$MOUNT_DIR"/boot/EFI/BOOT "$MOUNT_DIR"/boot/limine
-            install -m644 /usr/share/limine/BOOTX64.EFI "$MOUNT_DIR"/boot/EFI/BOOT/BOOTX64.EFI \
+            limine_efi="$MOUNT_DIR"/boot/EFI/BOOT/BOOTX64.EFI
+            # a shared boot partition: EFI/BOOT/ may be another system's way to start
+            [ "$shared" -eq 0 ] || limine_efi="$MOUNT_DIR"/boot/EFI/samurai/limine_x64.efi
+            install -d "$MOUNT_DIR"/boot/limine
+            install -D -m644 /usr/share/limine/BOOTX64.EFI "$limine_efi" \
                 || die "Limine binary missing from the live env (install the limine package)"
+            [ "$shared" -eq 0 ] || restore_boot_entry '\EFI\samurai\limine_x64.efi'
             log "bootloader reinstalled (config kept; regenerate with 'samurai rescue initramfs' + entry sync)"
         elif [ -d "$MOUNT_DIR"/boot/grub ] || [ -f "$MOUNT_DIR"/boot/grub/grub.cfg ]; then
             log "rescue: reinstalling GRUB (target's choice)"
@@ -223,6 +315,8 @@ case "$cmd" in
         mount_install
         log "rescue: snapshot rollback from outside the system (spec 06)"
         target="${1:?usage: samurai rescue rollback <snapshot-id>}"
+        [ "$(root_fstype)" = btrfs ] \
+            || die "no snapshots on this install: the root file system is not btrfs. Nothing changed."
         snap_path="$MOUNT_DIR/.snapshots/$target/snapshot"
         [ -d "$snap_path" ] || die "snapshot not found: $snap_path"
         # Renaming subvolumes needs the btrfs TOPOLOGY view: @ is mounted AT

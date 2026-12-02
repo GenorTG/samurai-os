@@ -173,8 +173,9 @@ def test_gpus_locales_keymaps_parsing():
 
 # ------------------------------------------------------------------ progress
 def test_every_progress_marker_is_printed_by_the_engine():
-    sources = ((REPO / "installer" / "samurai-install").read_text()
-               + (REPO / "installer" / "samurai-postinstall").read_text())
+    sources = "".join((REPO / "installer" / name).read_text() for name in
+                      ("samurai-install", "samurai-postinstall",
+                       "disk/samurai_disk/execute.py"))
     missing = [s.marker for s in progress.STAGES if s.marker not in sources]
     assert missing == []
     assert [s.percent for s in progress.STAGES] == sorted(s.percent for s in progress.STAGES)
@@ -380,7 +381,14 @@ def test_live_medium_ships_what_it_refers_to():
     packages = (REPO / "iso" / "packages.x86_64").read_text().split()
     assert {"plasma-desktop", "sddm", "pyside6", "qqc2-desktop-style", "networkmanager",
             "konsole"} <= set(packages)
-    assert "installer/gui" in (REPO / "ci" / "build-iso.sh").read_text()
+    build = (REPO / "ci" / "build-iso.sh").read_text()
+    assert "installer/gui" in build
+    # the disk tool: shipped where samurai-install, the validator and the wizard look
+    assert "installer/disk" in build
+    assert '["/usr/lib/samurai-installer/disk/samurai-disk"]="0:0:755"' in profiledef
+    assert (REPO / "installer" / "disk" / "samurai-disk").stat().st_mode & 0o111
+    assert "DISKTOOL=/usr/lib/samurai-installer/disk/samurai-disk" in (
+        REPO / "installer" / "samurai-install").read_text()
     for entry in (airootfs / "usr/share/samurai-installer/live-skel/Desktop").iterdir():
         assert "Exec=" in entry.read_text()
     polkit = (airootfs / "etc/polkit-1/rules.d/50-samurai-live.rules").read_text()

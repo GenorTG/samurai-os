@@ -91,6 +91,9 @@ fn snapshots_services(sys: &dyn System) -> Outcome {
     if !sys.exists("/usr/bin/snapper") {
         return Outcome::Skipped("snapper is not installed".into());
     }
+    if root_is_btrfs(sys) == Some(false) {
+        return Outcome::Skipped("root is not btrfs: there are no snapshots to clean up".into());
+    }
     let Some(o) = sys.run("systemctl", &["is-enabled", "snapper-cleanup.timer"]) else {
         return Outcome::Skipped("systemctl not available".into());
     };
@@ -996,6 +999,14 @@ mod tests {
             !format!("{:?}", snapshots_services(&base().cmd(c, 0, "enabled\n")))
                 .contains("timeline")
         );
+    }
+
+    #[test]
+    fn no_snapshot_cleanup_without_btrfs() {
+        let sys = Fake::default()
+            .path("/usr/bin/snapper")
+            .cmd("findmnt -no FSTYPE /", 0, "ext4\n");
+        assert!(matches!(snapshots_services(&sys), Outcome::Skipped(_)));
     }
 
     #[test]

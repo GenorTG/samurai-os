@@ -10,6 +10,8 @@ import re
 import tomllib
 from dataclasses import asdict, dataclass, field, fields
 
+from .disks import disk_table
+
 KERNELS: tuple[tuple[str, str, str], ...] = (
     ("linux-cachyos", "CachyOS", "Tuned for desktop and gaming. Recommended."),
     ("linux-zen", "Zen", "Responsive desktop kernel from Arch. A good second kernel."),
@@ -99,6 +101,19 @@ class Choices:
 
     disk: str = ""
     encryption: bool = True
+    # page 3 (ADR-0012); disk_table() writes the keys the chosen mode uses
+    layout: str = "erase"
+    filesystem: str = "btrfs"
+    swap: str = "zram"
+    swap_size_gib: int = 8
+    hibernate: bool = False
+    esp: str = "new"
+    size_gib: int = 0
+    start_mib: int = 0
+    shrink: str = ""
+    shrink_to_gib: int = 0
+    partitions: list[dict] = field(default_factory=list)
+    table: str = ""             # fingerprint of the disk as reviewed on this machine
 
     username: str = ""
     shell: str = "fish"
@@ -182,8 +197,7 @@ def profile_tables(c: Choices, password_hash: str = "") -> dict[str, dict]:
     tables: dict[str, dict] = {
         "system": {"hostname": c.hostname, "timezone": c.timezone, "locale": c.locale,
                    "keyboard": c.keyboard},
-        "disk": {"device": c.disk, "layout": "erase", "filesystem": "btrfs",
-                 "encryption": c.encryption, "auto_unlock_keyfile": False},
+        "disk": disk_table(c),
         "boot": {"kernels": c.ordered_kernels(), "bootloader": c.bootloader,
                  "splash": desktop and c.boot_splash},
         "user": user,
@@ -212,7 +226,11 @@ def to_toml(c: Choices, password_hash: str = "") -> str:
     for table, values in profile_tables(c, password_hash).items():
         lines.append("")
         lines.append(f"[{table}]")
-        lines.extend(f"{key} = {_toml_value(value)}" for key, value in values.items())
+        lines.extend(f"{key} = {_toml_value(value)}" for key, value in values.items()
+                     if key != "partitions")
+        for entry in values.get("partitions", []):
+            lines += ["", f"[[{table}.partitions]]"]
+            lines.extend(f"{key} = {_toml_value(value)}" for key, value in entry.items())
     return "\n".join(lines) + "\n"
 
 
@@ -236,6 +254,12 @@ def from_toml(text: str, base: Choices | None = None) -> Choices:
     for key in ("hostname", "timezone", "locale", "keyboard"):
         take(system, key, key)
     take(disk, "encryption", "encryption")
+    # the mode and its general choices; never a device, a partition or a fingerprint:
+    # those are picked and reviewed on this machine
+    for key in ("layout", "filesystem", "swap", "swap_size_gib", "hibernate"):
+        take(disk, key, key)
+    c.partitions, c.table, c.shrink, c.shrink_to_gib = [], "", "", 0
+    c.esp, c.size_gib, c.start_mib = "new", 0, 0
     take(boot, "kernels", "kernels")
     take(boot, "bootloader", "bootloader")
     c.boot_splash = bool(boot.get("splash", False))

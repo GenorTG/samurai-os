@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""Entry point: see samurai_disk/cli.py."""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+
+from samurai_disk.cli import main  # noqa: E402
+
+sys.exit(main())

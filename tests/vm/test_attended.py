@@ -18,7 +18,7 @@ import time
 
 import pytest
 
-from conftest import INSTALL_TIMEOUT, find_iso
+from conftest import INSTALL_TIMEOUT, Mirror, find_iso, overlay
 from vm import VM
 
 PASS = "att3nded-pass"
@@ -32,20 +32,14 @@ def _answer(vm: VM, prompt: str, answer: str, timeout: float = 120.0) -> str:
     return acc
 
 
-@pytest.fixture()
-def mirror():
-    """The profile server is not needed for the attended flow (the wizard
-    builds the profile itself), but pacstrap needs the samurai repo reachable —
-    the ISO bakes it in, so nothing to serve. Kept for fixture symmetry."""
-    yield None
-
-
-def test_attended_install(mirror):
+def test_attended_install():
     vm = VM("attended-inst", iso=str(find_iso()), disk_size="20G")
     vm.start()
     try:
         vm.serial_connect()
         vm.login_root(timeout=280)
+        with Mirror() as mirror:
+            overlay(vm, mirror.dir)
 
         # launch the wizard with no --profile: attended guided mode
         vm.send("\n")
@@ -54,10 +48,8 @@ def test_attended_install(mirror):
         vm.send("SAMURAI_SERIAL_CONSOLE=1 samurai-install\n")
 
         vm.screendump("attended-01-live")
-        _answer(vm, "Disk to ERASE [1-", "1")
         _answer(vm, "Hostname [samurai]:", "")
         _answer(vm, "Region number [UTC]:", "")          # UTC default
-        _answer(vm, "LUKS2 disk encryption [Y/n]:", "")  # default: encrypted
         _answer(vm, "Numbers, space-separated [1 2]:", "")  # cachyos+zen (release default)
         # Menu prints land in the SAME serial chunk as their Choice prompt:
         # waiting for the menu first discards the overshoot (already-read
@@ -66,6 +58,12 @@ def test_attended_install(mirror):
         vm.wait_for("Choice [1]:")                       # bootloader menu + prompt
         vm.screendump("attended-02-bootloader-menu")
         vm.send("2\n")                                   # GRUB (user selection path)
+        # disk questions (samurai-disk wizard, ADR-0012): the default erase
+        _answer(vm, "Disk [1-", "1")
+        _answer(vm, "Mode [1]:", "")                     # erase
+        _answer(vm, "File system [1]:", "")              # btrfs
+        _answer(vm, "LUKS2 disk encryption [Y/n]:", "")  # default: encrypted
+        _answer(vm, "Swap choice [1]:", "")              # compressed memory only
         vm.wait_for("Choice [1]:")                       # desktop menu + prompt
         vm.send("5\n")                                   # CLI only (KDE has its own test)
         _answer(vm, "Username [samurai]:", "")

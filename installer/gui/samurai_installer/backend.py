@@ -9,7 +9,7 @@ import time
 from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
 from PySide6.QtQml import QQmlPropertyMap
 
-from . import engine, model, system
+from . import disks, engine, model, system
 from .progress import PAUSED_LABEL, WAITING_LABEL, Progress
 
 HELPER_COMMAND = ("sudo", "-n", "/usr/lib/samurai-installer/samurai-installer-helper")
@@ -50,6 +50,7 @@ class Backend(QObject):
         self._password = ["", ""]
         self._passphrase = ["", ""]
         self._summary: dict = {}
+        self._plan_cache: tuple[str, dict] = ("", {})
         self._revision = 0
         self._progress = Progress()
         self._state = "idle"          # idle | running | done | failed
@@ -74,16 +75,25 @@ class Backend(QObject):
     # ------------------------------------------------------------ choices
     def _publish(self) -> None:
         for key, value in self._model.as_dict().items():
+            if key != "partitions":          # edited only through the disk slots
+                self._choices.insert(key, value)
+
+    def _set(self, key: str, value: object) -> None:
+        """A choice changed from this side: keep the model and the pages in step."""
+        setattr(self._model, key, value)
+        if key != "partitions":
             self._choices.insert(key, value)
 
     def _on_value(self, key: str, value: object) -> None:
-        if key not in model.field_names():
+        if key not in model.field_names() or key == "partitions":
             return
         current = getattr(self._model, key)
         if hasattr(value, "toVariant"):          # a QJSValue array coming from QML
             value = value.toVariant()
         if isinstance(current, list):
             value = [str(v) for v in (value or [])]
+        elif type(current) is int and isinstance(value, float) and value.is_integer():
+            value = int(value)                # QML numbers are floating point
         elif not isinstance(value, type(current)):
             return
         setattr(self._model, key, value)
@@ -121,7 +131,8 @@ class Backend(QObject):
     # ------------------------------------------------------------ facts
     @Property("QVariantMap", constant=True)
     def facts(self) -> dict:
-        return {k: v for k, v in self._facts.items() if k not in ("disks", "network")}
+        return {k: v for k, v in self._facts.items()
+                if k not in ("disks", "network", "online", "probe", "probeError")}
 
     @Property("QVariantList", notify=disksChanged)
     def disks(self) -> list:
@@ -146,18 +157,155 @@ class Backend(QObject):
                                  for title, ids in model.GAMING_GROUPS],
                 "docker": rows(model.DOCKER_MODES), "conda": rows(model.CONDA),
                 "firewalls": rows(model.FIREWALLS), "proxies": rows(model.PROXIES),
-                "nvidia": rows(model.NVIDIA_MODES)}
+                "nvidia": rows(model.NVIDIA_MODES), "diskModes": rows(disks.MODES),
+                "rootFilesystems": rows(disks.ROOT_FILESYSTEMS), "swaps": rows(disks.SWAPS),
+                "actions": [{"id": i, "name": n} for i, n in disks.ACTIONS],
+                "filesystems": list(disks.FILESYSTEMS), "mounts": list(disks.MOUNTS)}
 
     @Slot()
     def refreshDisks(self) -> None:
         if "live" not in self._facts:
             return
         self._facts["disks"] = [d.as_dict() for d in system.list_disks()]
+        self._probe()
         usable = {d["path"] for d in self._facts["disks"] if not d["blocked"]}
         if self._model.disk and self._model.disk not in usable:
-            self._model.disk = ""
-            self._choices.insert("disk", "")
+            self.selectDisk("")
+        elif self._model.disk:
+            now = self._facts["probe"].get(self._model.disk, {}).get("table", "")
+            if now != self._model.table:      # edits were made against another state
+                self.selectDisk(self._model.disk)
         self.disksChanged.emit()
+
+    def _probe(self) -> None:
+        try:
+            self._facts["probe"] = engine.disk_probe(self._tools,
+                                                     self._facts.get("inventory", ""))
+            self._facts["probeError"] = ""
+        except engine.EngineError as e:
+            self._facts["probe"], self._facts["probeError"] = {}, str(e)
+        self._plan_cache = ("", {})
+
+    # ------------------------------------------------------------ disk layout
+    @Slot(str)
+    def selectDisk(self, path: str) -> None:
+        """Choose the target disk. Edits belong to one state of one disk, so they reset."""
+        if "probe" not in self._facts:
+            self._probe()
+        self._set("disk", path)
+        self._set("table", self._facts["probe"].get(path, {}).get("table", ""))
+        self._set("partitions", [])
+        for key, value in (("shrink", ""), ("shrink_to_gib", 0), ("start_mib", 0),
+                           ("size_gib", 0), ("esp", "new")):
+            self._set(key, value)
+        self._touch()
+
+    @Property("QVariantMap", notify=revisionChanged)
+    def disk(self) -> dict:
+        """The probed state of the chosen disk."""
+        return self._facts.get("probe", {}).get(self._model.disk, {})
+
+    @Property("QVariantList", notify=revisionChanged)
+    def allPartitions(self) -> list:
+        """Rows of the manual editor: every partition of every usable disk, the target
+        disk first, with what the user chose for it."""
+        probe = self._facts.get("probe", {})
+        entries = {e.get("partuuid"): e for e in self._model.partitions}
+        rows = []
+        for path in sorted(probe, key=lambda p: p != self._model.disk):
+            info = probe[path]
+            if info["blocked"] and path != self._model.disk:
+                continue
+            for part in info["partitions"]:
+                entry = entries.get(part["partuuid"], {})
+                rows.append({
+                    "partuuid": part["partuuid"], "text": part["description"],
+                    "onTarget": path == self._model.disk, "fstype": part["fstype"],
+                    "sizeGib": entry.get("size_mib", part["size"] // 1024 ** 2) // 1024,
+                    "action": entry.get("action", ""), "mount": entry.get("mount", ""),
+                    "filesystem": entry.get("filesystem", ""),
+                    "encrypt": entry.get("encrypt", False)})
+        return rows
+
+    @Property("QVariantList", notify=revisionChanged)
+    def newPartitions(self) -> list:
+        return [{"index": index, "sizeGib": e.get("size_mib", 0) // 1024,
+                 "filesystem": e["filesystem"], "mount": e.get("mount", ""),
+                 "encrypt": e.get("encrypt", False)}
+                for index, e in enumerate(self._model.partitions) if e["action"] == "create"]
+
+    def _entries(self, entries: list[dict]) -> None:
+        self._set("partitions", entries)
+        self._touch()
+
+    @Slot(str, str)
+    def setPartitionAction(self, partuuid: str, action: str) -> None:
+        part = next((p for info in self._facts.get("probe", {}).values()
+                     for p in info["partitions"] if p["partuuid"] == partuuid), None)
+        if part is None or action not in [a for a, _ in disks.ACTIONS]:
+            return
+        self._entries(disks.with_action(
+            self._model.partitions, partuuid, action, part["size"] // 1024 ** 2,
+            self._model.filesystem, self._model.encryption))
+
+    @Slot(str, str, "QVariant")
+    def setPartitionField(self, partuuid: str, field: str, value: object) -> None:
+        self._entries([disks.with_field(e, field, value, self._model.filesystem,
+                                        self._model.encryption)
+                       if e.get("partuuid") == partuuid else e for e in self._model.partitions])
+
+    @Slot(int, str, str)
+    def addPartition(self, size_gib: int, filesystem: str, mount: str) -> None:
+        self._entries([*self._model.partitions, disks.new_entry(
+            size_gib, filesystem, mount, 0, self._model.filesystem, self._model.encryption)])
+
+    @Slot(int, str, "QVariant")
+    def setNewField(self, index: int, field: str, value: object) -> None:
+        entries = list(self._model.partitions)
+        if 0 <= index < len(entries):
+            entries[index] = disks.with_field(entries[index], field, value,
+                                              self._model.filesystem, self._model.encryption)
+            self._entries(entries)
+
+    @Slot(int)
+    def removeEntry(self, index: int) -> None:
+        self._entries([e for i, e in enumerate(self._model.partitions) if i != index])
+
+    @Slot()
+    def resetPartitions(self) -> None:
+        self._entries([])
+
+    def _disk_plan(self) -> dict:
+        """The planner's answer for the present choices (asked again only when they
+        change: pages ask on every key press)."""
+        if not self._model.disk:
+            return {}
+        text = model.to_toml(self._model)
+        key = text.split("[user]")[0]          # [system], [disk] and [boot]
+        if key != self._plan_cache[0]:
+            try:
+                result = engine.disk_preview(self._tools, text,
+                                             self._facts.get("inventory", ""),
+                                             self._facts.get("memory", 0))
+            except engine.EngineError as e:
+                result = {"error": str(e), "incomplete": ""}
+            self._plan_cache = (key, result)
+        return self._plan_cache[1]
+
+    @Property("QVariantMap", notify=revisionChanged)
+    def plan(self) -> dict:
+        return self._disk_plan()
+
+    @Property(str, notify=revisionChanged)
+    def confirmText(self) -> str:
+        """What the user agrees to on the summary page."""
+        if self._model.layout == "erase" or not self._model.disk:
+            return f"Erase all data on {self._model.disk or 'the disk'}"
+        lost = len(self._disk_plan().get("destroys", []))
+        if lost:
+            return (f"Delete or format {lost} partition{'s' if lost > 1 else ''} "
+                    "as listed above")
+        return f"Change {self._model.disk} as listed above"
 
     def _poll_network(self) -> None:
         state = system.network_state()      # nmcli: milliseconds
@@ -268,6 +416,10 @@ class Backend(QObject):
         if page == "disk":
             if not c.disk:
                 return "Choose the disk to install on."
+            plan = self._disk_plan()
+            problem = plan.get("error") or plan.get("incomplete")
+            if problem:
+                return problem[:1].upper() + problem[1:]
             if c.encryption:
                 return model.secret_error(self._passphrase[0], self._passphrase[1], "Passphrase",
                                           model.MIN_PASSPHRASE)
@@ -294,8 +446,12 @@ class Backend(QObject):
         amd = any("[1002]" in g["vendor"] for g in self._facts.get("gpus", []))
         result: dict = {"error": "", "groups": [], "deferred": [], "count": 0,
                         "apps": list(c.apps), "notes": []}
+        if "live" in self._facts:
+            self._probe()        # a disk changed since the review shows up as an error here
         disk = next((d for d in self._facts.get("disks", []) if d["path"] == c.disk), None)
         result["disk"] = disk or {}
+        result["plan"] = self._disk_plan()
+        self._touch()
         try:
             result["error"] = engine.validate(self._tools, text)
             if not result["error"]:
@@ -355,6 +511,8 @@ class Backend(QObject):
         except (OSError, ValueError, TypeError, engine.EngineError) as e:
             return f"Could not load: {e}"
         self._model.disk = ""     # the target disk is always confirmed on this machine
+        self._model.partitions, self._model.table = [], ""
+        self._plan_cache = ("", {})
         self._publish()
         self._password, self._passphrase = ["", ""], ["", ""]
         self.choicesReset.emit()
@@ -540,6 +698,10 @@ def gather_facts(tools: engine.Tools) -> dict:
         apps, catalog_error = engine.catalog(tools), ""
     except engine.EngineError as e:
         apps, catalog_error = [], str(e)
+    try:
+        probe, probe_error = engine.disk_probe(tools), ""
+    except engine.EngineError as e:
+        probe, probe_error = {}, str(e)
     return {
         "live": True,
         "flavor": system.iso_flavor(),
@@ -547,6 +709,8 @@ def gather_facts(tools: engine.Tools) -> dict:
         "memory": system.memory_mib(),
         "network": system.network_state(),
         "disks": [d.as_dict() for d in system.list_disks()],
+        "probe": probe,
+        "probeError": probe_error,
         "gpus": system.list_gpus(),
         "timezones": system.timezones(),
         "timezone": system.current_timezone(),

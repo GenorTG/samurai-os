@@ -181,7 +181,7 @@ def postinstall_keyboard_and_cmdline(tmp_path: pathlib.Path, keymap: str, splash
     cmdline = block(POSTINSTALL, "# KOPTS_SPLASH starts a normal entry", 'case "$BLDR" in\nlimine)')
     (tmp_path / "vconsole.conf").write_text(f"KEYMAP={keymap}\n")
     xkbcli = f"xkbcli() {{ return {0 if compiles else 1}; }}"
-    script = (f"set -euo pipefail\nlog() {{ :; }}\n{xkbcli}\nKB={keymap}\nSPLASH={splash}\nNVIDIA={nvidia}\n"
+    script = (f"set -euo pipefail\nlog() {{ :; }}\n{xkbcli}\nKB={keymap}\nSPLASH={splash}\nNVIDIA={nvidia}\nESP_SHARED=0\nBLDR=limine\n"
               f"{keyboard}\nKOPTS='root=UUID=x rw'\n{cmdline}\n"
               'printf "%s\\n%s\\n" "$KOPTS" "$KOPTS_SPLASH"\n')
     out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout
@@ -338,7 +338,7 @@ def test_the_attended_installer_asks_before_the_questions(tmp_path):
 
 def test_the_network_is_checked_before_the_disk_is_touched():
     check = INSTALL.index('if ! medium_carries "$DESKTOP" "$ARCH_MIRROR"')
-    assert check < INSTALL.index('read -r -p "Proceed?') < INSTALL.index('sgdisk -Z "$DISK"')
+    assert check < INSTALL.index('read -r -p "Proceed?') < INSTALL.index('"$DISKTOOL" apply "$PROFILE"')
 
 
 @pytest.mark.parametrize("nmcli, route, state", [

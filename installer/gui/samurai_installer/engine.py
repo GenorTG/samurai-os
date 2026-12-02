@@ -17,13 +17,15 @@ class Tools:
     planner: tuple[str, ...] = ("/usr/local/bin/samurai-profile-plan",)
     apps: tuple[str, ...] = ("/usr/local/bin/samurai-apps",)
     openssl: tuple[str, ...] = ("openssl",)
+    disk: tuple[str, ...] = ("/usr/lib/samurai-installer/disk/samurai-disk",)
 
     @staticmethod
     def from_checkout(repo: pathlib.Path) -> "Tools":
         py = "python3"
         return Tools(validator=(py, str(repo / "installer" / "validate-profile.py")),
                      planner=(py, str(repo / "installer" / "samurai-profile-plan")),
-                     apps=(py, str(repo / "updates" / "samurai-apps")))
+                     apps=(py, str(repo / "updates" / "samurai-apps")),
+                     disk=(py, str(repo / "installer" / "disk" / "samurai-disk")))
 
 
 class EngineError(RuntimeError):
@@ -78,6 +80,32 @@ def plan(tools: Tools, text: str, offline: bool, nvidia: bool, amd: bool,
         return json.loads(done.stdout)
     except ValueError as e:
         raise EngineError(f"the planner failed: {e}") from e
+
+
+def disk_probe(tools: Tools, inventory: str = "") -> dict[str, dict]:
+    """Every disk with its partitions, free space and fingerprint, by device path."""
+    argv = [*tools.disk, "probe", "--json"]
+    argv += ["--inventory", inventory] if inventory else []
+    done = _run(argv)
+    try:
+        return {d["path"]: d for d in json.loads(done.stdout)}
+    except (ValueError, KeyError, TypeError) as e:
+        raise EngineError(f"cannot read the disks: {done.stderr.strip() or e}") from e
+
+
+def disk_preview(tools: Tools, text: str, inventory: str = "", memory: int = 0) -> dict:
+    """What the profile's disk layout would do (``samurai-disk preview``, no root, no
+    writes). The result's "error" and "incomplete" say why it cannot be installed."""
+    argv = [*tools.disk, "preview", "--json"]
+    argv += ["--inventory", inventory] if inventory else []
+    argv += ["--memory", str(memory)] if memory else []
+    done = _with_profile(text, argv)
+    try:
+        result = json.loads(done.stdout)
+        result["error"], result["incomplete"]  # noqa: B018 (shape check)
+        return result
+    except (ValueError, KeyError, TypeError) as e:
+        raise EngineError(f"the disk planner failed: {done.stderr.strip() or e}") from e
 
 
 def catalog(tools: Tools) -> list[dict]:

@@ -57,7 +57,12 @@ flush_esp() {
     sync "$src"
 }
 
-require_snapper() { command -v snapper >/dev/null 2>&1 || die "snapper is not installed"; }
+require_snapper() {
+    if [ -f /etc/samurai/no-snapshots ] && [ "$(findmnt -n -o FSTYPE / 2>/dev/null)" != btrfs ]; then
+        die "no snapshots on this installation: the root file system is not btrfs (chosen at install time)"
+    fi
+    command -v snapper >/dev/null 2>&1 || die "snapper is not installed"
+}
 
 case "$cmd" in
     list)

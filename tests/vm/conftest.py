@@ -8,6 +8,7 @@ import pathlib
 import re
 import socketserver
 import subprocess
+import tarfile
 import threading
 
 import pytest
@@ -82,6 +83,36 @@ class Mirror:
 
     def __exit__(self, *a):
         self.httpd.shutdown()
+
+
+def overlay(vm, mirror_dir: pathlib.Path) -> None:
+    """``SAMURAI_TEST_OVERLAY=1``: put this checkout's installer on the booted live system,
+    so a branch can be tested on a released ISO without building one. Needs a root shell on
+    the serial console and a running :class:`Mirror`."""
+    if os.environ.get("SAMURAI_TEST_OVERLAY") != "1":
+        return
+    mirror_dir.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(mirror_dir / "overlay.tar", "w") as tar:
+        for name in ("samurai-install", "samurai-postinstall", "samurai-profile-plan",
+                     "validate-profile.py"):
+            tar.add(REPO / "installer" / name, f"usr/local/bin/{name}", filter=_root_owned)
+        for name in ("samurai-rescue", "samurai-snap", "samurai-update"):
+            tar.add(REPO / "updates" / name, f"usr/local/bin/{name}", filter=_root_owned)
+        for folder in ("gui", "disk"):
+            prefix = "usr/lib/samurai-installer" + ("/disk" if folder == "disk" else "")
+            for path in sorted((REPO / "installer" / folder).rglob("*")):
+                if path.is_file() and "__pycache__" not in path.parts:
+                    tar.add(path, f"{prefix}/{path.relative_to(REPO / 'installer' / folder)}",
+                            filter=_root_owned)
+    vm.serial_cmd(f"curl -fsSL {MIRROR_URL}/overlay.tar | tar -xf - -C / "
+                  "&& chmod 755 /usr/lib/samurai-installer/disk/samurai-disk "
+                  "&& echo OVERLAY-\"DONE\"", "OVERLAY-DONE", timeout=60)
+
+
+def _root_owned(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    info.uid = info.gid = 0
+    info.uname = info.gname = "root"
+    return info
 
 
 @pytest.fixture(scope="session")
