@@ -15,6 +15,15 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   live ISO is unverified: needs one VM install.
 - `samurai apps repair` (CLI + toolbox Repair… button, verbs `apps-repair`/`apps-reinstall`) and local
   catalog files `/etc/samurai/catalog.d/*.toml`; guide `docs/APPS-CATALOG.md`. Unit-tested only; no VM run.
+- Laptop install log (2026-12-02): everything installed, then `cryptsetup close samurai-root` said "still in
+  use" after `umount -R` and aborted a finished install. Fixed: retry + `--deferred`, DONE still logged
+  (cause of the busy mapping not found: log now records holders/users on the next occurrence). Initramfs
+  was built 6x (base, package set, apps transactions + postinstall); pacman's hook is now masked until
+  postinstall's single explicit build. NOT yet run in a VM/ISO.
+- Open from that log: user apps run as a second `pacman -Su` after the 956-package set (extra 1.2 GiB
+  download, and a `heroic-games-launcher-bin` -> cachyos replace prompt answered by default); folding
+  them into the first transaction needs the apps planner in `samurai-profile-plan`. `snapper post
+  snapshots: fatal library error, lookup self` appears in every chroot transaction (harmless so far).
 - Screens: Arch image with pyside6+plasma-integration, `tests/gui/render_pages.py OUT` (Breeze Dark
   needs `~/.config/kdeglobals` = BreezeDark.colors).
 

@@ -588,6 +588,11 @@ install -d -m 755 /mnt/etc/mkinitcpio.conf.d
     fi
 } > /mnt/etc/mkinitcpio.conf.d/10-samurai.conf
 chmod 644 /mnt/etc/mkinitcpio.conf.d/10-samurai.conf
+# Mask pacman's "Updating linux initcpios" hook for the whole install: every transaction
+# (base, packages, apps) otherwise rebuilt every kernel's initramfs (6 builds seen in the
+# 2026-12-02 log). samurai-postinstall builds each image once, fail-closed, and removes the mask.
+install -d -m 755 /mnt/etc/pacman.d/hooks
+ln -sf /dev/null /mnt/etc/pacman.d/hooks/90-mkinitcpio-install.hook
 
 ### LUKS boot wiring (before postinstall: boot entries reference the keyfile) ###
 if [ "$DEVICE_ENCRYPT" -eq 1 ] && [ "$AUTOKEY" -eq 1 ]; then
@@ -907,7 +912,21 @@ log "install complete; unmounting"
 install -d -m 755 /mnt/var/log/samurai
 install -m 600 "$LOG" /mnt/var/log/samurai/install.log
 umount -R /mnt
-[ "$DEVICE_ENCRYPT" -eq 1 ] && cryptsetup close "$ROOTMAP"
+if [ "$DEVICE_ENCRYPT" -eq 1 ]; then
+    # The system is fully installed here. A device-mapper node that is briefly busy (udev, udisks
+    # or a hook still letting go; seen 2026-12-02: "Device samurai-root is still in use" aborted a
+    # finished install) must not turn it into a failure: settle, retry, then close it lazily.
+    closed=0
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        udevadm settle 2>/dev/null || true
+        if cryptsetup close "$ROOTMAP" 2>/dev/null; then closed=1; break; fi
+        sleep 1
+    done
+    if [ "$closed" -ne 1 ]; then
+        log "WARNING: $ROOTMAP still busy after 10 tries; holders: $(ls /sys/class/block/$(basename "$(readlink -f /dev/mapper/$ROOTMAP)")/holders 2>/dev/null | tr '\n' ' ') users: $(fuser -vm /dev/mapper/$ROOTMAP 2>&1 | tr '\n' ' ')"
+        cryptsetup close --deferred "$ROOTMAP" 2>&1 | TLOG "$LOG" || log "WARNING: deferred close failed; the mapping goes away at reboot"
+    fi
+fi
 [ -n "${keyfile:-}" ] && shred -u "$keyfile"
 log "DONE"
 echo "==> Install complete. Reboot to start the new system."

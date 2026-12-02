@@ -156,3 +156,4 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - Screenshots viewed in a chat are downscaled: take click coordinates from the real PNG.
 - Installer UI work: render every page with `tests/gui/render_pages.py` in an Arch container (pyside6, plasma-integration, `~/.config/kdeglobals` = BreezeDark.colors for the live look) and keep Tab order (`tests/gui/drive_keyboard.py`); the VM test drives the wizard by keys. QML `AbstractButton` already has `toggled()`: Choice uses `picked(bool)`.
 - Apps catalog guide: `docs/APPS-CATALOG.md` (local `/etc/samurai/catalog.d`, repair, checklist for a new app).
+- Install-time pacman transactions run with `90-mkinitcpio-install.hook` masked (`/dev/null` symlink in the target); `samurai-postinstall` builds each initramfs once and removes the mask. Anything that needs an initramfs before that point must build it itself (2026-12-02: 6 builds per install before).

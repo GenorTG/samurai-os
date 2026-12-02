@@ -452,12 +452,16 @@ chmod 440 /etc/sudoers.d/10-wheel
 visudo -c -q || { rm -f /etc/sudoers.d/10-wheel; fatal "sudoers check failed"; }
 
 ### mkinitcpio (hooks are written pre-pacstrap by the driver) ###
-# The kernel packages' hooks already built the images with our conf; this
-# rebuild is the explicit, fail-closed one the boot entries depend on.
+# pacman's initramfs hook is masked during the install (samurai-install), so this is the one
+# and only build: explicit and fail-closed, the boot entries depend on it.
 for k in "${KERNEL_ARR[@]}"; do
     log "mkinitcpio for $k"
     mkinitcpio --preset "$k" 2>&1 || fatal "mkinitcpio failed for $k" 19
 done
+# the driver masked pacman's initramfs hook for the install (one build per kernel, here);
+# from now on the installed system behaves normally
+[ "$(readlink /etc/pacman.d/hooks/90-mkinitcpio-install.hook 2>/dev/null)" = /dev/null ] \
+    && rm -f /etc/pacman.d/hooks/90-mkinitcpio-install.hook
 
 ROOT_UUID="$(env_get SAMURAI_ROOT_UUID)"
 LUKS_UUID="$(env_get SAMURAI_LUKS_UUID)"
