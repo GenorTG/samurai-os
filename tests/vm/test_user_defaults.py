@@ -10,6 +10,7 @@ each kernel's initramfs once, and leave every chosen package installed and the s
 """
 from __future__ import annotations
 
+import os
 import re
 
 from conftest import INSTALL_TIMEOUT, REPO, find_iso, password_hash, with_test_autokey
@@ -50,6 +51,8 @@ def test_genors_choices_install_once_and_boot(mirror):
     (mirror.dir / "profile-genor.toml").write_text(_profile())
     # the checkout's install scripts replace the ISO's copies, so a script fix is tested without
     # rebuilding the 25-minute ISO (the same files an ISO built from this commit would carry)
+    # (opt-in: SAMURAI_TEST_TREE_SCRIPTS=1; an ISO built from this commit already carries them)
+    tree = os.environ.get("SAMURAI_TEST_TREE_SCRIPTS") == "1"
     for name in ("samurai-install", "samurai-postinstall"):
         (mirror.dir / name).write_bytes((REPO / "installer" / name).read_bytes())
     vm = VM("user-defaults", iso=str(find_iso()), disk_size="64G", ram="8192", smp="4")
@@ -58,9 +61,10 @@ def test_genors_choices_install_once_and_boot(mirror):
         vm.serial_connect()
         vm.login_root(timeout=280)
         ga = vm.ensure_qga()
+        refresh = ("for f in samurai-install samurai-postinstall; do curl -fsSL http://10.0.2.2:8966/$f "
+                   "-o /usr/local/bin/$f && chmod 755 /usr/local/bin/$f; done; ") if tree else ""
         _, out = ga.exec(
-            "for f in samurai-install samurai-postinstall; do curl -fsSL http://10.0.2.2:8966/$f "
-            "-o /usr/local/bin/$f && chmod 755 /usr/local/bin/$f; done; "
+            refresh +
             "curl -fsSL http://10.0.2.2:8966/profile-genor.toml -o /tmp/p.toml "
             "&& SAMURAI_TEST_AUTOKEY=1 SAMURAI_SERIAL_CONSOLE=1 samurai-install --profile /tmp/p.toml "
             "--disk /dev/vda --yes >/dev/null 2>&1; rc=$?; echo GENOR-INSTALL-RC=$rc; "

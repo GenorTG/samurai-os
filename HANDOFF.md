@@ -87,6 +87,18 @@ From Genor's first laptop test: silent text screen on the live ISO, Next enabled
 - Tests: `tests/unit/test_disk_*.py`; VM `test_disk.py`, `test_disk_install.py` with
   `SAMURAI_TEST_OVERLAY=1` on a released ISO. Results: `docs/releases/2026-12-01-disk-options.md`.
 
+## Integrated and published (2026-12-02)
+- Merged into `main`: feat/installer-apps, fix/installer-downloads (samurai-fetch), feat/boot-ux,
+  feat/disk-options, feat/upstream-sources, plus this session's installer redesign, live package
+  progress, apps repair + local catalog, initramfs hook mask and Heroic from CachyOS. Unit suite 771.
+  Side branches/worktrees (`samurai-os-*`) still exist: their content is in `main`, delete when sure.
+- Published to GitHub: `main` pushed (CI green), repo channels `x86_64-testing` and `x86_64` carry
+  `samurai-tools` 0.4.0-22, `samurai-toolbox-gui` 0.1.0-5, `samurai-chwd` 1.25.0-4 and the new
+  `samurai-branding`, `samurai-caprine`, `whatsie`, `samurai-upstream`; legacy Proton-GE/Python/
+  Miniforge files stay (`ci/legacy-packages.txt`). Guide: `docs/MIRRORS-AND-PUBLISHING.md`.
+- NOT done: no new release ISO is published; the new installer pages (disk, boot screen, network gate)
+  keep their old look inside the new theme; `docs/releases` has no note for this integration.
+
 ## Released (2026-12-01): `v0.0.1.149`, fix release after v0.0.1.113
 - Release assets verified (7 files). Kept locally: ISOs in `build/rel-{online,offline}-19`, `build/repo`.
 - Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,

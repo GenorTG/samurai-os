@@ -197,3 +197,5 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - GE-Proton, Miniforge and the extra Pythons are NOT `[samurai]` packages (ADR-0011): recipes live in
   `pkgbuilds/samurai-upstream/recipes/` (a bump also bumps `samurai-upstream` pkgrel), the planner's
   `UPSTREAM_PACKAGES` must match, and no `[samurai]` package may depend on one.
+- Publishing and mirrors (GitHub primary): `docs/MIRRORS-AND-PUBLISHING.md`. Never drop a package from stable that the released ISO still installs (`ci/legacy-packages.txt`).
+
