@@ -13,6 +13,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Install page shows pacman download/install progress (`progress.py`: bytes, package counts, current
   package, bar moves inside a stage) and "no output for N s" after 20 s. Real pacman output in the
   live ISO is unverified: needs one VM install.
+- `samurai apps repair` (CLI + toolbox Repair… button, verbs `apps-repair`/`apps-reinstall`) and local
+  catalog files `/etc/samurai/catalog.d/*.toml`; guide `docs/APPS-CATALOG.md`. Unit-tested only; no VM run.
 - Screens: Arch image with pyside6+plasma-integration, `tests/gui/render_pages.py OUT` (Breeze Dark
   needs `~/.config/kdeglobals` = BreezeDark.colors).
 

@@ -75,6 +75,8 @@ def cli_args(stdout: str) -> list[str]:
     (["apps-install-upgrade", "htop"],
      ["apps", "install", "--yes", "--no-user-scripts", "--with-upgrade", "--", "htop"]),
     (["apps-remove", "htop"], ["apps", "remove", "--yes", "--", "htop"]),
+    (["apps-repair", "htop"], ["apps", "repair", "--yes", "--", "htop"]),
+    (["apps-reinstall", "htop"], ["apps", "repair", "--yes", "--force", "--", "htop"]),
     (["clean", "journal", "orphans"], ["clean", "journal", "orphans", "--yes"]),
     (["kernel-install", "linux-cachyos-lts"], ["kernel", "install", "linux-cachyos-lts"]),
     (["kernel-install-anyway", "linux-zen"], ["kernel", "install", "linux-zen", "--yes"]),

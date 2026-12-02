@@ -122,3 +122,24 @@ def test_parse_providers_takes_the_first_repository_and_wrapped_fields(apps):
     wanted = {"virtual-a", "virtual-b", "wrapped-name", "absent"}
     assert apps.parse_providers(info, wanted) == {
         "virtual-a": "core/alpha", "wrapped-name": "core/alpha", "virtual-b": "extra/beta"}
+
+
+# ------------------------------------------------------------------ local catalog files
+def test_local_catalog_files_add_and_change_apps_and_survive_a_broken_file(apps, tmp_path, monkeypatch, capsys):
+    local = tmp_path / "catalog.d"
+    local.mkdir()
+    (local / "10-mine.toml").write_text(
+        '[[app]]\nid = "my-tool"\nname = "My tool"\ncategory = "utilities"\npackages = ["htop"]\n'
+        'source = "arch"\n\n[[override]]\nid = "firefox"\nname = "Firefox (mine)"\n')
+    (local / "20-broken.toml").write_text('[[app]]\nid = "firefox"\nname = "dup"\ncategory = "browsers"\n'
+                                          'packages = ["x"]\n')
+    (local / "30-unknown.toml").write_text('[[choice]]\nid = "x"\n')
+    monkeypatch.setenv("SAMURAI_LOCAL_CATALOG_DIR", str(local))
+    monkeypatch.setenv("SAMURAI_CATALOG_DIR", str(CATALOG_DIR))
+    catalog = apps.load_catalog()
+    assert catalog.apps["my-tool"].packages == ["htop"]
+    assert catalog.apps["firefox"].name == "Firefox (mine)"
+    err = capsys.readouterr().err
+    assert "20-broken.toml" in err and "30-unknown.toml" in err
+    # an explicit directory (tests, tools) never reads local files
+    assert "my-tool" not in apps.load_catalog(CATALOG_DIR).apps

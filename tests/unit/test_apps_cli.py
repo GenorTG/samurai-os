@@ -181,3 +181,54 @@ def test_list_and_search_json_report_the_database_age(make_index, age):
         out = subprocess.run([sys.executable, str(APPS_TOOL), *argv], capture_output=True, text=True,
                              env=env, check=True)
         assert json.loads(out.stdout)["db_age_days"] == age
+
+
+# ------------------------------------------------------------------ repair
+def repair(apps, catalog, idx, names, **kw):
+    return apps.plan_repair(apps.resolve_targets(catalog, names, allow_hidden=True), catalog, idx, **kw)
+
+
+def test_parse_qk_reports_only_packages_with_missing_files(apps):
+    out = ("warning: htop: /usr/bin/htop (No such file or directory)\n"
+           "htop: 40 total files, 1 missing files\n"
+           "btop: 90 total files, 0 missing files\n")
+    assert apps.parse_qk(out) == {"htop"}
+
+
+def test_repair_reinstalls_only_damaged_packages(apps, catalog, make_index, monkeypatch):
+    idx, _ = make_index(installed={"docker", "docker-compose"})
+    monkeypatch.setenv("SAMURAI_FAKE_BROKEN", "docker")
+    p = repair(apps, catalog, idx, ["docker"])
+    assert p.pacman == ["docker"] and [a.id for a in p.apps] == ["docker"]
+    assert p.services == ["docker.socket"]
+    cmds = apps.repair_commands(p, idx, False, [])
+    assert cmds[0] == ["pacman", "-S", "--noconfirm", "docker"]       # no --needed: reinstall
+
+
+def test_repair_of_a_healthy_app_does_nothing_unless_forced(apps, catalog, make_index, monkeypatch):
+    idx, _ = make_index(installed={"htop"})
+    monkeypatch.delenv("SAMURAI_FAKE_BROKEN", raising=False)
+    healthy = repair(apps, catalog, idx, ["htop"])
+    assert not healthy.pacman and [a.id for a in healthy.already] == ["htop"]
+    assert repair(apps, catalog, idx, ["htop"], force=True).pacman == ["htop"]
+
+
+def test_repair_finishes_a_half_installed_app_and_skips_missing_ones(apps, catalog, make_index, monkeypatch):
+    monkeypatch.delenv("SAMURAI_FAKE_BROKEN", raising=False)
+    idx, _ = make_index(installed={"docker"})
+    assert set(repair(apps, catalog, idx, ["docker"]).pacman) == {"docker-compose"}
+    idx, _ = make_index()
+    p = repair(apps, catalog, idx, ["htop"])
+    assert not p.pacman and "not installed" in p.skipped[0][1]
+
+
+def test_repair_dry_run_command_line(tmp_path):
+    index = tmp_path / "i.json"
+    index.write_text(json.dumps({"sync": {"htop": "extra"}, "installed": ["htop"], "repos": ["core", "extra"],
+                                 "db_age_days": 0.0}))
+    env = dict(os.environ, SAMURAI_CATALOG_DIR=str(CATALOG_DIR), SAMURAI_APPS_FAKE_INDEX=str(index),
+               SAMURAI_FAKE_BROKEN="htop")
+    r = subprocess.run([sys.executable, str(APPS_TOOL), "repair", "--dry-run", "htop"],
+                       capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stderr
+    assert "pacman -S --noconfirm htop" in r.stdout and "dry run" in r.stdout

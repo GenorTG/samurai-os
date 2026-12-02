@@ -14,7 +14,7 @@ means: CLI command, helper method with polkit action, GUI control, VM test.
 |---------|--------|------|-----|
 | Welcome / first-run page: links, release notes, "what to do next" | Welcome, setup wizard | yes | `samurai welcome` (GUI) |
 | Setup assistant: pick extra software by category after install | `garuda-setup-assistant` | yes, driven by a package catalog file (spec 10) | `samurai setup` |
-| Optional apps: browse, search, install/remove catalog apps and curated bundles | setup wizard | **ours**: `samurai apps` (section below), the backend of the setup assistant and the GUI Apps page | `samurai apps list/search/info/install/remove/bundles` |
+| Optional apps: browse, search, install/remove catalog apps and curated bundles | setup wizard | **ours**: `samurai apps` (section below), the backend of the setup assistant and the GUI Apps page | `samurai apps list/search/info/install/remove/repair/bundles` |
 | System status: pending updates, reboot pending, `.pacnew` files, health warnings, not updated in 14 days | System status | yes | `samurai status` |
 | Tray notifier for the above | `garuda-system-maintenance` | `samurai-notifier` (spec 03) | — |
 | Pending operations queue: stack changes, apply in one go | operation manager | yes (task queue, spec 01) | `samurai queue list/apply/clear` |
@@ -118,6 +118,7 @@ rules at the top of `samurai.toml`), installed by `samurai-tools` to `/usr/share
 | `samurai apps bundles [--json]` | curated sets: `@gaming` (reuses the installer's gaming toggle), `@dev` (docker toggle), `@creative`, `@office`, `@media`, `@streaming` |
 | `samurai apps install <id\|@bundle...> [--yes] [--dry-run] [--skip-unavailable] [--with-upgrade]` | one `pacman -S --needed` transaction, then `systemctl enable --now` for the apps' services |
 | `samurai apps remove <id\|@bundle...> [--yes] [--dry-run]` | `pacman -Rs`, keeping packages another installed catalog app still uses |
+| `samurai apps repair <id\|@bundle...> [--force] [--yes] [--dry-run] [--with-upgrade]` | verifies installed packages with `pacman -Qk` and reinstalls only those with missing files (plus missing members of a half-installed app); `--force` reinstalls everything; apps not installed are skipped (use `install`) |
 | `samurai apps check [--json] [--strict]` | how many catalog packages resolve in the enabled repos (CI and diagnostics) |
 
 - **Availability first.** Every package is resolved against the local sync databases (`pacman -Sl`,

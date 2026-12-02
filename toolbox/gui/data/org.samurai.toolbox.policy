@@ -164,6 +164,30 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">apps-remove</annotate>
   </action>
+  <action id="org.samurai.toolbox.apps-repair">
+    <description>Repair applications</description>
+    <message>Authentication is required to repair applications</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">apps-repair</annotate>
+  </action>
+  <action id="org.samurai.toolbox.apps-reinstall">
+    <description>Reinstall applications</description>
+    <message>Authentication is required to reinstall applications</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">apps-reinstall</annotate>
+  </action>
   <action id="org.samurai.toolbox.clean">
     <description>Free disk space</description>
     <message>Authentication is required to delete system caches, logs or unused packages</message>

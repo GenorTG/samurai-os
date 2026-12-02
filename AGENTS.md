@@ -154,3 +154,5 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - `--noconfirm` (implied without a terminal; the toolbox passes it) must never answer a safety gate
   (`updates/samurai-update` news).
 - Screenshots viewed in a chat are downscaled: take click coordinates from the real PNG.
+- Installer UI work: render every page with `tests/gui/render_pages.py` in an Arch container (pyside6, plasma-integration, `~/.config/kdeglobals` = BreezeDark.colors for the live look) and keep Tab order (`tests/gui/drive_keyboard.py`); the VM test drives the wizard by keys. QML `AbstractButton` already has `toggled()`: Choice uses `picked(bool)`.
+- Apps catalog guide: `docs/APPS-CATALOG.md` (local `/etc/samurai/catalog.d`, repair, checklist for a new app).

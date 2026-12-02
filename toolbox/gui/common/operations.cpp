@@ -166,6 +166,8 @@ const std::vector<Operation> &table()
         {"apps-install-upgrade", Arity::Many, app_id,
          {"apps", "install", "--yes", "--no-user-scripts", "--with-upgrade", "--"}, {}},
         {"apps-remove", Arity::Many, app_id, {"apps", "remove", "--yes", "--"}, {}},
+        {"apps-repair", Arity::Many, app_id, {"apps", "repair", "--yes", "--"}, {}},
+        {"apps-reinstall", Arity::Many, app_id, {"apps", "repair", "--yes", "--force", "--"}, {}},
         // cleanup
         {"clean", Arity::Many, clean_target, {"clean"}, {"--yes"}},
         // kernels and boot

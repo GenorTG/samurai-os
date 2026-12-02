@@ -19,6 +19,7 @@ import difflib
 import json
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -318,9 +319,38 @@ def merge_catalog(garuda: dict, samurai: dict, source_dir: str = "") -> Catalog:
                    package_hints=dict(hints), source_dir=source_dir)
 
 
+LOCAL_CATALOG_DIR = "/etc/samurai/catalog.d"
+LOCAL_TABLES = ("app", "override", "bundle", "category")   # what a local file may contain
+
+
+def local_catalog_files() -> list[pathlib.Path]:
+    """The administrator's own catalog files: $SAMURAI_LOCAL_CATALOG_DIR or /etc/samurai/catalog.d."""
+    d = pathlib.Path(os.environ.get("SAMURAI_LOCAL_CATALOG_DIR", LOCAL_CATALOG_DIR))
+    return sorted(d.glob("*.toml")) if d.is_dir() else []
+
+
 def load_catalog(directory: pathlib.Path | None = None) -> Catalog:
+    """The shipped catalog plus the local files (/etc/samurai/catalog.d/*.toml, same format as
+    samurai.toml: [[app]], [[override]], [[bundle]], [[category]]). Local files survive package
+    updates. A broken local file is skipped with a warning and never takes the catalog down.
+    An explicit `directory` (tests, tools) reads that directory only."""
     d = directory or find_catalog_dir()
-    return merge_catalog(_load_toml(d / GARUDA_FILE), _load_toml(d / SAMURAI_FILE), str(d))
+    garuda, samurai = _load_toml(d / GARUDA_FILE), _load_toml(d / SAMURAI_FILE)
+    catalog = merge_catalog(garuda, samurai, str(d))
+    for path in (local_catalog_files() if directory is None else []):
+        try:
+            extra = _load_toml(path)
+            unknown = sorted(set(extra) - set(LOCAL_TABLES))
+            if unknown:
+                raise CatalogError(f"unknown table(s) {', '.join(unknown)} (allowed: {', '.join(LOCAL_TABLES)})")
+            merged = dict(samurai)
+            for table in LOCAL_TABLES:
+                merged[table] = list(merged.get(table, [])) + list(extra.get(table, []))
+            catalog = merge_catalog(garuda, merged, str(d))
+            samurai = merged
+        except (CatalogError, OSError) as e:
+            print(f"samurai apps: ignoring local catalog file {path}: {e}", file=sys.stderr)
+    return catalog
 
 
 # ------------------------------------------------------------------ target resolution
@@ -1090,6 +1120,77 @@ def plan_remove(targets: list[Target], catalog: Catalog, idx: Index) -> Plan:
     return plan
 
 
+def parse_qk(output: str) -> set[str]:
+    """Packages `pacman -Qk` reports files missing for ("pkg: 12 total files, 3 missing files")."""
+    broken = set()
+    for line in output.splitlines():
+        match = re.match(r"^(\S+): \d+ total files, (\d+) missing files?", line)
+        if match and int(match.group(2)) > 0:
+            broken.add(match.group(1))
+    return broken
+
+
+def broken_packages(pkgs: list[str], idx: Index) -> set[str]:
+    """Installed packages of `pkgs` with files missing on disk (pacman -Qk). Altered config
+    files are not damage and are never reported."""
+    if not pkgs:
+        return set()
+    if idx.fake:
+        return set(filter(None, os.environ.get("SAMURAI_FAKE_BROKEN", "").split(","))) & set(pkgs)
+    return parse_qk(_run(["pacman", "-Qk", "--", *pkgs]).stdout)
+
+
+def plan_repair(targets: list[Target], catalog: Catalog, idx: Index, force: bool = False) -> Plan:
+    """Reinstall what is damaged (files missing) or half installed. Apps that are not installed
+    are left alone: `install` is for those. `force` reinstalls every installed package."""
+    plan = Plan()
+    for t in targets:
+        app = t.app
+        if app.source == "flatpak":
+            if app.flatpak in idx.flatpak_installed:
+                plan.flatpaks.append((app, app.flatpak))
+                plan.apps.append(app)
+            else:
+                plan.skipped.append((app, f"{app.id}: not installed (use install)"))
+            continue
+        if app.source == "user-script":
+            plan.skipped.append((app, f"{app.id}: installed by a vendor script; run the vendor's "
+                                      f"installer again to repair it"))
+            continue
+        st = app_state(app, catalog, idx)
+        have = [p.name for p in st.pkgs if p.installed]
+        missing = [p.name for p in st.pkgs if p.repo and not p.installed]
+        if not have:
+            plan.skipped.append((app, f"{app.id}: not installed (use install)"))
+            continue
+        damaged = list(dict.fromkeys(have if force else sorted(broken_packages(have, idx))))
+        todo = damaged + [m for m in missing if m not in damaged]
+        if not todo:
+            plan.already.append(app)
+            continue
+        for name in todo:
+            if name not in plan.pacman:
+                plan.pacman.append(name)
+        for unit in app.enable_units():
+            if unit not in plan.services:
+                plan.services.append(unit)
+        plan.apps.append(app)
+    return plan
+
+
+def repair_commands(plan: Plan, idx: Index, with_upgrade: bool, prefix: list[str]) -> list[list[str]]:
+    cmds: list[list[str]] = []
+    if plan.pacman:      # no --needed: reinstalling is the point
+        cmds.append(prefix + ["pacman", "-Su" if with_upgrade else "-S", "--noconfirm", *plan.pacman])
+    if plan.flatpaks:
+        cmds.append(prefix + ["flatpak", "install", "--noninteractive", "--reinstall", "flathub",
+                              *[f for _, f in plan.flatpaks]])
+    if plan.services:
+        now = [] if in_chroot_or_offline_systemd() else ["--now"]
+        cmds.append(prefix + ["systemctl", "enable", *now, *plan.services])
+    return cmds
+
+
 def privilege_prefix() -> list[str]:
     if os.geteuid() == 0:
         return []
@@ -1327,6 +1428,51 @@ def cmd_remove(args, catalog: Catalog, idx: Index) -> int:
     return EXIT_OK
 
 
+def cmd_repair(args, catalog: Catalog, idx: Index) -> int:
+    sty = Style(sys.stdout)
+    targets = resolve_targets(catalog, args.ids, allow_hidden=True)
+    plan = plan_repair(targets, catalog, idx, force=args.force)
+    for _, msg in plan.skipped:
+        print(sty.yellow(f"! {msg}"))
+    for a in plan.already:
+        print(sty.green(f"{sty.ok} {a.id}: nothing to repair (every file is present; "
+                        f"--force reinstalls anyway)"))
+    if not (plan.pacman or plan.flatpaks or plan.services):
+        print("nothing to repair.")
+        return EXIT_OK
+    max_age = float(os.environ.get("SAMURAI_APPS_MAX_DB_AGE_DAYS", DEFAULT_MAX_DB_AGE_DAYS))
+    problems = preflight(idx, max_age, args.with_upgrade, args.ignore_db_age) if plan.pacman else []
+    if plan.flatpaks and not idx.has_flatpak:
+        problems.append("flatpak is not installed — run `samurai apps install flatpak` first")
+    cmds = repair_commands(plan, idx, args.with_upgrade, _prefix_for(args.dry_run))
+    print(sty.bold(f"Repairing {len(plan.apps)} app(s):") + " " + ", ".join(a.id for a in plan.apps))
+    if plan.pacman:
+        print(f"  pacman packages to reinstall ({len(plan.pacman)}): {' '.join(plan.pacman)}")
+    if plan.flatpaks:
+        print(f"  flatpak (reinstall): {' '.join(f for _, f in plan.flatpaks)}")
+    print(sty.bold("commands:"))
+    for c in cmds:
+        _show(c, sty)
+    if problems:
+        for msg in problems:
+            print(sty.red(f"{sty.bad} {msg}"), file=sys.stderr)
+        return EXIT_NEEDS_UPDATE
+    if args.dry_run:
+        print(sty.dim("(dry run: nothing changed)"))
+        return EXIT_OK
+    if not _confirm("Repair?", args.yes):
+        print("aborted.")
+        return EXIT_ABORTED
+    for c in cmds:
+        print(sty.bold("==> ") + shlex.join(c))
+        rc = _run_live(c)
+        if rc != 0:
+            print(sty.red(f"{sty.bad} command failed (exit {rc}): {shlex.join(c)}"), file=sys.stderr)
+            return EXIT_FAIL
+    print(sty.green(f"{sty.ok} repaired: " + ", ".join(a.id for a in plan.apps)))
+    return EXIT_OK
+
+
 # ------------------------------------------------------------------ profile support
 def profile_app_names(catalog: Catalog, names) -> list[str]:
     """Validate install-profile `[packages] apps`: a strict allowlist of catalog
@@ -1416,6 +1562,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--yes", "-y", action="store_true")
     s.add_argument("--dry-run", "-n", action="store_true")
     s.set_defaults(func=cmd_remove)
+
+    s = add("repair", "reinstall damaged or half-installed apps (files missing on disk)")
+    s.add_argument("ids", nargs="+", metavar="ID|@BUNDLE")
+    s.add_argument("--yes", "-y", action="store_true")
+    s.add_argument("--dry-run", "-n", action="store_true")
+    s.add_argument("--force", action="store_true", help="reinstall every installed package, damaged or not")
+    s.add_argument("--with-upgrade", action="store_true", help="run `pacman -Su` in the same transaction")
+    s.add_argument("--ignore-db-age", action="store_true")
+    s.set_defaults(func=cmd_repair)
 
     s = add("check", "report which catalog packages resolve in the enabled repositories")
     s.add_argument("--json", action="store_true")

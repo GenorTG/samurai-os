@@ -100,6 +100,30 @@ Kirigami.ScrollablePage {
             }
         })
     }
+    function repair(id, name) {
+        planning = true
+        Backend.query(["apps", "repair", "--dry-run", "--", id], (code, out, err) => {
+            planning = false
+            if (code !== 0) {
+                win.inform("Cannot repair " + name, "Nothing was changed.", (err + "\n" + out).trim())
+            } else if (out.indexOf("(dry run: nothing changed)") < 0) {
+                // every file is present: offer the full reinstall instead of a silent no-op
+                win.confirmRun("apps", {
+                    title: name + " looks healthy",
+                    details: "No missing files were found. Reinstall its packages anyway?",
+                    confirmText: "Reinstall",
+                    steps: [{ title: "Reinstall " + name, verb: "apps-reinstall", args: [id] }]
+                })
+            } else {
+                win.confirmRun("apps", {
+                    title: "Repair " + name,
+                    details: out.replace("(dry run: nothing changed)", "").trim(),
+                    confirmText: "Repair",
+                    steps: [{ title: "Repair " + name, verb: "apps-repair", args: [id] }]
+                })
+            }
+        })
+    }
     function remove(id, name) {
         planning = true
         Backend.query(["apps", "remove", "--dry-run", "--", id], (code, out, err) => {
@@ -290,6 +314,13 @@ Kirigami.ScrollablePage {
                     kind: row.modelData.installed ? "positive"
                         : row.modelData.status === "available" ? "info"
                         : row.modelData.status === "script" ? "neutral" : "warning"
+                }
+                QQC2.Button {
+                    visible: row.modelData.installed && row.modelData.status !== "script"
+                    text: "Repair…"
+                    icon.name: "tools-wizard"
+                    enabled: !Backend.busy && !page.planning
+                    onClicked: page.repair(row.modelData.id, row.modelData.name)
                 }
                 QQC2.Button {
                     readonly property bool script: row.modelData.status === "script"
