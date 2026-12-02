@@ -117,7 +117,7 @@ class VM:
             "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,unit=1,file={vars_rw}",
             "-drive", f"file={self.disk_path},if=virtio,format=qcow2",
-            "-nic", "user,model=virtio-net-pci",
+            "-nic", "user,model=virtio-net-pci,id=net0",
             "-display", "none",
             "-serial", f"unix:{self.serial_sock},server=on,wait=off",
             "-qmp", f"unix:{self.qmp_sock},server=on,wait=off",
@@ -421,6 +421,12 @@ class VM:
                 device = b["device"]
                 self.qmp_command("eject", device=device, force=True)
                 return
+
+    def set_link(self, up: bool) -> None:
+        """Pull or plug the guest's network cable."""
+        reply = self.qmp_command("set_link", name="net0", up=up)
+        if "error" in reply:
+            raise RuntimeError(f"set_link failed: {reply['error']}")
 
     def reboot(self) -> None:
         reply = self.qmp_command("system_reset")

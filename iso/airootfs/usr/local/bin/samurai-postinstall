@@ -22,7 +22,8 @@ PROFILE="${1:?usage: samurai-postinstall /path/to/profile.toml}"
 [ -f "$PROFILE" ] || { echo "profile not found: $PROFILE" >&2; exit 1; }
 INSTALL_ENV=/var/lib/samurai/install-env
 
-log() { printf '%s %s\n' "$(date -Is)" "$*"; }
+# UTC: the chosen time zone applies inside the target half way through this script
+log() { printf '%s %s\n' "$(date -u -Is)" "$*"; }
 fatal() { log "FATAL: $1"; exit "${2:-1}"; }
 # systemctl enable with the failure visible and fatal: a typo'd unit name used
 # to disable snapshot cleanup silently (2026-11-22)
@@ -61,6 +62,24 @@ pac() {
     else
         pacman "$op" "${extra[@]}" "$@"
     fi
+}
+# Online installs download in a step of their own, which can safely be repeated after a
+# network loss (samurai-install passes the retry helper); a transaction never is.
+net_retry() {
+    if [ -n "${SAMURAI_FETCH:-}" ]; then
+        # a finished package stays in the cache, so every attempt only fetches the rest;
+        # pacman gives a package signature no second mirror, hence the rotation
+        "$SAMURAI_FETCH" --retry --progress /var/cache/pacman/pkg \
+            --rotate /etc/pacman.d/mirrorlist -- "$@"
+    else
+        "$@"
+    fi
+}
+pac_download() {
+    [ "${SAMURAI_OFFLINE:-0}" != 1 ] || return 0
+    local conf=()
+    [ -z "${SAMURAI_PACMAN_CONF:-}" ] || conf=(--config "$SAMURAI_PACMAN_CONF")
+    net_retry pacman "${conf[@]}" -Sw --noconfirm --needed -- "$@"
 }
 pac_install() { pac -S --noconfirm --needed -- "$@"; }
 installed() { pacman -Q -- "$1" >/dev/null 2>&1; }
@@ -173,7 +192,7 @@ gpg --homedir /etc/pacman.d/gnupg --batch --with-colons --list-keys "$CHAOTIC_FP
 if [ "${SAMURAI_OFFLINE:-0}" = 1 ]; then
     log "repos: offline install — no repo sync in the target"
 else
-    pacman -Syy
+    net_retry pacman -Syy || fatal "cannot download the package databases (check the network connection)" 15
 fi
 
 ### one transaction with everything the profile selects (spec 08 step 6) ###
@@ -202,6 +221,9 @@ while IFS= read -r note; do
 done < <(plan_get note)
 [ "${#PLAN_PKGS[@]}" -gt 0 ] || fatal "the package plan is empty" 12
 log "packages: ${#PLAN_PKGS[@]} selected: ${PLAN_PKGS[*]}"
+log "packages: downloading"
+pac_download "${PLAN_PKGS[@]}" || fatal "package download failed (check the network connection)" 16
+log "packages: installing"
 pac_install "${PLAN_PKGS[@]}" || fatal "package installation failed" 16
 
 if [ -f "$SAMURAI_ML" ] && grep -q "^Include = $SAMURAI_ML_BOOT\$" /etc/pacman.conf; then

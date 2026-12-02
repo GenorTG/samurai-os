@@ -8,6 +8,7 @@ import json
 import pathlib
 import shutil
 import stat
+import subprocess
 import sys
 import threading
 import tomllib
@@ -191,6 +192,104 @@ def test_progress_moves_forward_and_keeps_the_first_error():
 
 
 # ------------------------------------------------------------------ root helper
+def test_progress_says_when_it_waits_for_the_network():
+    state = progress.Progress()
+    state.feed("2026-12-01 samurai-install: installing base system")
+    assert state.feed("samurai-fetch: waiting for network: no connection while downloading x")
+    assert state.waiting and state.label == "Installing the base system"
+    assert not state.feed("samurai-fetch: waiting for network: still offline after 30 s")
+    assert state.feed("samurai-fetch: network is back after 41 s, continuing")
+    assert not state.waiting
+    state.feed("samurai-fetch: waiting for network: no connection")
+    assert state.feed("samurai-fetch: giving up: no network for 900 s.") and not state.waiting
+
+
+def test_progress_markers_match_the_downloader():
+    fetcher = (REPO / "installer" / "samurai-fetch").read_text()
+    for marker in (progress.OFFLINE_MARKER, *progress.ONLINE_MARKERS):
+        assert marker.removeprefix("samurai-fetch: ") in fetcher
+    assert 'PREFIX = "samurai-fetch: "' in fetcher
+
+
+def test_progress_pauses_until_answered():
+    state = progress.Progress()
+    assert state.feed("samurai-fetch: paused: no network for 900 s. Nothing downloaded so far is lost.")
+    assert state.paused.startswith("no network for 900 s") and not state.waiting
+    assert state.feed("samurai-fetch: continuing: retrying the download") and not state.paused
+    state.feed("samurai-fetch: paused: x")
+    assert state.feed("samurai-fetch: aborting: the installation was stopped") and not state.paused
+    fetcher = (REPO / "installer" / "samurai-fetch").read_text()
+    for marker in (progress.PAUSE_MARKER, *progress.RESUME_MARKERS):
+        assert marker.removeprefix("samurai-fetch: ").strip() in fetcher
+
+
+def test_helper_relays_only_known_answers(tmp_path):
+    answer = tmp_path / "answer" / "answer"
+    seen = []
+
+    class Stream:
+        lines = [b"retry\n", b"rm -rf /\n", b""]
+
+        def readline(self, _limit):
+            if answer.exists():
+                seen.append(answer.read_text())
+            return self.lines.pop(0)
+
+    helper.relay_answers(Stream(), answer)
+    assert seen == ["retry\n", "retry\n"]          # the junk line changed nothing
+    assert answer.read_text() == "abort\n"          # the wizard went away
+    assert stat.S_IMODE(answer.stat().st_mode) == 0o600
+    assert helper.ENVIRONMENT["SAMURAI_INSTALL_ASK"] == "1"
+    assert str(helper.ANSWER) == "/run/samurai-install/answer/answer"
+    assert 'ANSWER_DIR=$RUNDIR/answer' in (REPO / "installer" / "samurai-install").read_text()
+
+
+def test_helper_exits_cleanly_while_its_stdin_stays_open(tmp_path):
+    """The wizard keeps the channel open for answers: the helper must still end normally."""
+    script = tmp_path / "run.py"
+    script.write_text(
+        "import importlib.machinery, importlib.util, pathlib, sys, threading\n"
+        f"loader = importlib.machinery.SourceFileLoader('h', {str(GUI / 'samurai-installer-helper')!r})\n"
+        "h = importlib.util.module_from_spec(importlib.util.spec_from_loader('h', loader))\n"
+        "sys.modules['h'] = h; loader.exec_module(h)\n"
+        "stdin = open(0, 'rb', buffering=0, closefd=False)\n"
+        "stdin.readline(100)\n"
+        f"threading.Thread(target=h.relay_answers, args=(stdin, pathlib.Path({str(tmp_path / 'a' / 'a')!r})),"
+        " daemon=True).start()\n"
+        "import time; time.sleep(0.3); sys.exit(0)\n")
+    process = subprocess.Popen([sys.executable, "-B", str(script)], stdin=subprocess.PIPE,
+                               stderr=subprocess.PIPE)
+    process.stdin.write(b"{}\n")
+    process.stdin.flush()
+    assert process.wait(timeout=30) == 0, process.stderr.read()
+    process.stdin.close()
+
+
+def test_the_answer_channel_is_decided_outside_a_subshell():
+    driver = (REPO / "installer" / "samurai-install").read_text()
+    assert "$(ask_channel)" not in driver and "ASK_CHANNEL=tty" in driver
+
+
+@pytest.mark.parametrize("ask", ["0", "1"])
+def test_the_engine_starts(tmp_path, ask):
+    """Executes the top of samurai-install under `set -u` (a variable used before it was
+    defined passed every syntax check and killed the install at once, 2026-12-01)."""
+    script = (REPO / "installer" / "samurai-install").read_text()
+    for old, new in (("LOG=/var/log/samurai/install.log", f"LOG={tmp_path}/install.log"),
+                     ("RUNDIR=/run/samurai-install ", f"RUNDIR={tmp_path}/run "),
+                     ("mkdir -p /var/log/samurai\n", "")):
+        assert script.count(old) == 1, old
+        script = script.replace(old, new)
+    path = tmp_path / "samurai-install"
+    path.write_text(script)
+    done = subprocess.run(["bash", str(path), "--profile", str(tmp_path / "missing.toml"), "--yes"],
+                          capture_output=True, text=True, timeout=30, check=False,
+                          env={"PATH": "/usr/bin:/bin", "SAMURAI_INSTALL_ASK": ask})
+    assert done.returncode == 1 and "profile not found" in done.stderr, done.stderr
+    assert "unbound variable" not in done.stderr
+    assert (tmp_path / "run" / "answer").is_dir()
+
+
 def request(profile="[disk]\nencryption = true\n", passphrase="long enough") -> str:
     return json.dumps({"profile": profile, "passphrase": passphrase})
 

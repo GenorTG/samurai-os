@@ -163,3 +163,14 @@ See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `script
 - Repackaged Electron releases: check modes before trusting them. Caprine's official `.deb` and
   `.pkg.tar.zst` ship world-writable binaries and a self-updater that runs the package manager
   (`pkgbuilds/samurai-caprine/REVIEW.md`).
+- pacman with `XferCommand` (libalpm 7.1, `download_external`) keeps no server error count: every file
+  walks the whole mirrorlist from the top and every failure costs a hard-coded `sleep(2)`. The live
+  mirrorlist stays short (6) and `installer/samurai-fetch` does the demoting (2026-12-01: 425 mirrors
+  + `--retry-all-errors` = hours of "hang" after a network drop).
+- libalpm's own downloader gives a package `.sig` no second mirror and times out after a fixed 10 s:
+  one Wi-Fi stall ended a 3.5 GB install (2026-12-01). Download in a repeatable `-Sw` step through
+  `samurai-fetch --retry`; never re-run an install transaction. Files in flight sit in
+  `CacheDir/download-*/` until the invocation ends (count them recursively).
+- `samurai-install` pauses instead of failing when it has someone to ask (`SAMURAI_FETCH_ASK`: tty, or
+  the answer file the GUI helper writes). Keep new network steps inside that.
+

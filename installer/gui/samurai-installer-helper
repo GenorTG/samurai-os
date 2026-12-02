@@ -2,11 +2,15 @@
 """Root half of the graphical installer: run the ONE install engine for it.
 
 The wizard runs unprivileged and calls this through sudo (live medium only). This
-program takes no arguments. It reads one JSON request on stdin:
+program takes no arguments. It reads one JSON request on the first line of stdin:
 
     {"profile": "<install-profile.toml>", "passphrase": "<LUKS passphrase or empty>"}
 
-copies the profile into a root-only directory, validates it, and runs
+Later lines answer a paused download (``retry`` or ``abort``); they are written to the
+answer file samurai-install watches. A closed stdin counts as ``abort``: with the wizard
+gone nobody is left to ask.
+
+It copies the profile into a root-only directory, validates it, and runs
 ``samurai-install --profile FILE --yes``, feeding the passphrase on its stdin (never in
 argv, the environment or a file). It streams the backend's output and the new lines of the
 install log to stdout. If the wizard goes away the installation still runs to the end.
@@ -22,6 +26,7 @@ import sys
 import threading
 import time
 import tomllib
+import typing
 
 RUNDIR = pathlib.Path("/run/samurai-installer")
 LOG = pathlib.Path("/var/log/samurai/install.log")
@@ -31,9 +36,11 @@ BACKEND = "/usr/local/bin/samurai-install"
 INHIBIT = ("/usr/bin/systemd-inhibit", "--what=sleep:shutdown:idle", "--who=Samurai OS installer",
            "--why=Installation in progress", "--mode=block")
 MAX_REQUEST = 256 * 1024
+ANSWER = pathlib.Path("/run/samurai-install/answer/answer")
+ANSWERS = ("retry", "abort")
 MIN_PASSPHRASE = 8
 ENVIRONMENT = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/bin", "LANG": "C.UTF-8",
-               "HOME": "/root"}
+               "HOME": "/root", "SAMURAI_INSTALL_ASK": "1"}
 
 
 class Output:
@@ -112,6 +119,26 @@ def follow(path: pathlib.Path, start: int, done: threading.Event, out: Output) -
         time.sleep(0.4)
 
 
+def write_answer(path: pathlib.Path, answer: str) -> None:
+    """Atomically replace the answer file (its directory is the backend's, root only)."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    pending = path.with_name(".answer")
+    write_private(pending, answer + "\n")
+    os.replace(pending, path)
+
+
+def relay_answers(stream: typing.IO[bytes], path: pathlib.Path = ANSWER) -> None:
+    """Pass the wizard's answers on; nothing but the two known words reaches the file."""
+    try:
+        while line := stream.readline(64):
+            word = line.decode("ascii", "replace").strip()
+            if word in ANSWERS:
+                write_answer(path, word)
+        write_answer(path, "abort")
+    except (OSError, ValueError):
+        pass     # the backend keeps waiting; a restart of the live system ends it
+
+
 def run_backend(profile_path: pathlib.Path, passphrase: str, out: Output,
                 backend: str = BACKEND, log: pathlib.Path = LOG,
                 wrapper: tuple[str, ...] = ()) -> int:
@@ -146,8 +173,11 @@ def main() -> int:
         return refuse("this helper takes no arguments")
     if os.geteuid() != 0:
         return refuse("this helper must run as root")
+    # unbuffered: the thread that later waits on it must not hold a lock of sys.stdin
+    # when the interpreter shuts down (that aborts a finished install with a crash)
+    stdin = open(0, "rb", buffering=0, closefd=False)
     try:
-        profile, passphrase = parse_request(sys.stdin.read(MAX_REQUEST + 1))
+        profile, passphrase = parse_request(stdin.readline(MAX_REQUEST + 1).decode("utf-8"))
     except (ValueError, tomllib.TOMLDecodeError) as e:
         return refuse(f"bad request: {e}")
     RUNDIR.mkdir(mode=0o700, exist_ok=True)
@@ -164,6 +194,8 @@ def main() -> int:
             if check.returncode != 0:
                 return refuse(check.stderr.strip() or "the profile is invalid")
             out = Output()
+            # the backend creates the directory and clears old answers before it asks
+            threading.Thread(target=relay_answers, args=(stdin,), daemon=True).start()
             status = run_backend(path, passphrase, out, wrapper=INHIBIT)
             out.line(f"samurai-installer-helper: exit {status}")
             return status

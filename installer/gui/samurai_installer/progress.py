@@ -34,6 +34,14 @@ STAGES: tuple[Stage, ...] = (
     Stage("install complete; unmounting", "Unmounting the new system", 99),
 )
 FAILURE_MARKERS = ("FATAL: ",)
+# samurai-fetch's lines while the network is gone (installer/samurai-fetch)
+OFFLINE_MARKER = "samurai-fetch: waiting for network"
+ONLINE_MARKERS = ("samurai-fetch: network is back", "samurai-fetch: giving up")
+WAITING_LABEL = "Waiting for the network (check the cable or Wi-Fi)"
+# a download that will not go through: the engine waits for the user's answer
+PAUSE_MARKER = "samurai-fetch: paused: "
+RESUME_MARKERS = ("samurai-fetch: continuing", "samurai-fetch: aborting")
+PAUSED_LABEL = "Paused: the download failed"
 
 # pacman prints these whether or not it has a terminal (checked against pacman 7 output)
 UNITS = {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3, "TiB": 1024 ** 4}
@@ -70,6 +78,8 @@ class Progress:
     error: str = ""
     detail: str = ""          # what is happening right now, in words
     counters: str = ""        # "Downloaded 34 of 412 packages · 410 MiB of 1.9 GiB"
+    waiting: bool = False      # a download waits for the network to return
+    paused: str = ""           # why the engine waits for "retry" or "stop" ("" = it does not)
     _index: int = -1
     _total_bytes: float = 0.0
     _done_bytes: float = 0.0
@@ -130,7 +140,19 @@ class Progress:
         for marker in FAILURE_MARKERS:
             if marker in line and not self.error:
                 self.error = line.split(marker, 1)[1].strip()
+                self.waiting, self.paused = False, ""
                 return True
+        if PAUSE_MARKER in line:
+            self.paused = line.split(PAUSE_MARKER, 1)[1].strip()
+            self.waiting = False
+            return True
+        if any(marker in line for marker in RESUME_MARKERS):
+            changed, self.paused = bool(self.paused), ""
+            return changed
+        if OFFLINE_MARKER in line or any(marker in line for marker in ONLINE_MARKERS):
+            waiting = OFFLINE_MARKER in line
+            changed, self.waiting = waiting != self.waiting, waiting
+            return changed
         for index in range(self._index + 1, len(STAGES)):
             stage = STAGES[index]
             if stage.marker in line:

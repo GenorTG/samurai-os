@@ -78,6 +78,43 @@ ColumnLayout {
         Layout.maximumWidth: Theme.contentWidth
         Layout.alignment: Qt.AlignHCenter
         Layout.rightMargin: Theme.s3
+        visible: installer.waitingForNetwork
+        kind: "warning"
+        title: "Waiting for the network"
+        text: "The download paused because the connection was lost. Check the cable or reconnect Wi-Fi: the installation continues by itself."
+    }
+    Notice {
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
+        visible: installer.pauseReason !== ""
+        kind: "warning"
+        title: "The download stopped"
+        text: installer.pauseReason + "\nCheck the network, then retry: the installation continues where it is, without erasing the disk again."
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
+        visible: installer.pauseReason !== ""
+        spacing: Theme.s3
+        Button {
+            text: "Retry download"
+            icon.name: "view-refresh"
+            highlighted: true
+            onClicked: installer.retryDownload()
+        }
+        Button {
+            text: "Stop the installation"
+            icon.name: "process-stop"
+            onClicked: installer.stopInstall()
+        }
+    }
+    Notice {
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
         visible: page.failed
         kind: "danger"
         title: "Installation failed"
@@ -129,6 +166,13 @@ ColumnLayout {
             icon.name: "go-previous"
             highlighted: true
             onClicked: window.go(window.summaryIndex)
+        }
+        Button {
+            visible: page.failed
+            text: "Try again"
+            icon.name: "view-refresh"
+            highlighted: true
+            onClicked: installer.startInstall()
         }
     }
 }
