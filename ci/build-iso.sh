@@ -11,6 +11,8 @@
 #   SAMURAI_LOCAL_PKGS=<dir>  test builds only: take these unsigned [samurai]
 #                             packages (ci/build-pkgs.sh) ahead of the
 #                             published ones in the offline cache
+#   SAMURAI_SRCDEST=<dir>     upstream download cache of the offline flavor
+#                             (default build/srcdest)
 # Requires: docker, ~30 GB free, network access to the package mirrors.
 # The container runs privileged: mkarchiso's pacstrap bind-mounts
 # /proc, /sys and /dev into the airootfs (CAP_SYS_ADMIN).
@@ -148,8 +150,12 @@ echo "==> downloading offline install cache (release default set)"
 # stale-state rule: a reused download dir would keep two versions of one
 # package and pacman -U would refuse the pair — purge first
 docker run --rm -v "$out_dir":/b alpine sh -c 'rm -rf /b/offline-pkgs'
-docker run --rm -v "$out_dir":/b -v "$repo_root":/src:ro "${local_mount[@]}" "$image" bash -c '
+srcdest="$(realpath -m "${SAMURAI_SRCDEST:-$repo_root/build/srcdest}")"
+mkdir -p "$srcdest/upstream"
+docker run --rm -v "$out_dir":/b -v "$repo_root":/src:ro "${local_mount[@]}" \
+    -v "$srcdest/upstream":/upstream-cache -e OWNER="$(id -u):$(id -g)" "$image" bash -c '
 set -euo pipefail
+trap "chown -R \"$OWNER\" /upstream-cache" EXIT
 pacman-key --init >/dev/null 2>&1
 pacman -Syu --noconfirm >/dev/null
 # NOTE: no XferCommand override here — curl -C - (resume) corrupts downloads
@@ -235,6 +241,26 @@ pacman --dbpath /tmp/freshdb -Sw --noconfirm --cachedir /b/offline-pkgs \
     samurai-release samurai-mirrorlist samurai-keyring \
     "${planned[@]}" \
     cachyos/pahole
+# Packages no repository carries (ADR-0011: GE-Proton, Miniforge, extra Pythons): built here
+# from the official upstream releases, pinned version and checksum, with the tool and recipes
+# installed systems use. SAMURAI_LOCAL_PKGS may supply already built ones.
+upstream="$(python3 /src/installer/samurai-profile-plan --offline-closure --upstream --catalog /src/catalog)"
+build=()
+for name in $upstream; do
+    if compgen -G "/localpkgs/$name-[0-9]*.pkg.tar.zst" >/dev/null; then
+        cp /localpkgs/"$name"-[0-9]*.pkg.tar.zst /b/offline-pkgs/
+    else
+        build+=("$name")
+    fi
+done
+if [ "${#build[@]}" -gt 0 ]; then
+    /src/pkgbuilds/samurai-upstream/samurai-upstream --license /src/LICENSE \
+        --cache /upstream-cache build --output /b/offline-pkgs "${build[@]}"
+fi
+for name in $upstream; do
+    compgen -G "/b/offline-pkgs/$name-[0-9]*.pkg.tar.zst" >/dev/null ||
+        { echo "error: $name is missing from the offline cache" >&2; exit 1; }
+done
 # cachyos/pahole: linux-cachyos-headers needs pahole>=1:1.32-2, newer than
 # extra (repo order makes plain "pahole" resolve to extra and fail)
 # Local repository: the installer RESOLVES against it (pacman -S), so a

@@ -53,8 +53,9 @@ OVERRIDE_FIELDS = APP_FIELDS - {"origin"}
 TOGGLE_FIELDS = {"id", "default", "packages", "services", "user_groups", "source", "when",
                  "firstboot", "note", "name"}
 BUNDLE_FIELDS = {"id", "name", "description", "apps", "toggles"}
-SOURCES = {"repo", "arch", "multilib", "cachyos", "chaotic", "samurai", "flatpak",
+SOURCES = {"repo", "arch", "multilib", "cachyos", "chaotic", "samurai", "upstream", "flatpak",
            "local-build", "user-script"}
+UPSTREAM_REPO = "upstream"   # repository name shown for `samurai upstream` packages
 NOT_YET_SOURCES = {"samurai", "local-build"}
 
 
@@ -431,6 +432,7 @@ class Index:
     provides: dict[str, str] = field(default_factory=dict)   # provided name -> "repo/pkg"
     repos: list[str] = field(default_factory=list)
     installed: set[str] = field(default_factory=set)         # satisfied names (pacman -T)
+    upstream: set[str] = field(default_factory=set)          # `samurai upstream` recipes
     has_flatpak: bool = False
     flathub: bool = False
     flatpak_installed: set[str] = field(default_factory=set)
@@ -445,6 +447,8 @@ class Index:
             return "group"
         if pkg in self.provides:
             return self.provides[pkg].split("/", 1)[0]
+        if pkg in self.upstream:        # below every repository (ADR-0011)
+            return UPSTREAM_REPO
         return None
 
     def is_installed(self, pkg: str) -> bool:
@@ -463,6 +467,7 @@ def load_fake_index(path: str) -> Index:
     return Index(sync=data.get("sync", {}), groups=data.get("groups", {}),
                  provides=data.get("provides", {}), repos=data.get("repos", []),
                  installed=set(data.get("installed", [])),
+                 upstream=set(data.get("upstream", [])),
                  has_flatpak=data.get("has_flatpak", False), flathub=data.get("flathub", False),
                  flatpak_installed=set(data.get("flatpak_installed", [])),
                  db_age_days=data.get("db_age_days", 0.0),
@@ -489,6 +494,30 @@ def parse_providers(info: str, wanted: set[str]) -> dict[str, str]:
                 if name in wanted:
                     found.setdefault(name, f"{fields['Repository']}/{fields['Name']}")
     return found
+
+
+def upstream_tool() -> str | None:
+    """`samurai upstream`: installed beside this tool, or in the source checkout."""
+    here = pathlib.Path(__file__).resolve().parent
+    for cand in (here / "samurai-upstream",
+                 here.parent / "pkgbuilds" / "samurai-upstream" / "samurai-upstream"):
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("samurai-upstream")
+
+
+def upstream_packages() -> set[str]:
+    """Names that have a recipe; empty without the tool (the live medium)."""
+    tool = upstream_tool()
+    if tool is None:
+        return set()
+    r = _run([sys.executable, "-I", tool, "list", "--json"])
+    try:
+        if r.returncode != 0:
+            raise ValueError(r.stderr.strip())
+        return {str(p["name"]) for p in json.loads(r.stdout)["packages"]}
+    except (ValueError, KeyError, TypeError) as e:
+        raise CatalogError(f"samurai upstream list failed: {e}")
 
 
 def build_index(catalog: Catalog) -> Index:
@@ -521,6 +550,7 @@ def build_index(catalog: Catalog) -> Index:
         idx.installed = {n for n in wanted if n not in unsatisfied and n not in idx.groups}
     q = _run(["pacman", "-Qq"])
     idx.installed |= set(q.stdout.split())
+    idx.upstream = upstream_packages()
     idx.db_age_days = _sync_db_age_days()
     qu = _run(["pacman", "-Qu"])
     idx.pending_upgrades = [l.split()[0] for l in qu.stdout.splitlines() if l.strip()
@@ -1013,6 +1043,7 @@ def _dump(obj) -> None:
 @dataclass
 class Plan:
     pacman: list[str] = field(default_factory=list)
+    upstream: list[str] = field(default_factory=list)      # built by `samurai upstream`
     flatpaks: list[tuple[App, str]] = field(default_factory=list)
     scripts: list[App] = field(default_factory=list)
     services: list[str] = field(default_factory=list)
@@ -1063,10 +1094,11 @@ def plan_install(targets: list[Target], catalog: Catalog, idx: Index,
             continue
         if st.status == "partial":
             plan.skipped.append((app, f"{label}: {st.reason}"))
-        new = [p.name for p in st.pkgs if p.repo and not p.installed]
-        for p in new:
-            if p not in plan.pacman:
-                plan.pacman.append(p)
+        for p in st.pkgs:
+            if p.repo and not p.installed:
+                wanted = plan.upstream if p.repo == UPSTREAM_REPO else plan.pacman
+                if p.name not in wanted:
+                    wanted.append(p.name)
         for unit in app.enable_units():
             if unit not in plan.services:
                 plan.services.append(unit)
@@ -1106,7 +1138,8 @@ def plan_remove(targets: list[Target], catalog: Catalog, idx: Index) -> Plan:
         for p in app.packages:
             members = idx.groups.get(p, [p])
             for m in members:
-                if m in idx.installed and m in idx.sync and m not in keep and m not in pk:
+                known = m in idx.sync or m in idx.upstream
+                if m in idx.installed and known and m not in keep and m not in pk:
                     pk.append(m)
                 elif m in idx.installed and m in keep:
                     plan.notes.append(f"{app.id}: keeping {m} (another installed app uses it)")
@@ -1221,6 +1254,9 @@ def install_commands(plan: Plan, idx: Index, with_upgrade: bool, prefix: list[st
     if plan.pacman:
         op = "-Su" if with_upgrade else "-S"
         cmds.append(prefix + ["pacman", op, "--needed", "--noconfirm", *plan.pacman])
+    if plan.upstream:      # after pacman: it installs with pacman -U (ADR-0011)
+        cmds.append(prefix + [upstream_tool() or "samurai-upstream", "install", "--noconfirm",
+                              *plan.upstream])
     if plan.flatpaks:
         if not idx.flathub:
             cmds.append(prefix + ["flatpak", "remote-add", "--if-not-exists", "flathub", FLATHUB_URL])
@@ -1332,11 +1368,13 @@ def cmd_install(args, catalog: Catalog, idx: Index) -> int:
     _write_notes(plan)
     for a in plan.already:
         print(sty.green(f"{sty.ok} {a.id} is already installed"))
-    if not (plan.pacman or plan.flatpaks or plan.scripts or plan.services):
+    if not (plan.pacman or plan.upstream or plan.flatpaks or plan.scripts or plan.services):
         print("nothing to install.")
         return EXIT_OK
     max_age = float(os.environ.get("SAMURAI_APPS_MAX_DB_AGE_DAYS", DEFAULT_MAX_DB_AGE_DAYS))
-    problems = preflight(idx, max_age, args.with_upgrade, args.ignore_db_age) if plan.pacman else []
+    # --with-upgrade travels in the pacman transaction; without one, pending upgrades block
+    problems = preflight(idx, max_age, args.with_upgrade and bool(plan.pacman),
+                         args.ignore_db_age) if plan.pacman or plan.upstream else []
     if plan.flatpaks and not idx.has_flatpak:
         problems.append("flatpak is not installed — run `samurai apps install flatpak` first")
     prefix = _prefix_for(args.dry_run)
@@ -1345,6 +1383,9 @@ def cmd_install(args, catalog: Catalog, idx: Index) -> int:
     print(sty.bold(f"\nInstalling {len(plan.apps)} app(s):") + " " + ", ".join(a.id for a in plan.apps))
     if plan.pacman:
         print(f"  pacman packages ({len(plan.pacman)}): {' '.join(plan.pacman)}")
+    if plan.upstream:
+        print(f"  built here from the official upstream release ({len(plan.upstream)}): "
+              f"{' '.join(plan.upstream)}")
     if plan.flatpaks:
         print(f"  flatpak (flathub): {' '.join(f for _, f in plan.flatpaks)}")
     if plan.services:

@@ -15,7 +15,7 @@ _samurai() {
     sub="${COMP_WORDS[2]:-}"
 
     if [ "$COMP_CWORD" -eq 1 ]; then
-        mapfile -t COMPREPLY < <(compgen -W "update adopt apps snap rescue status health diag clean fix mirrors boot kernel hw security firewall welcome version help" -- "$cur")
+        mapfile -t COMPREPLY < <(compgen -W "update adopt upstream apps snap rescue status health diag clean fix mirrors boot kernel hw security firewall welcome version help" -- "$cur")
         return 0
     fi
 
@@ -25,6 +25,18 @@ _samurai() {
                 mapfile -t COMPREPLY < <(compgen -W "gaming tailscale chaotic" -- "$cur")
             else
                 mapfile -t COMPREPLY < <(compgen -W "--preview --yes --with --with-upgrade --no-snapshot --help" -- "$cur")
+            fi
+            ;;
+        upstream)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                mapfile -t COMPREPLY < <(compgen -W "list check install update --help" -- "$cur")
+            else
+                case "$sub" in
+                    install) mapfile -t COMPREPLY < <(compgen -W "samurai-proton-ge samurai-miniforge \
+                        samurai-python310 samurai-python311 samurai-python312 samurai-python313 --noconfirm" -- "$cur") ;;
+                    update) mapfile -t COMPREPLY < <(compgen -W "--noconfirm" -- "$cur") ;;
+                    list) mapfile -t COMPREPLY < <(compgen -W "--json" -- "$cur") ;;
+                esac
             fi
             ;;
         update)

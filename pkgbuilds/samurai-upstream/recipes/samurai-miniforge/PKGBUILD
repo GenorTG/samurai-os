@@ -1,9 +1,12 @@
 # Maintainer: Samurai OS <build@smart-samurai.pl>
 # Spec: docs/specs/13-DEVELOPER-ENVIRONMENT.md "Conda". Repackages the official
 # Miniforge installer, pinned by the .sha256 published with the release.
+# Built where it is needed, not hosted in [samurai] (`samurai upstream`, ADR-0011).
 # conda embeds its prefix, so build() installs into the real /opt/miniforge:
 # the build environment must provide that directory, empty and writable
-# (ci/build-pkgs.sh creates it inside the throwaway build container).
+# (`samurai upstream` mounts an empty one there in a private mount namespace).
+# upstream-space-mib: 2500
+# upstream-prefix: /opt/miniforge
 pkgname=samurai-miniforge
 _ver=26.9.4-2
 pkgver=26.9.4.2

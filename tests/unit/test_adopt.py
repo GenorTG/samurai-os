@@ -432,6 +432,52 @@ def test_confirmation(adopt, command, monkeypatch):
     assert command(adoption(adopt)) == 0 and command.applied
 
 
+# ------------------------------------------------------------------ upstream packages (ADR-0011)
+def upstream_resolver(adopt, **kw):
+    r = resolver(adopt, **kw)
+    r.sync["samurai-proton-ge"] = adopt.Pkg("samurai-proton-ge", "upstream",
+                                            conflicts=["proton-ge-custom-bin"])
+    return r
+
+
+def test_upstream_packages_follow_the_users_choices(adopt):
+    assert upstream_resolver(adopt).select(["samurai-proton-ge"]).targets == ["samurai-proton-ge"]
+    removed = upstream_resolver(adopt, removed=["samurai-proton-ge"]).select(["samurai-proton-ge"])
+    assert removed.targets == [] and removed.skipped["samurai-proton-ge"] == "you removed it"
+    theirs = upstream_resolver(adopt, installed=["proton-ge-custom-bin"],
+                               explicit=["proton-ge-custom-bin"]).select(["samurai-proton-ge"])
+    assert theirs.targets == []
+
+
+def test_apply_builds_upstream_packages_after_the_transaction(adopt, machine, capsys, monkeypatch):
+    def fake_stream(self, cmd):
+        machine["commands"].append(cmd)
+        machine["installed"] |= set(cmd[cmd.index("--") + 1:]) if cmd[0] == "pacman" else set(cmd[3:])
+        return 0
+
+    monkeypatch.setattr(adopt.Log, "stream", fake_stream)
+    a = adoption(adopt, upstream=["samurai-miniforge"])
+    assert "built here from the official upstream release (1): samurai-miniforge" in adopt.render(a)
+    assert adopt.apply(a, no_snapshot=False) == 0
+    assert machine["commands"] == [
+        ["pacman", "-Syu", "--needed", "--noconfirm", "--", "samurai-base"],
+        [adopt.UPSTREAM_TOOL, "install", "--noconfirm", "samurai-miniforge"]]
+    assert "samurai-miniforge" in adopt.load_state()["added"]
+
+
+def test_a_failed_upstream_build_keeps_the_rest_and_says_how_to_retry(adopt, machine, capsys):
+    # the fake stream installs only what pacman was given
+    assert adopt.apply(adoption(adopt, upstream=["samurai-proton-ge"]), no_snapshot=False) == 1
+    out = capsys.readouterr().out
+    assert "sudo samurai upstream install samurai-proton-ge" in out and "FAILED" not in out
+    assert "samurai-base" in adopt.load_state()["added"]
+
+
+def test_only_upstream_packages_still_count_as_work(adopt):
+    assert adoption(adopt, selection=adopt.Selection(), enable_chaotic=False,
+                    upstream=["samurai-miniforge"]).needed
+
+
 # ------------------------------------------------------------------ AppArmor and Firefox
 @pytest.fixture
 def boot(adopt, tmp_path, monkeypatch):

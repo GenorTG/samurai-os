@@ -20,7 +20,7 @@ Status: done 35, gap 10, optional 7. `done` = installed/configured by default or
 | 10 Base | fish login shell and Konsole default; bash; zsh optional; starship | fish `extra`<br>bash `core`<br>zsh `extra`<br>starship `extra` | samurai-settings-shell (Konsole follows the login shell) | **done** |
 | 10 Base | yay (paru optional) | yay `cachyos`<br>paru `cachyos` | samurai-base (paru: install later) | **done** |
 | 10 Base | Docker + Compose + buildx | docker `extra`<br>docker-compose `extra`<br>docker-buildx `extra` | profile [development] docker | **done** |
-| 10 Base | Python 3.14 system, uv, Miniforge | python `core`<br>uv `extra`<br>samurai-miniforge `samurai` (pkgbuilds, 26.9.4.2) | samurai-settings-dev, profile [development] | **done** |
+| 10 Base | Python 3.14 system, uv, Miniforge | python `core`<br>uv `extra`<br>samurai-miniforge `upstream` (recipe, 26.9.4.2) | samurai-settings-dev, profile [development] | **done** |
 | 10 Base | CLI tools | git `extra`<br>github-cli `extra`<br>base-devel `core`<br>micro `extra`<br>nano `core`<br>btop `extra`<br>nvtop `extra`<br>fastfetch `extra`<br>eza `extra`<br>bat `extra`<br>ripgrep `extra`<br>fd `extra`<br>fzf `extra`<br>zoxide `extra`<br>tldr `extra`<br>rsync `extra`<br>wget `extra`<br>curl `core`<br>unzip `extra`<br>7zip `extra`<br>man-db `core` | samurai-base (nvtop: samurai-desktop-base) | **done** |
 | 10 Base | Fonts | noto-fonts `extra`<br>noto-fonts-cjk `extra`<br>noto-fonts-emoji `extra`<br>ttf-jetbrains-mono-nerd `extra`<br>ttf-liberation `extra` | samurai-desktop-base | **done** |
 | 10 Base | Firmware | linux-firmware `core`<br>amd-ucode `core`<br>intel-ucode `extra`<br>sof-firmware `extra`<br>fwupd `extra` | samurai-base | **done** |
@@ -32,16 +32,16 @@ Status: done 35, gap 10, optional 7. `done` = installed/configured by default or
 | 10 Performance | I/O schedulers, sysctl, THP madvise, journald 500M, 15s stop timeout | — | samurai-settings-system | **done** |
 | 10 Performance | scx-scheds installed, sched_ext off | scx-scheds `extra` | samurai-settings-system | **done** |
 | 10 Gaming | Steam, Heroic, GameMode, MangoHud, GOverlay, gamescope | steam `multilib`<br>heroic-games-launcher `cachyos`<br>gamemode `extra`<br>lib32-gamemode `multilib`<br>mangohud `extra`<br>lib32-mangohud `multilib`<br>goverlay `extra`<br>gamescope `extra` | profile [gaming] (default on) | **done** |
-| 10 Gaming | GE-Proton system-wide | samurai-proton-ge `samurai` (pkgbuilds, 11.14) | new [samurai] package, pinned release | **done** |
+| 10 Gaming | GE-Proton system-wide | samurai-proton-ge `upstream` (recipe, 11.14) | recipe: pinned official release (ADR-0011) | **done** |
 | 10 Gaming | Proton-CachyOS, umu-launcher, protontricks | proton-cachyos-slr `cachyos`<br>umu-launcher `multilib`<br>protontricks `extra` | profile [gaming] | **done** |
 | 10 Gaming | samurai-wine; .exe opens with Wine | samurai-wine `samurai` (pkgbuilds, 0.1.0)<br>wine-staging `extra`<br>winetricks `extra`<br>wine-mono `extra`<br>wine-gecko `extra` | new package with its own .exe/.msi handler; Arch Wine is WoW64, no lib32 deps | **done** |
 | 10 Gaming | lib32 GPU drivers | lib32-mesa `multilib`<br>lib32-vulkan-radeon `multilib`<br>lib32-vulkan-intel `multilib`<br>lib32-nvidia-utils `multilib` | with Steam (planner) | **done** |
 | 10 Gaming | Heroic picks up system-wide Proton (M7 check) | — | not verified: needs a Heroic account/UI | **gap** |
 | 10 Gaming | Bottles, Lutris as toolbox options | bottles `chaotic-aur`<br>lutris `extra` | samurai apps | **optional** |
-| 13 Python | 3.10-3.13 checkboxes | samurai-python310 `samurai` (pkgbuilds, 3.10.22)<br>samurai-python311 `samurai` (pkgbuilds, 3.11.18)<br>samurai-python312 `samurai` (pkgbuilds, 3.12.16)<br>samurai-python313 `samurai` (pkgbuilds, 3.13.18) | new [samurai] packages (python-build-standalone) | **optional** |
+| 13 Python | 3.10-3.13 checkboxes | samurai-python310 `upstream` (recipe, 3.10.22)<br>samurai-python311 `upstream` (recipe, 3.11.18)<br>samurai-python312 `upstream` (recipe, 3.12.16)<br>samurai-python313 `upstream` (recipe, 3.13.18) | recipes (python-build-standalone, ADR-0011) | **optional** |
 | 13 Python | CI bump of new patch releases; toolbox EOL notice for 3.10 | — | not built | **gap** |
 | 13 Python | uv config, PEP 668 hint, ~/.local/bin on PATH | uv `extra` | samurai-settings-dev / -shell | **done** |
-| 13 Conda | Miniforge read-only in /opt, no base auto-activation, shell hooks | samurai-miniforge `samurai` (pkgbuilds, 26.9.4.2) | new [samurai] package + samurai-settings-dev | **done** |
+| 13 Conda | Miniforge read-only in /opt, no base auto-activation, shell hooks | samurai-miniforge `upstream` (recipe, 26.9.4.2) | recipe (ADR-0011) + samurai-settings-dev | **done** |
 | 13 Conda | Miniconda | **samurai-miniconda: not found** | not packaged: Anaconda licence/redistribution (owner decision) | **gap** |
 | 13 Docker | group or rootless mode | docker-rootless-extras `chaotic-aur`<br>rootlesskit `extra`<br>slirp4netns `extra`<br>fuse-overlayfs `extra` | profile [development] docker (rootless extras from chaotic-aur) | **done** |
 | 13 Docker | NVIDIA container toolkit | nvidia-container-toolkit `extra` | NVIDIA + docker; configured for the rootful daemon only; no GPU test | **done** |
@@ -72,15 +72,15 @@ Status: done 35, gap 10, optional 7. `done` = installed/configured by default or
 | toggle `nvidia-cuda` (default on) | cuda `extra`, cudnn `extra`, nvtop `extra` |
 | toggle `gpu-unlock` (default on) | **samurai-gpu-unlock: not found** |
 | toggle `kde-monitor-widgets` (default on) | — |
-| toggle `python-versions` (default off) | uv `extra`, samurai-python310 `samurai` (pkgbuilds, 3.10.22), samurai-python311 `samurai` (pkgbuilds, 3.11.18), samurai-python312 `samurai` (pkgbuilds, 3.12.16), samurai-python313 `samurai` (pkgbuilds, 3.13.18) |
-| toggle `gaming` (default on) | steam `multilib`, heroic-games-launcher `cachyos`, gamemode `extra`, lib32-gamemode `multilib`, mangohud `extra`, lib32-mangohud `multilib`, goverlay `extra`, gamescope `extra`, protontricks `extra`, umu-launcher `multilib`, samurai-proton-ge `samurai` (pkgbuilds, 11.14), proton-cachyos-slr `cachyos`, samurai-wine `samurai` (pkgbuilds, 0.1.0) |
+| toggle `python-versions` (default off) | uv `extra`, samurai-python310 `upstream` (recipe, 3.10.22), samurai-python311 `upstream` (recipe, 3.11.18), samurai-python312 `upstream` (recipe, 3.12.16), samurai-python313 `upstream` (recipe, 3.13.18) |
+| toggle `gaming` (default on) | steam `multilib`, heroic-games-launcher `cachyos`, gamemode `extra`, lib32-gamemode `multilib`, mangohud `extra`, lib32-mangohud `multilib`, goverlay `extra`, gamescope `extra`, protontricks `extra`, umu-launcher `multilib`, samurai-proton-ge `upstream` (recipe, 11.14), proton-cachyos-slr `cachyos`, samurai-wine `samurai` (pkgbuilds, 0.1.0) |
 | choice `desktop` = `kde` | samurai-desktop-kde `samurai` (pkgbuilds, 0.1.0) |
 | choice `kernels` = `linux-cachyos` | linux-cachyos `cachyos`, linux-cachyos-headers `cachyos` |
 | choice `kernels` = `linux-zen` | linux-zen `extra`, linux-zen-headers `extra` |
 | choice `kernels` = `linux` | linux `core`, linux-headers `core` |
 | choice `kernels` = `linux-lts` | linux-lts `core`, linux-lts-headers `core` |
 | choice `kernels` = `linux-cachyos-lts` | linux-cachyos-lts `cachyos`, linux-cachyos-lts-headers `cachyos` |
-| choice `conda` = `miniforge` | samurai-miniforge `samurai` (pkgbuilds, 26.9.4.2) |
+| choice `conda` = `miniforge` | samurai-miniforge `upstream` (recipe, 26.9.4.2) |
 | choice `firewall` = `firewalld` | firewalld `extra`, plasma-firewall `extra` |
 | choice `firewall` = `ufw` | ufw `extra`, plasma-firewall `extra` |
 | choice `reverse-proxy` = `caddy` | caddy `extra` |

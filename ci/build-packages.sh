@@ -61,10 +61,6 @@ for src in /src/pkgbuilds/*/; do
        { [ "$pkg" = samurai-tools ] || [ "$pkg" = samurai-release ]; }; then
         sed -i "s/^pkgrel=.*/pkgrel=$SAMURAI_PKGREL_OVERRIDE/" "$pkg/PKGBUILD"
     fi
-    if [ "$pkg" = samurai-miniforge ]; then
-        # conda embeds its prefix: build into the real path (see the PKGBUILD)
-        install -d -o builder /opt/miniforge
-    fi
     chown -R builder "$pkg"
     echo "==> makepkg $pkg"
     # --nodeps: runtime depends on our own packages (samurai-release ->
@@ -84,6 +80,5 @@ for src in /src/pkgbuilds/*/; do
         cp -v "$built" "$out/"
         if [ -f "$built.sig" ]; then cp -v "$built.sig" "$out/"; fi
     done
-    # large repackaged trees: free the space before the next package
-    rm -rf "/build/$pkg" /opt/miniforge
+    rm -rf "/build/$pkg"
 done

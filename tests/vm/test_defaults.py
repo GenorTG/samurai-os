@@ -119,6 +119,9 @@ def test_default_kde_system(mirror):
 
         c.run("packages", f"pacman -Q {' '.join(PACKAGES)} >/tmp/q.txt; rc=$?; grep -c . /tmp/q.txt; "
               "grep error /tmp/q.txt; echo PKGS-RC=$rc", ["PKGS-RC=0"])
+        # the packages no repository carries came from the medium, at their pinned versions (ADR-0011)
+        c.run("upstream", "samurai upstream list; pacman -Qm",
+              ["samurai-miniforge", "samurai-proton-ge", "current"], absent=["outdated", "newer"])
         c.run("no-packagekit", "pacman -Qq packagekit-qt6 || echo NO-PACKAGEKIT", ["NO-PACKAGEKIT"])
         c.run("settled", "systemctl is-system-running --wait; systemctl --failed --no-legend", ["running"],
               timeout=240)

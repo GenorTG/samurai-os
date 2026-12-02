@@ -27,6 +27,7 @@ depends=(
     pacman-contrib   # checkupdates (samurai-notifier), paccache (samurai-update housekeeping)
     python
     reflector        # samurai mirrors refresh, samurai update stage 2
+    samurai-upstream # packages built from upstream releases (update, apps, adopt, installer)
     sbctl            # Secure Boot: own keys, enrolled beside Microsoft's
     sbsigntools      # sbsign / sbverify of the boot images
     efibootmgr
@@ -76,12 +77,12 @@ source=(
     LICENSE
 )
 sha256sums=(
-    '90a3f2b8c7db3a0940057842a21992b18dd6a8aac125bd036566e478521d103e'
+    '18624817e32188c5c5bd77d25c3b3a241839e81ae07a029af0fce582b368e6d1'
     'abf73143928cfb38306ed1f5b8e09876d883401961ecdb911d7c3214b0d486d5'
     'eeed13efbe2ec7a0af01c116e4e2404c551634b6cf58c820e2a927810718fa82'
-    '61e7d37417046040ce24f993b35eab1044d453e1ad750accbbdd08a1125da7fb'
-    'a8013c555851a0d622adcad7c13b56ada07619c349a3d1e4b73632e645d8f33b'
-    '6bd6451d54be10ca6b5607031a0c3070217eb5bc5b1efc52c900f1a42bd4d39a'
+    '5bc6926132e902fec879821b3b46e46ab72c4ce09d40f6d721460d690cbb8675'
+    '81992dd997bef500f3b92c7446654b2bd771ea9fa91a0c6d20551dd10ee34c8a'
+    '7ca128c43691061976f3da1e6a7f5ccf1cfcb0f2d3b6f01de00efd34fe195bee'
     'a781bb934e5d22ddf319dd3549fded544ba95c1693d513afa279c1d9f36e9cee'
     '481a52e8389bc7ac1dbb074a1bfd3a7e384484917d383a358a8136299a0d69aa'
     '35359d65d64abd558463cdb39b2d334746dce065598a64353fc183f01f0bff0c'
@@ -94,12 +95,12 @@ sha256sums=(
     '26db7bdcb41748337f86415b53b0f0bd0b6c9ae9bc7e67904aa6fbf4e6973eed'
     '94dcec7612becf0118a645a6db8be9345823e85cff4d17a471b88676bdf3ba59'
     '1d60fc1f073174772a98e21f690d48cc0dc903cd6029a4bd409429ba920109dc'
-    '5f62a4a25dfc45430280687db50a9cb09245afc1408524cba5dc045daf5d7257'
-    '37ad42583df23a0db653f0295ab7bddab58110398b25facdffe9394939cebef6'
+    '32b58e7d6c54ea2f00fec2b4a41d6303b9a010875b674d8af395a8722a4cba7d'
+    '969b4e76f1aa82ceb53d744b2b0c4be5822f1a5a3f00e0109b9f380834b73cef'
     '3fbf554fe2729136489e72fe11a162bd17d25cb170fb72863c793d0664eeb877'
     '60a47ce64a90aab079c0a8d50c126ee795fd9263d0304a3b63128862066c7331'
     'c03375cb3acd7ead49fbe319a44a596b493b1e716388a10346271b33ca47fdf8'
-    'c189772af2adae202ced1f0ca961bfb57b9f9ea8f05b462ab3a50acfb2039ffe'
+    '9005d095ab16196bf430fd852e5919bab5c4f545e17f146ed5385a42acb012b1'
     'd0dfb80c5e60d29900dd6bc672d0bd8185fc8bc434f8e1f97f164e16f2d29c97'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
 )

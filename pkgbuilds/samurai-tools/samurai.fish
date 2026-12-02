@@ -1,7 +1,7 @@
 # fish completion for samurai (shipped by samurai-tools; fish is the default shell)
 
 function __samurai_no_cmd
-    not __fish_seen_subcommand_from update adopt apps snap rescue status health diag clean fix mirrors boot kernel hw security firewall welcome version help
+    not __fish_seen_subcommand_from update adopt upstream apps snap rescue status health diag clean fix mirrors boot kernel hw security firewall welcome version help
 end
 
 function __samurai_apps_ids
@@ -18,6 +18,10 @@ complete -c samurai -n '__fish_seen_subcommand_from adopt' -l yes -s y -d 'do no
 complete -c samurai -n '__fish_seen_subcommand_from adopt' -l with -x -a 'gaming tailscale chaotic' -d 'optional set'
 complete -c samurai -n '__fish_seen_subcommand_from adopt' -l with-upgrade -d 'include pending upgrades'
 complete -c samurai -n '__fish_seen_subcommand_from adopt' -l no-snapshot -d 'no rollback point'
+complete -c samurai -n __samurai_no_cmd -a upstream -d 'packages built from upstream releases'
+complete -c samurai -n '__fish_seen_subcommand_from upstream; and not __fish_seen_subcommand_from list check install update' -a 'list check install update'
+complete -c samurai -n '__fish_seen_subcommand_from upstream; and __fish_seen_subcommand_from install' -a 'samurai-proton-ge samurai-miniforge samurai-python310 samurai-python311 samurai-python312 samurai-python313'
+complete -c samurai -n '__fish_seen_subcommand_from upstream; and __fish_seen_subcommand_from install update' -l noconfirm -s y -d 'do not ask'
 complete -c samurai -n __samurai_no_cmd -a apps    -d 'optional apps from the catalog'
 complete -c samurai -n __samurai_no_cmd -a snap    -d 'snapshot manager'
 complete -c samurai -n __samurai_no_cmd -a rescue  -d 'recovery tool (live ISO or installed system)'

@@ -7,7 +7,9 @@ set -euo pipefail
 dir="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../pkgbuilds" && pwd)}"
 
 fail=0
-for p in "$dir"/*/PKGBUILD; do
+shopt -s nullglob
+pkgbuilds=("$dir"/*/PKGBUILD "$dir"/*/recipes/*/PKGBUILD)
+for p in "${pkgbuilds[@]}"; do
     name="$(sed -n -E "s/^pkgname=\(?['\"]?([^'\") ]*).*/\1/p" "$p" | head -1)"
     if grep -qE '^[[:space:]]*epoch=' "$p"; then
         echo "EPOCH: '$name' sets an epoch" >&2
@@ -23,4 +25,4 @@ if [ "$fail" -eq 1 ]; then
     echo "==> FAIL: epoch check" >&2
     exit 1
 fi
-echo "==> no-epoch OK ($(find "$dir" -name PKGBUILD | wc -l) packages)"
+echo "==> no-epoch OK (${#pkgbuilds[@]} packages)"

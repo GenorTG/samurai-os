@@ -65,7 +65,7 @@ published package repository lives in a second, data-only repo (spec 02).
 | `samurai-settings-dev` | config | `/etc/uv/uv.toml`, conda shell hooks, PEP 668 hint, AI-CLI self-updater switches (spec 13) |
 | `samurai-theme-otto`, `samurai-theme-scratchy` | assets | KDE themes (spec 14, licence check first) |
 | `samurai-gpu-unlock` | builder | pinned upstream source + local build script; never ships firmware (ADR-0008) |
-| `samurai-proton-ge`, `samurai-python310…313`, `samurai-miniforge`, `samurai-miniconda` | repackaged binaries | auto-bumped from upstream releases (spec 02) |
+| `samurai-upstream` | builder | pinned official releases (GE-Proton, Miniforge, `samurai-python310…313`) packaged on the machine (spec 02, ADR-0011) |
 | `samurai-install` | tool | terminal guided installer + unattended mode; the graphical installer (`installer/gui`) runs it (spec 08) |
 | `samurai-iso-live`, `samurai-calamares-config` | ISO only | live session and installer config, removed at the end of install |
 

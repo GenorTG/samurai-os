@@ -1,0 +1,529 @@
+#!/usr/bin/python3 -I
+"""samurai upstream: packages built from official upstream releases (ADR-0011).
+
+Large upstream binaries (GE-Proton, Miniforge, extra CPython versions) are not hosted by the
+[samurai] repository. Each has a recipe (a PKGBUILD pinning the official release URL, version
+and checksum). This tool runs `makepkg` on a recipe as an unprivileged system account and
+installs the one resulting package with `pacman -U` (ADR-0002: pacman stays the only
+installer). ci/build-iso.sh runs the same code to put the packages on the offline ISO.
+
+Python 3.11+ stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+import pathlib
+import pwd
+import re
+import shlex
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import time
+from dataclasses import asdict, dataclass, field
+
+EXIT_OK = 0
+EXIT_FAIL = 1       # a download, build or installation failed
+EXIT_USAGE = 2      # bad arguments or unknown package
+
+TRUSTED_PATH = "/usr/local/sbin:/usr/local/bin:/usr/bin"
+SYSTEM_ROOT = pathlib.Path("/usr/share/samurai/upstream")
+WORK_ROOT = pathlib.Path("/var/cache/samurai/upstream")
+LOCK_PATH = pathlib.Path("/run/samurai-upstream.lock")
+BUILD_USER = "samurai-upstream"
+DOWNLOAD_ATTEMPTS = 3
+RETRY_PAUSE_SECONDS = 5
+PASS_ENVIRONMENT = ("http_proxy", "https_proxy", "ftp_proxy", "no_proxy", "all_proxy",
+                    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "TERM")
+
+
+class UpstreamError(Exception):
+    def __init__(self, message: str, code: int = EXIT_FAIL):
+        super().__init__(message)
+        self.code = code
+
+
+# ------------------------------------------------------------------ recipes
+@dataclass
+class Recipe:
+    name: str
+    version: str                    # pkgver-pkgrel, as pacman prints it
+    description: str
+    directory: pathlib.Path
+    space_mib: int                  # free space one build + installation needs
+    prefix: str = ""                # the upstream installer writes this path into its files
+    depends: list[str] = field(default_factory=list)
+    conflicts: list[str] = field(default_factory=list)
+    provides: list[str] = field(default_factory=list)
+
+
+def _value(text: str, key: str, where: str) -> str:
+    match = re.search(rf"""(?m)^{key}=(?:'([^']*)'|"([^"]*)"|([^\s#]+))\s*$""", text)
+    if not match:
+        raise UpstreamError(f"{where}: no static {key}= line")
+    value = next(g for g in match.groups() if g is not None)
+    if "$" in value:
+        raise UpstreamError(f"{where}: {key} must be a literal, got {value!r}")
+    return value
+
+
+def _array(text: str, key: str) -> list[str]:
+    match = re.search(rf"(?ms)^{key}=\((.*?)\)", text)
+    return shlex.split(match.group(1), comments=True) if match else []
+
+
+def read_recipe(directory: pathlib.Path) -> Recipe:
+    """The facts about a recipe, read as text: root never sources a PKGBUILD."""
+    path = directory / "PKGBUILD"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise UpstreamError(f"cannot read {path}: {e}")
+    name = _value(text, "pkgname", str(path))
+    if name != directory.name:
+        raise UpstreamError(f"{path}: pkgname {name!r} does not match its directory")
+    space = re.search(r"(?m)^# upstream-space-mib: (\d+)$", text)
+    if not space:
+        raise UpstreamError(f"{path}: no '# upstream-space-mib:' line")
+    prefix = re.search(r"(?m)^# upstream-prefix: (/opt/[a-z0-9-]+)$", text)
+    return Recipe(
+        name=name,
+        version=f"{_value(text, 'pkgver', str(path))}-{_value(text, 'pkgrel', str(path))}",
+        description=_value(text, "pkgdesc", str(path)),
+        directory=directory,
+        space_mib=int(space.group(1)),
+        prefix=prefix.group(1) if prefix else "",
+        depends=_array(text, "depends"),
+        conflicts=_array(text, "conflicts"),
+        provides=_array(text, "provides"),
+    )
+
+
+def load_recipes(root: pathlib.Path) -> dict[str, Recipe]:
+    directory = root / "recipes"
+    found = sorted(p.parent for p in directory.glob("*/PKGBUILD"))
+    if not found:
+        raise UpstreamError(f"no recipes under {directory} (reinstall samurai-upstream)")
+    return {recipe.name: recipe for recipe in map(read_recipe, found)}
+
+
+def select(recipes: dict[str, Recipe], names: list[str]) -> list[Recipe]:
+    unknown = [n for n in names if n not in recipes]
+    if unknown:
+        raise UpstreamError(f"unknown upstream package: {', '.join(unknown)} "
+                            f"(known: {', '.join(recipes)})", EXIT_USAGE)
+    return [recipes[n] for n in dict.fromkeys(names)]
+
+
+# ------------------------------------------------------------------ what is installed
+def installed_versions() -> dict[str, str]:
+    result = subprocess.run(["pacman", "-Q"], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise UpstreamError(f"pacman -Q failed: {result.stderr.strip()}")
+    return dict(line.split(" ", 1) for line in result.stdout.splitlines() if " " in line)
+
+
+def vercmp(left: str, right: str) -> int:
+    result = subprocess.run(["vercmp", left, right], capture_output=True, text=True, check=True)
+    return int(result.stdout.strip())
+
+
+def state_of(recipe: Recipe, installed: str | None, compare=vercmp) -> str:
+    """absent | current | outdated | newer"""
+    if installed is None:
+        return "absent"
+    order = compare(installed, recipe.version)
+    return "current" if order == 0 else "outdated" if order < 0 else "newer"
+
+
+def status(recipes: dict[str, Recipe]) -> list[dict]:
+    have = installed_versions() if shutil.which("pacman") else {}
+    rows = []
+    for recipe in recipes.values():
+        row = asdict(recipe)
+        del row["directory"]
+        row["installed"] = have.get(recipe.name)
+        row["state"] = state_of(recipe, row["installed"])
+        rows.append(row)
+    return rows
+
+
+# ------------------------------------------------------------------ building
+def say(text: str) -> None:
+    print(f"samurai upstream: {text}", flush=True)
+
+
+def ensure_build_user(home: pathlib.Path) -> pwd.struct_passwd:
+    try:
+        return pwd.getpwnam(BUILD_USER)
+    except KeyError:
+        pass
+    subprocess.run(["useradd", "--system", "--user-group", "--no-create-home", "--home-dir",
+                    str(home), "--shell", "/usr/bin/nologin", BUILD_USER], check=True)
+    return pwd.getpwnam(BUILD_USER)
+
+
+def owned_dir(path: pathlib.Path, user: pwd.struct_passwd, mode: int = 0o700) -> pathlib.Path:
+    path.mkdir(parents=True, exist_ok=True)
+    os.chown(path, user.pw_uid, user.pw_gid)
+    os.chmod(path, mode)
+    return path
+
+
+def public_dir(path: pathlib.Path) -> pathlib.Path:
+    """A root directory the build account can walk through."""
+    path.mkdir(parents=True, exist_ok=True)
+    os.chmod(path, 0o755)
+    return path
+
+
+def empty_dir(path: pathlib.Path) -> None:
+    for entry in path.iterdir():
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+
+
+@dataclass
+class Builder:
+    root: pathlib.Path              # holds makepkg.conf and recipes/
+    work: pathlib.Path
+    cache: pathlib.Path             # downloaded sources, one directory per recipe
+    license: pathlib.Path | None
+    package_ext: str = ".pkg.tar"
+
+    def check_space(self, recipe: Recipe) -> None:
+        free = shutil.disk_usage(self.work).free // (1024 * 1024)
+        if free < recipe.space_mib:
+            raise UpstreamError(f"{recipe.name} needs about {recipe.space_mib} MiB free below "
+                                f"{self.work}, only {free} MiB are available")
+
+    def stage(self, recipe: Recipe, user: pwd.struct_passwd) -> pathlib.Path:
+        """A fresh private build directory holding a copy of the recipe."""
+        base = public_dir(self.work / "work") / recipe.name
+        if base.exists():
+            shutil.rmtree(base)
+        owned_dir(base, user, 0o755)
+        shutil.copytree(recipe.directory, base / "recipe")
+        if not (base / "recipe" / "LICENSE").exists():
+            if self.license is None:
+                raise UpstreamError(f"{recipe.name}: LICENSE missing beside the recipe")
+            shutil.copy(self.license, base / "recipe" / "LICENSE")
+        for sub in ("recipe", "build", "out", "home"):
+            owned_dir(base / sub, user, 0o755)
+        for path in (base / "recipe").iterdir():
+            os.chown(path, user.pw_uid, user.pw_gid)
+            os.chmod(path, 0o644)
+        return base
+
+    def makepkg(self, base: pathlib.Path, sources: pathlib.Path, args: list[str]) -> list[str]:
+        env = {"PATH": "/usr/bin", "HOME": str(base / "home"), "LC_ALL": "C.UTF-8",
+               "SRCDEST": str(sources), "PKGDEST": str(base / "out"),
+               "BUILDDIR": str(base / "build"), "PKGEXT": self.package_ext}
+        env.update({k: os.environ[k] for k in PASS_ENVIRONMENT if k in os.environ})
+        return ["runuser", "-u", BUILD_USER, "--", "env", "-i",
+                *[f"{k}={v}" for k, v in env.items()],
+                "makepkg", "--config", str(self.root / "makepkg.conf"), "--nodeps",
+                "--noconfirm", *args]
+
+    def fetch(self, recipe: Recipe, base: pathlib.Path, sources: pathlib.Path) -> None:
+        """Download and verify the sources. A kept partial file is resumed once; the last
+        attempt starts from nothing, which also replaces a corrupt download."""
+        command = self.makepkg(base, sources, ["--verifysource"])
+        for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+            if attempt == DOWNLOAD_ATTEMPTS:
+                empty_dir(sources)
+            if subprocess.run(command, cwd=base / "recipe").returncode == 0:
+                return
+            if attempt < DOWNLOAD_ATTEMPTS:
+                say(f"{recipe.name}: download or checksum failed (attempt {attempt} of "
+                    f"{DOWNLOAD_ATTEMPTS}), retrying")
+                time.sleep(RETRY_PAUSE_SECONDS)
+        empty_dir(sources)
+        raise UpstreamError(f"{recipe.name}: could not download the pinned upstream release with "
+                            "the expected checksum")
+
+    @contextlib.contextmanager
+    def prefix(self, recipe: Recipe, base: pathlib.Path, user: pwd.struct_passwd):
+        """An empty, writable `recipe.prefix` for installers that write their path into their
+        files. A private mount namespace keeps an installed copy untouched. Yields the command
+        wrapper for makepkg."""
+        if not recipe.prefix:
+            yield lambda command: command
+            return
+        target = pathlib.Path(recipe.prefix)
+        if target.is_symlink():
+            raise UpstreamError(f"{target} is a symbolic link: not building over it")
+        created = not target.exists()
+        if created:
+            target.mkdir(mode=0o755, parents=True)
+        scratch = owned_dir(base / "prefix", user, 0o755)
+
+        def wrapped(command: list[str]) -> list[str]:
+            return ["unshare", "--mount", "--propagation", "private", "--", "sh", "-c",
+                    'mount --bind -- "$1" "$2" && shift 2 && exec "$@"', "sh",
+                    str(scratch), str(target), *command]
+
+        direct = False
+        try:
+            if subprocess.run(wrapped(["true"]), capture_output=True).returncode == 0:
+                yield wrapped
+            elif not any(target.iterdir()):
+                # unprivileged build container: no mount namespace, nothing to protect
+                direct = True
+                os.chown(target, user.pw_uid, user.pw_gid)
+                yield lambda command: command
+            else:
+                raise UpstreamError(f"cannot isolate the build from the installed {target} "
+                                    "(no mount namespace available)")
+        finally:
+            if direct:
+                empty_dir(target)
+                os.chown(target, 0, 0)
+            if created and not any(target.iterdir()):
+                target.rmdir()
+
+    def build(self, recipe: Recipe, destination: pathlib.Path) -> pathlib.Path:
+        """Build `recipe` and move the verified package file into `destination` (root's)."""
+        user = ensure_build_user(self.work)
+        public_dir(self.work)
+        public_dir(self.cache)
+        self.check_space(recipe)
+        sources = owned_dir(self.cache / recipe.name, user)
+        for path in sources.iterdir():      # a cache restored by CI may belong to someone else
+            os.chown(path, user.pw_uid, user.pw_gid, follow_symlinks=False)
+        base = self.stage(recipe, user)
+        try:
+            say(f"{recipe.name} {recipe.version}: downloading from upstream")
+            self.fetch(recipe, base, sources)
+            say(f"{recipe.name} {recipe.version}: building")
+            with self.prefix(recipe, base, user) as wrap:
+                command = wrap(self.makepkg(base, sources, ["--force"]))
+                if subprocess.run(command, cwd=base / "recipe").returncode != 0:
+                    raise UpstreamError(f"{recipe.name}: makepkg failed")
+            return collect(recipe, base / "out", destination)
+        finally:
+            shutil.rmtree(base, ignore_errors=True)
+
+
+def package_info(path: pathlib.Path) -> dict[str, str]:
+    result = subprocess.run(["bsdtar", "-xOqf", str(path), ".PKGINFO"],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        raise UpstreamError(f"{path.name} is not a package: {result.stderr.strip()}")
+    pairs = (line.split(" = ", 1) for line in result.stdout.splitlines() if " = " in line)
+    return {key: value for key, value in pairs}
+
+
+def collect(recipe: Recipe, out: pathlib.Path, destination: pathlib.Path) -> pathlib.Path:
+    """Take exactly the expected package out of the build account's directory and check it."""
+    built = [p for p in out.iterdir() if ".pkg.tar" in p.name and not p.name.endswith(".sig")]
+    if len(built) != 1:
+        raise UpstreamError(f"{recipe.name}: expected one built package, found {len(built)}")
+    destination.mkdir(parents=True, exist_ok=True)
+    target = destination / built[0].name
+    shutil.move(built[0], target)
+    # checked after the move: in root's directory the build account can no longer swap the entry
+    # (a link here would make the chmod below act on its target)
+    if not stat.S_ISREG(target.lstat().st_mode):
+        target.unlink()
+        raise UpstreamError(f"{recipe.name}: the built package is not a regular file")
+    os.chown(target, 0, 0, follow_symlinks=False)
+    os.chmod(target, 0o644)
+    info = package_info(target)
+    if (info.get("pkgname"), info.get("pkgver")) != (recipe.name, recipe.version):
+        target.unlink()
+        raise UpstreamError(f"{recipe.name}: built {info.get('pkgname')} {info.get('pkgver')}, "
+                            f"expected version {recipe.version}")
+    return target
+
+
+def install(builder: Builder, recipe: Recipe, noconfirm: bool) -> None:
+    ready = builder.work / "ready"
+    ready.mkdir(parents=True, exist_ok=True)
+    os.chmod(ready, 0o755)               # root-owned; pacman's download user may read it
+    package = builder.build(recipe, ready)
+    try:
+        shutil.rmtree(builder.cache / recipe.name, ignore_errors=True)   # space for pacman
+        command = ["pacman", "-U", "--needed", *(["--noconfirm"] if noconfirm else []),
+                   "--", str(package)]
+        if subprocess.run(command).returncode != 0:
+            raise UpstreamError(f"{recipe.name}: pacman could not install the built package")
+    finally:
+        package.unlink(missing_ok=True)
+    got = installed_versions().get(recipe.name)
+    if got != recipe.version:
+        raise UpstreamError(f"{recipe.name}: not installed (pacman reports {got or 'nothing'})")
+    say(f"{recipe.name} {recipe.version}: installed")
+
+
+@contextlib.contextmanager
+def single_instance():
+    with open(LOCK_PATH, "w", encoding="utf-8") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise UpstreamError("another samurai upstream build is running")
+        yield
+
+
+def each(recipes: list[Recipe], action) -> int:
+    """Run `action` for every recipe; one failure does not cost the others."""
+    failed = []
+    for recipe in recipes:
+        try:
+            action(recipe)
+        except (UpstreamError, OSError, subprocess.CalledProcessError) as e:
+            print(f"samurai upstream: {e}", file=sys.stderr, flush=True)
+            failed.append(recipe.name)
+    if failed:
+        print(f"samurai upstream: failed: {' '.join(failed)}", file=sys.stderr, flush=True)
+        return EXIT_FAIL
+    return EXIT_OK
+
+
+# ------------------------------------------------------------------ commands
+def cmd_list(args, recipes) -> int:
+    rows = status(recipes)
+    if args.json:
+        json.dump({"schema": 1, "packages": rows}, sys.stdout, indent=2)
+        sys.stdout.write("\n")
+        return EXIT_OK
+    for row in rows:
+        have = row["installed"] or "-"
+        print(f"{row['name']:<20} pinned {row['version']:<12} installed {have:<12} {row['state']}")
+    return EXIT_OK
+
+
+def cmd_check(args, recipes) -> int:
+    """For the pacman hook and people: which installed packages are behind their pin."""
+    old = [r for r in status(recipes) if r["state"] == "outdated"]
+    if old:
+        print("==> Newer pinned upstream releases: "
+              + ", ".join(f"{r['name']} {r['installed']} -> {r['version']}" for r in old))
+        print("==> `samurai update` builds them; by hand: sudo samurai upstream update")
+    return EXIT_OK
+
+
+def cmd_install(args, recipes) -> int:
+    wanted = select(recipes, args.names)
+    builder = make_builder(args)
+    have = installed_versions()
+    todo = []
+    for recipe in wanted:
+        state = state_of(recipe, have.get(recipe.name))
+        if state == "current":
+            say(f"{recipe.name} {recipe.version} is already installed")
+        elif state == "newer":
+            say(f"{recipe.name} {have[recipe.name]} is newer than the pinned {recipe.version}: "
+                "left alone")
+        else:
+            todo.append(recipe)
+    with single_instance():
+        return each(todo, lambda r: install(builder, r, args.noconfirm))
+
+
+def cmd_update(args, recipes) -> int:
+    have = installed_versions()
+    todo = [r for r in recipes.values() if state_of(r, have.get(r.name)) == "outdated"]
+    if not todo:
+        say("installed packages match their pinned upstream releases")
+        return EXIT_OK
+    builder = make_builder(args)
+    with single_instance():
+        return each(todo, lambda r: install(builder, r, args.noconfirm))
+
+
+def cmd_build(args, recipes) -> int:
+    wanted = list(recipes.values()) if args.all else select(recipes, args.names)
+    if not wanted:
+        raise UpstreamError("name the packages to build, or pass --all", EXIT_USAGE)
+    builder = make_builder(args)
+    builder.package_ext = ".pkg.tar.zst"
+    output = pathlib.Path(args.output).resolve()
+    with single_instance():
+        return each(wanted, lambda r: say(f"built {builder.build(r, output)}"))
+
+
+def make_builder(args) -> Builder:
+    work = pathlib.Path(args.work).resolve()
+    return Builder(root=args.root, work=work,
+                   cache=pathlib.Path(args.cache).resolve() if args.cache else work / "sources",
+                   license=pathlib.Path(args.license).resolve() if args.license else None)
+
+
+def default_root() -> pathlib.Path:
+    here = pathlib.Path(__file__).resolve().parent
+    return here if (here / "recipes").is_dir() else SYSTEM_ROOT   # source checkout | installed
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="samurai upstream",
+        description="Packages built on this machine from official upstream releases "
+                    "(GE-Proton, Miniforge, extra Python versions).",
+        epilog="exit codes: 0 ok, 1 a download, build or installation failed, 2 usage")
+    parser.add_argument("--root", type=pathlib.Path, default=default_root(),
+                        help="directory holding makepkg.conf and recipes/")
+    parser.add_argument("--work", default=str(WORK_ROOT), help="build directory")
+    parser.add_argument("--cache", help="download cache (default: <work>/sources)")
+    parser.add_argument("--license", help="LICENSE for recipes that carry none (source checkout)")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("list", help="pinned and installed versions")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(run=cmd_list, root_needed=False)
+    p = sub.add_parser("check", help="report installed packages behind their pinned release")
+    p.set_defaults(run=cmd_check, root_needed=False)
+    p = sub.add_parser("install", help="download, build and install packages")
+    p.add_argument("names", nargs="+", metavar="PACKAGE")
+    p.add_argument("--noconfirm", "--yes", "-y", action="store_true")
+    p.set_defaults(run=cmd_install, root_needed=True)
+    p = sub.add_parser("update", help="rebuild installed packages whose pin is newer")
+    p.add_argument("--noconfirm", "--yes", "-y", action="store_true")
+    p.set_defaults(run=cmd_update, root_needed=True)
+    p = sub.add_parser("build", help="build package files only (offline ISO)")
+    p.add_argument("names", nargs="*", metavar="PACKAGE")
+    p.add_argument("--all", action="store_true")
+    p.add_argument("--output", required=True, help="directory for the package files")
+    p.set_defaults(run=cmd_build, root_needed=True)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    args = build_parser().parse_args(argv)
+    args.root = args.root.resolve()
+    if args.root_needed:
+        if os.geteuid() != 0:
+            sudo = shutil.which("sudo", path=TRUSTED_PATH)
+            if not sudo:
+                print("samurai upstream: needs root, and sudo is not installed", file=sys.stderr)
+                return EXIT_USAGE
+            os.execv(sudo, [sudo, "--", str(pathlib.Path(__file__).resolve()), *argv])
+        os.environ["PATH"] = TRUSTED_PATH
+        os.umask(0o022)
+
+        def interrupted(*_):
+            raise KeyboardInterrupt
+
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, interrupted)
+    try:
+        return args.run(args, load_recipes(args.root))
+    except UpstreamError as e:
+        print(f"samurai upstream: {e}", file=sys.stderr)
+        return e.code
+    except KeyboardInterrupt:
+        print("\nsamurai upstream: interrupted", file=sys.stderr)
+        return EXIT_FAIL
+
+
+if __name__ == "__main__":
+    sys.exit(main())

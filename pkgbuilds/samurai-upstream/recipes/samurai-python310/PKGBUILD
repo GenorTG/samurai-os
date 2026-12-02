@@ -2,6 +2,8 @@
 # Spec: docs/specs/13-DEVELOPER-ENVIRONMENT.md "Python". Repackages Astral's
 # python-build-standalone release, pinned by the SHA256SUMS of that release.
 # 3.10 reached end of life in October 2026: this is its last upstream build (spec 13).
+# Built where it is needed, not hosted in [samurai] (`samurai upstream`, ADR-0011).
+# upstream-space-mib: 600
 pkgname=samurai-python310
 pkgver=3.10.22
 pkgrel=1

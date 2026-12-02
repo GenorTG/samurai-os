@@ -44,6 +44,9 @@ OSI license for your use case, ask for a commercial or special-purpose license i
   and stays **GPL-3.0-or-later**.
 - **Website fonts** (Shippori Mincho, IBM Plex Sans) are under the SIL Open Font License 1.1; their
   notices are in `site/fonts/`.
+- **GE-Proton, Miniforge and the extra CPython builds** are not in our package repository: they are
+  downloaded from their publishers and packaged on your machine (ADR-0011). The offline ISO does
+  contain them, with the license files each package carries.
 - **NVIDIA** firmware and modules are never redistributed by us (see ADR-0008).
 
 ## Names

@@ -54,6 +54,7 @@ SECURITY_PACKAGE = "samurai-settings-security"
 LSM_PARAM = "lsm=landlock,lockdown,yama,integrity,apparmor,bpf"
 ENABLE_APPARMOR = f"sudo samurai boot set param add {LSM_PARAM}, then reboot"
 SAMURAI_CLI = "/usr/local/bin/samurai"
+UPSTREAM_TOOL = "/usr/local/bin/samurai-upstream"
 LSM_ACTIVE = pathlib.Path("/sys/kernel/security/lsm")
 FIREFOX_POLICY = pathlib.Path("/etc/firefox/policies/policies.json")
 # the package that shows a desktop is still in use
@@ -409,6 +410,18 @@ def installed_names() -> set[str]:
     return set(output(["pacman", "-Qq"], "pacman -Qq").split())
 
 
+def upstream_packages() -> dict[str, Pkg]:
+    """Packages `samurai upstream` builds (ADR-0011): planned like repository packages, below
+    every repository, and installed after the pacman transaction."""
+    data = output([UPSTREAM_TOOL, "list", "--json"], "samurai upstream list")
+    try:
+        return {p["name"]: Pkg(p["name"], "upstream", depends=list(p["depends"]),
+                               provides=list(p["provides"]), conflicts=list(p["conflicts"]))
+                for p in json.loads(data)["packages"]}
+    except (ValueError, KeyError, TypeError) as e:
+        raise Refused(f"samurai upstream list gave no usable answer: {e}")
+
+
 def load_planner():
     here = pathlib.Path(__file__).resolve().parent
     # never /usr/local/bin: an older installer may have left a stale unowned copy there
@@ -482,11 +495,12 @@ class Adoption:
     upgrades: list[str]
     installed: set[str]
     kernel_param: str = ""       # added to the boot entries after the transaction
+    upstream: list[str] = field(default_factory=list)  # built by `samurai upstream` afterwards
 
     @property
     def needed(self) -> bool:
-        return (bool(self.selection.targets) or self.enable_chaotic or self.bootstrap
-                or bool(self.kernel_param))
+        return (bool(self.selection.targets) or bool(self.upstream) or self.enable_chaotic
+                or self.bootstrap or bool(self.kernel_param))
 
 
 def wants_chaotic(conf: str, stored: dict | None, state: dict, opt_in: set[str]) -> tuple[bool, str]:
@@ -566,6 +580,8 @@ def examine(opt_in: set[str], workdir: pathlib.Path) -> Adoption:
     output([*pac, "-Sy", "--noconfirm"], "downloading the package databases")
 
     sync = parse_info(output([*pac, "-Si"], "pacman -Si"))
+    for name, pkg in upstream_packages().items():
+        sync.setdefault(name, pkg)
     local = parse_info(output(["pacman", "-Qi"], "pacman -Qi"))
     installed = set(local)
     explicit = set(run(["pacman", "-Qqe"]).stdout.split())
@@ -611,6 +627,8 @@ def examine(opt_in: set[str], workdir: pathlib.Path) -> Adoption:
     resolver = Resolver(sync, local, explicit, removed, ignored, satisfied)
     selection = resolver.select(wanted)
 
+    upstream = [t for t in selection.targets if sync[t].repo == "upstream"]
+    selection.targets = [t for t in selection.targets if t not in upstream]
     transaction: list[str] = []
     if selection.targets or enable:
         listing = output([*pac, "-Su", "--print", "--noconfirm", "--print-format", "%r %n %v",
@@ -629,7 +647,7 @@ def examine(opt_in: set[str], workdir: pathlib.Path) -> Adoption:
     if note:
         notes.append(note)
     return Adoption(profile, features, selection, sync, notes, enable, bootstrap,
-                    transaction, upgrades, installed, kernel_param)
+                    transaction, upgrades, installed, kernel_param, upstream)
 
 
 def render(a: Adoption) -> str:
@@ -647,6 +665,9 @@ def render(a: Adoption) -> str:
     if new:
         out.append(f"\nnew packages, dependencies included ({len(new)}):")
         out += [f"  {l.split()[1]} {l.split()[2]} [{l.split()[0]}]" for l in new]
+    if a.upstream:
+        out.append(f"\nbuilt here from the official upstream release ({len(a.upstream)}): "
+                   + " ".join(a.upstream))
     if a.upgrades:
         out.append(f"\npending upgrades that go into the same transaction ({len(a.upgrades)}):")
         out += [f"  {l}" for l in a.upgrades]
@@ -805,6 +826,9 @@ def apply(a: Adoption, no_snapshot: bool) -> int:
             absent = [t for t in a.selection.targets if run(["pacman", "-T", "--", t]).returncode != 0]
             if rc != 0 or absent:
                 failure = f"pacman failed (exit {rc})" + (f"; not installed: {' '.join(absent)}" if absent else "")
+        if not failure and a.upstream:
+            # downloads from another server: a failure leaves the rest of the adoption in place
+            log.stream([UPSTREAM_TOOL, "install", "--noconfirm", *a.upstream])
     except KeyboardInterrupt:
         failure = "interrupted"
     new = installed_names() - before
@@ -823,6 +847,9 @@ def apply(a: Adoption, no_snapshot: bool) -> int:
         log.say(f"log: {log.path}")
         return EXIT_FAIL
     problems = configure(a, new, load_stored_profile(), log)
+    if missing := [n for n in a.upstream if n not in new]:
+        problems.append(f"could not install from upstream; retry: sudo samurai upstream install "
+                        f"{' '.join(missing)}")
     apparmor = added = ""
     if a.kernel_param:
         if log.stream([SAMURAI_CLI, "boot", "set", "param", "add", a.kernel_param]) == 0:

@@ -7,12 +7,15 @@ offline ISO closure (ci/build-iso.sh). Schema: docs/plans/profile-schema.md.
 Validate the profile first (validate-profile.py): this tool trusts its values.
 
   samurai-profile-plan PROFILE [--offline] [--nvidia] [--cuda-gpu] [--amd] [--json]
-  samurai-profile-plan --offline-closure      packages the offline ISO carries
+  samurai-profile-plan --offline-closure      repository packages the offline ISO carries
+  samurai-profile-plan --offline-closure --upstream
+                                              packages the ISO build makes from upstream releases
   samurai-profile-plan --list browsers|ai-cli catalog choices: id<TAB>name
   samurai-profile-plan --app-owners           apps another choice owns or always installed
   samurai-profile-plan --wizard-apps NAME... --desktop D --docker M
 
-Default output is line based, for shell: "pkg NAME", "service UNIT",
+Default output is line based, for shell: "pkg NAME", "upstream NAME" (built from the official
+upstream release by `samurai upstream`; on the offline ISO these are plain "pkg"), "service UNIT",
 "user-service UNIT", "group NAME", "defer COMMAND<TAB>REASON", "note TEXT",
 "app NAME" (catalog apps for `samurai apps install`, after the other choices).
 """
@@ -68,6 +71,11 @@ SPLASH_PACKAGES = ["plymouth", "samurai-branding"]
 # tools of the file systems a disk layout can use ([disk], ADR-0012); btrfs comes with
 # samurai-base
 FILESYSTEM_PACKAGES = {"ext4": ["e2fsprogs"], "xfs": ["xfsprogs"]}
+# not in any repository: `samurai upstream` has a recipe for each (ADR-0011; a unit test keeps
+# this list and pkgbuilds/samurai-upstream/recipes equal)
+UPSTREAM_PACKAGES = frozenset(
+    {"samurai-proton-ge", "samurai-miniforge",
+     *("samurai-python" + v.replace(".", "") for v in PYTHON_VERSIONS)})
 # browsers whose packages the offline ISO carries
 OFFLINE_BROWSERS = ["firefox"]
 
@@ -137,6 +145,18 @@ def load_catalog(directory: str | None = None):
 def catalog_choices(catalog, category: str) -> list[tuple[str, str]]:
     return [(a.id, a.name) for a in catalog.apps.values()
             if a.category == category and not a.hidden]
+
+
+def install_command(packages: list[str]) -> str:
+    """How to get `packages` on a running system."""
+    repo = [p for p in packages if p not in UPSTREAM_PACKAGES]
+    upstream = [p for p in packages if p in UPSTREAM_PACKAGES]
+    commands = []
+    if repo:
+        commands.append(f"sudo pacman -S --needed {' '.join(repo)}")
+    if upstream:
+        commands.append(f"sudo samurai upstream install {' '.join(upstream)}")
+    return " && ".join(commands)
 
 
 def app_feature(catalog, app_id: str, group: str) -> Feature:
@@ -306,10 +326,10 @@ def features(profile: dict, catalog, nvidia: bool = False, amd: bool = False,
             if not gaming.get(item, True):
                 continue
             feature = Feature(item, "gaming", packages=list(item_packages),
-                              command=f"sudo pacman -S --needed {' '.join(item_packages)}")
+                              command=install_command(item_packages))
             if item == "steam":
                 feature.packages += LIB32_GPU + (["lib32-nvidia-utils"] if nvidia else [])
-                feature.command = f"sudo pacman -S --needed {' '.join(feature.packages)}"
+                feature.command = install_command(feature.packages)
             if item == "gamemode":
                 feature.user_groups = ["gamemode"]
             out.append(feature)
@@ -318,11 +338,11 @@ def features(profile: dict, catalog, nvidia: bool = False, amd: bool = False,
     for version in dev.get("python", []):
         name = "samurai-python" + version.replace(".", "")
         out.append(Feature(f"python{version}", "development", packages=[name],
-                           command=f"sudo pacman -S --needed {name}"))
+                           command=install_command([name])))
     conda = dev.get("conda", "none")
     if CONDA[conda]:
         out.append(Feature(conda, "development", packages=list(CONDA[conda]),
-                           command=f"sudo pacman -S --needed {' '.join(CONDA[conda])}"))
+                           command=install_command(CONDA[conda])))
     docker = dev.get("docker", "none")
     if docker != "none":
         toolkit = ["nvidia-container-toolkit"] if nvidia else []
@@ -408,15 +428,17 @@ def build_plan(profile: dict, catalog, offline: bool = False, nvidia: bool = Fal
         for name in feature.packages:
             if name not in seen:
                 seen.add(name)
+                # offline, the medium carries a built package: pacman installs it like any other
                 plan["packages"].append(
-                    {"name": name, "group": feature.group, "offline": name in carried})
+                    {"name": name, "group": feature.group, "offline": name in carried,
+                     "upstream": not offline and name in UPSTREAM_PACKAGES})
         for key in ("services", "user_services", "user_groups"):
             extend(key, getattr(feature, key))
     return plan
 
 
 def plan_lines(plan: dict) -> list[str]:
-    lines = [f"pkg {p['name']}" for p in plan["packages"]]
+    lines = [f"{'upstream' if p['upstream'] else 'pkg'} {p['name']}" for p in plan["packages"]]
     lines += [f"service {s}" for s in plan["services"]]
     lines += [f"user-service {s}" for s in plan["user_services"]]
     lines += [f"group {g}" for g in plan["user_groups"]]
@@ -437,6 +459,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--catalog", help="catalog directory")
     parser.add_argument("--offline-closure", action="store_true")
+    parser.add_argument("--upstream", action="store_true",
+                        help="with --offline-closure: the packages built from upstream releases")
     parser.add_argument("--list", choices=("browsers", "ai-cli"))
     parser.add_argument("--app-owners", action="store_true",
                         help="JSON: catalog apps another choice owns or every install has")
@@ -454,7 +478,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join([f"app {a}" for a in apps] + [f"note {n}" for n in notes]))
         return 0
     if args.offline_closure:
-        print("\n".join(offline_closure(catalog)))
+        print("\n".join(p for p in offline_closure(catalog)
+                        if (p in UPSTREAM_PACKAGES) == args.upstream))
         return 0
     if args.list:
         for app_id, name in catalog_choices(catalog, args.list):

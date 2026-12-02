@@ -1,0 +1,38 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Spec: docs/specs/02-PACKAGE-REPOSITORY.md "Upstream binaries"; ADR-0011. Ships the recipes
+# (recipes/*/PKGBUILD: official release URL, version, checksum) and the tool that builds them
+# on the machine. No upstream binary is stored in [samurai].
+# A pin bump = edit the recipe, then bump pkgver/pkgrel here.
+pkgname=samurai-upstream
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Packages built on this machine from official upstream releases (GE-Proton, Miniforge, Python)"
+arch=(any)
+url="https://github.com/GenorTG/samurai-os"
+license=('PolyForm-Noncommercial-1.0.0')
+depends=(bash coreutils curl fakeroot libarchive pacman python shadow util-linux zstd)
+source=(samurai-upstream makepkg.conf 97-samurai-upstream.hook LICENSE)
+sha256sums=(
+    '8fbaf4fa703beb9baed9607e8d52c606b6251c65fbeba9a5555275e9f085479f'
+    '80cd62e29761360835f886d9e1bf4adcf43979867a6ac039593c30d7ae133fec'
+    'c938b69eea769651f12d896b7b616424118bb17b82a29d202d68f84819258466'
+    '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
+)
+
+package() {
+    install -Dm755 "$srcdir/samurai-upstream" "$pkgdir/usr/local/bin/samurai-upstream"
+    install -Dm644 "$srcdir/makepkg.conf" "$pkgdir/usr/share/samurai/upstream/makepkg.conf"
+    install -Dm644 "$srcdir/97-samurai-upstream.hook" \
+        "$pkgdir/usr/share/libalpm/hooks/97-samurai-upstream.hook"
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    local recipe file target
+    for recipe in "$startdir"/recipes/*/; do
+        target="$pkgdir/usr/share/samurai/upstream/recipes/$(basename "$recipe")"
+        install -d -m755 "$target"
+        for file in "$recipe"*; do
+            install -m644 "$file" "$target/"
+        done
+        # each recipe lists the project licence as a source
+        install -m644 "$srcdir/LICENSE" "$target/LICENSE"
+    done
+}

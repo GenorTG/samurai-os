@@ -199,9 +199,13 @@ replaced by their member apps.
 | `gamemode` | bool | `true` | `gamemode`, `lib32-gamemode` |
 | `mangohud` | bool | `true` | `mangohud`, `lib32-mangohud`, `goverlay` |
 | `gamescope` | bool | `true` | `gamescope` |
-| `proton_ge` | bool | `true` | `samurai-proton-ge` |
+| `proton_ge` | bool | `true` | `samurai-proton-ge` (upstream, see below) |
 | `proton_cachyos` | bool | `true` | `proton-cachyos-slr` |
 | `wine` | bool | `true` | `samurai-wine`, `umu-launcher` |
+
+`samurai-proton-ge`, `samurai-miniforge` and `samurai-python3X` are in no repository (ADR-0011):
+online, the planner prints `upstream <name>` and postinstall builds it from the official release
+(a failure is a first-boot note); the offline ISO carries them as packages (`pkg <name>`).
 
 `[development]` (page 9)
 | Key | Type | Absent | Values |

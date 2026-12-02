@@ -58,6 +58,8 @@ stages
   4 interventions  pending `pre` interventions from /usr/lib/samurai/interventions
   5 snapshot       snapper must be healthy (snap-pac takes the pre/post pair)
   6 transaction    pacman -Syu --needed [intervention arguments]
+  6b upstream      samurai upstream update: rebuild installed packages that are built from
+                   upstream releases and have a newer pin (a failure is a warning)
   7 post checks    kernels/initramfs/boot entries present, DKMS status, running
                    kernel modules, .pacnew/.pacsave, failed units
   8 interventions  pending `post` interventions
@@ -615,6 +617,18 @@ done
 if [ -z "$SNAPSHOT_PRE" ] && command -v snapper >/dev/null 2>&1 && [ "$NO_SNAPSHOT" -eq 0 ]; then
     SNAPSHOT_PRE=$(snapper --csvout -c root list --columns number,type 2>/dev/null \
         | awk -F, '$2 == "pre" {n = $1} END {print n}') || true
+fi
+
+### Stage 6b: packages built from upstream releases (ADR-0011) ###
+# The transaction above may have brought newer pins (samurai-upstream). A failed download or
+# build keeps the installed version, so it is a warning: the system itself is updated.
+if command -v samurai-upstream >/dev/null 2>&1; then
+    STAGE=upstream
+    log "stage 6b: packages built from upstream releases"
+    UPSTREAM_OPTS=()
+    [ "$NOCONFIRM" -eq 1 ] && UPSTREAM_OPTS+=(--noconfirm)
+    samurai-upstream update "${UPSTREAM_OPTS[@]}" 2>&1 | tee -a "$LOG" >&2 \
+        || warn "some upstream packages were not updated (installed versions are unchanged); retry: sudo samurai upstream update"
 fi
 
 ### Stage 7: post checks ###
