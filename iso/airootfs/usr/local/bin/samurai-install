@@ -104,7 +104,7 @@ ASK_CHANNEL=""
 if [ "${SAMURAI_INSTALL_ASK:-0}" = 1 ]; then
     ASK_CHANNEL=$ANSWER_DIR/answer
 elif [ -t 0 ] && [ -t 1 ]; then
-    ASK_CHANNEL=tty
+    ASK_CHANNEL='tty'
 fi
 
 mkdir -p /var/log/samurai
@@ -799,7 +799,7 @@ if [ "$OFFLINE_OK" -ne 1 ]; then
         [ "$PACSTAT" -ne 0 ] || break
         # nothing installed yet = it failed while downloading: safe to repeat, and the
         # packages already in the target's cache are not fetched again
-        [ -z "$(ls -A /mnt/var/lib/pacman/local 2>/dev/null | grep -v '^ALPM_DB_VERSION$' || true)" ] || break
+        [ -z "$(find /mnt/var/lib/pacman/local -mindepth 1 -maxdepth 1 -type d 2>/dev/null | head -n 1)" ] || break
         [ -n "$ASK_CHANNEL" ] || break
         # (pipefail: "stop" is the downloader's exit status, not tee's)
         SAMURAI_FETCH_ASK=$ASK_CHANNEL "$FETCH" --ask "the base system could not be downloaded" 2>&1 \
@@ -1003,7 +1003,8 @@ if [ "$DEVICE_ENCRYPT" -eq 1 ]; then
         sleep 1
     done
     if [ "$closed" -ne 1 ]; then
-        log "WARNING: $ROOTMAP still busy after 10 tries; holders: $(ls /sys/class/block/$(basename "$(readlink -f /dev/mapper/$ROOTMAP)")/holders 2>/dev/null | tr '\n' ' ') users: $(fuser -vm /dev/mapper/$ROOTMAP 2>&1 | tr '\n' ' ')"
+        dmnode="$(basename "$(readlink -f "/dev/mapper/$ROOTMAP")")"
+        log "WARNING: $ROOTMAP still busy after 10 tries; holders: $(ls "/sys/class/block/$dmnode/holders" 2>/dev/null | tr '\n' ' ') users: $(fuser -vm "/dev/mapper/$ROOTMAP" 2>&1 | tr '\n' ' ')"
         cryptsetup close --deferred "$ROOTMAP" 2>&1 | TLOG "$LOG" || log "WARNING: deferred close failed; the mapping goes away at reboot"
     fi
 fi

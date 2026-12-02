@@ -1,0 +1,11 @@
+# Packages the [samurai] repo keeps publishing although no PKGBUILD builds them any more.
+# ADR-0011 moved GE-Proton, Miniforge and the extra Pythons to `samurai upstream` (built on the
+# user's machine from the official release), but the released ISO v0.0.1.149 still asks for these
+# files during an online install. Remove a line when the last ISO that needs it is retired.
+# One file name per line; fetched byte-for-byte from the published channel (they are signed).
+samurai-miniforge-26.9.4.2-1-x86_64.pkg.tar.zst
+samurai-proton-ge-11.14-1-x86_64.pkg.tar.zst
+samurai-python310-3.10.22-1-x86_64.pkg.tar.zst
+samurai-python311-3.11.18-1-x86_64.pkg.tar.zst
+samurai-python312-3.12.16-1-x86_64.pkg.tar.zst
+samurai-python313-3.13.18-1-x86_64.pkg.tar.zst

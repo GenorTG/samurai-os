@@ -62,6 +62,7 @@ docker run --rm -i --name "$container" \
     -e SAMURAI_SUBKEY="$subkey" \
     -e SAMURAI_PKGREL_OVERRIDE="${SAMURAI_PKGREL_OVERRIDE:-}" \
     -e SAMURAI_PUBLISHED_URL="${SAMURAI_PUBLISHED_URL:-https://github.com/GenorTG/samurai-repo/releases/download/x86_64}" \
+    -e SAMURAI_KEEP_PUBLISHED="$(grep -v '^#' "$repo_root/ci/legacy-packages.txt" | tr '\n' ' ')" \
     "$image" \
     bash -es <<'EOS'
 set -euo pipefail
@@ -93,6 +94,14 @@ mkdir -p "$out64"
 # non-root builder, per spec 02 step 3 (shared with ci/build-pkgs.sh)
 /src/ci/build-packages.sh "$out64"
 
+# packages no PKGBUILD builds any more but the released ISO still installs (ci/legacy-packages.txt)
+cd "$out64"
+for f in $SAMURAI_KEEP_PUBLISHED; do
+    [ -f "$f" ] && continue
+    curl -fsSL --retry 4 -O "$SAMURAI_PUBLISHED_URL/$f" && curl -fsSL --retry 4 -O "$SAMURAI_PUBLISHED_URL/$f.sig" ||
+        { echo "error: legacy package $f is not on the published channel" >&2; exit 1; }
+    echo "==> kept published $f"
+done
 echo "==> signing packages + building samurai.db (SignedBy $SAMURAI_SUBKEY)"
 cd "$out64"
 for p in *.pkg.tar.zst; do
