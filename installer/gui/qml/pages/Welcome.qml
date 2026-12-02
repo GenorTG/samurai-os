@@ -89,9 +89,10 @@ PageBody {
 
     Notice {
         kind: "warning"
-        title: "The chosen disk is erased completely"
-        text: "Installing beside another system is not supported yet: back up anything you want to keep, "
-              + "and plug a laptop into AC power. At least 40 GiB of disk space is recommended."
+        title: "Back up before you continue"
+        text: "The default layout erases the whole disk you pick. Installing beside another system or "
+              + "partitioning by hand is on the Disk page. Back up anything you want to keep, and plug a "
+              + "laptop into AC power."
     }
 
     Heading { text: "Reuse an earlier setup" }
