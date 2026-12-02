@@ -81,7 +81,6 @@ log "samurai-postinstall starting"
     read -r ENCRYPT
     read -r AUTOKEY
     read -r DESKTOP
-    read -r -a APPS
     read -r FW
     read -r SSHD
     read -r KDE_THEME
@@ -104,7 +103,6 @@ print(u.get("shell", "bash"))
 print(int(d.get("encryption", True)))
 print(int(d.get("auto_unlock_keyfile", False)))
 print(pk.get("desktop", "kde"))
-print(" ".join(pk.get("apps", [])))
 print(sec.get("firewall", "none"))
 print("yes" if sec.get("ssh_server", False) else "no")
 k = p.get("kde", {})
@@ -197,6 +195,8 @@ mapfile -t PLAN_SERVICES < <(plan_get service)
 mapfile -t PLAN_USER_SERVICES < <(plan_get user-service)
 mapfile -t PLAN_GROUPS < <(plan_get group)
 mapfile -t PLAN_DEFERRED < <(plan_get defer)
+# [packages] apps minus what the profile's own sections decide (one place per choice)
+mapfile -t APPS < <(plan_get app)
 while IFS= read -r note; do
     [ -n "$note" ] && log "note: $note"
 done < <(plan_get note)

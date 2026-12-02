@@ -53,6 +53,10 @@ for src in /src/pkgbuilds/*/; do
         pacman -S --noconfirm --needed cmake ninja qt6-base qt6-declarative >/dev/null
         cp -a /src/toolbox/gui "$pkg/gui"
     fi
+    if [ "$pkg" = whatsie ]; then
+        pacman -S --noconfirm --needed git cmake qt6-base qt6-declarative qt6-location qt6-svg \
+            qt6-tools qt6-webchannel qt6-webengine >/dev/null
+    fi
     if [ -n "${SAMURAI_PKGREL_OVERRIDE:-}" ] && \
        { [ "$pkg" = samurai-tools ] || [ "$pkg" = samurai-release ]; }; then
         sed -i "s/^pkgrel=.*/pkgrel=$SAMURAI_PKGREL_OVERRIDE/" "$pkg/PKGBUILD"

@@ -70,6 +70,14 @@ The app lists come from `catalog/`:
 | 13 | Install | progress per step, log view, "copy log" | on failure: keep the log and offer "open rescue shell" |
 | 14 | Done | reboot; list of first-boot steps (Secure Boot, TPM unlock, Tailscale login) | |
 
+### One place per choice
+Every choice is asked once (Genor 2026-12-01). Docker, Ollama and the AI CLIs are Development
+choices; Steam, Heroic and GOverlay (with MangoHud) are Gaming choices; they are not offered again
+in the application list. Apps every install already has (`git`'s `github-cli`, `btop`, `uv`; with a
+desktop `flatpak`, `nvtop`; with KDE `discover`, `elisa`) show there as included, and Podman is
+unavailable next to Docker (its `docker` command conflicts). The table lives in
+`samurai-profile-plan` (`--app-owners`), used by both installers.
+
 ## `samurai-postinstall` (applies the profile)
 Runs in the target chroot, idempotent, every step logged to `/var/log/samurai/install.log`:
 1. Partition, encrypt, create subvolumes, install the packages (`samurai-install`), generate fstab,

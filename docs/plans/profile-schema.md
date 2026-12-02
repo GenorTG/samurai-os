@@ -100,6 +100,15 @@ arch_mirror = "auto"
 |-----|------|--------|--------|
 | `browsers` | list | `["firefox"]` with a desktop, `[]` with `none` | catalog ids in category `browsers` (`samurai apps list --json`); `[]` = no browser |
 
+`[packages] apps` and the sections: a section that selects something is the only authority for it.
+The planner drops the same app (or the same part of a bundle) from `apps`: `docker` and `@dev`'s
+Docker set when `development.docker` is not `"none"` (so a rootless choice never gets the system
+socket), `ollama` with `development.ollama`, ids already in `development.ai_clis` or
+`packages.browsers`, `goverlay` with `gaming.mangohud`, `@gaming`'s gaming set with
+`gaming.enabled`. `podman` is dropped next to Docker. A section that does not select it changes
+nothing, so older profiles that only name the app still install it. Bundles affected this way are
+replaced by their member apps.
+
 `[kde]` (page 6a)
 | Key | Type | Absent | Values |
 |-----|------|--------|--------|
@@ -164,9 +173,13 @@ is **deferred**: the install succeeds and writes the exact command to
  "user_services": [],
  "user_groups": ["docker"],
  "deferred": [{"id": "aider", "command": "samurai apps install aider", "reason": "per-user installer"}],
- "notes": []}
+ "notes": [],
+ "apps": ["vesktop"]}
 ```
 Options: `--offline`, `--nvidia`, `--cuda-gpu`, `--amd` (GPU-dependent packages), `--catalog DIR`.
-`--list browsers|ai-cli` prints the selectable catalog ids with names; `--offline-closure` prints
+`--list browsers|ai-cli` prints the selectable catalog ids with names;
+`--app-owners` prints the apps an installer must not offer again (`owned`, `included`,
+`docker_conflicts`); `--wizard-apps NAME... --desktop D --docker M` filters the names typed into the
+terminal installer. The line output ends with one `app NAME` per catalog app to install; `--offline-closure` prints
 the packages the offline ISO carries for these choices. `"offline"` says whether the offline medium
 carries a package (extra `packages.install` names are assumed to be on it).

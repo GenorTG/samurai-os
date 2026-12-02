@@ -80,26 +80,28 @@ def plan(tools: Tools, text: str, offline: bool, nvidia: bool, amd: bool,
         raise EngineError(f"the planner failed: {e}") from e
 
 
-# Catalog apps the wizard already offers on a page of their own (Development: containers and
-# local AI). Listing them again under Applications made one choice appear twice.
-WIZARD_OWNED_APPS = frozenset({"docker", "ollama"})
-
-
 def catalog(tools: Tools) -> list[dict]:
-    """Selectable catalog apps: [{id, name, category, category_name, description, packages}]."""
+    """Catalog apps: [{id, name, category, category_name, packages, description, owner,
+    included, docker_conflict}]. The last three come from the planner: ``owner`` names the page
+    that decides an app, ``included`` ("all" | "desktop" | "kde") one that is always there."""
     # list --json needs pacman for install states; on the live medium it is there
     done = _run([*tools.apps, "list", "--json"])
     cats = _run([*tools.apps, "categories", "--json"])
+    owners = _run([*tools.planner, "--app-owners"])
     try:
+        ownership = json.loads(owners.stdout)
+        owned, included = ownership["owned"], ownership["included"]
+        conflicts = ownership["docker_conflicts"]
         apps = json.loads(done.stdout)["apps"]
         names = {c["id"]: c["name"] for c in json.loads(cats.stdout)["categories"]}
     except (ValueError, KeyError, TypeError) as e:
         raise EngineError(f"the app catalog is unusable: {done.stderr.strip() or e}") from e
     return [{"id": a["id"], "name": a["name"], "category": a["category"],
              "category_name": names.get(a["category"], a["category"]),
-             "description": a.get("description", ""),
-             "packages": ", ".join(p["name"] for p in a.get("packages", []))}
-            for a in apps if a["id"] not in WIZARD_OWNED_APPS]
+             "packages": ", ".join(p["name"] for p in a.get("packages", [])),
+             "description": a.get("description", ""), "owner": owned.get(a["id"], ""),
+             "included": included.get(a["id"], ""), "docker_conflict": a["id"] in conflicts}
+            for a in apps]
 
 
 def write_private(path: pathlib.Path, text: str) -> None:

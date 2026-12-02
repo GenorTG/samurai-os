@@ -101,6 +101,25 @@ def main() -> int:
         if name == "apps":
             backend.toggle("apps", backend.facts["apps"][-1]["id"], True)
         shot(f"{index + 1:02d}-{name}")
+        if name == "apps":
+            # the picks and the single-owner notes, found through the page's own search
+            search = find_item(window.contentItem(), "appSearch")
+            if search is None:
+                raise SystemExit("the Applications search field is missing")
+            for term in ("discord", "messenger", "whatsapp", "cursor", "docker", "top"):
+                search.setProperty("text", term)
+                shot(f"11-apps-{term}")
+            search.setProperty("text", "")
+            pause()
+            # ticking an app must leave the list where it is
+            view = find_item(window.contentItem(), "appList")
+            view.setProperty("contentY", 600.0)
+            backend.toggle("apps", "vlc", True)
+            pause()
+            if abs(view.property("contentY") - 600.0) > 1:
+                raise SystemExit(f"ticking an app scrolled the list to {view.property('contentY')}")
+            backend.toggle("apps", "vlc", False)
+            view.setProperty("contentY", 0.0)
     blocker = window.property("blocker")
     window.setProperty("confirmed", True)
     shot("13-summary-confirmed")
@@ -126,6 +145,17 @@ def main() -> int:
     problems = [w for w in warnings if "qml" in w.lower() or "Error" in w]
     print("\n".join(warnings))
     return 1 if problems else 0
+
+
+def find_item(item, name: str):
+    """Pages live in Loaders: reachable through the visual tree, not QObject children."""
+    if item.objectName() == name:
+        return item
+    for child in item.childItems():
+        found = find_item(child, name)
+        if found is not None:
+            return found
+    return None
 
 
 def set_choice(backend: Backend, key: str, value: object) -> None:

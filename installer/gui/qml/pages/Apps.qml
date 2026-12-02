@@ -10,7 +10,30 @@ ColumnLayout {
     function listKey(app) { return app.category === "browsers" ? "browsers" : "apps" }
     function isOn(app) { return installer.choices[listKey(app)].indexOf(app.id) >= 0 }
 
-    readonly property var catalog: window.facts.apps.filter(a => a.category !== "ai-cli")
+    // one place per choice: an app another page decides is not offered here. It only shows
+    // when a loaded profile lists it anyway, so it can be seen and unticked. A string, so the list
+    // (and its scroll position) is rebuilt only when one of those listed ids changes.
+    readonly property string listed: window.facts.apps.filter(a => a.owner !== "" && isOn(a))
+                                                      .map(a => a.id).join(" ")
+    readonly property var catalog: {
+        const extra = listed.split(" ")
+        return window.facts.apps.filter(a => a.owner === "" || extra.indexOf(a.id) >= 0)
+    }
+    function isIncluded(app) {
+        const desktop = installer.choices.desktop
+        return app.included === "all" || (app.included === "desktop" && desktop !== "none")
+               || (app.included === "kde" && desktop === "kde")
+    }
+    function conflicts(app) { return app.docker_conflict && installer.choices.docker !== "none" }
+    function detail(app) {
+        if (isIncluded(app))
+            return "Already included"
+        if (conflicts(app))
+            return "Not available with Docker (chosen on Development)"
+        if (app.owner !== "")
+            return "Listed by your profile; normally chosen by " + app.owner
+        return app.description !== "" ? app.packages + "  —  " + app.description : app.packages
+    }
     readonly property var shown: {
         const needle = search.text.trim().toLowerCase()
         return catalog.filter(a => {
@@ -30,6 +53,7 @@ ColumnLayout {
         spacing: Theme.s3
         TextField {
             id: search
+            objectName: "appSearch"
             Layout.fillWidth: true
             placeholderText: "Search " + page.catalog.length + " applications…"
         }
@@ -71,6 +95,15 @@ ColumnLayout {
         kind: "warning"
         text: "Without a desktop, browsers are not installed."
     }
+    PlainLabel {
+        Layout.fillWidth: true
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        text: "Chosen on their own pages, not here: Docker, Ollama and AI command-line tools "
+              + "(Development); Steam, Heroic and GOverlay (Gaming)."
+        color: Theme.muted
+        font.pointSize: Theme.fsCaption + 0.5
+    }
     Rectangle {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -84,6 +117,7 @@ ColumnLayout {
         clip: true
         ListView {
             id: list
+            objectName: "appList"
             anchors.fill: parent
             anchors.margins: 1
             clip: true
@@ -116,8 +150,10 @@ ColumnLayout {
                 implicitHeight: 44
                 hoverEnabled: true
                 enabled: !(modelData.category === "browsers" && installer.choices.desktop === "none")
-                readonly property bool on: page.isOn(modelData)
-                onClicked: installer.toggle(page.listKey(modelData), modelData.id, !on)
+                         && !page.isIncluded(modelData)
+                         && !(page.conflicts(modelData) && !page.isOn(modelData))
+                readonly property bool on: page.isIncluded(modelData) || page.isOn(modelData)
+                onClicked: installer.toggle(page.listKey(modelData), modelData.id, !page.isOn(modelData))
                 background: Rectangle {
                     color: row.on ? Theme.alpha(Theme.accent, 0.10)
                            : row.hovered ? Theme.alpha(Theme.text, 0.06) : "transparent"
@@ -156,7 +192,7 @@ ColumnLayout {
                         }
                         PlainLabel {
                             Layout.fillWidth: true
-                            text: row.modelData.description || row.modelData.packages
+                            text: page.detail(row.modelData)
                             elide: Text.ElideRight
                             maximumLineCount: 1
                             color: Theme.muted

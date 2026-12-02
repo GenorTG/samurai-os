@@ -148,12 +148,24 @@ wizard_software() {
     WIZ_AI=("${PICKED[@]}")
     WIZ_OLLAMA=false
     if ask_yes "Local AI (Ollama)" n; then WIZ_OLLAMA=true; fi
-    local app
+    local app typed=() lines line
     WIZ_APPS=()
-    read -r -a WIZ_APPS -p "  More catalog apps or @bundles, e.g. '@office vlc' [none]: "
-    for app in "${WIZ_APPS[@]}"; do
+    echo "  Docker, local AI, AI tools, browsers and the gaming set were asked above."
+    echo "  Chat and editor picks: vesktop (Discord), caprine (Messenger), whatsie (WhatsApp), cursor (IDE, now Grok Build)"
+    read -r -a typed -p "  More catalog apps or @bundles, e.g. '@office vesktop cursor' [none]: "
+    for app in "${typed[@]}"; do
         [[ $app =~ ^@?[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$ ]] || die "invalid app name: $app"
     done
+    [ ${#typed[@]} -gt 0 ] || return 0
+    # one place per choice: the planner drops what a question above already decides
+    lines=$(samurai-profile-plan --desktop "$WIZ_DESKTOP" --docker "$WIZ_DOCKER" \
+        --wizard-apps "${typed[@]}") || die "cannot check the app list"
+    while IFS= read -r line; do
+        case "$line" in
+            "app "*) WIZ_APPS+=("${line#app }") ;;
+            "note "*) echo "    ${line#note }" ;;
+        esac
+    done <<<"$lines"
 }
 
 # spec 08 page 11 (after the firewall question)

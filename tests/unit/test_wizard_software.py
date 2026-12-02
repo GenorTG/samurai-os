@@ -79,6 +79,20 @@ def test_choices_reach_the_profile(tmp_path):
     validate_sections(profile, "kde")
 
 
+def test_typed_apps_cannot_ask_a_question_twice(tmp_path):
+    answers = ["", "", "",          # browsers, gaming yes, leave nothing out
+               "", "", "2",         # python, conda, rootless docker
+               "", "",              # no AI CLIs, no ollama
+               "docker @dev vesktop cursor",
+               "", "", ""]
+    result = run_wizard(tmp_path, "kde", answers)
+    assert result.returncode == 0, result.stderr
+    apps = tomllib.loads(result.stdout)["packages"]["apps"]
+    assert "docker" not in apps and "@dev" not in apps
+    assert {"vesktop", "cursor", "neovim"} <= set(apps)
+    assert "docker: already asked" in result.stderr
+
+
 def test_no_desktop_asks_no_desktop_questions(tmp_path):
     result = run_wizard(tmp_path, "none", [""] * 10)
     assert result.returncode == 0, result.stderr
