@@ -1,0 +1,88 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Spec: docs/specs/01-ARCHITECTURE.md `samurai-branding`, docs/specs/10 "Init / boot".
+# The Plymouth boot screen. Images are drawn by scripts/gen-boot-theme.py.
+# Installing this package changes nothing at boot by itself: the installer selects the
+# theme, adds the mkinitcpio hook and the `splash` kernel parameter.
+pkgname=samurai-branding
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Samurai OS boot screen (Plymouth theme)"
+arch=(any)
+url="https://github.com/GenorTG/samurai-os"
+license=('PolyForm-Noncommercial-1.0.0')
+depends=(plymouth)
+source=(
+    samurai.plymouth
+    bullet.png
+    capslock.png
+    entry.png
+    header-image.png
+    lock.png
+    throbber-0001.png
+    throbber-0002.png
+    throbber-0003.png
+    throbber-0004.png
+    throbber-0005.png
+    throbber-0006.png
+    throbber-0007.png
+    throbber-0008.png
+    throbber-0009.png
+    throbber-0010.png
+    throbber-0011.png
+    throbber-0012.png
+    throbber-0013.png
+    throbber-0014.png
+    throbber-0015.png
+    throbber-0016.png
+    throbber-0017.png
+    throbber-0018.png
+    throbber-0019.png
+    throbber-0020.png
+    throbber-0021.png
+    throbber-0022.png
+    throbber-0023.png
+    throbber-0024.png
+    watermark.png
+    LICENSE
+)
+sha256sums=(
+    '33153795b89e42864f713b23dcb2750e285bcffd606ceac0136679de47be1709'
+    '1c44c01690dda8175eb1b11cb08c2151a4a33a33826ddf82555dfe9013d7daa6'
+    'e569067e9441db713212cd31f0ec88021d327d61209770fd71c3b996a7320281'
+    '1e4eb0a9b5e5524f8fd86f2d7cf0547f5ed540c659f2ebcd11af868bba73fc1d'
+    'eec91c046836206d48fd41bd824504d4f38b2f9211df24be1ad8611e15ae5f8c'
+    '5800e8590d8f37a5cde005033416ced8ef94d48689cc36fbc66f2de76c7ba62d'
+    'debcd26356b33630589ba2d50bdbbc98fd8b84d8b1725a704485dce17c175a28'
+    'd63acce8e0680295eb1d4a813c6831d5f55e99c1f8a96e1c0af3ab16e2b0fe10'
+    'efce474371e99076e47761ef735f7a2848a345536293279d4e0259bb6d2a455c'
+    '4fbd57338c4007472dc3e590d4cd88327c55556b392b1ebc93191f0df2c0fd79'
+    '892624e43ce7a2f1eafa629148f24d7511e465c1e3b21d3d57efbdef1beecb76'
+    '2c1d0ba4c81e2112c1e69ac4e7caa059a8599293bb8ff7b6bbacae8986109819'
+    '4f989e2643725837eab3e80371d20b71d323faca1c5f2005e7b6ef45c060fe21'
+    '6a7080b6609f21d23c0eec78fe33ae32cfcec2ec4d18e60d6c4eac64c6d27981'
+    'a29c14e5e5fb8c2aa4b27057827a9d18caf07a040d95d54ebce1951e027074d6'
+    '8a51e5d6acd1f06d4ec6dfff4904a9d8b741c20d6835741db73dce40a5431708'
+    '54749e6800fca36e545bd37f7123b6cd7da3ad922d1b6fe7922f009998abd53a'
+    '6ff069f1889fbc3437e090155cef7dce60a5d6d672b4d7b58f46780a286a5ad5'
+    '464509108e7e53e1944cd95648fc0f70a8b72ed8ddea44fc08f4721819c30337'
+    'a2a4566018d792622a0f1a4742c2b48d5d9ae7c6a247be958d2b5e8caf51d27b'
+    '218e910350c959a7f9235c59d5568cce6e08447aff24d6bcb91368a7f36670d2'
+    '38a1012621e10dcdfb96dd929f7916c5c4d1890312e9a3f673d277554be9970f'
+    'be070fa535afcac837e1d97417fcc65124e68344e1743ac1ec8c8c594fa99ede'
+    '7c008bbfedf193a61fe9f9ff4a230f270f3f08aef913c3f7b94c2950def9ed01'
+    '8950ad5a8078e5720fcea6213dd90481dfcc1ac2daedb309260d990001c638b3'
+    '2f72da4e03740def6388b4d28bc8a268111de07073765f0b733906fa5f0270a4'
+    '1574f68741e9b9f8e803491a6876d7700081a4198bca94a0eab81dec90527a64'
+    '59580553000ecb4da33ce3e6abb72b4552c4859d749a39cea785bc54449368e7'
+    'e794c8219eeb0864c14b2e2a43ea7e0d0ebda7f9890d2f92a03cf01a0679a8c9'
+    '84ee2b031177d032e965405589d000686ef71fbeae8177c1003739efa5050886'
+    'e06b9c831a8fed8f1ea7f3a5d8acfca1a3ffcba064ec8ab65374d7a8e4531850'
+    '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
+)
+
+package() {
+    cd "$srcdir"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -d "$pkgdir/usr/share/plymouth/themes/samurai"
+    install -m644 -t "$pkgdir/usr/share/plymouth/themes/samurai" samurai.plymouth ./*.png
+}

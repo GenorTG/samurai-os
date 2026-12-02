@@ -10,7 +10,7 @@ Status: done 35, gap 10, optional 7. `done` = installed/configured by default or
 |---|---|---|---|---|
 | 10 Base | CachyOS + Zen kernels (options linux, lts, cachyos-lts) | linux-cachyos `cachyos`<br>linux-zen `extra`<br>linux `core`<br>linux-lts `core`<br>linux-cachyos-lts `cachyos` | profile [boot] kernels | **done** |
 | 10 Base | systemd initramfs hooks, Limine | mkinitcpio `core`<br>limine `extra` | installer | **done** |
-| 10 Base | Plymouth with theme colours | plymouth `extra` | needs samurai-branding theme and a boot test | **gap** |
+| 10 Base | Plymouth with theme colours | plymouth `extra` | samurai-branding theme, profile [boot] splash (default on with a desktop) | **done** |
 | 10 Base | btrfs + zstd, LUKS2 | btrfs-progs `core`<br>cryptsetup `core` | installer | **done** |
 | 10 Base | zram = RAM/2, zstd; systemd-oomd | zram-generator `extra` | samurai-settings-system | **done** |
 | 10 Base | PipeWire, WirePlumber, pulse, jack; realtime group | pipewire `extra`<br>wireplumber `extra`<br>pipewire-pulse `extra`<br>pipewire-jack `extra`<br>pipewire-alsa `extra`<br>realtime-privileges `extra` | samurai-desktop-base + user group | **done** |
@@ -53,7 +53,7 @@ Status: done 35, gap 10, optional 7. `done` = installed/configured by default or
 | 13 Toolchains | development category | nodejs `extra`<br>npm `extra`<br>pnpm `extra`<br>rustup `extra`<br>go `extra`<br>jdk-openjdk `extra`<br>dotnet-sdk `extra`<br>git-lfs `extra` | samurai apps / pacman | **optional** |
 | 14 Theme | Breeze Dark default | breeze `extra` | samurai-settings-kde | **done** |
 | 14 Theme | Otto, Scratchy | **samurai-theme-otto: not found**<br>**samurai-theme-scratchy: not found** | KDE Store items 1360125 / 1898344 declare no licence (API 2026-11-26): not packaged, refused by the validator | **gap** |
-| 14 Theme | SDDM / Plymouth / Limine themes matched to theme | — | samurai-branding not built (SDDM uses Breeze) | **gap** |
+| 14 Theme | SDDM / Plymouth / Limine themes matched to theme | — | Plymouth: samurai-branding; SDDM uses Breeze, Limine unthemed | **gap** |
 | 14 Layout | top panel + full-width task bar with names, no grouping | — | samurai-plasma-layout (first login, from /etc/skel) | **done** |
 | 14 Widgets | CPU/GPU monitor widgets (installer toggle) | plasma-systemmonitor `extra`<br>ksystemstats `extra` | samurai-plasma-layout; multi-socket shows one CPU widget (spec fallback with per-socket temperature not built) | **done** |
 | 14 Widgets | toolbox rebuild / two rows / GPU-change offer | — | CLI: samurai-plasma-layout; toolbox pages not built | **gap** |

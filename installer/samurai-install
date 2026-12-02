@@ -101,6 +101,44 @@ install -d -m 700 "$RUNDIR" "$ANSWER_DIR"
 rm -f "$ANSWER_DIR/answer"
 log "samurai-install starting: $*"
 
+### Network requirement ###
+# The offline edition carries a package repository; everything else downloads. An
+# install without a network must stop BEFORE the disk is erased, not at pacstrap.
+OFFLINE_DIR=/usr/share/samurai/pkg-cache
+# $1 desktop, $2 arch mirror: does the medium carry what this install needs? The baked
+# cache covers the KDE release default set and a system without a desktop (Genor
+# 2026-11-20); a pinned Arch mirror on a system without a desktop asks for that
+# snapshot's packages, so it installs from the network.
+offline_wanted() { [ "$1" = kde ] || { [ "$1" = none ] && [ "$2" = auto ]; }; }
+medium_carries() { offline_wanted "$1" "$2" && [ -f "$OFFLINE_DIR/samurai-offline.db" ]; }
+# $1 arch mirror: true when a package server answers (a real request: a captive portal
+# or a dead uplink passes a "link up" check)
+package_server_reachable() {
+    local urls=() url
+    if [ "$1" != auto ] && [ -n "$1" ]; then
+        urls=("${1%/}/core/os/x86_64")
+    else
+        mapfile -t urls < <(pacman-conf --repo=core Server 2>/dev/null | head -n 5)
+    fi
+    for url in "${urls[@]}"; do
+        curl -fsSIL --connect-timeout 8 --max-time 20 -o /dev/null "$url/core.db" 2>/dev/null && return 0
+    done
+    return 1
+}
+NO_NETWORK_HELP="Connect with a network cable, or run nmtui for Wi-Fi."
+# attended installs: say it before the questions, not after them
+wait_for_network() {
+    local answer
+    [ ! -f "$OFFLINE_DIR/samurai-offline.db" ] || return 0
+    echo "  This is the online edition: installing needs an internet connection."
+    while ! package_server_reachable auto; do
+        warn_banner "No internet connection (no package server answers)." "$NO_NETWORK_HELP"
+        read -r -p "  Press Enter to check again, or q to quit: " answer
+        [ "$answer" != q ] || die "aborted: no internet connection (nothing was changed)"
+    done
+    echo "  Internet connection: yes"
+}
+
 ### Wizard input helpers: every answer is bounded before it reaches the profile ###
 ask_yes() {   # $1 question, $2 default (y|n): status 0 = yes
     local answer hint="y/N"
@@ -252,6 +290,7 @@ wizard() {
     memmb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
     [ "$memmb" -lt 3500 ] && die "needs >= 4 GiB RAM (found ${memmb} MiB)"
     echo "  UEFI boot: yes | RAM: ${memmb} MiB"
+    wait_for_network
 
     # disk pick: real fixed disks only — lsblk TYPE=="disk" excludes cdrom
     # (rom), loop, ram and device-mapper; major-number filters are
@@ -398,8 +437,10 @@ wizard() {
             "$WIZ_HOST" "$WIZ_TZ"
         printf '[disk]\ndevice = "%s"\nlayout = "erase"\nfilesystem = "btrfs"\nencryption = %s\nauto_unlock_keyfile = false\n\n' \
             "$WIZ_DISK" "$WIZ_ENC"
-        printf '[boot]\nkernels = [%s]\nbootloader = "%s"\n\n' \
-            "$(printf '"%s", ' $WIZ_KERNELS | sed 's/, $//')" "$WIZ_BLDR"
+        local splash=false
+        [ "$WIZ_DESKTOP" = none ] || splash=true
+        printf '[boot]\nkernels = [%s]\nbootloader = "%s"\nsplash = %s\n\n' \
+            "$(printf '"%s", ' $WIZ_KERNELS | sed 's/, $//')" "$WIZ_BLDR" "$splash"
         printf '[user]\nname = "%s"\nshell = "%s"\ngroups = ["wheel"]\nroot_locked = true\n' \
             "$WIZ_USER" "$WIZ_SHELL"
         [ -n "$WIZ_PWHASH" ] && printf 'password_hash = "%s"\n' "$WIZ_PWHASH"
@@ -519,6 +560,9 @@ if [ "$AUTOKEY" -eq 1 ]; then
     warn_banner "auto_unlock_keyfile=true: the LUKS key will be stored UNENCRYPTED on the ESP" \
                 "and inside the initramfs. Anyone holding the disk can read everything." \
                 "This is a VM-test affordance (SAMURAI_TEST_AUTOKEY=1), never for a real machine."
+fi
+if ! medium_carries "$DESKTOP" "$ARCH_MIRROR" && ! package_server_reachable "$ARCH_MIRROR"; then
+    die "no internet connection: this install downloads its packages and no package server answers. Nothing was changed on the disk. $NO_NETWORK_HELP"
 fi
 if [ "$ASSUME_YES" -ne 1 ]; then
     read -r -p "Proceed? [yes/no] " answer
@@ -727,7 +771,6 @@ BASE_PKGS=(base cachyos-keyring chaotic-keyring chaotic-mirrorlist
     amd-ucode intel-ucode zram-generator pacman-contrib sudo fish zsh python pciutils
     "${BLDR_PKGS[@]}" snapper snap-pac)
 
-OFFLINE_DIR=/usr/share/samurai/pkg-cache
 OFFLINE_OK=0
 PACSTAT=1
 # The offline ISO carries a local pacman repository (samurai-offline.db +
@@ -735,17 +778,10 @@ PACSTAT=1
 # path resolves against the mirrors: only what this machine needs is
 # installed (one NVIDIA provider, chosen kernels, chosen bootloader), not the
 # whole cache. postinstall uses the same repo through SAMURAI_PACMAN_CONF.
-# Desktop choice decides the offline path: the baked cache covers the KDE
-# release default set and a system without a desktop (Genor 2026-11-20: base
-# version installable without network). Other desktops use the network.
+# Whether this install resolves from it: medium_carries (top of the file).
 OFFLINE_CONF=/etc/samurai-offline-pacman.conf      # inside the target
 OFFLINE_MNT=/var/cache/samurai-offline             # inside the target
-# A pinned Arch mirror on a system without a desktop asks for that snapshot's
-# packages, so it installs from the network.
-OFFLINE_WANTED=0
-[ "$DESKTOP" = kde ] && OFFLINE_WANTED=1
-[ "$DESKTOP" = none ] && [ "$ARCH_MIRROR" = auto ] && OFFLINE_WANTED=1
-if [ "$OFFLINE_WANTED" = 1 ] && [ -f "$OFFLINE_DIR/samurai-offline.db" ]; then
+if medium_carries "$DESKTOP" "$ARCH_MIRROR"; then
     log "offline install: local repository on the medium — resolving from it (no network)"
     mkdir -p /mnt/var/lib/pacman /mnt/etc/pacman.d/gnupg /mnt/tmp "/mnt$OFFLINE_MNT"
     # pre-init the target keyring: archlinux/cachyos-keyring run --populate

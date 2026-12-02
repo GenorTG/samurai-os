@@ -14,6 +14,19 @@
   (graphical)", "Install Samurai OS (terminal)" and "Samurai Rescue". Networking is NetworkManager
   with the iwd backend. The root console (tty2 and serial) prints the install commands; `sshd` can be
   started there for a remote terminal install. A "terminal only" boot entry skips the desktop.
+- Live boot screen: the default menu entry of every boot loader (systemd-boot, syslinux, GRUB
+  configs) shows the Samurai Plymouth screen with progress, including the copy of the system into
+  memory; Esc shows the messages. A "show boot messages" entry boots without it. The monitor
+  (`console=tty1`, last on the command line) is `/dev/console`; the serial port stays available.
+  A failure in the initramfs closes the screen and explains itself. The menus and install icons
+  name the edition; the online one says it needs internet.
+- Network requirement: the online edition cannot leave the Welcome page without internet
+  (NetworkManager connectivity), offers the network settings and a re-check, keeps a banner on
+  later pages, and checks again when the install starts. `samurai-install` refuses any install
+  that would download when no package server answers, before the disk is touched.
+- Installed boot screen: `[boot] splash` (default on with a desktop). The disk passphrase is asked
+  on it, with the chosen keyboard layout (`XKBLAYOUT` in `vconsole.conf`; keymaps without a
+  graphical equivalent are read through the console keymap).
 - Live graphics: Mesa for AMD/Intel/VMs, nouveau for NVIDIA. A boot menu entry "NVIDIA
   (proprietary)" loads the NVIDIA open modules live for GPUs nouveau cannot drive (Blackwell).
 - Two flavors (`SAMURAI_ISO_FLAVOR`): **online** (netinstall, ~1.3 GB, packages from the mirrors)

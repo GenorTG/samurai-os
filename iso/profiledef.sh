@@ -14,7 +14,10 @@ airootfs_image_type="squashfs"
 airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86,arm64' '-b' '1M' '-Xdict-size' '1M')
 bootstrap_tarball_compression=('zstd' '-c' '-T0' '--auto-threads=logical' '--long' '-19')
 kernel_params_aarch64="clk_ignore_unused pd_ignore_unused arm64.nopauth"
-kernel_params_x86_64="console=tty1 console=ttyS0,115200 cow_spacesize=1G"
+# console=tty1 stays LAST: it is /dev/console, where boot status and errors appear. With
+# the serial console last, real hardware showed nothing for minutes (the serial port
+# is kept for headless use and tests).
+kernel_params_x86_64="console=ttyS0,115200 console=tty1 cow_spacesize=1G"
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"

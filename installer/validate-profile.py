@@ -30,7 +30,7 @@ ALLOWED_TOP = {"version", "system", "disk", "boot", "user", "packages", "repos",
 ALLOWED = {
     "system": {"hostname", "timezone", "locale", "keyboard"},
     "disk": {"device", "layout", "filesystem", "encryption", "auto_unlock_keyfile"},
-    "boot": {"kernels", "bootloader"},
+    "boot": {"kernels", "bootloader", "splash"},
     "user": {"name", "shell", "groups", "root_locked", "password_hash"},
     "packages": {"install", "desktop", "apps", "browsers"},
     "repos": {"samurai", "cachyos", "chaotic_aur", "arch_mirror"},
@@ -323,6 +323,7 @@ def validate(path: str) -> dict:
         fail(f"kernels must be a non-empty list without duplicates from {sorted(KNOWN_KERNELS)}")
     if _str(boot, "bootloader", "limine", "boot") not in KNOWN_BOOTLOADERS:
         fail(f"unsupported bootloader: {boot.get('bootloader')!r}")
+    _bool(boot, "splash", False, "boot")
 
     user = profile.get("user", {})
     uname = _str(user, "name", "", "user")

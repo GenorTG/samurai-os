@@ -106,6 +106,7 @@ class Choices:
     kernels: list[str] = field(default_factory=lambda: ["linux-cachyos", "linux-zen"])
     default_kernel: str = "linux-cachyos"
     bootloader: str = "limine"
+    boot_splash: bool = True
 
     desktop: str = "kde"
     monitor_widgets: bool = True
@@ -183,7 +184,8 @@ def profile_tables(c: Choices, password_hash: str = "") -> dict[str, dict]:
                    "keyboard": c.keyboard},
         "disk": {"device": c.disk, "layout": "erase", "filesystem": "btrfs",
                  "encryption": c.encryption, "auto_unlock_keyfile": False},
-        "boot": {"kernels": c.ordered_kernels(), "bootloader": c.bootloader},
+        "boot": {"kernels": c.ordered_kernels(), "bootloader": c.bootloader,
+                 "splash": desktop and c.boot_splash},
         "user": user,
         "packages": {"desktop": c.desktop, "browsers": c.browsers if desktop else [],
                      "apps": c.apps, "install": c.install},
@@ -236,6 +238,7 @@ def from_toml(text: str, base: Choices | None = None) -> Choices:
     take(disk, "encryption", "encryption")
     take(boot, "kernels", "kernels")
     take(boot, "bootloader", "bootloader")
+    c.boot_splash = bool(boot.get("splash", False))
     if c.kernels:
         c.default_kernel = c.kernels[0]
     take(user, "name", "username")

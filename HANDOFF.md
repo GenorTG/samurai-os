@@ -52,6 +52,32 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Seen, not fixed: catalog `xtreme` asks for `xdman`, which CachyOS `xdm-app` replaces;
   `libreOfficeFresh`/`Still` and the two VS Code builds can be ticked together.
 
+## Branch `feat/boot-ux` (2026-12-01, unmerged, VM run r2 partial)
+From Genor's first laptop test: silent text screen on the live ISO, Next enabled without network.
+- Cause (reproduced on the .149 online ISO): `console=ttyS0` last, so copy-to-RAM progress and
+  boot status went to the serial port only; the monitor kept one kernel error line.
+- Live + installed Plymouth screen (`samurai-branding`, NEW package: publish before an online ISO
+  from this branch can install), XKB layout for the passphrase prompt, verbose entries, network
+  gate in both installers (the terminal one erased the disk before failing offline).
+- VM r2: live splash progress/messages, failed boot screen, verbose entry, installer network gate
+  and BIOS boot passed. `test_boot_installed.py` failed after changing vconsole to Polish and
+  rebuilding initramfs: the next reboot timed out; screenshot shows systemd emergency mode. The
+  timeout was partly a VM harness bug: after the first reboot it leaves QEMU at reboot=reset, while
+  the next wait expects shutdown. The test now restores reboot=shutdown before each guest reboot and
+  captures screen/OCR, QMP state and guest journal on timeout. Why the Polish boot reached emergency
+  mode remains unconfirmed; rerun after the separate net-test gate is cleared.
+- VM rerun is gated: `samurai-os-net/.tmp/vm-downloads.log` ends `VM-RC=1` (package count timed
+  out at 211/212). Do not acquire `/tmp/samurai-vm.lock` until the parent clears this prerequisite.
+- Proven before VM: unit 506 pass; Arch container page render and `tests/gui/network_gate.py`;
+  real `plymouthd` theme render; online ISO `build/bux-iso1` built (older than the final theme/XKB
+  commits).
+- Merge conflicts: `fix/installer-downloads` (samurai-install + ISO copy, AGENTS; keep BOTH the
+  pre-erase check and their retry loop) and `feat/upstream-sources` (postinstall, profile-plan,
+  samurai-tools pkgrel/sums, VERSION, AGENTS). `vm.py` gets `network()` and their `set_link()`.
+- Gaps: Polish passphrase boot unverified; serial-console installed boot, Secure Boot UKIs and real
+  hardware/NVIDIA/high-DPI untested. Existing installs get no boot screen; later kernel additions
+  can copy `splash` into fallback entries. Publish `samurai-branding` before online installation.
+
 ## Released (2026-12-01): `v0.0.1.149`, fix release after v0.0.1.113
 - Release assets verified (7 files). Kept locally: ISOs in `build/rel-{online,offline}-19`, `build/repo`.
 - Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,
@@ -112,7 +138,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 ## Next
 1. Hardware checks: Secure Boot on a spare machine; gpu-unlock on a 3090 (Genor's machine, with OK).
 2. Installer: Expert mode, geo-IP, size estimate, chwd step, manual/dual-boot disks, translations,
-   NVIDIA live entry. Defaults: Plymouth/branding.
+   NVIDIA live entry. Branding: SDDM and Limine themes.
 3. CLI/GUI: more spec-05 checks, `fix audio|pacman|reinstall-all`, `queue`, D-Bus helper,
    `firewall watch`.
 4. Module signing + lockdown for Secure Boot; independent review of the boot chain.

@@ -59,7 +59,8 @@ class VM:
     def __init__(self, name: str, iso: str | None = None, disk: str | None = None,
                  disk_size: str = "40G", ram: str = "4096", smp: str = "4",
                  pointer: bool = False, graphical: bool = False, tpm: bool = False,
-                 display: tuple[int, int] = (1280, 800), secure_vars: str | None = None):
+                 display: tuple[int, int] = (1280, 800), secure_vars: str | None = None,
+                 bios: bool = False):
         name = _artifact_name(name)
         self.name = name
         WORK.mkdir(parents=True, exist_ok=True)
@@ -74,6 +75,7 @@ class VM:
         self.ram, self.smp = ram, smp
         self.pointer = pointer  # absolute USB tablet, for scenarios that click in the GUI
         self.graphical = graphical   # KMS-capable display + absolute pointer for GUI tests
+        self.bios = bios             # legacy BIOS firmware (SeaBIOS) instead of UEFI
         self.display = display             # preferred guest resolution for graphical runs
         self.extra_args: list[str] = []   # further QEMU arguments (e.g. a hot-added device)
         # Secure Boot firmware (SMM) with a variable store that persists across VM objects:
@@ -111,11 +113,13 @@ class VM:
             machine += ",smm=on"
             if not os.path.exists(vars_rw):
                 subprocess.run(["cp", SECBOOT_EMPTY_VARS, vars_rw], check=True)
+        firmware = [] if self.bios else [
+            "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
+            "-drive", f"if=pflash,format=raw,unit=1,file={vars_rw}"]
         cmd = [
             "qemu-system-x86_64", "-machine", machine, "-cpu", "host",
             "-m", self.ram, "-smp", self.smp,
-            "-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={code}",
-            "-drive", f"if=pflash,format=raw,unit=1,file={vars_rw}",
+            *firmware,
             "-drive", f"file={self.disk_path},if=virtio,format=qcow2",
             "-nic", "user,model=virtio-net-pci,id=net0",
             "-display", "none",
@@ -305,6 +309,13 @@ class VM:
             self.send("systemctl start qemu-guest-agent.service\n")
             time.sleep(2)
             return self.qga()
+
+    # --- network ---
+    def network(self, up: bool) -> None:
+        """Plug in or pull the network cable (the guest sees the carrier change)."""
+        reply = self.qmp_command("set_link", name="net0", up=up)
+        if "error" in reply:
+            raise RuntimeError(f"set_link failed: {reply['error']}")
 
     # --- power ---
     @staticmethod

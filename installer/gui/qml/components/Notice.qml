@@ -9,6 +9,7 @@ Rectangle {
     property string kind: "info"
     property string title: ""
     property string text: ""
+    default property alias extra: textColumn.data   // anything put inside goes under the text
     readonly property color accent: Theme.kindColor(kind)
 
     Layout.fillWidth: true
@@ -18,7 +19,8 @@ Rectangle {
     border.color: Theme.alpha(accent, kind === "danger" ? 0.9 : 0.35)
     border.width: 1
 
-    RowLayout {
+    // assigned explicitly: a plain child here would go to the default property
+    data: [RowLayout {
         id: body
         anchors.fill: parent
         anchors.margins: Theme.s3
@@ -38,6 +40,7 @@ Rectangle {
             }
         }
         ColumnLayout {
+            id: textColumn
             Layout.fillWidth: true
             spacing: 2
             PlainLabel {
@@ -53,5 +56,5 @@ Rectangle {
                 color: notice.title !== "" ? Theme.muted : Theme.text
             }
         }
-    }
+    }]
 }

@@ -7,7 +7,7 @@ import "components"
 
 ApplicationWindow {
     id: window
-    title: "Install Samurai OS"
+    title: "Install Samurai OS (" + (facts.flavor === "offline" ? "offline" : "online") + " edition)"
     width: 1024
     height: 720
     minimumWidth: 900
@@ -259,8 +259,10 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         text: (window.facts.flavor === "offline" ? "Offline" : "Online") + " edition  ·  "
-                              + (installer.online ? "connected" : "no network")
-                        color: Theme.muted
+                              + (installer.online ? "internet connected"
+                                 : window.facts.flavor === "offline" ? "no network (not needed for KDE)"
+                                 : "no internet: required")
+                        color: installer.online || window.facts.flavor === "offline" ? Theme.muted : Theme.danger
                         font.pointSize: Theme.fsCaption
                         wrapMode: Text.WordWrap
                     }
@@ -300,6 +302,16 @@ ApplicationWindow {
                     color: Theme.muted
                     font.pointSize: Theme.fsBody
                 }
+            }
+
+            // stays on screen on every later page until the connection is back
+            NetworkCard {
+                Layout.leftMargin: Theme.s6
+                Layout.rightMargin: Theme.s6
+                Layout.bottomMargin: Theme.s2
+                visible: window.wizard && window.index > 0 && installer.networkProblem !== ""
+                title: "No internet: the installation cannot start"
+                text: installer.networkProblem
             }
 
             StackLayout {

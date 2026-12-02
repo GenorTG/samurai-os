@@ -99,6 +99,23 @@ done
 mkdir -p "$profile_dir/airootfs/usr/share/samurai/catalog"
 cp -f "$repo_root"/catalog/*.toml "$profile_dir/airootfs/usr/share/samurai/catalog/"
 printf '%s\n' "$flavor" > "$profile_dir/airootfs/etc/samurai-iso-flavor"
+# the boot screen: same files the samurai-branding package installs (the live medium
+# does not depend on the published package)
+theme_dir="$profile_dir/airootfs/usr/share/plymouth/themes/samurai"
+mkdir -p "$theme_dir"
+cp -f "$repo_root"/pkgbuilds/samurai-branding/samurai.plymouth \
+    "$repo_root"/pkgbuilds/samurai-branding/*.png "$theme_dir/"
+# the edition is named where it is chosen: boot menus and the install icons
+if [ "$flavor" = online ]; then
+    edition="online installer: needs internet"
+    sed -i 's|^Name=Install Samurai OS (\(.*\))$|Name=Install Samurai OS (\1, needs internet)|' \
+        "$profile_dir"/airootfs/usr/share/applications/samurai-installer.desktop \
+        "$profile_dir"/airootfs/usr/share/samurai-installer/live-skel/Desktop/samurai-[12]-*.desktop
+else
+    edition="offline installer"
+fi
+sed -i "s|%SAMURAI_EDITION%|$edition|g" "$profile_dir"/efiboot/loader/entries/*.conf \
+    "$profile_dir"/syslinux/*.cfg "$profile_dir"/grub/*.cfg
 # graphical installer (live medium only; kept out of /usr/local/bin so
 # samurai-install never copies it to the target)
 gui_dir="$profile_dir/airootfs/usr/lib/samurai-installer"

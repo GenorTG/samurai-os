@@ -63,6 +63,8 @@ REVERSE_PROXIES = {"none": [], "caddy": ["caddy"], "nginx": ["nginx", "certbot"]
 CUDA_PACKAGES = ["cuda", "cudnn", "nvtop"]
 CUDA_TOO_OLD = ("CUDA not installed: it needs an NVIDIA Turing (RTX 20) or newer card; "
                 "older CUDA versions are a manual install")
+# the graphical boot screen (Plymouth + the Samurai theme), only with a desktop
+SPLASH_PACKAGES = ["plymouth", "samurai-branding"]
 # browsers whose packages the offline ISO carries
 OFFLINE_BROWSERS = ["firefox"]
 
@@ -245,6 +247,13 @@ def wizard_apps(names: list[str], desktop: str, docker: str, catalog) -> tuple[l
     return out, notes
 
 
+def splash_enabled(profile: dict) -> bool:
+    """[boot] splash (absent = off: a saved profile keeps producing the same system),
+    never on a system without a desktop, whose text boot already shows progress."""
+    desktop = profile.get("packages", {}).get("desktop", "kde")
+    return bool(profile.get("boot", {}).get("splash", False)) and desktop != "none"
+
+
 def features(profile: dict, catalog, nvidia: bool = False, amd: bool = False,
              cuda_gpu: bool = False) -> list[Feature]:
     packages = profile.get("packages", {})
@@ -259,6 +268,9 @@ def features(profile: dict, catalog, nvidia: bool = False, amd: bool = False,
                            services=[display_manager, "bluetooth.service",
                                      "power-profiles-daemon.service"],
                            user_groups=["realtime"]))
+
+    if splash_enabled(profile):
+        out.append(Feature("splash", "boot", packages=list(SPLASH_PACKAGES)))
 
     firewall = security.get("firewall", "none")
     if firewall != "none":
@@ -334,6 +346,7 @@ def everything_offline_profiles() -> list[dict]:
     """Profiles whose union is the offline ISO's package set (besides what
     ci/build-iso.sh lists for the base system: kernels, drivers, bootloaders)."""
     shared = {
+        "boot": {"splash": True},
         "packages": {"desktop": "kde", "browsers": list(OFFLINE_BROWSERS)},
         "gaming": {"enabled": True},
         "development": {"python": list(PYTHON_VERSIONS), "conda": "miniforge", "docker": "rootless"},
