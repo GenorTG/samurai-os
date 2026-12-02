@@ -268,7 +268,7 @@ def test_helper_exits_cleanly_while_its_stdin_stays_open(tmp_path):
 
 def test_the_answer_channel_is_decided_outside_a_subshell():
     driver = (REPO / "installer" / "samurai-install").read_text()
-    assert "$(ask_channel)" not in driver and "ASK_CHANNEL=tty" in driver
+    assert "$(ask_channel)" not in driver and "ASK_CHANNEL='tty'" in driver
 
 
 @pytest.mark.parametrize("ask", ["0", "1"])
