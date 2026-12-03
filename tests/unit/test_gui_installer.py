@@ -416,3 +416,27 @@ def test_a_busy_encrypted_root_mapping_cannot_fail_a_finished_install():
     tail = install[install.index("umount -R /mnt\nif [ \"$DEVICE_ENCRYPT\""):]
     assert "cryptsetup close --deferred" in tail
     assert tail.index("cryptsetup close --deferred") < tail.index('log "DONE"')
+
+
+def test_progress_reads_pacman_without_a_terminal():
+    """Lines as a laptop install logged them: the counter stuck at "Downloaded 0 of 956"."""
+    from samurai_installer.progress import Progress
+    state = Progress()
+    state.feed("2026-12-02 samurai-postinstall: packages: 46 selected")
+    state.feed("Packages (3) a-1-1  b-1-1  c-1-1")
+    state.feed("Total Download Size:  3637.16 MiB")
+    assert state.counters == "3.6 GiB to download"
+    state.feed(" qt6-webengine-6.140.0-2-x86_64 downloading...")
+    state.feed(" noto-fonts-cjk-20240730-1-any downloading...")
+    assert state.counters == "Downloading package 2 of 3  ·  3.6 GiB in total"
+    state.feed("checking available disk space...")
+    assert state.counters == ""
+    before = state.percent
+    state.feed("installing qt6-webengine...")
+    assert state.counters == "Installed 1 of 3 packages" and state.percent > before
+    state.feed("    telegram-desktop: sharing via Telegram")
+    assert state.label == "Installing the desktop and your software"
+    state.feed("Packages (64) d-1-1")
+    assert state.counters == ""
+    state.feed("2026-12-02T13:18:11+00:00 desktop: kde")
+    assert state.label == "Setting up the desktop"

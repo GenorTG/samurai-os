@@ -77,6 +77,8 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   `everything_offline_profiles()`.
 - Installer indicators (radio, check box, icon, step number) are vertically centred in their row;
   selectable rows use `components/Choice.qml`. A UI complaint covers every control of that kind.
+- Parsers of pacman output are tested with lines from a real non-terminal install log: no sizes or
+  `(n/m)` counters there, and optional-dependency lines can contain our log markers (2026-12-03).
 - Local PKGBUILD sources: run `ci/update-pkg-sums.py` after editing one. `iso/airootfs` holds
   committed copies of installer files (unit tests fail on drift; copies in `usr/local/bin` are 755).
 - A branch whose `[samurai]` packages are unpublished is tested with `ci/build-pkgs.sh` +

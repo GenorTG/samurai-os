@@ -44,14 +44,17 @@ PAUSE_MARKER = "samurai-fetch: paused: "
 RESUME_MARKERS = ("samurai-fetch: continuing", "samurai-fetch: aborting")
 PAUSED_LABEL = "Paused: the download failed"
 
-# pacman prints these whether or not it has a terminal (checked against pacman 7 output)
+# pacman's lines without a terminal, as in a real install log (pacman 7): " name-1-1-any
+# downloading..." when a file starts and "installing name..." per package. No per-file sizes
+# or "(3/9)" counters; those two forms only appear on a terminal and are read when present.
 UNITS = {"B": 1, "KiB": 1024, "MiB": 1024 ** 2, "GiB": 1024 ** 3, "TiB": 1024 ** 4}
 SIZE = r"([\d.,]+)\s(B|KiB|MiB|GiB|TiB)"
 TOTAL_DOWNLOAD = re.compile(r"Total Download Size:\s+" + SIZE)
 PACKAGES_HEADER = re.compile(r"^Packages \((\d+)\)")
 # a finished download: "name-1.0-1-x86_64.pkg.tar.zst  9.1 MiB  25.0 MiB/s 00:00 [####] 100%"
 DOWNLOADED = re.compile(r"^\s*(\S+\.pkg\.tar\.\S+)\s+" + SIZE + r"\s+[\d.,]+\s\S+/s\s+[\d:]+")
-DOWNLOADING = re.compile(r"^downloading (\S+?)\.\.\.$")
+STARTED = re.compile(r"^(\S+-[^-\s]+-(?:x86_64(?:_v\d)?|any)) downloading\.\.\.$")
+PLAIN_INSTALL = re.compile(r"^(installing|upgrading|reinstalling) (\S+?)\.\.\.$")
 INSTALLING = re.compile(r"^\((\d+)/(\d+)\) (installing|upgrading|reinstalling|checking|loading|retrieving)\s*(.*?)\.*$")
 STAMP = re.compile(r"^\d{4}-\d\d-\d\dT\S+\s")
 DOWNLOAD_SHARE = 0.5      # of a stage's span, when a stage downloads before it installs
@@ -72,6 +75,15 @@ def human(size: float) -> str:
     return ""
 
 
+def _says(line: str, marker: str) -> bool:
+    """True when the engine said ``marker``. pacman prints optional dependencies indented,
+    with names such as "telegram-desktop: sharing via Telegram": those are not stages."""
+    at = line.find(marker)
+    if at < 0 or line[:1].isspace():
+        return False
+    return marker[0] in " :" or at == 0 or line[at - 1] == " "
+
+
 @dataclass
 class Progress:
     percent: int = 0
@@ -88,13 +100,16 @@ class Progress:
     _packages: int = 0
     _step: int = 0
     _steps: int = 0
+    _started: int = 0
+    _fetched: bool = False     # the downloads are over: their share of the bar stays filled
 
     def _enter_stage(self, index: int) -> None:
         stage = STAGES[index]
         self._index, self.percent, self.label = index, stage.percent, stage.label
         self.detail = self.counters = ""
         self._total_bytes = self._done_bytes = 0.0
-        self._files = self._packages = self._step = self._steps = 0
+        self._files = self._packages = self._step = self._steps = self._started = 0
+        self._fetched = False
 
     def _interpolate(self) -> None:
         """Move the bar inside the current stage from what pacman reports."""
@@ -102,8 +117,11 @@ class Progress:
             return
         start = STAGES[self._index].percent
         end = STAGES[self._index + 1].percent if self._index + 1 < len(STAGES) else 100
-        downloading = self._total_bytes > 0
-        got = min(1.0, self._done_bytes / self._total_bytes) if downloading else 0.0
+        downloading = self._total_bytes > 0 or self._fetched
+        got = min(1.0, self._done_bytes / self._total_bytes) if self._total_bytes else 0.0
+        if downloading and self._packages:
+            got = max(got, min(1.0, self._started / self._packages))
+        got = 1.0 if self._fetched else got
         installed = self._step / self._steps if self._steps else 0.0
         fraction = DOWNLOAD_SHARE * got + (1 - DOWNLOAD_SHARE) * installed if downloading else installed
         self.percent = max(self.percent, start + int((end - start) * 0.95 * fraction))
@@ -115,24 +133,50 @@ class Progress:
             self._total_bytes = _bytes(*match.groups())
             self.detail = "Downloading packages"
         elif match := PACKAGES_HEADER.match(text):
+            # a new transaction: nothing counted for the last one carries over
             self._packages = int(match.group(1))
+            self._total_bytes = self._done_bytes = 0.0
+            self._files = self._started = self._step = self._steps = 0
+            self._fetched = False
+            self.counters = ""
+        elif text.startswith(("checking keyring", "checking package integrity",
+                              "checking available disk space", "loading package files")):
+            self._fetched = self._fetched or self._total_bytes > 0
+            self._total_bytes = 0.0
+            self.counters = ""
+            self.detail = text.rstrip(".").capitalize()
         elif match := DOWNLOADED.match(line):
             self._files += 1
             self._done_bytes += _bytes(*match.groups()[1:3])
             self.detail = f"Downloaded {match.group(1).rsplit('-', 3)[0]}"
-        elif match := DOWNLOADING.match(text):
+        elif match := STARTED.match(text):
+            self._started += 1
             self.detail = f"Downloading {match.group(1).rsplit('-', 3)[0]}"
+        elif match := PLAIN_INSTALL.match(text):
+            self._step += 1
+            self._steps = max(self._packages, self._step)
+            self.detail = f"{match.group(1).capitalize()} {match.group(2)}"
+            self.counters = (f"Installed {self._step} of {self._packages} packages" if self._packages
+                             else f"Installed {self._step} packages")
         elif match := INSTALLING.match(text):
             self._step, self._steps = int(match.group(1)), int(match.group(2))
             self.detail = f"{match.group(3).capitalize()} {match.group(4)}".strip()
             if self._steps and match.group(3) == "installing":
                 self.counters = f"Installed {self._step} of {self._steps} packages"
+            elif self._steps:
+                self.counters = ""          # checks after the downloads: no stale count
         else:
             return False
         if self._total_bytes and self._step == 0:
-            wanted = self._packages or self._files
-            self.counters = (f"Downloaded {self._files} of {wanted} packages  ·  " if wanted else "Downloaded  ")
-            self.counters += f"{human(self._done_bytes)} of {human(self._total_bytes)}"
+            total = human(self._total_bytes)
+            if self._files:                 # terminal output: finished files and their sizes
+                self.counters = (f"Downloaded {self._files} of {self._packages or self._files} packages"
+                                 f"  ·  {human(self._done_bytes)} of {total}")
+            elif self._started:
+                of = f" of {self._packages}" if self._packages >= self._started else ""
+                self.counters = f"Downloading package {self._started}{of}  ·  {total} in total"
+            else:
+                self.counters = f"{total} to download"
         self._interpolate()
         return True
 
@@ -156,7 +200,8 @@ class Progress:
             return changed
         for index in range(self._index + 1, len(STAGES)):
             stage = STAGES[index]
-            if stage.marker in line:
+            found = _says(line, stage.marker)
+            if found:
                 self._enter_stage(index)
                 return True
         return self._pacman(line)
