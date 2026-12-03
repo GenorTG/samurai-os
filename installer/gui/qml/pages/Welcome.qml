@@ -59,7 +59,7 @@ PageBody {
                 Layout.margins: Theme.s2
                 spacing: Theme.s3
                 Rectangle {
-                    Layout.alignment: Qt.AlignTop
+                    Layout.alignment: Qt.AlignVCenter
                     implicitWidth: 22
                     implicitHeight: 22
                     radius: 11

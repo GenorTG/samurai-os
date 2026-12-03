@@ -52,6 +52,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Choice indicator centred; advanced swap (zram on/off, size, compression, swappiness; graphical and
   profile only, not the terminal wizard); both installers preselect Genor's 12-02 picks (pl, Warsaw,
   2 browsers, py 3.11-3.13, 3 AI CLIs, apps). Offline closure adds ungoogled-chromium, opencode, codex.
+- All indicators (choices, disk cards, notices, check and step badges) are vertically centred.
 - Not run: VM GUI/attended tests, ISO build, GUI render of the new swap fields. More findings coming.
 
 ## Open / unverified

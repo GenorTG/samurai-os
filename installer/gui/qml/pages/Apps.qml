@@ -85,7 +85,7 @@ ColumnLayout {
         Layout.alignment: Qt.AlignHCenter
         Layout.rightMargin: Theme.s3
         visible: installer.offlineInstall
-        text: "Offline install: everything except Firefox installs after the first boot."
+        text: "Offline install: of this list only Firefox and Ungoogled Chromium install now; the rest after the first boot."
     }
     Notice {
         Layout.maximumWidth: Theme.contentWidth

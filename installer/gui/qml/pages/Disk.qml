@@ -14,7 +14,7 @@ PageBody {
         for (let i = 0; i < cards.count; i++) {
             const card = cards.itemAt(i)
             if (card && card.modelData.blocked === "") {
-                card.focusChoice()
+                card.forceActiveFocus(Qt.TabFocusReason)
                 return
             }
         }
@@ -29,51 +29,21 @@ PageBody {
     Repeater {
         id: cards
         model: installer.disks
-        delegate: Frame {
-            id: card
+        // the same row as every other choice, so the radio sits in the middle of the whole card
+        delegate: Choice {
             required property var modelData
-            readonly property bool selected: installer.choices.disk === modelData.path
-            Layout.fillWidth: true
-            function focusChoice() { radio.forceActiveFocus(Qt.TabFocusReason) }
-            background: Rectangle {
-                radius: 6
-                color: card.selected ? Qt.rgba(0.85, 0.27, 0.33, 0.12) : "transparent"
-                border.color: card.selected ? "#da4453" : palette.mid
-                border.width: card.selected ? 2 : 1
-            }
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 2
-                RadioButton {
-                    id: radio
-                    autoExclusive: false
-                    enabled: card.modelData.blocked === ""
-                    checked: card.selected
-                    text: card.modelData.path + "   —   " + card.modelData.size + "   —   "
-                          + card.modelData.model + (card.modelData.removable ? "  (removable)" : "")
-                    onClicked: {
-                        if (!card.selected)
-                            installer.selectDisk(card.modelData.path)
-                        checked = Qt.binding(() => card.selected)
-                    }
-                }
-                PlainLabel {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 30
-                    text: card.modelData.partitions.length > 0
-                          ? "On it now:\n" + card.modelData.partitions.join("\n")
-                          : "No partitions or file systems found."
-                    opacity: 0.8
-                }
-                PlainLabel {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: 30
-                    visible: text !== ""
-                    text: card.modelData.blocked !== "" ? card.modelData.blocked
-                          : card.modelData.small ? "Smaller than the recommended 40 GiB." : ""
-                    color: "#f67400"
-                }
-            }
+            readonly property string warning: modelData.blocked !== "" ? modelData.blocked
+                : modelData.small ? "Smaller than the recommended 40 GiB." : ""
+            exclusive: true
+            enabled: modelData.blocked === ""
+            checked: installer.choices.disk === modelData.path
+            label: modelData.path + "   —   " + modelData.size + "   —   " + modelData.model
+                   + (modelData.removable ? "  (removable)" : "")
+            text: (modelData.partitions.length > 0
+                   ? "On it now:\n" + modelData.partitions.join("\n")
+                   : "No partitions or file systems found.")
+                  + (warning !== "" ? "\n⚠ " + warning : "")
+            onPicked: if (!checked) installer.selectDisk(modelData.path)
         }
     }
     Notice {

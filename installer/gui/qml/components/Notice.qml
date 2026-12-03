@@ -26,7 +26,7 @@ Rectangle {
         anchors.margins: Theme.s3
         spacing: Theme.s3
         Rectangle {
-            Layout.alignment: Qt.AlignTop
+            Layout.alignment: Qt.AlignVCenter
             Layout.preferredWidth: 22
             Layout.preferredHeight: 22
             radius: 11

@@ -37,7 +37,7 @@ PageBody {
                 Layout.fillWidth: true
                 spacing: Theme.s3
                 Rectangle {
-                    Layout.alignment: Qt.AlignTop
+                    Layout.alignment: Qt.AlignVCenter
                     implicitWidth: 24
                     implicitHeight: 24
                     radius: 12
@@ -51,8 +51,7 @@ PageBody {
                 }
                 PlainLabel {
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    topPadding: 2
+                    Layout.alignment: Qt.AlignVCenter
                     text: modelData
                 }
             }
