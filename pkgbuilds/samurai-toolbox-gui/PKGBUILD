@@ -4,7 +4,7 @@
 # this file as gui/ (see ci/build-repo.sh).
 pkgname=samurai-toolbox-gui
 pkgver=0.1.0
-pkgrel=5
+pkgrel=6
 pkgdesc="Samurai Toolbox: Qt/Kirigami front end of the samurai command (updates, health, apps, cleanup, kernels, hardware, snapshots)"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
