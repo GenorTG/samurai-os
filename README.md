@@ -38,10 +38,13 @@ gpg --verify SHA256SUMS.sig SHA256SUMS                        # then the sha256s
 ```
 
 Write it to a USB stick (`sudo dd if=<iso> of=/dev/sdX bs=4M status=progress oflag=sync`, or copy
-it onto a Ventoy stick), boot it and run `samurai-install`.
+it onto a Ventoy stick), boot it and start **Install Samurai OS** on the desktop.
 
 ## What works today
-- Guided terminal installer (`samurai-install`) and unattended profile installs (`--profile`).
+- Graphical installer on the live desktop, a guided terminal installer (`samurai-install`) and
+  unattended profile installs (`--profile`).
+- Disk layouts: erase a disk, install beside another system, or partition by hand.
+- Downloads that survive a lost connection (retry, wait, pause and resume) with live progress.
 - LUKS2 full-disk encryption + btrfs subvolumes by default; Limine boot entries per kernel.
 - CPU microcode (`amd-ucode`/`intel-ucode`, mkinitcpio `microcode` hook), zram swap
   (`zram-generator`, half of RAM up to 8 GiB, zstd) and NTP via `systemd-timesyncd` on every install.
@@ -54,7 +57,8 @@ it onto a Ventoy stick), boot it and run `samurai-install`.
 - `samurai update`: one staged, snapshot-protected `pacman -Syu`, plus a desktop update notifier
   (`checkupdates` from `pacman-contrib`, whose weekly `paccache` timer trims the package cache).
 - `samurai snap` (snapper) and `samurai rescue` with rollback to a previous snapshot.
-- `samurai apps`: optional apps and bundles from a curated catalog, at install time or any time.
+- `samurai apps`: install, repair and remove optional apps and bundles from a curated catalog, at
+  install time or any time; your own entries in `/etc/samurai/catalog.d/` ([guide](docs/APPS-CATALOG.md)).
 - Signed `[samurai]` package repository published from GitHub Releases.
 
 ## What it is not

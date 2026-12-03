@@ -4,12 +4,17 @@ Personal Arch-based distro: a thin layer on plain Arch (ADR-0001). Specs in `doc
 source of truth; decisions in `docs/adr/`; open decisions in `docs/specs/OPEN-QUESTIONS.md`.
 
 ## Layout
-See `docs/specs/01-ARCHITECTURE.md` "Source layout". Today only `docs/`, `scripts/` exist.
+`installer/` (engine, profile planner, GUI, disk planner) · `iso/` (archiso profile; committed copies of
+installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Rust CLI + Kirigami GUI) ·
+`catalog/` (app lists) · `pkgbuilds/` ([samurai] packages) · `ci/` (build, publish, release) ·
+`tests/{unit,vm,gui,hw}` · `docs/` (specs, ADRs, release records) · `site/`. Details: spec 01.
 
 ## Commands
 - `bash scripts/install-hooks.sh`: once per clone; per-commit BUILD bump in `VERSION`
   (`SAMURAI_NO_BUMP=1` to skip).
-- Builds and VM tests: not built yet (M0/M2 in `docs/specs/12-ROADMAP.md`).
+- Unit: `python3 -m pytest -q tests/unit`. ISO: `SAMURAI_ISO_FLAVOR=offline|online ci/build-iso.sh <fresh abs dir>`.
+- VM: `SAMURAI_TEST_ISO=<iso> SAMURAI_VM_RUN_ID=<id> flock /tmp/samurai-vm.lock python3 -m pytest -q -s tests/vm/test_<x>.py`.
+- Publish: `docs/MIRRORS-AND-PUBLISHING.md`.
 
 ## Rules
 - Never rebuild or shadow an Arch package; never add a package epoch (spec 02).

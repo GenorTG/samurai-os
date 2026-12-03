@@ -118,12 +118,21 @@ def test_upstream_packages_on_a_network_install(mirror):
         c.run("after-update", "pacman -Q samurai-miniforge samurai-python312; /opt/miniforge/bin/conda --version; "
               "grep -c /opt/miniforge /proc/mounts; samurai upstream update",
               ["samurai-miniforge 26.9.4.2-2", "conda ", "match their pinned"])
+        # The repository as it is once published without these packages (the live [samurai] may
+        # still carry the old files, and a repository package wins over a recipe). [samurai] is the
+        # last section; [samurai-local] keeps this tree's packages.
+        c.run("repo-without-them", "sed -i '/^\\[samurai\\]$/,$d' /etc/pacman.conf && pacman-conf --repo-list "
+              "&& echo REPOS-END", ["samurai-local\nREPOS-END"])
         # adopt: a default the stored profile selects and the machine lacks
         c.run("adopt-preview", "sed -i 's/^python = .*/python = [\"3.12\", \"3.13\"]/' "
               "/var/lib/samurai/install-profile.toml && samurai adopt --preview --with-upgrade",
               ["built here from the official upstream release", "samurai-python313"], timeout=300)
-        c.run("adopt", "samurai adopt --yes --with-upgrade; echo ADOPT-RC=$?; pacman -Q samurai-python313",
-              ["samurai-python313 3.13.18-1"], timeout=900)
+        c.run("adopt", "samurai adopt --yes --with-upgrade; echo ADOPT-RC=$?; pacman -Q samurai-python313; "
+              "pacman -Qm", ["ADOPT-RC=0", "samurai upstream: samurai-python313 3.13.18-1: installed",
+                             "samurai-python313 3.13.18-1"], timeout=900)
+        # the app catalog offers them from the recipe, below every repository
+        c.run("apps", "samurai apps install @gaming --dry-run --skip-unavailable",
+              ["built here from the official upstream release (1): samurai-proton-ge"], timeout=300)
         # the large one, the way a user adds it later
         c.run("proton", "samurai upstream install --noconfirm samurai-proton-ge; echo RC=$?; "
               "ls /usr/share/steam/compatibilitytools.d/*/compatibilitytool.vdf; "
