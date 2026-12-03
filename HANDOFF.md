@@ -7,16 +7,13 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 ## Notes from the merged branches
 - `docs/releases/2026-12-02-integration-notes.md` (per branch; open: apps run as a second `pacman -Su`).
 
-## Release v0.0.1.169 (2026-12-03): built, tested, signed, NOT yet on GitHub
-- `dist/v0.0.1.169/` ready; ISOs in `build/rel-{online,offline}-20`. GitHub auth on genorbox1 broke at
-  ~10:12 (gnome-keyring restarted, collection locked). After `gh auth login -h github.com`:
-  publish FIRST (tag lands on the pushed `7e5f2af`, the ISO source), THEN `git push` the newer local
-  commits (made with `SAMURAI_NO_BUMP=1`):
-  `bash ci/release-iso.sh "$PWD"/build/rel-online-20/*.iso "$PWD"/build/rel-offline-20/*.iso --sign --publish --new .tmp/new.md --verified .tmp/verified.md`
-- Notes: `docs/releases/2026-12-03-v0.0.1.169-{new,verified}.md`. After publishing delete `build/rel-*-19`.
-- Known: Secure Boot setup loses the graphical prompt (text prompt; unlock after that restart unverified).
-- Fallback mirror backend installed (`ci/mirror/`); needs the NPM proxy host (`docs/MIRRORS-AND-PUBLISHING.md`).
-- Merged side branches and worktrees deleted (local and remote).
+## Release v0.0.1.169 (2026-12-03): published
+- GitHub release is Latest; 7 assets match local sizes. Test pre-release `v0.0.1.159-test1` deleted.
+- Tag is on a commit after the ISO source `7e5f2af` (release records, mirror, build-script changes).
+- ISOs kept in `build/rel-{online,offline}-20`. Notes: `docs/releases/2026-12-03-v0.0.1.169-{new,verified}.md`.
+- Backup mirror `https://repo.smart-samurai.pl` is live (NPM proxy to `ci/mirror/`, db identical to GitHub).
+- Known: Secure Boot setup loses the graphical prompt (unlock after that restart unverified).
+- Next: Genor tests the offline ISO on his laptop. `SAMURAI_ISO_FAST=1` is not yet exercised by a build.
 
 ## Integrated and published (2026-12-02)
 - Merged into `main`: feat/installer-apps, fix/installer-downloads (samurai-fetch), feat/boot-ux,
@@ -49,7 +46,6 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   build|enable`. Pins and review: `pkgbuilds/samurai-gpu-unlock/REVIEW.md`.
 - Tested / not tested: `docs/releases/2026-11-29-verified.md`.
 - Local copies: see the `v0.0.1.149` entry above.
-  `repo.smart-samurai.pl` fallback mirror: not checked/synced.
 - Website: Pages from `pages.yml` on changes under `site/`; keep its claims true on each release.
 
 ## Open / unverified
