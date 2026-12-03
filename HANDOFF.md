@@ -40,6 +40,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 
 ## Laptop test 2026-12-03 (v0.0.1.169): installed and in use. Fixes on `main`, installer ones in no ISO
 - Rule (Genor): errors found on the installed system are fixed AND shipped as package updates.
+- Published to stable: terminal greeting/prompt/colours (`settings-shell` 0.1.0-2, `settings-kde` 0.1.0-4).
 - Choice indicator centred; advanced swap (zram on/off, size, compression, swappiness; graphical and
   profile only, not the terminal wizard); both installers preselect Genor's 12-02 picks (pl, Warsaw,
   2 browsers, py 3.11-3.13, 3 AI CLIs, apps). Offline closure adds ungoogled-chromium, opencode, codex.
@@ -115,3 +116,4 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Name Samurai OS; Qt6/QML toolbox; Breeze Dark default (Otto/Scratchy optional, licence check first).
 - Python versions per-version opt-in; Miniforge; Docker group-vs-rootless at install; AI CLIs opt-in.
 - gpu-unlock firmware/modules never published (ADR-0008).
+
