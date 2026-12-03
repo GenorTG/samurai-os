@@ -13,6 +13,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - `bash scripts/install-hooks.sh`: once per clone; per-commit BUILD bump in `VERSION`
   (`SAMURAI_NO_BUMP=1` to skip).
 - Unit: `python3 -m pytest -q tests/unit`. ISO: `SAMURAI_ISO_FLAVOR=offline|online ci/build-iso.sh <fresh abs dir>`.
+  Test builds: add `SAMURAI_ISO_FAST=1` (zstd; never release it). Builds run at low CPU priority.
 - VM: `SAMURAI_TEST_ISO=<iso> SAMURAI_VM_RUN_ID=<id> flock /tmp/samurai-vm.lock python3 -m pytest -q -s tests/vm/test_<x>.py`.
 - Publish: `docs/MIRRORS-AND-PUBLISHING.md`.
 

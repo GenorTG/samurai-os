@@ -135,6 +135,13 @@ for f in "$bin_dir"/samurai*; do
         sed -i "s|^file_permissions=(|file_permissions=(\n  [\"$rel\"]=\"0:0:755\"|" "$profile_dir/profiledef.sh"
 done
 sed -i "s|^iso_application=.*|iso_application=\"Samurai OS Live/Installer ($flavor)\"|" "$profile_dir/profiledef.sh"
+# SAMURAI_ISO_FAST=1: test builds only. zstd packs many times faster than xz but the
+# image is larger, so the online ISO may pass GitHub's 2 GiB limit: never release one.
+if [ "${SAMURAI_ISO_FAST:-0}" = 1 ]; then
+    sed -i "s|^airootfs_image_tool_options=.*|airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '3' '-b' '1M')|" "$profile_dir/profiledef.sh"
+    grep -q "^airootfs_image_tool_options=.*zstd" "$profile_dir/profiledef.sh" ||
+        { echo "error: could not set fast compression" >&2; exit 1; }
+fi
 
 ### Offline install cache (Genor 2026-11-20): bake the default release
 ### profile's full package closure + sync dbs into the ISO, so the default
@@ -295,6 +302,7 @@ mkdir -p "$work_dir"
 echo "==> building ISO in $image (container $container)"
 docker run --rm --privileged \
     --name "$container" \
+    --cpu-shares "${SAMURAI_BUILD_CPU_SHARES:-256}" \
     -v "$repo_root":/src:ro \
     -v "$out_dir":/out \
     -v "$work_dir":/work \
