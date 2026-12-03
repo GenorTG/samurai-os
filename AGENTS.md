@@ -203,4 +203,5 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   `pkgbuilds/samurai-upstream/recipes/` (a bump also bumps `samurai-upstream` pkgrel), the planner's
   `UPSTREAM_PACKAGES` must match, and no `[samurai]` package may depend on one.
 - Publishing and mirrors (GitHub primary): `docs/MIRRORS-AND-PUBLISHING.md`. Never drop a package from stable that the released ISO still installs (`ci/legacy-packages.txt`).
-
+- VM GUI test on a loaded host: keys sent while the installer renders or runs the disk planner (synchronous on the UI thread after picking a disk) get lost or auto-repeated; the test waits. Moving the planner off the UI thread is still open.
+- ISO builds are heavy on this 6-core box (offline: xz mksquashfs, ~40 min on all cores); do not run two builds plus a VM when timing matters.

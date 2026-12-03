@@ -59,6 +59,8 @@ asset_limit=$((2 * 1024 * 1024 * 1024))
 for f in "$online" "$offline"; do
     [ -f "$f" ] || { echo "error: missing ISO $f" >&2; exit 2; }
 done
+# the checksum step runs inside dist/: relative paths must not break there
+online="$(realpath "$online")"; offline="$(realpath "$offline")"
 case "$(basename "$online")" in *-online-x86_64.iso) ;; *) echo "error: $online is not an online ISO" >&2; exit 2 ;; esac
 case "$(basename "$offline")" in *-offline-x86_64.iso) ;; *) echo "error: $offline is not an offline ISO" >&2; exit 2 ;; esac
 if [ "$(stat -c %s "$online")" -ge "$asset_limit" ]; then

@@ -53,7 +53,7 @@ def shot(vm: VM, name: str) -> None:
 def next_page(vm: VM, name: str) -> None:
     shot(vm, name)
     vm.key("alt", "right")
-    time.sleep(0.8)
+    time.sleep(3)          # a loaded host renders the next page slowly; keys must not run ahead
 
 
 def test_graphical_install():
@@ -80,13 +80,14 @@ def test_graphical_install():
         vm.click(*INSTALL_ICON, double=True)
         wait_guest(vm, "pgrep -u live -f '[s]amurai-installer/samurai-installer' >/dev/null "
                        "&& echo WIZARD-UP", "WIZARD-UP", 60)
-        time.sleep(8)
+        time.sleep(20)
 
         next_page(vm, "01-welcome")
         next_page(vm, "02-region")
         # disk: focus starts on the first usable disk
         shot(vm, "03-disk-empty")
         vm.key("spc")
+        time.sleep(8)                   # the disk planner runs now; keys typed meanwhile get repeated
         vm.key("tab")                   # encryption check box
         vm.key("tab")
         vm.type_text(PASSPHRASE)

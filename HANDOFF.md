@@ -5,11 +5,18 @@ Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, s
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
 ## Notes from the merged branches
-- Full per-branch notes (apps, downloads, boot-ux, disk-options, redesign session, laptop-log findings):
-  `docs/releases/2026-12-02-integration-notes.md`. Still open from them: user apps run as a second
-  `pacman -Su` after the main set (no duplicate download, one extra transaction); Polish keyboard +
-  encrypted boot reached emergency mode once in a boot-ux VM run (unconfirmed, retest with the boot screen on);
-  Plymouth screen, disk layouts and network gate are VM-tested by their authors only on older ISOs.
+- `docs/releases/2026-12-02-integration-notes.md` (per branch; open: apps run as a second `pacman -Su`).
+
+## Release v0.0.1.169 (2026-12-03): built, tested, signed, NOT yet on GitHub
+- `dist/v0.0.1.169/` ready; ISOs in `build/rel-{online,offline}-20`. GitHub auth on genorbox1 broke at
+  ~10:12 (gnome-keyring restarted, collection locked). After `gh auth login -h github.com`:
+  publish FIRST (tag lands on the pushed `7e5f2af`, the ISO source), THEN `git push` the newer local
+  commits (made with `SAMURAI_NO_BUMP=1`):
+  `bash ci/release-iso.sh "$PWD"/build/rel-online-20/*.iso "$PWD"/build/rel-offline-20/*.iso --sign --publish --new .tmp/new.md --verified .tmp/verified.md`
+- Notes: `docs/releases/2026-12-03-v0.0.1.169-{new,verified}.md`. After publishing delete `build/rel-*-19`.
+- Known: Secure Boot setup loses the graphical prompt (text prompt; unlock after that restart unverified).
+- Fallback mirror backend installed (`ci/mirror/`); needs the NPM proxy host (`docs/MIRRORS-AND-PUBLISHING.md`).
+- Merged side branches and worktrees deleted (local and remote).
 
 ## Integrated and published (2026-12-02)
 - Merged into `main`: feat/installer-apps, fix/installer-downloads (samurai-fetch), feat/boot-ux,

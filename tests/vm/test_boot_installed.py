@@ -270,7 +270,7 @@ def test_installed_boot_screen(mirror):
         out = guest(vm, "samurai security secureboot setup --yes 2>&1; echo RC=$?", timeout=900)
         print(out[-3000:], flush=True)
         assert "RC=0" in out, out
-        restart(vm)
+        restart(vm, screen)
         wait_prompt(screen, "bootinst-11")
         screen.shot("bootinst-11-secureboot-prompt")
         type_passphrase(vm, PASSPHRASE.translate(GERMAN_KEYS))
