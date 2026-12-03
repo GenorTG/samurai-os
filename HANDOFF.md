@@ -37,16 +37,9 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   decide hosting, GitHub Pages proposed); branch `feat/upstream-sources` (large third-party packages
   from upstream, separate session).
 
-## Released (2026-11-29): Secure Boot and optional gpu-unlock
-- GitHub release `v0.0.1.113`: online ISO, offline ISO in 4 parts, signed `SHA256SUMS`; asset
-  digests match. Stable and testing carry 23 packages (`samurai-tools` 0.4.0-19, `samurai-toolbox-gui`
-  0.1.0-3, `samurai-chwd` 1.25.0-2, new `samurai-gpu-unlock` 2.0.0-1).
-- Secure Boot (ADR-0010): firmware boots signed UKIs, no boot menu. `docs/security/secure-boot.md`.
-- gpu-unlock (ADR-0008): off by default; toolbox Hardware page or `samurai hw gpu-unlock
-  build|enable`. Pins and review: `pkgbuilds/samurai-gpu-unlock/REVIEW.md`.
-- Tested / not tested: `docs/releases/2026-11-29-verified.md`.
-- Local copies: see the `v0.0.1.149` entry above.
-- Website: Pages from `pages.yml` on changes under `site/`; keep its claims true on each release.
+## Released (2026-11-29): `v0.0.1.113`
+- Secure Boot (ADR-0010, `docs/security/secure-boot.md`) and optional gpu-unlock (ADR-0008, off by
+  default). Tested / not tested: `docs/releases/2026-11-29-verified.md`.
 
 ## Laptop test 2026-12-03 (v0.0.1.169): fixes on `main`, in no ISO yet
 - Choice indicator centred; advanced swap (zram on/off, size, compression, swappiness; graphical and
