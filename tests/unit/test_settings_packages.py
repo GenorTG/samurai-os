@@ -204,3 +204,37 @@ def test_global_theme_is_complete():
     json.loads((KDE / "lnf-metadata.json").read_text())
     for name in ("Samurai.colors", "lnf-defaults", "lnf-Splash.qml", "samurai-theme-once"):
         assert name in pkgbuild, name
+
+
+@pytest.mark.parametrize("answer,changed,asked_again", [(0, True, False), (1, False, False), (134, False, True)])
+def test_wallpaper_changes_only_after_a_yes(tmp_path, answer, changed, asked_again):
+    log = tmp_path / "log"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, code in (("kreadconfig6", 0), ("plasma-apply-lookandfeel", 0), ("plasma-apply-colorscheme", 0),
+                       ("plasma-apply-wallpaperimage", 0), ("kdialog", answer)):
+        shim = bin_dir / name
+        shim.write_text(f"#!/bin/sh\necho {name} >> {log}\nexit {code}\n")
+        shim.chmod(0o755)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)}
+    for _ in range(2):
+        subprocess.run(["sh", str(KDE / "samurai-theme-once")], env=env, check=False)
+    calls = log.read_text().split()
+    assert ("plasma-apply-wallpaperimage" in calls) is changed
+    assert calls.count("kdialog") == (2 if asked_again else 1)
+    assert calls.count("plasma-apply-lookandfeel") == 1
+    assert "[Wallpaper]" not in (KDE / "lnf-defaults").read_text()   # the theme alone never changes it
+
+
+def test_a_new_user_is_not_asked(tmp_path):
+    autostart = tmp_path / ".config" / "autostart"
+    autostart.mkdir(parents=True)
+    (autostart / "samurai-plasma-layout.desktop").write_text("")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name in ("kreadconfig6", "plasma-apply-lookandfeel", "plasma-apply-colorscheme", "kdialog"):
+        (bin_dir / name).write_text(f"#!/bin/sh\necho {name} >> {tmp_path}/log\n")
+        (bin_dir / name).chmod(0o755)
+    subprocess.run(["sh", str(KDE / "samurai-theme-once")], check=True,
+                   env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)})
+    assert "kdialog" not in (tmp_path / "log").read_text()

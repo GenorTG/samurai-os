@@ -41,7 +41,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 ## Laptop test 2026-12-03 (v0.0.1.169): installed and in use. Fixes on `main`, installer ones in no ISO
 - Rule (Genor): errors found on the installed system are fixed AND shipped as package updates.
 - `settings-kde` 0.1.0-5: login theme actually applies (`zz-samurai.conf`; greeter stays on X11),
-  global theme + colour scheme + splash, one-time switch for existing users. Not run on real hardware/VM.
+  global theme + colour scheme + splash, one-time switch for existing users; 0.1.0-6 asks before
+  changing the wallpaper. Not run on real hardware/VM.
 - Published to stable: terminal greeting/prompt/colours (`settings-shell` 0.1.0-2, `settings-kde` 0.1.0-4).
 - Choice indicator centred; advanced swap (zram on/off, size, compression, swappiness; graphical and
   profile only, not the terminal wizard); both installers preselect Genor's 12-02 picks (pl, Warsaw,
@@ -110,8 +111,6 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   `SAMURAI_TEST_HW_PKGS` / `SAMURAI_TEST_SEC_PKGS`.
 - `test_adopt` needs the v0.0.1.75 online ISO, `SAMURAI_TEST_PROFILE_REF=v0.0.1.75`, the new tools
   package and `SAMURAI_TEST_EXTRA_PKGS` (the other unpublished packages).
-- `test_channel` from an old release: `SAMURAI_TEST_ISO=<old online iso>`, `SAMURAI_TEST_CHANNEL=stable`,
-  `SAMURAI_TEST_TOOLS_VERSION=<new>`, `SAMURAI_TEST_PROFILE_REF=<old tag>` (download the old ISO from its
   release).
 
 ## Durable product decisions

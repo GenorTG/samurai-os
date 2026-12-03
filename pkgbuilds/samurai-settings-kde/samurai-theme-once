@@ -1,15 +1,36 @@
 #!/bin/sh
-# Switches an existing user to the Samurai look once, after the update that brought it. Users who
-# picked another global theme keep it; afterwards System Settings is in charge.
+# Brings an existing user to the Samurai look once, after the update that brought it:
+# the global theme is applied (users who picked another one keep it), the desktop wallpaper
+# is only changed after asking. Afterwards System Settings is in charge.
 set -u
-marker="${XDG_CONFIG_HOME:-$HOME/.config}/samurai/theme-applied"
-[ -e "$marker" ] && exit 0
-current=$(kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage)
-case "$current" in
-    ""|org.kde.breezedark.desktop|org.samurai.desktop)
-        plasma-apply-lookandfeel --apply org.samurai.desktop || exit 1
-        plasma-apply-colorscheme Samurai || true      # "already set" is not a failure
-        plasma-apply-wallpaperimage /usr/share/wallpapers/Samurai/contents/images/3840x2160.jpg || exit 1
-        ;;
-esac
-mkdir -p "$(dirname "$marker")" && : > "$marker"
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+state="$config/samurai"
+wallpaper=/usr/share/wallpapers/Samurai/contents/images/3840x2160.jpg
+# a brand-new user: the first-login layout sets everything, there is nothing to ask
+first_login=0
+[ -e "$config/autostart/samurai-plasma-layout.desktop" ] && first_login=1
+mkdir -p "$state" || exit 1
+
+if [ ! -e "$state/theme-applied" ]; then
+    current=$(kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage)
+    case "$current" in
+        ""|org.kde.breezedark.desktop|org.samurai.desktop)
+            plasma-apply-lookandfeel --apply org.samurai.desktop || exit 1
+            plasma-apply-colorscheme Samurai || true      # "already set" is not a failure
+            ;;
+    esac
+    : > "$state/theme-applied"
+fi
+
+[ ! -e "$state/wallpaper-asked" ] || exit 0
+if [ "$first_login" -eq 0 ] &&
+    ! grep -qs 'wallpapers/Samurai' "$config/plasma-org.kde.plasma.desktop-appletsrc"; then
+    kdialog --title "Samurai OS" --yes-label "Use it" --no-label "Keep mine" \
+        --yesno "Use the Samurai OS wallpaper on your desktop?"
+    case $? in
+        0) plasma-apply-wallpaperimage "$wallpaper" || exit 1 ;;   # asked again next login
+        1) ;;
+        *) exit 1 ;;                                               # the question never appeared
+    esac
+fi
+: > "$state/wallpaper-asked"

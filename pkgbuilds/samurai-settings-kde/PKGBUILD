@@ -3,14 +3,14 @@
 # reduced effects, Baloo file names only, SDDM greeter, Konsole profile).
 pkgname=samurai-settings-kde
 pkgver=0.1.0
-pkgrel=5
+pkgrel=6
 pkgdesc="Samurai OS KDE Plasma defaults: theme, panel layout, monitor widgets, reduced effects"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
 license=('PolyForm-Noncommercial-1.0.0')
 # the login theme needs only Qt Quick, which plasma-workspace brings
 # kscreen/lscpu/kstatsviewer/qdbus6 are used by samurai-plasma-layout
-depends=(python util-linux plasma-workspace ksystemstats plasma-systemmonitor qt6-tools konsole ttf-jetbrains-mono-nerd)
+depends=(python util-linux plasma-workspace ksystemstats plasma-systemmonitor qt6-tools konsole kdialog ttf-jetbrains-mono-nerd)
 install=samurai-settings-kde.install
 source=(
     samurai-kde-defaults
@@ -42,9 +42,9 @@ sha256sums=(
     '8dbbf72d9ba5b4fdd2c9af85b200295422cdfc9644946c5090e7a70d6b8d3b02'
     'aa58562fcf5b1434e788628add2142e1566453ef9e4098c117659695700904a6'
     '96cd8f21697bb2e9dd7c75a9006b6afbfcf22215f9a52a30e29eedcb40b019d7'
-    'ab0e3003248f4adbdf74afc8db1f84f11047b0756db2a612f53d9c5c1717ea10'
+    '67c39089aa44bb3f6b8c7574d7fafd88a9e36002f6e1a86f8fac96dd4e6480b6'
     'd78553ff05cc8e57ea2f08fc57ed0bc84fb65aee6d7106c2b6ced5c3b192c62e'
-    '243b2e6b85bc0d0b1b4765dd4818dc42f6d63f85b3454afd11627358aec6d17a'
+    '2a654e5ff1d1a0fee192f414a5fa56f129d3cf8696fb870758491a06e94d8abc'
     '89380297996fa972c0d2eb4cd84ac9e01001eb182d0ab44d31f71193e805ca2f'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
     '3bf6c2d2d992c7d0346f87a78be44659b5de81a58ba9e8b272c1976f7898f382'
