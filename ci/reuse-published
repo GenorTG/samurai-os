@@ -25,15 +25,15 @@ payload() {   # $1 package, $2 dir: contents and modes without build timestamps
     sed -i -e '/^builddate = /d' -e '/^# /d' "$2/files/.PKGINFO"
     (cd "$2/files" && find . -printf '%y %m %p %l\n' | LC_ALL=C sort) > "$2/modes"
 }
-# SAMURAI_KEEP_PUBLISHED="name ...": compiled packages whose rebuild is not reproducible. Only for
+# SAMURAI_UNREPRODUCIBLE="name ...": compiled packages whose rebuild is not reproducible. Only for
 # packages whose directory and sources did not change since that version was published.
 keep=0
 pkgname="${name%-*-*-*}"
-case " ${SAMURAI_KEEP_PUBLISHED:-} " in *" $pkgname "*) keep=1 ;; esac
+case " ${SAMURAI_UNREPRODUCIBLE:-} " in *" $pkgname "*) keep=1 ;; esac
 payload "$pkg" "$tmp/new"
 payload "$tmp/$name" "$tmp/old"
 if [ "$keep" -eq 1 ]; then
-    echo "==> keeping published $name (SAMURAI_KEEP_PUBLISHED)"
+    echo "==> keeping published $name (SAMURAI_UNREPRODUCIBLE)"
 elif ! diff -r --no-dereference "$tmp/old/files" "$tmp/new/files" >/dev/null || ! diff "$tmp/old/modes" "$tmp/new/modes" >/dev/null; then
     echo "error: $name is already published with different contents: bump pkgrel" >&2
     # name the files, so a build that is merely not reproducible can be told from a real change

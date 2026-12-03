@@ -61,7 +61,7 @@ docker run --rm -i --name "$container" \
     -e SAMURAI_PRIMARY="$primary" \
     -e SAMURAI_SUBKEY="$subkey" \
     -e SAMURAI_PKGREL_OVERRIDE="${SAMURAI_PKGREL_OVERRIDE:-}" \
-    -e SAMURAI_KEEP_PUBLISHED="${SAMURAI_KEEP_PUBLISHED:-}" \
+    -e SAMURAI_UNREPRODUCIBLE="${SAMURAI_UNREPRODUCIBLE:-}" \
     -e SAMURAI_PUBLISHED_URL="${SAMURAI_PUBLISHED_URL:-https://github.com/GenorTG/samurai-repo/releases/download/x86_64}" \
     -e SAMURAI_KEEP_PUBLISHED="$(grep -v '^#' "$repo_root/ci/legacy-packages.txt" | tr '\n' ' ')" \
     "$image" \

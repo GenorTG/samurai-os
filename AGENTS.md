@@ -163,7 +163,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   lines (an unsigned ESP credential was accepted on a VM without TPM, 2026-11-29).
 - OVMF rewrites the `Timeout` variable at every boot: assert `efibootmgr -t` before restarting.
 - `ci/build-repo.sh` can fail on an unchanged source-built package (`samurai-chwd`, 2026-11-29: newer
-  rustc, different binary). Source unchanged since publish: `SAMURAI_KEEP_PUBLISHED="samurai-chwd ..."`
+  rustc, different binary). Source unchanged since publish: `SAMURAI_UNREPRODUCIBLE="samurai-chwd ..."`
   keeps the published file; changed source or toolchain-linked ABI: bump pkgrel.
 - A DKMS install "succeeds" with no module for a kernel without headers (prebuilt-NVIDIA CachyOS installs
   have none): anything that builds a DKMS module installs headers first and checks the `.ko` afterwards.
