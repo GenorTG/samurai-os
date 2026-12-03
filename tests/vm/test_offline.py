@@ -107,7 +107,7 @@ def test_offline_install(mirror):
         for package in ("firefox ", "pipewire-pulse ", "wireplumber ", "flatpak ", "firewalld "):
             assert package in extras, f"{package!r} missing:\n{extras[-1000:]}"
         assert extras.strip().splitlines()[-1] == "active", extras[-1000:]
-        assert "org.kde.breezedark.desktop" in out, out[-800:]
+        assert "org.samurai.desktop" in out, out[-800:]
         assert "\n0" in out, out[-800:]
         assert "btrfs" in out, out[-800:]
         # both selected kernels installed; the unselected generic kernel absent

@@ -81,6 +81,8 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   `(n/m)` counters there, and optional-dependency lines can contain our log markers (2026-12-03).
 - Genor's laptop runs the installed system (2026-12-03): a bug found there is done only when the fixed
   package is published (repo flow in `docs/MIRRORS-AND-PUBLISHING.md`: testing, check, stable).
+- Verify a system config by what the program reads, not by the file existing: sddm's `default.conf`
+  silently overrode our `10-` file, and a greeter run with `--theme` could not show it (2026-12-03).
 - Local PKGBUILD sources: run `ci/update-pkg-sums.py` after editing one. `iso/airootfs` holds
   committed copies of installer files (unit tests fail on drift; copies in `usr/local/bin` are 755).
 - A branch whose `[samurai]` packages are unpublished is tested with `ci/build-pkgs.sh` +

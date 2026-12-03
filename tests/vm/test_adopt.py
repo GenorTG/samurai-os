@@ -30,7 +30,7 @@ DEFAULTS = ("samurai-base samurai-settings-system samurai-settings-shell samurai
 # what this release adds; checked when the branch packages are supplied
 NEW_DEFAULTS = "samurai-settings-security samurai-hardware samurai-chwd apparmor"
 POLICY = "/etc/firefox/policies/policies.json"
-USER_FILES = ("/home/samurai/.config/kdeglobals /etc/sddm.conf.d/10-samurai-kde.conf "
+USER_FILES = ("/home/samurai/.config/kdeglobals /etc/sddm.conf.d/zz-samurai.conf "
               "/etc/uv-user-note")
 EXTRA = [pathlib.Path(p) for p in os.environ.get("SAMURAI_TEST_EXTRA_PKGS", "").split(":") if p]
 LOCAL_REPO = r"[samurai-local]\nSigLevel = Never\nServer = file:///var/lib/adopt-repo\n"

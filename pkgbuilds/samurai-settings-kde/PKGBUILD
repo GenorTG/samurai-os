@@ -3,7 +3,7 @@
 # reduced effects, Baloo file names only, SDDM greeter, Konsole profile).
 pkgname=samurai-settings-kde
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc="Samurai OS KDE Plasma defaults: theme, panel layout, monitor widgets, reduced effects"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -18,7 +18,13 @@ source=(
     samurai-plasma-layout.desktop
     Samurai.profile
     Samurai.colorscheme
-    10-samurai-kde.conf
+    zz-samurai.conf
+    Samurai.colors
+    lnf-metadata.json
+    lnf-defaults
+    lnf-Splash.qml
+    samurai-theme-once
+    samurai-theme-once.desktop
     LICENSE
     sddm-Main.qml
     sddm-metadata.desktop
@@ -28,12 +34,18 @@ source=(
     wallpaper-metadata.json
 )
 sha256sums=(
-    '71d19fceecf3c41d099e4942ce8124d642f2508d78c43c732fa93f2f7cca2a7c'
+    '881f0963ec5d15bc129718caca870d2983c57e9e79c34a4a0fec729128587272'
     'd9151fb4c63684e11e83c50793f7a7ad2f6fbb545d4b2aaac3e3dfb81763c603'
     '2a8d901f4a4de23379f10f91ff618bed3feb9882bfe562898a5e9988e33ea6d9'
     '6d6dde671fb07a77e3fd4ac0269a6cde6c97c12d948ba80d2991d682a0d076ef'
     'c8ebe6bc7d6dfd4ca82799b4f09fe0a4fa52d900d28932c75981c0a104a791b0'
-    '6b4fe2dfe0d1e56276960aa5182cc94a2d82a413214939b9f73fb0cca6321602'
+    '8dbbf72d9ba5b4fdd2c9af85b200295422cdfc9644946c5090e7a70d6b8d3b02'
+    'aa58562fcf5b1434e788628add2142e1566453ef9e4098c117659695700904a6'
+    '96cd8f21697bb2e9dd7c75a9006b6afbfcf22215f9a52a30e29eedcb40b019d7'
+    'ab0e3003248f4adbdf74afc8db1f84f11047b0756db2a612f53d9c5c1717ea10'
+    'd78553ff05cc8e57ea2f08fc57ed0bc84fb65aee6d7106c2b6ced5c3b192c62e'
+    '243b2e6b85bc0d0b1b4765dd4818dc42f6d63f85b3454afd11627358aec6d17a'
+    '89380297996fa972c0d2eb4cd84ac9e01001eb182d0ab44d31f71193e805ca2f'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
     '3bf6c2d2d992c7d0346f87a78be44659b5de81a58ba9e8b272c1976f7898f382'
     '6339f40443f42acec18f48ebfafbd89ef265b43787a85bd38683d58510fa8c55'
@@ -52,7 +64,15 @@ package() {
         "$pkgdir/etc/skel/.config/autostart/samurai-plasma-layout.desktop"
     install -Dm644 Samurai.profile "$pkgdir/usr/share/konsole/Samurai.profile"
     install -Dm644 Samurai.colorscheme "$pkgdir/usr/share/konsole/Samurai.colorscheme"
-    install -Dm644 10-samurai-kde.conf "$pkgdir/usr/lib/sddm/sddm.conf.d/10-samurai-kde.conf"
+    install -Dm644 zz-samurai.conf "$pkgdir/usr/lib/sddm/sddm.conf.d/zz-samurai.conf"
+    install -Dm644 Samurai.colors "$pkgdir/usr/share/color-schemes/Samurai.colors"
+    local lnf="$pkgdir/usr/share/plasma/look-and-feel/org.samurai.desktop"
+    install -Dm644 lnf-metadata.json "$lnf/metadata.json"
+    install -Dm644 lnf-defaults "$lnf/contents/defaults"
+    install -Dm644 lnf-Splash.qml "$lnf/contents/splash/Splash.qml"
+    install -Dm644 wallpaper.jpg "$lnf/contents/previews/preview.png"
+    install -Dm755 samurai-theme-once "$pkgdir/usr/bin/samurai-theme-once"
+    install -Dm644 samurai-theme-once.desktop "$pkgdir/etc/xdg/autostart/samurai-theme-once.desktop"
     local theme="$pkgdir/usr/share/sddm/themes/samurai"
     install -Dm644 sddm-Main.qml "$theme/Main.qml"
     install -Dm644 sddm-metadata.desktop "$theme/metadata.desktop"

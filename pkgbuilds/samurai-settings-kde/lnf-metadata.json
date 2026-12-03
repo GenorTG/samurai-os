@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Id": "org.samurai.desktop",
+        "Name": "Samurai",
+        "Description": "Samurai OS: night blue, ink and vermilion",
+        "License": "PolyForm-Noncommercial-1.0.0"
+    },
+    "X-Plasma-APIVersion": "2"
+}

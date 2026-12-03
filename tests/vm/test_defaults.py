@@ -189,8 +189,8 @@ def test_default_kde_system(mirror):
         # KDE system defaults (spec 14)
         c.run("kde-files", "samurai-kde-defaults status; cat /etc/xdg/kwinrc /etc/xdg/kdeglobals /etc/xdg/baloofilerc "
               "/etc/xdg/konsolerc; ls /usr/lib/sddm/sddm.conf.d/",
-              ["blurEnabled=false", "AnimationDurationFactor=0", "org.kde.breezedark.desktop",
-               "only basic indexing=true", "DefaultProfile=Samurai.profile", "10-samurai-kde.conf"])
+              ["blurEnabled=false", "AnimationDurationFactor=0", "org.samurai.desktop",
+               "only basic indexing=true", "DefaultProfile=Samurai.profile", "zz-samurai.conf"])
 
         # a real Plasma session (VM-only autologin): first-login layout runs
         env = (f"runuser -u {USER} -- env HOME=/home/{USER} XDG_RUNTIME_DIR=/run/user/1000 "

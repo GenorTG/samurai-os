@@ -40,6 +40,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 
 ## Laptop test 2026-12-03 (v0.0.1.169): installed and in use. Fixes on `main`, installer ones in no ISO
 - Rule (Genor): errors found on the installed system are fixed AND shipped as package updates.
+- `settings-kde` 0.1.0-5: login theme actually applies (`zz-samurai.conf`; greeter stays on X11),
+  global theme + colour scheme + splash, one-time switch for existing users. Not run on real hardware/VM.
 - Published to stable: terminal greeting/prompt/colours (`settings-shell` 0.1.0-2, `settings-kde` 0.1.0-4).
 - Choice indicator centred; advanced swap (zram on/off, size, compression, swappiness; graphical and
   profile only, not the terminal wizard); both installers preselect Genor's 12-02 picks (pl, Warsaw,

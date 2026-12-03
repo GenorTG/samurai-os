@@ -22,7 +22,7 @@ import sys
 import tomllib
 
 STATE = "etc/samurai/kde.toml"
-THEMES = {"breeze": "org.kde.breezedark.desktop"}
+THEMES = {"breeze": "org.samurai.desktop"}     # the profile id keeps its name
 DEFAULT_STATE = {"theme": "breeze", "reduced_effects": True, "monitor_widgets": True}
 
 # KWin effects switched off by "reduced effects". Overview, Desktop Grid and

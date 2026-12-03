@@ -66,7 +66,7 @@ def test_kde_install(mirror):
         )
         assert "active" in out.split("\n")[0], out[-800:]
         assert "plasma-meta" in out, out[-800:]
-        assert "org.kde.breezedark.desktop" in out, out[-800:]
+        assert "org.samurai.desktop" in out, out[-800:]
         assert "\n0" in out, out[-800:]
         assert "btrfs" in out, out[-800:]
         assert "ronin" in out, out[-800:]

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Samurai OS theme (once)
+Exec=/usr/bin/samurai-theme-once
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-phase=2

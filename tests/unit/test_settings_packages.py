@@ -41,7 +41,7 @@ def test_apply_writes_spec_defaults(defaults, tmp_path):
     assert "overviewEnabled" not in kwin["Plugins"]
     globals_ = ini(tmp_path / "etc/xdg/kdeglobals")
     assert globals_["KDE"]["AnimationDurationFactor"] == "0"
-    assert globals_["KDE"]["LookAndFeelPackage"] == "org.kde.breezedark.desktop"
+    assert globals_["KDE"]["LookAndFeelPackage"] == "org.samurai.desktop"
     assert ini(tmp_path / "etc/xdg/baloofilerc")["General"]["only basic indexing"] == "true"
     assert ini(tmp_path / "etc/xdg/konsolerc")["Desktop Entry"]["DefaultProfile"] == "Samurai.profile"
 
@@ -118,7 +118,10 @@ def test_layout_script_matches_spec(layout):
 
 def test_samurai_login_screen_and_wallpaper_are_wired(defaults, layout, tmp_path):
     pkgbuild = (KDE / "PKGBUILD").read_text()
-    assert "Current=samurai" in (KDE / "10-samurai-kde.conf").read_text()
+    conf = (KDE / "zz-samurai.conf").read_text()
+    assert "Current=samurai" in conf and "DisplayServer" not in conf
+    # sddm reads this directory alphabetically; its default.conf empties Current= (2026-12-03)
+    assert "zz-samurai.conf" > "default.conf" and "sddm.conf.d/zz-samurai.conf" in pkgbuild
     for name in ("sddm-Main.qml", "sddm-metadata.desktop", "background.png", "logo.png", "wallpaper.jpg"):
         assert (KDE / name).is_file() and name in pkgbuild, name
     defaults.main(["apply", "--root", str(tmp_path)])
@@ -189,3 +192,15 @@ def test_terminal_greeting_and_prompt_are_shipped():
     json.loads((shell / "fastfetch.jsonc").read_text())
     tomllib.loads((shell / "starship.toml").read_text())
     assert "ColorScheme=Samurai" in (KDE / "Samurai.profile").read_text()
+
+
+def test_global_theme_is_complete():
+    pkgbuild = (KDE / "PKGBUILD").read_text()
+    defaults = (KDE / "lnf-defaults").read_text()
+    assert "ColorScheme=Samurai" in defaults and "Theme=org.samurai.desktop" in defaults
+    colors = ini(KDE / "Samurai.colors")
+    assert colors["General"]["ColorScheme"] == "Samurai"
+    assert colors["Colors:Selection"]["BackgroundNormal"] == "240,106,79"
+    json.loads((KDE / "lnf-metadata.json").read_text())
+    for name in ("Samurai.colors", "lnf-defaults", "lnf-Splash.qml", "samurai-theme-once"):
+        assert name in pkgbuild, name

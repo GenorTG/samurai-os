@@ -1,0 +1,15 @@
+#!/bin/sh
+# Switches an existing user to the Samurai look once, after the update that brought it. Users who
+# picked another global theme keep it; afterwards System Settings is in charge.
+set -u
+marker="${XDG_CONFIG_HOME:-$HOME/.config}/samurai/theme-applied"
+[ -e "$marker" ] && exit 0
+current=$(kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage)
+case "$current" in
+    ""|org.kde.breezedark.desktop|org.samurai.desktop)
+        plasma-apply-lookandfeel --apply org.samurai.desktop || exit 1
+        plasma-apply-colorscheme Samurai || true      # "already set" is not a failure
+        plasma-apply-wallpaperimage /usr/share/wallpapers/Samurai/contents/images/3840x2160.jpg || exit 1
+        ;;
+esac
+mkdir -p "$(dirname "$marker")" && : > "$marker"
