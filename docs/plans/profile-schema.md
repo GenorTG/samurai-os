@@ -13,7 +13,10 @@ The contract between the installers (terminal wizard, graphical installer, hand-
 ## Rules for front-ends
 1. Write **every** key of the sections you show. An absent optional section means "do not install"
    (a saved profile keeps producing the same system), so the spec 08 defaults must be written out.
-2. `[kde]` only with `desktop = "kde"`. `[gaming] enabled = true` only with a desktop.
+2. `[kde]` only with `desktop = "kde"`. `samurai_desktop = true` adds the
+opt-in Samurai desktop dashboard package (`samurai-desktop`, spec 14b):
+the dashboard applies at the first login, or later via `samurai desktop
+apply`; `false` (the default) leaves the plain KDE desktop untouched. `[gaming] enabled = true` only with a desktop.
 3. Never write a plaintext password; only `user.password_hash` (`openssl passwd -6 -stdin`).
 
 ## Full example (spec 08 defaults)
@@ -57,6 +60,7 @@ install = ["samurai-release", "samurai-mirrorlist", "samurai-keyring",
 theme = "breeze"
 monitor_widgets = true
 reduced_effects = true
+samurai_desktop = false            # the Samurai desktop dashboard (spec 14b): opt-in
 
 [gaming]                    # page 8
 enabled = true

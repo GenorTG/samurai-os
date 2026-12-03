@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE kcfg SYSTEM
+    "http://www.kde.org/standards/kcfg/1.0/kcfg.dtd">
+<kcfg>
+    <group name="General">
+        <entry name="shell" type="String">
+            <default></default>
+        </entry>
+    </group>
+</kcfg>

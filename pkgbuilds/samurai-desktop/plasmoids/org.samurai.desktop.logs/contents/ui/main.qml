@@ -1,0 +1,36 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+*/
+import QtQuick
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.components 3.0 as PlasmaComponents
+import org.kde.plasma.plasma5support as P5Support
+
+// Logs tile: journalctl -f and the pacman history, each opened as a real
+// Konsole session (no fake scrolling text).
+ColumnLayout {
+    id: root
+    spacing: Kirigami.Units.smallSpacing
+
+    P5Support.DataSource {
+        id: runner
+        engine: "executable"
+        onNewData: (source, data) => disconnectSource(source)
+    }
+
+    PlasmaComponents.Button {
+        Layout.fillWidth: true
+        icon.name: "document-open-recent"
+        text: qsTr("journal (live)")
+        onClicked: runner.connectSource("konsole -e journalctl -f")
+    }
+
+    PlasmaComponents.Button {
+        Layout.fillWidth: true
+        icon.name: "package-installed-updated"
+        text: qsTr("pacman history")
+        onClicked: runner.connectSource("konsole -e less /var/log/pacman.log")
+    }
+}

@@ -39,7 +39,7 @@ ALLOWED = {
     "repos": {"samurai", "cachyos", "chaotic_aur", "arch_mirror"},
     "security": {"firewall", "ssh_server"},
     "hardware": {"nvidia", "cuda"},
-    "kde": {"theme", "monitor_widgets", "reduced_effects"},
+    "kde": {"theme", "monitor_widgets", "reduced_effects", "samurai_desktop"},
     "gaming": {"enabled", "steam", "heroic", "gamemode", "mangohud", "gamescope", "proton_ge",
                "proton_cachyos", "wine"},
     "development": {"python", "conda", "docker", "ai_clis", "ollama"},
@@ -188,6 +188,9 @@ def validate_software(profile: dict, desktop: str) -> None:
             fail(f"unsupported kde.theme: {theme!r}")
         _bool(kde, "monitor_widgets", True, "kde")
         _bool(kde, "reduced_effects", True, "kde")
+        # opt-in: the Samurai desktop dashboard tile layer (spec 14b).
+        # False is the default: nothing is applied without asking.
+        _bool(kde, "samurai_desktop", False, "kde")
 
     gaming = profile.get("gaming", {})
     enabled = _bool(gaming, "enabled", False, "gaming")

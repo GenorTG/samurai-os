@@ -1,0 +1,29 @@
+# shellcheck shell=bash
+# Opt-in application: installing the package does NOT change anyone's
+# desktop. `samurai-desktop apply` (installer key, toolbox, or direct) does.
+# Removing the package restores the plain KDE desktop for users who had it.
+
+post_install() {
+    echo "samurai-desktop: apply with 'samurai desktop apply' (or samurai-desktop apply)."
+    echo "samurai-desktop: this changes the desktop surface; nothing was applied automatically."
+}
+
+# a user who applied the dashboard and later removes the package must get
+# plain KDE back: restore the backed-up appletsrc for every user with one
+pre_remove() {
+    for config in /home/*/.config /root/.config; do
+        appletsrc="$config/plasma-org.kde.plasma.desktop-appletsrc"
+        backup="$appletsrc.samurai-desktop-backup"
+        if [ -f "$backup" ]; then
+            uid=$(stat -c %u "$config" 2>/dev/null) || continue
+            mv "$backup" "$appletsrc"
+            chown "$uid":"$uid" "$appletsrc" 2>/dev/null || true
+            echo "samurai-desktop: restored plain KDE desktop for uid $uid"
+        elif [ -f "$appletsrc" ] && grep -qi 'plugin=org.kde.desktopcontainment' "$appletsrc"; then
+            uid=$(stat -c %u "$config" 2>/dev/null) || continue
+            sed -i 's/plugin=org\.kde\.desktopcontainment/plugin=org.kde.plasma.folder/g' "$appletsrc"
+            chown "$uid":"$uid" "$appletsrc" 2>/dev/null || true
+            echo "samurai-desktop: restored the icon desktop for uid $uid"
+        fi
+    done
+}

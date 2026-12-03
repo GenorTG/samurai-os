@@ -105,6 +105,7 @@ log "samurai-postinstall starting"
     read -r KDE_THEME
     read -r KDE_EFFECTS
     read -r KDE_WIDGETS
+    read -r KDE_DASHBOARD
     read -r DOCKER_MODE
     read -r SPLASH
 } < <(python3 - "$PROFILE" <<'PY'
@@ -129,6 +130,8 @@ k = p.get("kde", {})
 print(k.get("theme", "breeze"))
 print("reduced" if k.get("reduced_effects", True) else "default")
 print("on" if k.get("monitor_widgets", True) else "off")
+# opt-in Samurai desktop dashboard (spec 14b); default off
+print("on" if k.get("samurai_desktop", False) else "off")
 print(p.get("development", {}).get("docker", "none"))
 # same rule as samurai-profile-plan: [boot] splash, and only with a desktop
 print(int(bool(b.get("splash", False)) and pk.get("desktop", "kde") != "none"))
@@ -311,6 +314,17 @@ fi
 if [ "$DESKTOP" = kde ]; then
     samurai-kde-defaults apply --theme "$KDE_THEME" --effects "$KDE_EFFECTS" --widgets "$KDE_WIDGETS" \
         || fatal "cannot apply the KDE defaults" 16
+    # the dashboard is applied at the first login (a Plasma session is
+    # needed); the autostart entry exists only when the profile asked for it
+    if [ "$KDE_DASHBOARD" = on ]; then
+        if [ -f /usr/share/samurai/desktop/first-login.desktop ]; then
+            install -d -m 755 /etc/skel/.config/autostart
+            install -m 644 /usr/share/samurai/desktop/first-login.desktop \
+                /etc/skel/.config/autostart/samurai-desktop-first-login.desktop
+        else
+            log "WARNING: samurai-desktop is not on the medium; the dashboard is deferred"
+        fi
+    fi
 fi
 for unit in "${PLAN_SERVICES[@]}"; do
     [ -n "$unit" ] || continue

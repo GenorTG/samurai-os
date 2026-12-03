@@ -1,0 +1,57 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Spec: docs/specs/14-KDE-DESKTOP.md "Samurai desktop dashboard" (14b).
+# Opt-in desktop surface: a dashboard of QML plasmoid tiles replacing the
+# icon desktop. Windows, panels and the Plasma launcher stay untouched.
+# Applied only when asked for (installer [kde] samurai_desktop key,
+# `samurai desktop apply`, or `samurai-desktop apply`).
+pkgname=samurai-desktop
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Samurai OS desktop dashboard: console, SSH, calendar, shortcuts, email and log tiles"
+arch=(x86_64)
+url="https://github.com/GenorTG/samurai-os"
+license=('PolyForm-Noncommercial-1.0.0')
+depends=(
+    samurai-settings-kde
+    plasma-workspace plasma-desktop
+    konsole        # provides the konsolepart KPart the terminal tile embeds
+    python
+    docker         # container counts in the launchers tile (podman optional)
+)
+makedepends=(cmake ninja extra-cmake-modules qt6-base qt6-declarative kparts)
+optdepends=('podman: podman counts in the launchers tile')
+install=samurai-desktop.install
+# the package lives inside this repo, so the files are read straight from
+# $startdir (makepkg only accepts flat local sources); integrity is checked
+# by tests/unit/test_desktop_layout.py instead of sha256sums
+source=()
+sha256sums=()
+
+build() {
+    # the terminal tile is a C++ QML module: org.samurai.desktop.terminal
+    cmake -S "$startdir/terminal-plugin" -B "$startdir/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror"
+    cmake --build "$startdir/build"
+}
+
+package() {
+    cd "$startdir"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm755 samurai-desktop "$pkgdir/usr/bin/samurai-desktop"
+    install -Dm755 tile-status "$pkgdir/usr/bin/samurai-tile-status"
+    install -Dm644 desktop-default.toml "$pkgdir/etc/samurai/desktop.toml"
+    install -Dm644 first-login.desktop "$pkgdir/usr/share/samurai/desktop/first-login.desktop"
+    DESTDIR="$pkgdir" cmake --install "$startdir/build" --strip
+    local base="$pkgdir/usr/share/plasma/plasmoids"
+    for pkg in org.samurai.desktop.console org.samurai.desktop.ssh \
+               org.samurai.desktop.launchers org.samurai.desktop.email \
+               org.samurai.desktop.logs; do
+        install -Dm644 "plasmoids/$pkg/metadata.json" "$base/$pkg/metadata.json"
+        install -Dm644 "plasmoids/$pkg/contents/ui/main.qml" "$base/$pkg/contents/ui/main.qml"
+        if [ -f "plasmoids/$pkg/contents/config/main.xml" ]; then
+            install -Dm644 "plasmoids/$pkg/contents/config/main.xml" \
+                "$base/$pkg/contents/config/main.xml"
+        fi
+    done
+}

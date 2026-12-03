@@ -58,6 +58,7 @@ install = [
 theme = "breeze"             # otto/scratchy: refused until packaged
 monitor_widgets = true
 reduced_effects = true
+samurai_desktop = false    # the Samurai desktop dashboard (spec 14b): opt-in
 
 [gaming]
 enabled = true

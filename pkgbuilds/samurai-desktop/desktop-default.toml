@@ -1,0 +1,24 @@
+# Samurai desktop dashboard defaults (spec 14b). System-level defaults only;
+# a user copies/overrides this at ~/.config/samurai/desktop.toml. Applied only
+# when someone asks for it: the installer [kde] key, `samurai desktop apply`,
+# or `samurai-desktop apply`.
+
+enabled = true
+
+# tile order on the desktop (left to right, top to bottom grid)
+tiles = ["console", "ssh", "calendar", "shortcuts", "email"]
+# logs tile is opt-in: journalctl -f and pacman history in real Konsole tabs
+# tiles = [..., "logs"]
+
+[shortcuts]
+# desktop-file ids; unknown ids are skipped by the tile at runtime
+apps = ["org.kde.kate", "org.kde.dolphin", "samurai-toolbox",
+        "claude-code", "opencode", "codex"]
+
+[ssh]
+# glob patterns against the aliases in ~/.ssh/config; ["*"] = every host
+hosts = ["*"]
+
+[console]
+# command for the console tile's first tab; empty = the login shell
+shell = ""

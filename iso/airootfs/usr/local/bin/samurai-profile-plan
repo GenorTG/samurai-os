@@ -304,6 +304,11 @@ def features(profile: dict, catalog, nvidia: bool = False, amd: bool = False,
                            services=[display_manager, "bluetooth.service",
                                      "power-profiles-daemon.service"],
                            user_groups=["realtime"]))
+    # opt-in Samurai desktop dashboard (spec 14b); deferred with pacman when
+    # the medium does not carry it yet
+    if desktop == "kde" and profile.get("kde", {}).get("samurai_desktop", False):
+        out.append(Feature("dashboard", "desktop", packages=["samurai-desktop"],
+                           command="sudo pacman -S --needed samurai-desktop"))
 
     if splash_enabled(profile):
         out.append(Feature("splash", "boot", packages=list(SPLASH_PACKAGES)))

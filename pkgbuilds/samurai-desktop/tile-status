@@ -1,0 +1,37 @@
+#!/bin/sh
+# tile-status: container counts for the Samurai launchers tile (spec 14b).
+# Read-only: ps listing only, no docker/podman mutation.
+#
+#   tile-status [--json]
+# shellcheck disable=SC2039  # busybox ash-compatible
+
+set -u
+
+docker_running=0
+docker_stopped=0
+podman_running=0
+podman_stopped=0
+
+count() {   # $1 = engine, $2 = flag (-q = running, -aq = all)
+    # 2>/dev/null: an absent engine or a dead daemon counts as zero
+    "$1" ps "$2" 2>/dev/null | wc -l
+}
+
+if command -v docker >/dev/null 2>&1; then
+    docker_running=$(count docker -q)
+    docker_stopped=$(count docker -aq)
+    docker_stopped=$((docker_stopped - docker_running))
+    [ "$docker_stopped" -lt 0 ] && docker_stopped=0
+fi
+
+if command -v podman >/dev/null 2>&1; then
+    podman_running=$(count podman -q)
+    podman_stopped=$(count podman -aq)
+    podman_stopped=$((podman_stopped - podman_running))
+    [ "$podman_stopped" -lt 0 ] && podman_stopped=0
+fi
+
+if [ "${1:-}" = "--json" ]; then
+    printf '{"docker_running":%s,"docker_stopped":%s,"podman_running":%s,"podman_stopped":%s}\n' \
+        "$docker_running" "$docker_stopped" "$podman_running" "$podman_stopped"
+fi

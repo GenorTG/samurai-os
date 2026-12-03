@@ -1,0 +1,22 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Samurai OS"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "Opens Thunderbird at the inbox (no real inbox embed exists — this does not fake one)",
+        "Id": "org.samurai.desktop.email",
+        "License": "PolyForm-Noncommercial-1.0.0",
+        "Name": "Samurai Email",
+        "ServiceTypes": [
+            "Plasma/Applet"
+        ],
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-MainScript": "ui/main.qml",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

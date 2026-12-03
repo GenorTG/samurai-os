@@ -1,0 +1,22 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Samurai OS"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "Pinned IDE and AI CLI shortcuts with docker/podman running-stopped counts",
+        "Id": "org.samurai.desktop.launchers",
+        "License": "PolyForm-Noncommercial-1.0.0",
+        "Name": "Samurai Launchers",
+        "ServiceTypes": [
+            "Plasma/Applet"
+        ],
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-MainScript": "ui/main.qml",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

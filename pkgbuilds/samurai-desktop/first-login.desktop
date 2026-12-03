@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Samurai desktop dashboard (first login)
+Exec=/usr/bin/samurai-desktop apply --first-login
+Comment=Apply the configured dashboard tiles once, then remove this entry
+NoDisplay=true
+X-KDE-autostart-condition=not_used

@@ -77,3 +77,49 @@ Settings; our values are only the starting point):
 - Discover for Flatpak only (no PackageKit; spec 04).
 - Plasma's Welcome Center never starts by itself (`/etc/xdg/plasma-welcomerc`: a version already
   seen, no update page); the Samurai welcome opens instead. The app stays in the menu.
+
+## Samurai desktop dashboard (14b) — opt-in desktop surface
+`pkgbuilds/samurai-desktop`: the desktop surface becomes a configurable
+dashboard of QML plasmoid tiles. Windows, panels, shortcuts and the Plasma
+launcher stay exactly as they are (Genor 2026-12-03: no custom launcher).
+Never applied without asking — the installer profile key `[kde]
+samurai_desktop` (default `false`), the toolbox (`samurai desktop apply`) or
+`samurai-desktop apply` directly; installing the package changes nothing.
+
+### Tiles
+| Tile | Plasmoid | Notes |
+|------|----------|-------|
+| Console | `org.samurai.desktop.console` | Embeds Konsole's KPart (`konsolepart`) through the C++ QML module `org.samurai.desktop.terminal` (`SamuraiTerminal`). Tabs; per-tab command. Without the KPart it opens real Konsole windows instead — it never fakes a terminal. |
+| SSH | `org.samurai.desktop.ssh` | Host grid read from the user's `~/.ssh/config` (alias, hostname, user, port; `Include` one level deep). No passwords or private keys are stored, printed or read; sessions run `ssh <alias>` through the user's agent. Switching hosts = switching tabs. |
+| Clock/calendar | `org.kde.plasma.calendar` | KDE's own widget. External calendars (Nextcloud, Google) connect through Akonadi in System Settings, as usual. |
+| Launchers | `org.samurai.desktop.launchers` | Pinned desktop-file ids (IDEs, AI CLIs) from the config plus docker/podman running/stopped counts from `samurai-tile-status` (read-only `ps` listings). |
+| Email | `org.samurai.desktop.email` | Opens the real Thunderbird at the inbox. There is no real inbox embed — the tile does not fake one. |
+| Logs (optional) | `org.samurai.desktop.logs` | `journalctl -f` and pacman history as real Konsole sessions. Off by default (`tiles` config list). |
+
+### How it is applied
+- `samurai-desktop` (Python) parses `/etc/samurai/desktop.toml` (system
+  defaults) overridden by `~/.config/samurai/desktop.toml` (tiles, pinned
+  apps, ssh patterns, console shell). It also writes the resolved SSH host
+  list into the SSH tile config (`writeConfig hosts`).
+- The "no desktop icons" step switches the desktop containment plugin from
+  `org.kde.plasma.folder` to `org.kde.desktopcontainment` in
+  `plasma-org.kde.plasma.desktop-appletsrc` (line-based edit, plasmashell
+  stopped) and takes a `.samurai-desktop-backup` the first time it does.
+- The tiles are then added through the Plasma scripting API (`qdbus6 …
+  evaluateScript`); panels are never touched, so the two-panel Samurai
+  layout from `samurai-plasma-layout` survives.
+- New users get it at first login via the skel autostart entry, which
+  postinstall installs only when the profile asked for it, and which
+  removes itself after success (same pattern as `samurai-plasma-layout`).
+- `samurai-desktop remove` (also run by `pre_remove` on package removal)
+  restores the backed-up appletsrc — plain KDE, icons and everything.
+- Wallpaper/theme: unchanged from `samurai-settings-kde`; no duplicate.
+
+### Testing
+- `tests/unit/test_desktop_layout.py`: config merge, SSH host list (no
+  secrets in output), appletsrc transform round trip, tile script.
+- `ci/test-desktop.sh`: Xvfb offscreen render of every tile through
+  plasmoidviewer, terminal plugin built with `-Werror`; shellcheck on the
+  shell bits; qmllint recorded.
+- VM: applying the layout by keyboard and removing the package restoring
+  plain KDE (`tests/vm/test_desktop_dashboard.py`).

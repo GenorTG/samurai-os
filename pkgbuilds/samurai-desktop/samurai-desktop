@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""samurai-desktop: the Samurai desktop dashboard (spec 14b).
+
+Replaces the desktop surface with a configurable dashboard of QML plasmoid
+tiles while leaving windows, panels and shortcuts alone (Plasma launcher
+stays as-is). Opt-in: the installer profile key [kde] samurai_desktop, the
+toolbox ("samurai desktop apply") or this tool directly. Never applied
+without asking.
+
+  samurai-desktop apply [--config FILE] [--json]
+  samurai-desktop remove [--json]
+  samurai-desktop status [--json]
+  samurai-desktop --print          # print what apply would do (no changes)
+
+Config: system defaults /etc/samurai/desktop.toml, user override
+~/.config/samurai/desktop.toml. SSH hosts come from the user's existing
+~/.ssh/config (+ Include files) through the running agent; this tool never
+stores or prints passwords, private keys or key paths.
+"""
+from __future__ import annotations
+
+import argparse
+import configparser
+import fnmatch
+import glob
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import time
+import tomllib
+
+APPLET_SRC = "plasma-org.kde.plasma.desktop-appletsrc"
+BACKUP_SUFFIX = ".samurai-desktop-backup"
+FOLDER_PLUGIN = "org.kde.plasma.folder"          # desktop WITH icons (KDE default)
+NO_ICONS_PLUGIN = "org.kde.desktopcontainment"    # desktop WITHOUT icons
+OUR_PREFIX = "org.samurai.desktop."
+
+# tile plugin ids; "calendar" reuses KDE's own widget, no code of ours
+TILE_PLUGINS = {
+    "console": "org.samurai.desktop.console",
+    "ssh": "org.samurai.desktop.ssh",
+    "calendar": "org.kde.plasma.calendar",
+    "shortcuts": "org.samurai.desktop.launchers",
+    "email": "org.samurai.desktop.email",
+    "logs": "org.samurai.desktop.logs",
+}
+DEFAULT_TILES = ["console", "ssh", "calendar", "shortcuts", "email"]
+
+SYSTEM_CONFIG = pathlib.Path("/etc/samurai/desktop.toml")
+USER_CONFIG = "~/.config/samurai/desktop.toml"
+SSH_CONFIG = "~/.ssh/config"
+
+# ----------------------------------------------------------------- config ---
+
+def merge_config(base: dict, override: dict) -> dict:
+    """One-level deep merge: top-level keys and the values of the [tiles],
+    [shortcuts], [ssh] and [console] tables."""
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            merged = dict(out[key])
+            merged.update(value)
+            out[key] = merged
+        else:
+            out[key] = value
+    return out
+
+
+DEFAULT_CONFIG = {
+    "enabled": True,
+    "tiles": DEFAULT_TILES,
+    "shortcuts": {
+        # desktop-file ids; unknown ids are skipped by the tile at runtime
+        "apps": ["org.kde.kate", "org.kde.dolphin", "samurai-toolbox",
+                 "claude-code", "opencode", "codex"],
+    },
+    "ssh": {"hosts": ["*"]},
+    "console": {"shell": ""},
+}
+
+
+def load_config(system: pathlib.Path, user: pathlib.Path) -> dict:
+    """Defaults from the system file, overridden by the user file. Unknown
+    user tiles are ignored (a missing package must not break the desktop)."""
+    config = dict(DEFAULT_CONFIG)
+    for path in (system, user):
+        if not path.is_file():
+            continue
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+            print(f"warning: cannot read {path}: {e}", file=sys.stderr)
+            continue
+        config = merge_config(config, data)
+    tiles = []
+    for name in config.get("tiles", DEFAULT_TILES):
+        if name in TILE_PLUGINS and name not in tiles:
+            tiles.append(name)
+    config["tiles"] = tiles
+    return config
+
+
+# --------------------------------------------------------------------- ssh ---
+
+def ssh_hosts(text: str, patterns: list[str] | None = None) -> list[dict]:
+    """Host aliases from an OpenSSH client config: alias, hostname, user,
+    port only. Never reads or echoes keys, passwords or IdentityFile lines.
+    Glob patterns restrict the list (["*"] = every host)."""
+    if patterns is None:
+        patterns = ["*"]
+    wanted = bool(patterns)
+    hosts: list[dict] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2 or parts[0].lower() not in ("host", "hostname", "user", "port"):
+            continue
+        keyword, value = parts
+        if keyword.lower() == "host":
+            for alias in value.split():
+                if any(c in alias for c in "*!?"):   # negated/wild blocks: skip
+                    continue
+                if wanted and not any(fnmatch.fnmatch(alias, p) for p in patterns):
+                    continue
+                if alias not in seen:
+                    seen.add(alias)
+                    hosts.append({"alias": alias, "hostname": "", "user": "", "port": ""})
+        elif hosts:
+            key = keyword.lower()
+            hosts[-1][key] = value
+    return hosts
+
+
+def load_ssh_hosts(ssh_config: pathlib.Path, patterns: list[str]) -> list[dict]:
+    """Reads the user's ssh config (and one level of Include files). Errors
+    are ignored: a broken config must not break the desktop."""
+    try:
+        text = ssh_config.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    includes: list[pathlib.Path] = []
+    for line in text.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2 and parts[0].lower() == "include":
+            for word in parts[1].split():
+                pattern = pathlib.Path(word).expanduser()
+                if not pattern.is_absolute():
+                    pattern = pathlib.Path.home() / ".ssh" / pattern
+                includes.extend(pathlib.Path(p) for p in glob.glob(str(pattern)))
+    for include in includes:
+        try:
+            text += "\n" + include.read_text(encoding="utf-8")
+        except OSError:
+            continue
+    return ssh_hosts(text, patterns)
+
+
+# ---------------------------------------------------------------- appletsrc ---
+
+def desktop_containment_ids(appletsrc: str) -> list[str]:
+    """Containment ids of the "desktop with icons" (plugin=org.kde.plasma.folder).
+    Panels use org.kde.panel; folderless desktops use a different plugin."""
+    ids: list[str] = []
+    section: str | None = None
+    has_folder = False
+    for line in appletsrc.splitlines():
+        m = re.match(r"\[Containments\]\[(\d+)\]\s*$", line.strip())
+        if m:
+            if has_folder and section:
+                ids.append(section)
+            section, has_folder = m.group(1), False
+        elif section and line.strip().lower() == f"plugin={FOLDER_PLUGIN}":
+            has_folder = True
+    if has_folder and section:
+        ids.append(section)
+    return ids
+
+
+def rewrite_desktop_plugin(appletsrc: str, new_plugin: str) -> str:
+    """Sets plugin=... on the icon desktop containments only (line-based, so
+    the rest of the file — panels, wallpaper, widgets — is untouched)."""
+    targets = set(desktop_containment_ids(appletsrc))
+    if not targets:
+        return appletsrc
+    section: str | None = None
+    out: list[str] = []
+    for line in appletsrc.splitlines(keepends=True):
+        m = re.match(r"\[Containments\]\[(\d+)\]\s*$", line.strip())
+        if m:
+            section = m.group(1)
+        elif section in targets and re.match(r"(?i)\s*plugin\s*=", line):
+            nl = "\n" if line.endswith("\n") else ""
+            line = f"plugin={new_plugin}{nl}"
+        out.append(line)
+    return "".join(out)
+
+
+# ------------------------------------------------------------------ script ---
+
+def tile_script(tiles: list[str], config: dict, ssh: list[dict]) -> str:
+    """Plasma scripting API (JavaScript): clears our tiles from every desktop,
+    then adds the configured tiles with their config. Panels are untouched.
+    Only the requested tiles appear in the script at all."""
+    hosts_json = json.dumps(ssh)
+    apps_json = json.dumps(config["shortcuts"]["apps"])
+    lines = [
+        f"var hosts = {hosts_json};",
+        f"var apps = {apps_json};",
+        f"var shell = {json.dumps(config['console']['shell'])};",
+        "var i, d, w, j;",
+        "var screens = desktops();",
+        "for (i = 0; i < screens.length; i++) {",
+        "    d = screens[i];",
+        "    // idempotent: drop our earlier tiles before adding the configured set",
+        "    var old = d.widgets();",
+        "    for (j = old.length - 1; j >= 0; j--) {",
+        f'        if (old[j].type.indexOf("{OUR_PREFIX}") === 0) old[j].remove();',
+        "    }",
+        "}",
+    ]
+    for screen_loop in (False, True):
+        for tile in tiles:
+            if not screen_loop:
+                continue
+            if tile == "console":
+                lines += [
+                    f'    w = d.addWidget("{TILE_PLUGINS["console"]}");',
+                    '    w.currentConfigGroup = ["General"];',
+                    '    w.writeConfig("shell", shell);',
+                ]
+            elif tile == "ssh":
+                lines += [
+                    f'    w = d.addWidget("{TILE_PLUGINS["ssh"]}");',
+                    '    w.currentConfigGroup = ["General"];',
+                    '    w.writeConfig("hosts", JSON.stringify(hosts));',
+                ]
+            elif tile == "calendar":
+                # KDE's own widget; skip silently when the desktop lacks it
+                lines += [
+                    '    if (knownWidgetTypes.indexOf("org.kde.plasma.calendar") >= 0) {',
+                    '        d.addWidget("org.kde.plasma.calendar");',
+                    "    }",
+                ]
+            elif tile == "shortcuts":
+                lines += [
+                    f'    w = d.addWidget("{TILE_PLUGINS["shortcuts"]}");',
+                    '    w.currentConfigGroup = ["General"];',
+                    '    w.writeConfig("apps", JSON.stringify(apps));',
+                ]
+            elif tile in ("email", "logs"):
+                lines += [f'    d.addWidget("{TILE_PLUGINS[tile]}");']
+    lines.append('print("samurai-desktop-ok");')
+    return "\n".join(lines) + "\n"
+
+
+def restart_plasmashell() -> bool:
+    """The desktop containment plugin cannot change while plasmashell runs."""
+    run(["systemctl", "--user", "restart", "plasma-plasmashell.service"], check=False)
+    return wait_for_plasmashell()
+
+
+def wait_for_plasmashell(timeout: int = 120) -> bool:
+    deadline = time.monotonic() + timeout
+    probe = ["qdbus6", "org.kde.plasmashell", "/PlasmaShell",
+             "org.kde.PlasmaShell.evaluateScript", "print(panels().length)"]
+    while time.monotonic() < deadline:
+        try:
+            result = run(probe)
+            if result.returncode == 0 and result.stdout.strip().isdigit():
+                return True
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        time.sleep(2)
+    return False
+
+
+def run(argv: list[str], timeout: int = 30, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=check)
+
+
+def evaluate(script: str) -> tuple[int, str]:
+    result = run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell",
+                  "org.kde.PlasmaShell.evaluateScript", script], timeout=90, check=False)
+    return result.returncode, result.stdout + result.stderr
+
+
+# --------------------------------------------------------------- commands ---
+
+AUTOSTART = "autostart/samurai-desktop-first-login.desktop"
+
+
+def cmd_apply(args: argparse.Namespace) -> int:
+    home = pathlib.Path.home()
+    config = load_config(SYSTEM_CONFIG, pathlib.Path(os.path.expanduser(USER_CONFIG)))
+    ssh = load_ssh_hosts(pathlib.Path(os.path.expanduser(SSH_CONFIG)), config["ssh"]["hosts"])
+    if args.config:
+        config = merge_config(config, tomllib.loads(pathlib.Path(args.config).read_text()))
+    if not config["tiles"]:
+        print("error: no tiles enabled in the config", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps({"config": config, "ssh_hosts": ssh}))
+    if not wait_for_plasmashell():
+        print("error: Plasma is not running (log into a Plasma session first)", file=sys.stderr)
+        return 1
+    config_dir = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    appletsrc = config_dir / APPLET_SRC
+    if not appletsrc.is_file():
+        print(f"error: {appletsrc} not found", file=sys.stderr)
+        return 1
+    text = appletsrc.read_text(encoding="utf-8")
+    ours = desktop_containment_ids(text)
+    # not applied yet: back the original layout up once, then drop the icons
+    backup = appletsrc.parent / (appletsrc.name + BACKUP_SUFFIX)
+    if ours and not backup.is_file():
+        backup.write_text(text, encoding="utf-8")
+        new = rewrite_desktop_plugin(text, NO_ICONS_PLUGIN)
+        if new != text:
+            restart = run(["systemctl", "--user", "stop", "plasma-plasmashell.service"], check=False)
+            if restart.returncode != 0:
+                print("error: cannot stop plasmashell", file=sys.stderr)
+                return 1
+            appletsrc.write_text(new, encoding="utf-8")
+            if not restart_plasmashell():
+                print("error: plasmashell did not come back", file=sys.stderr)
+                return 1
+    code, out = evaluate(tile_script(config["tiles"], config, ssh))
+    if code != 0 or "samurai-desktop-ok" not in out:
+        print(f"error: tile script failed: {out}", file=sys.stderr)
+        return 1
+    print("samurai desktop applied")
+    if args.first_login:
+        config = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+        (config / AUTOSTART).unlink(missing_ok=True)
+    return 0
+
+
+def cmd_remove(args: argparse.Namespace) -> int:
+    config_dir = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
+    appletsrc = config_dir / APPLET_SRC
+    backup = appletsrc.parent / (appletsrc.name + BACKUP_SUFFIX)
+    if not wait_for_plasmashell():
+        print("error: Plasma is not running", file=sys.stderr)
+        return 1
+    # restore the backed-up appletsrc (icons and everything) under a stopped
+    # plasmashell; without a backup, only the plugin is switched back
+    if backup.is_file():
+        run(["systemctl", "--user", "stop", "plasma-plasmashell.service"], check=False)
+        appletsrc.write_text(backup.read_text(encoding="utf-8"), encoding="utf-8")
+        backup.unlink()
+    else:
+        text = appletsrc.read_text(encoding="utf-8")
+        appletsrc.write_text(rewrite_desktop_plugin(text, FOLDER_PLUGIN), encoding="utf-8")
+    if not restart_plasmashell():
+        print("error: plasmashell did not come back", file=sys.stderr)
+        return 1
+    print("plain KDE desktop restored")
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    config_dir = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
+    appletsrc = config_dir / APPLET_SRC
+    applied = False
+    if appletsrc.is_file():
+        text = appletsrc.read_text(encoding="utf-8")
+        applied = f"plugin={NO_ICONS_PLUGIN}" in text.lower()
+    if args.json:
+        print(json.dumps({"applied": applied, "backup_exists":
+                          (appletsrc.parent / (appletsrc.name + BACKUP_SUFFIX)).is_file()}))
+    else:
+        print("samurai desktop: applied" if applied else "samurai desktop: not applied")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="samurai-desktop", description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    apply_p = sub.add_parser("apply", help="apply the Samurai desktop dashboard")
+    apply_p.add_argument("--first-login", action="store_true",
+                         help="remove the autostart entry after success")
+    apply_p.add_argument("--config", help="extra TOML file merged on top")
+    apply_p.add_argument("--json", action="store_true", help="print the resolved config first")
+    remove_p = sub.add_parser("remove", help="restore the plain KDE desktop")
+    remove_p.add_argument("--json", action="store_true")
+    status_p = sub.add_parser("status", help="is the dashboard applied?")
+    status_p.add_argument("--json", action="store_true")
+    parser.add_argument("--print", action="store_true", dest="show",
+                        help="print what apply would do, change nothing")
+    args = parser.parse_args(argv)
+    if args.show:
+        home = pathlib.Path.home()
+        config = load_config(SYSTEM_CONFIG, pathlib.Path(os.path.expanduser(USER_CONFIG)))
+        ssh = load_ssh_hosts(pathlib.Path(os.path.expanduser(SSH_CONFIG)), config["ssh"]["hosts"])
+        print(tile_script(config["tiles"], config, ssh))
+        return 0
+    if args.command == "apply":
+        return cmd_apply(args)
+    if args.command == "remove":
+        return cmd_remove(args)
+    return cmd_status(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

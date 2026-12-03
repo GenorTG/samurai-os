@@ -43,6 +43,7 @@ commands
   security    security state of this machine: samurai security status
   firewall    zones, ports and one-step presets (samurai firewall --help)
   welcome     first steps on a new system
+  desktop     the Samurai desktop dashboard (spec 14b): apply/remove/status
   version     print the samurai-tools version
   help        this text
 
@@ -125,6 +126,10 @@ pub fn parse(cmd: &str) -> Action {
         "security" => Action::Security,
         "firewall" => Action::Firewall,
         "welcome" => Action::Welcome,
+        "desktop" => Action::Exec {
+            tool: "desktop",
+            prefix: &[],
+        },
         "version" | "--version" | "-V" => Action::Version,
         "help" | "--help" | "-h" => Action::Help,
         other => Action::Unknown(other.to_string()),
@@ -208,6 +213,13 @@ mod tests {
         assert_eq!(parse("security"), Action::Security);
         assert_eq!(parse("firewall"), Action::Firewall);
         assert_eq!(parse("welcome"), Action::Welcome);
+        assert_eq!(
+            parse("desktop"),
+            Action::Exec {
+                tool: "desktop",
+                prefix: &[]
+            }
+        );
         for v in ["version", "--version", "-V"] {
             assert_eq!(parse(v), Action::Version);
         }
