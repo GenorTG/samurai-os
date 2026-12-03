@@ -6,6 +6,15 @@ if command -v eza >/dev/null 2>&1; then
     alias ll='eza -l --group-directories-first --git'
     alias la='eza -la --group-directories-first --git'
 fi
+if [ -z "${STARSHIP_CONFIG:-}" ] && [ ! -e "$HOME/.config/starship.toml" ]; then
+    export STARSHIP_CONFIG=/usr/share/samurai/shell/starship.toml
+fi
+# the greeting once per terminal: shells started from this one stay quiet
+if [ -z "${SAMURAI_GREETED:-}" ] && [ -t 1 ] && [ "${TERM:-}" != linux ] &&
+    [ ! -e "$HOME/.config/samurai/no-greeting" ] && command -v samurai-greet >/dev/null 2>&1; then
+    export SAMURAI_GREETED=1
+    samurai-greet
+fi
 if command -v starship >/dev/null 2>&1 && [ "${TERM:-}" != linux ]; then
     eval "$(starship init bash)"
 fi

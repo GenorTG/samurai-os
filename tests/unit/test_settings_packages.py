@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import configparser
+import json
+import tomllib
 import re
 import shutil
 import subprocess
@@ -173,3 +175,17 @@ def test_vendored_chaotic_key_is_the_pinned_one():
     assert len(primaries) == 1
     fpr = next(line for line in out[primaries[0]:] if line.startswith("fpr:")).split(":")[9]
     assert fpr == CHAOTIC_FPR
+
+
+def test_terminal_greeting_and_prompt_are_shipped():
+    shell = REPO / "pkgbuilds" / "samurai-settings-shell"
+    pkgbuild = (shell / "PKGBUILD").read_text()
+    for name in ("samurai-greet", "fish_greeting.fish", "fastfetch.jsonc", "starship.toml", "logo.ans"):
+        assert (shell / name).is_file() and name in pkgbuild, name
+    assert "vendor_functions.d/fish_greeting.fish" in pkgbuild     # a user's own function wins
+    assert "set -g fish_greeting" not in (shell / "samurai.fish").read_text()
+    for rc in ("samurai.fish", "samurai.bash"):
+        assert ".config/starship.toml" in (shell / rc).read_text(), rc
+    json.loads((shell / "fastfetch.jsonc").read_text())
+    tomllib.loads((shell / "starship.toml").read_text())
+    assert "ColorScheme=Samurai" in (KDE / "Samurai.profile").read_text()

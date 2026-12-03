@@ -17,6 +17,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 OUT = REPO / "pkgbuilds" / "samurai-branding"
+SHELL_OUT = REPO / "pkgbuilds" / "samurai-settings-shell"
 DESKTOP_OUT = REPO / "pkgbuilds" / "samurai-settings-kde"
 MINCHO = REPO / "site" / "fonts" / "shippori-mincho-latin-700-normal.woff2"
 PLEX = REPO / "site" / "fonts" / "ibm-plex-sans-latin-wght-normal.woff2"
@@ -170,6 +171,34 @@ def desktop(out: pathlib.Path) -> None:
     lockup(560, 320, 200, 56).save(out / "logo.png", optimize=True)
 
 
+def terminal_logo(out: pathlib.Path, columns: int = 34) -> None:
+    """The mark as 24-bit half-block art: two pixels per character cell."""
+    image, draw = canvas(400, 400)
+    mark(draw, 0, 0, 400 * SCALE)
+    small = image.resize((columns, columns), Image.LANCZOS)
+    lines = []
+    for y in range(0, columns, 2):
+        line = ""
+        for x in range(columns):
+            cells = [small.getpixel((x, y)), small.getpixel((x, y + 1))]
+            top, low = [VERMILION if c[3] > 60 and c[0] > 70 and c[0] > 1.35 * c[1]
+                        else c[:3] if c[3] > 110 and sum(c[:3]) > 150 else None for c in cells]
+            if top and low:
+                line += "\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm▀\x1b[0m" % (*top, *low)
+            elif top or low:
+                line += "\x1b[38;2;%d;%d;%dm%s\x1b[0m" % (*(top or low), "▀" if top else "▄")
+            else:
+                line += " "
+        lines.append(line)
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    name = "S A M U R A I   O S"
+    lines += ["", "\x1b[1;38;2;237;228;211m" + name.center(columns).rstrip() + "\x1b[0m"]
+    (out / "logo.ans").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
     out.mkdir(parents=True, exist_ok=True)
@@ -178,6 +207,7 @@ def main() -> int:
     throbber(out)
     dialog(out)
     desktop(DESKTOP_OUT if out == OUT else out)
+    terminal_logo(SHELL_OUT if out == OUT else out)
     print(f"wrote {len(list(out.glob('*.png')))} images to {out}")
     return 0
 

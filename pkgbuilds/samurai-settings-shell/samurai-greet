@@ -1,0 +1,11 @@
+#!/bin/sh
+# samurai-greet: the system summary a new terminal opens with. Switch it off with
+#   mkdir -p ~/.config/samurai && touch ~/.config/samurai/no-greeting
+set -u
+share=/usr/share/samurai/shell
+command -v fastfetch >/dev/null 2>&1 || exit 0
+cols=$(tput cols 2>/dev/null || echo 80)
+if [ "$cols" -ge 84 ]; then
+    exec fastfetch --config "$share/fastfetch.jsonc" --file-raw "$share/logo.ans"
+fi
+exec fastfetch --config "$share/fastfetch.jsonc" --logo none

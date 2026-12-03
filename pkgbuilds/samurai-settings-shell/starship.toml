@@ -1,0 +1,56 @@
+# Samurai OS prompt. Your own ~/.config/starship.toml replaces it.
+add_newline = true
+format = """
+[╭─](muted)[ 侍 $username$hostname](bold vermilion) $directory$git_branch$git_status$python$conda$docker_context$cmd_duration
+[╰─](muted)$character"""
+palette = "samurai"
+
+[palettes.samurai]
+ink = "#ede4d3"
+muted = "#a9a6a0"
+vermilion = "#f06a4f"
+gold = "#d9b36c"
+moss = "#8fb996"
+
+[username]
+show_always = true
+format = "[$user]($style)"
+style_user = "bold vermilion"
+style_root = "bold red"
+
+[hostname]
+ssh_only = false
+format = "[@$hostname]($style)"
+style = "muted"
+
+[directory]
+format = "[$path]($style)[$read_only](vermilion) "
+style = "bold ink"
+truncation_length = 4
+
+[git_branch]
+format = "[$symbol$branch]($style) "
+style = "gold"
+
+[git_status]
+style = "vermilion"
+
+[python]
+format = "[py $version( $virtualenv)]($style) "
+style = "moss"
+
+[conda]
+format = "[conda $environment]($style) "
+style = "moss"
+
+[docker_context]
+format = "[docker $context]($style) "
+style = "muted"
+
+[cmd_duration]
+format = "[took $duration]($style)"
+style = "muted"
+
+[character]
+success_symbol = "[❯](bold vermilion)"
+error_symbol = "[✗](bold red)"

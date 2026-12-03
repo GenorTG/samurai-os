@@ -3,7 +3,7 @@
 # reduced effects, Baloo file names only, SDDM greeter, Konsole profile).
 pkgname=samurai-settings-kde
 pkgver=0.1.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Samurai OS KDE Plasma defaults: theme, panel layout, monitor widgets, reduced effects"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -17,6 +17,7 @@ source=(
     samurai-plasma-layout
     samurai-plasma-layout.desktop
     Samurai.profile
+    Samurai.colorscheme
     10-samurai-kde.conf
     LICENSE
     sddm-Main.qml
@@ -30,7 +31,8 @@ sha256sums=(
     '71d19fceecf3c41d099e4942ce8124d642f2508d78c43c732fa93f2f7cca2a7c'
     'd9151fb4c63684e11e83c50793f7a7ad2f6fbb545d4b2aaac3e3dfb81763c603'
     '2a8d901f4a4de23379f10f91ff618bed3feb9882bfe562898a5e9988e33ea6d9'
-    '05905280d9c05b9b9a3040e7f4441913ae167afe7a74f2cdbeb4e6f28506112d'
+    '6d6dde671fb07a77e3fd4ac0269a6cde6c97c12d948ba80d2991d682a0d076ef'
+    'c8ebe6bc7d6dfd4ca82799b4f09fe0a4fa52d900d28932c75981c0a104a791b0'
     '6b4fe2dfe0d1e56276960aa5182cc94a2d82a413214939b9f73fb0cca6321602'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
     '3bf6c2d2d992c7d0346f87a78be44659b5de81a58ba9e8b272c1976f7898f382'
@@ -49,6 +51,7 @@ package() {
     install -Dm644 samurai-plasma-layout.desktop \
         "$pkgdir/etc/skel/.config/autostart/samurai-plasma-layout.desktop"
     install -Dm644 Samurai.profile "$pkgdir/usr/share/konsole/Samurai.profile"
+    install -Dm644 Samurai.colorscheme "$pkgdir/usr/share/konsole/Samurai.colorscheme"
     install -Dm644 10-samurai-kde.conf "$pkgdir/usr/lib/sddm/sddm.conf.d/10-samurai-kde.conf"
     local theme="$pkgdir/usr/share/sddm/themes/samurai"
     install -Dm644 sddm-Main.qml "$theme/Main.qml"
