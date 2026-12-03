@@ -53,9 +53,14 @@ def test_enter_everywhere_gives_the_spec_defaults(tmp_path):
     assert result.returncode == 0, result.stderr
     profile = tomllib.loads(result.stdout)
     default = tomllib.loads((REPO / "installer" / "profile-default.toml").read_text())
-    assert profile["packages"]["browsers"] == ["firefox"]
+    from samurai_installer import model as gui
+    assert profile["packages"]["browsers"] == list(gui.DEFAULT_BROWSERS)
+    assert profile["development"]["python"] == list(gui.DEFAULT_PYTHON)
+    assert profile["development"]["ai_clis"] == list(gui.DEFAULT_AI_CLIS)
+    assert set(profile["packages"]["apps"]) <= set(gui.DEFAULT_APPS)
+    assert {"discord", "thunderbird", "freeOffice"} <= set(profile["packages"]["apps"])
     assert profile["kde"] == {"theme": "breeze", "monitor_widgets": True, "reduced_effects": False}
-    for section in ("gaming", "development", "network"):
+    for section in ("gaming", "network"):
         assert profile[section] == default[section], section
     validate_sections(profile, "kde")
 

@@ -201,7 +201,8 @@ def test_gaming_page_groups_show_every_item_once_with_heroic_as_a_launcher():
 
 
 def test_loading_moves_app_entries_to_their_own_page(gui_catalog):
-    choices = model.Choices(apps=["aider", "ollama", "brave", "docker", "vlc"], docker="none")
+    choices = model.Choices(apps=["aider", "ollama", "brave", "docker", "vlc"], docker="none",
+                            ai_clis=[], browsers=["firefox"])
     model.absorb_owned_apps(choices, gui_catalog)
     assert choices.ai_clis == ["aider"] and choices.ollama is True
     assert "brave" in choices.browsers

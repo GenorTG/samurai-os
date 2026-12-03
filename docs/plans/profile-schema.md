@@ -107,6 +107,10 @@ layout does not use is an error. Check a layout without writing anything:
 | `table` | all | required for alongside and manual | fingerprint of the disk as reviewed (`samurai-disk probe`); a different disk state is refused. Optional for erase (the graphical and terminal installers write it) |
 | `encryption` | all | `true` | LUKS2 root; also the swap partition |
 | `swap` | all | `"zram"` | `"zram"`, `"partition"`, `"file"`, `"none"` (also turns zram off) |
+| `zram` | all | `true` | `false`: disk swap only; needs `swap` = `"partition"` or `"file"` |
+| `zram_size_gib` | all | `0` (half of memory) | 1-256; needs compressed memory swap |
+| `zram_algorithm` | all | `""` (zstd) | `"zstd"`, `"lz4"` |
+| `swappiness` | all | `0` (system default) | 1-200; not with `swap = "none"` |
 | `swap_size_gib` | all | required for `file`, and for `partition` in erase/alongside | 1-256. Manual: the swap partition's own size counts |
 | `hibernate` | all | `false` | needs `partition` or `file` |
 | `filesystem` | erase, alongside | `"btrfs"` | root: `"btrfs"`, `"ext4"`, `"xfs"` (not btrfs = no snapshots or rollback) |

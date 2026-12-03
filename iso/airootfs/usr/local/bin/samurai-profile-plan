@@ -77,7 +77,9 @@ UPSTREAM_PACKAGES = frozenset(
     {"samurai-proton-ge", "samurai-miniforge",
      *("samurai-python" + v.replace(".", "") for v in PYTHON_VERSIONS)})
 # browsers whose packages the offline ISO carries
-OFFLINE_BROWSERS = ["firefox"]
+OFFLINE_BROWSERS = ["firefox", "ungoogledChromium"]
+# the installers preselect these open-source tools; proprietary ones are fetched, never carried
+OFFLINE_AI_CLIS = ["opencode", "codex"]
 
 # One place per choice: these catalog apps are decided by a profile section, so no installer
 # offers them in the application list. app id -> the question that owns it.
@@ -383,7 +385,8 @@ def everything_offline_profiles() -> list[dict]:
         "boot": {"splash": True},
         "packages": {"desktop": "kde", "browsers": list(OFFLINE_BROWSERS)},
         "gaming": {"enabled": True},
-        "development": {"python": list(PYTHON_VERSIONS), "conda": "miniforge", "docker": "rootless"},
+        "development": {"python": list(PYTHON_VERSIONS), "conda": "miniforge", "docker": "rootless",
+                        "ai_clis": list(OFFLINE_AI_CLIS)},
         "network": {"tailscale": True, "reverse_proxy": "caddy"},
         "security": {"firewall": "firewalld", "ssh_server": True},
     }

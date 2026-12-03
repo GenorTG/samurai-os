@@ -42,7 +42,10 @@ class Backend(QObject):
         self._tools = tools
         self._helper = helper
         self._facts = facts if facts is not None else gather_facts(tools)
-        self._model = model.Choices(timezone=self._facts.get("timezone", "UTC"))
+        self._model = model.Choices()
+        detected = self._facts.get("timezone", "UTC")
+        if detected not in ("", "UTC"):        # a live system that knows better than the default
+            self._model.timezone = detected
         self._choices = QQmlPropertyMap(self)
         self._publish()
         self._choices.valueChanged.connect(self._on_value)

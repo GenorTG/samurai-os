@@ -48,6 +48,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Local copies: see the `v0.0.1.149` entry above.
 - Website: Pages from `pages.yml` on changes under `site/`; keep its claims true on each release.
 
+## Laptop test 2026-12-03 (v0.0.1.169): fixes on `main`, in no ISO yet
+- Choice indicator centred; advanced swap (zram on/off, size, compression, swappiness; graphical and
+  profile only, not the terminal wizard); both installers preselect Genor's 12-02 picks (pl, Warsaw,
+  2 browsers, py 3.11-3.13, 3 AI CLIs, apps). Offline closure adds ungoogled-chromium, opencode, codex.
+- Not run: VM GUI/attended tests, ISO build, GUI render of the new swap fields. More findings coming.
+
 ## Open / unverified
 - Secure Boot: `rescue rollback` with it on never run; no real firmware; Microsoft-signed media could
   probably start our image with an extra initramfs (untested); no module signature enforcement or

@@ -12,6 +12,8 @@ LAYOUTS = ("erase", "alongside", "manual")
 ROOT_FILESYSTEMS = ("btrfs", "ext4", "xfs")
 FILESYSTEMS = ("btrfs", "ext4", "xfs", "fat32", "swap", "unformatted")
 SWAP_MODES = ("zram", "partition", "file", "none")
+ZRAM_ALGORITHMS = ("zstd", "lz4")
+MAX_SWAPPINESS = 200
 ACTIONS = ("keep", "format", "delete", "resize", "create")
 # mount points manual mode offers; /mnt/<name> besides these
 MOUNTS = ("/", "/boot", "swap", "/home", "/opt", "/srv", "/data", "/var/cache", "/var/log",
@@ -49,6 +51,10 @@ class DiskRequest:
     swap: str = "zram"
     swap_size_gib: int = 0
     hibernate: bool = False
+    zram: bool = True          # compressed memory swap next to disk swap
+    zram_size_gib: int = 0     # 0 = the system default (half of the memory)
+    zram_algorithm: str = ""   # "" = the system default (zstd)
+    swappiness: int = 0        # 0 = the system default
     table: str = ""            # fingerprint of the reviewed disk
     # alongside
     esp: str = "new"           # "new" or the PARTUUID of an existing ESP to share
@@ -60,7 +66,8 @@ class DiskRequest:
 
 
 COMMON_KEYS = {"device", "layout", "encryption", "auto_unlock_keyfile", "swap", "swap_size_gib",
-               "hibernate", "table"}
+               "hibernate", "table",
+               "zram", "zram_size_gib", "zram_algorithm", "swappiness"}
 LAYOUT_KEYS = {
     "erase": COMMON_KEYS | {"filesystem"},
     "alongside": COMMON_KEYS | {"filesystem", "esp", "size_gib", "start_mib", "shrink",
@@ -207,6 +214,20 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
         raise RequestError("hibernation needs swap = \"partition\" or \"file\" "
                            "(compressed memory is gone after power off)")
 
+    zram = _value(table, "zram", bool, True, "disk")
+    zram_size = _number(table, "zram_size_gib", "disk", MAX_SWAP_GIB)
+    algorithm = _value(table, "zram_algorithm", str, "", "disk")
+    swappiness = _number(table, "swappiness", "disk", MAX_SWAPPINESS)
+    if algorithm and algorithm not in ZRAM_ALGORITHMS:
+        raise RequestError(f"disk.zram_algorithm must be one of {', '.join(ZRAM_ALGORITHMS)}")
+    if not zram and swap not in ("partition", "file"):
+        raise RequestError("disk.zram = false needs swap = \"partition\" or \"file\" "
+                           "(for no swap at all use swap = \"none\")")
+    if (zram_size or algorithm) and (not zram or swap == "none"):
+        raise RequestError("disk.zram_size_gib and disk.zram_algorithm need compressed memory swap")
+    if swappiness and swap == "none":
+        raise RequestError("disk.swappiness is not used with swap = \"none\"")
+
     table_id = _value(table, "table", str, "", "disk")
     assert isinstance(table_id, str)
     if table_id and not TABLE_RE.match(table_id):
@@ -231,6 +252,8 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
         device=str(_value(table, "device", str, "", "disk")), layout=layout, filesystem=filesystem,
         encryption=bool(encryption), auto_unlock_keyfile=bool(autokey), swap=swap,
         swap_size_gib=swap_size, hibernate=bool(hibernate), table=table_id, esp=esp,
+        zram=bool(zram), zram_size_gib=zram_size, zram_algorithm=str(algorithm),
+        swappiness=swappiness,
         size_gib=_number(table, "size_gib", "disk", MAX_MIB // 1024),
         start_mib=_number(table, "start_mib", "disk", MAX_MIB), shrink=str(shrink),
         shrink_to_gib=shrink_to, partitions=partitions)

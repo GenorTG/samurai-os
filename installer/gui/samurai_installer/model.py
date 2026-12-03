@@ -91,13 +91,23 @@ PROFILE_PACKAGES = ("samurai-release", "samurai-mirrorlist", "samurai-keyring",
                     "qemu-guest-agent", "networkmanager", "wpa_supplicant")
 
 
+# Genor's own picks (his laptop install of 2026-12-02), preselected by both installers; the
+# terminal wizard repeats them in samurai-install (a unit test keeps the two equal)
+DEFAULT_BROWSERS = ("firefox", "ungoogledChromium")
+DEFAULT_PYTHON = ("3.11", "3.12", "3.13")
+DEFAULT_AI_CLIS = ("claude-code", "opencode", "codex")
+DEFAULT_APPS = ("discord", "thunderbird", "freeOffice", "uv", "nvtop", "htop", "btop", "deluge",
+                "vlc", "designcraft", "craft-more", "effectcraft", "craft-office", "vectorcraft",
+                "pdfcraft", "photocraft", "lightcraft", "filmcraft")
+
+
 @dataclass
 class Choices:
     """Every value the wizard writes. Defaults are the spec 08 guided defaults."""
     hostname: str = "samurai"
-    timezone: str = "UTC"
-    locale: str = "en_US.UTF-8"
-    keyboard: str = "us"
+    timezone: str = "Europe/Warsaw"
+    locale: str = "pl_PL.UTF-8"
+    keyboard: str = "pl"
 
     disk: str = ""
     encryption: bool = True
@@ -107,6 +117,10 @@ class Choices:
     swap: str = "zram"
     swap_size_gib: int = 8
     hibernate: bool = False
+    zram: bool = True
+    zram_size_gib: int = 0      # 0 = system default
+    zram_algorithm: str = "zstd"
+    swappiness: int = 0         # 0 = system default
     esp: str = "new"
     size_gib: int = 0
     start_mib: int = 0
@@ -140,14 +154,14 @@ class Choices:
     proton_cachyos: bool = True
     wine: bool = True
 
-    python: list[str] = field(default_factory=list)
+    python: list[str] = field(default_factory=lambda: list(DEFAULT_PYTHON))
     conda: str = "miniforge"
     docker: str = "group"
-    ai_clis: list[str] = field(default_factory=list)
+    ai_clis: list[str] = field(default_factory=lambda: list(DEFAULT_AI_CLIS))
     ollama: bool = False
 
-    browsers: list[str] = field(default_factory=lambda: ["firefox"])
-    apps: list[str] = field(default_factory=list)
+    browsers: list[str] = field(default_factory=lambda: list(DEFAULT_BROWSERS))
+    apps: list[str] = field(default_factory=lambda: list(DEFAULT_APPS))
 
     firewall: str = "firewalld"
     tailscale: bool = True
@@ -256,7 +270,8 @@ def from_toml(text: str, base: Choices | None = None) -> Choices:
     take(disk, "encryption", "encryption")
     # the mode and its general choices; never a device, a partition or a fingerprint:
     # those are picked and reviewed on this machine
-    for key in ("layout", "filesystem", "swap", "swap_size_gib", "hibernate"):
+    for key in ("layout", "filesystem", "swap", "swap_size_gib", "hibernate",
+                "zram", "zram_size_gib", "zram_algorithm", "swappiness"):
         take(disk, key, key)
     c.partitions, c.table, c.shrink, c.shrink_to_gib = [], "", "", 0
     c.esp, c.size_gib, c.start_mib = "new", 0, 0

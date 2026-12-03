@@ -107,3 +107,12 @@ def test_validator_reads_the_manual_profile(tmp_path):
     text = model.to_toml(choices(layout="manual", partitions=entries_for_manual()),
                          password_hash="")
     validator.validate_disk(tomllib.loads(text)["disk"])
+
+
+def test_advanced_swap_keys_only_when_they_differ():
+    table = disk_of(choices(swap="file", zram_size_gib=32, zram_algorithm="lz4", swappiness=60))
+    assert (table["zram_size_gib"], table["zram_algorithm"], table["swappiness"]) == (32, "lz4", 60)
+    off = disk_of(choices(swap="file", zram=False, zram_size_gib=32))
+    assert off["zram"] is False and "zram_size_gib" not in off
+    assert "zram" not in disk_of(choices(swap="zram", zram=False))
+    assert not {"zram", "zram_size_gib", "swappiness"} & set(disk_of(choices(swap="none", swappiness=9)))

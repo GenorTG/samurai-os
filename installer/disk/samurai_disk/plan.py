@@ -467,6 +467,8 @@ def _describe_features(plan: Plan, context: Context) -> None:
     if request.swap == "none":
         plan.disabled.append("Swap, also compressed memory (zram): programs are killed when "
                              "memory runs out")
+    if not request.zram:
+        plan.disabled.append("Compressed memory swap (zram): only the disk swap is used")
     if not request.hibernate:
         why = ("no swap partition or file" if request.swap in ("zram", "none")
                else "not switched on")

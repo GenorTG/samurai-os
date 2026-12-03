@@ -365,3 +365,13 @@ def test_partitions_a_layout_does_not_name_are_not_probed(machine, tmp_path):
     asked: list[str] = []
     checks.check_unused(plan, inventory_of(machine), asked.append)
     assert asked == [str(machine)]
+
+
+def test_finalize_writes_the_chosen_swap_tuning(tmp_path):
+    (tmp_path / "etc").mkdir()
+    state = execute.State(zram_size_gib=32, zram_algorithm="lz4", swappiness=60)
+    execute.finalize(state, tmp_path, tmp_path)
+    zram = (tmp_path / execute.ZRAM_TUNE).read_text()
+    assert "[zram0]\nzram-size = 32768\ncompression-algorithm = lz4\n" in zram
+    assert "vm.swappiness = 60\n" in (tmp_path / execute.SWAPPINESS_CONF).read_text()
+    assert not (tmp_path / execute.ZRAM_MASK).exists()

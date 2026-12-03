@@ -18,8 +18,8 @@ ROOT_FILESYSTEMS: tuple[tuple[str, str, str], ...] = (
 )
 SWAPS: tuple[tuple[str, str, str], ...] = (
     ("zram", "Compressed memory only", "Default. No disk space used. No hibernation."),
-    ("partition", "Swap partition", "Allows hibernation."),
-    ("file", "Swap file", "Allows hibernation; the size can be changed later."),
+    ("partition", "Swap partition", "On disk, behind the compressed memory. Allows hibernation."),
+    ("file", "Swap file", "On disk, behind the compressed memory. Allows hibernation; resizable later."),
     ("none", "No swap", "Not even compressed memory."),
 )
 ACTIONS: tuple[tuple[str, str], ...] = (
@@ -135,6 +135,17 @@ def disk_table(choices: Any) -> dict:
         elif swap == "partition":
             swap = "zram"
     table["swap"] = swap
+    if swap != "none":
+        # only what differs from the system defaults is written
+        zram = choices.zram or swap == "zram"
+        if not zram:
+            table["zram"] = False
+        if zram and choices.zram_size_gib:
+            table["zram_size_gib"] = choices.zram_size_gib
+        if zram and choices.zram_algorithm != "zstd":
+            table["zram_algorithm"] = choices.zram_algorithm
+        if choices.swappiness:
+            table["swappiness"] = choices.swappiness
     sized = swap == "file" or (swap == "partition" and layout != "manual")
     if sized:
         table["swap_size_gib"] = choices.swap_size_gib

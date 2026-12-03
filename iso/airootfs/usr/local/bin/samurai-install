@@ -163,11 +163,15 @@ ask_yes() {   # $1 question, $2 default (y|n): status 0 = yes
         *) die "answer y or n (got: $answer)" ;;
     esac
 }
+PICK_DEFAULT=()
 pick_many() {   # $1 prompt, rest: values; sets PICKED from the typed numbers
     local prompt=$1 n; shift
     local values=("$@") answer=()
     PICKED=()
     read -r -a answer -p "  $prompt: "
+    # Enter takes PICK_DEFAULT (when the caller set one), 0 picks nothing
+    if [ ${#answer[@]} -eq 0 ]; then PICKED=("${PICK_DEFAULT[@]}"); return 0; fi
+    [ "${answer[*]}" != 0 ] || return 0
     for n in "${answer[@]}"; do
         case "$n" in *[!0-9]*) die "invalid number: $n" ;; esac
         [ "$n" -ge 1 ] && [ "$n" -le ${#values[@]} ] || die "invalid number: $n"
@@ -194,14 +198,14 @@ wizard_software() {
     WIZ_GAMING=false
     WIZ_GAMING_OFF=()
     if [ "$WIZ_DESKTOP" != none ]; then
-        echo "  Browsers (Enter = Firefox, 0 = none):"
+        echo "  Browsers (Enter = Firefox + Ungoogled Chromium, 0 = none):"
         local ids=() names=() id name i answer=()
         while IFS=$'\t' read -r id name; do ids+=("$id"); names+=("$name"); done \
             < <(samurai-profile-plan --list browsers)
         for i in "${!ids[@]}"; do printf '    %d) %s\n' $((i + 1)) "${names[i]}"; done
-        read -r -a answer -p "  Browser numbers [Firefox]: "
+        read -r -a answer -p "  Browser numbers [Firefox, Ungoogled Chromium]: "
         if [ ${#answer[@]} -eq 0 ]; then
-            WIZ_BROWSERS=(firefox)
+            WIZ_BROWSERS=(firefox ungoogledChromium)
         elif [ "${answer[*]}" != 0 ]; then
             for i in "${answer[@]}"; do
                 case "$i" in *[!0-9]*) die "invalid number: $i" ;; esac
@@ -219,7 +223,9 @@ wizard_software() {
     fi
 
     echo "  Extra Python versions (3.14 is the system python): 1) 3.10  2) 3.11  3) 3.12  4) 3.13"
-    pick_many "Python numbers [none]" 3.10 3.11 3.12 3.13
+    PICK_DEFAULT=(3.11 3.12 3.13)
+    pick_many "Python numbers [3.11 3.12 3.13; 0 = none]" 3.10 3.11 3.12 3.13
+    PICK_DEFAULT=()
     WIZ_PYTHON=("${PICKED[@]}")
     echo "  Conda: 1) Miniforge (default)  2) none"
     local sel
@@ -229,7 +235,9 @@ wizard_software() {
     read -r -p "  Docker choice [1]: " sel
     case "${sel:-1}" in 1) WIZ_DOCKER=group ;; 2) WIZ_DOCKER=rootless ;; 3) WIZ_DOCKER=none ;; *) die "invalid docker choice" ;; esac
     echo "  AI command-line tools:"
-    choose_catalog ai-cli "AI CLI numbers [none]"
+    PICK_DEFAULT=(claude-code opencode codex)
+    choose_catalog ai-cli "AI CLI numbers [Claude Code, OpenCode, Codex; 0 = none]"
+    PICK_DEFAULT=()
     WIZ_AI=("${PICKED[@]}")
     WIZ_OLLAMA=false
     if ask_yes "Local AI (Ollama)" n; then WIZ_OLLAMA=true; fi
@@ -237,7 +245,12 @@ wizard_software() {
     WIZ_APPS=()
     echo "  Docker, local AI, AI tools, browsers and the gaming set were asked above."
     echo "  Chat and editor picks: vesktop (Discord), caprine (Messenger), whatsie (WhatsApp), cursor (IDE, now Grok Build)"
-    read -r -a typed -p "  More catalog apps or @bundles, e.g. '@office vesktop cursor' [none]: "
+    read -r -a typed -p "  Catalog apps or @bundles [your usual set; 0 = none]: "
+    [ "${typed[*]}" != 0 ] || return 0
+    if [ ${#typed[@]} -eq 0 ] && [ "$WIZ_DESKTOP" != none ]; then
+        typed=(discord thunderbird freeOffice uv nvtop htop btop deluge vlc designcraft craft-more
+            effectcraft craft-office vectorcraft pdfcraft photocraft lightcraft filmcraft)
+    fi
     for app in "${typed[@]}"; do
         [[ $app =~ ^@?[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$ ]] || die "invalid app name: $app"
     done
@@ -313,8 +326,9 @@ wizard() {
         ! -name posix ! -name right -printf '%f\n' | sort)
     i=1; for r in "${tzregions[@]}"; do printf '    %d) %s\n' "$i" "$r"; i=$((i+1)); done
     printf '    %d) UTC\n' "$i"; nregions=$i
-    read -r -p "  Region number [UTC]: " trn
-    WIZ_TZ=UTC
+    read -r -p "  Region number [Europe/Warsaw]: " trn
+    WIZ_TZ=Europe/Warsaw
+    [ "$trn" != "$nregions" ] || WIZ_TZ=UTC
     case "$trn" in ''|*[!0-9]*) trn="" ;; esac
     if [ -n "$trn" ] && [ "$trn" -ge 1 ] && [ "$trn" -lt "$nregions" ]; then
         region=${tzregions[$((trn-1))]}
@@ -435,7 +449,7 @@ wizard() {
     (
         umask 077
         {
-        printf 'version = 1\n\n[system]\nhostname = "%s"\ntimezone = "%s"\nlocale = "en_US.UTF-8"\nkeyboard = "us"\n\n' \
+        printf 'version = 1\n\n[system]\nhostname = "%s"\ntimezone = "%s"\nlocale = "pl_PL.UTF-8"\nkeyboard = "pl"\n\n' \
             "$WIZ_HOST" "$WIZ_TZ"
         cat "$WIZ_DISKFILE"
         printf '\n'

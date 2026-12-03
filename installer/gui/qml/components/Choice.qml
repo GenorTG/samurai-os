@@ -31,9 +31,8 @@ AbstractButton {
         spacing: Theme.s3
         opacity: row.enabled ? 1 : 0.5
         Rectangle {
-            Layout.alignment: Qt.AlignTop
+            Layout.alignment: Qt.AlignVCenter
             Layout.leftMargin: Theme.s3
-            Layout.topMargin: 1
             implicitWidth: 20
             implicitHeight: 20
             radius: row.exclusive ? 10 : 5

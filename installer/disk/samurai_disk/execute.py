@@ -28,6 +28,8 @@ SUBVOLUMES = (
 SWAP_SUBVOLUME = ("@swap", "/swap", 0o700)
 KEY_DIR = "etc/cryptsetup-keys.d"
 ZRAM_MASK = "etc/systemd/zram-generator.conf.d/50-samurai.conf"
+ZRAM_TUNE = "etc/systemd/zram-generator.conf.d/60-samurai-install.conf"
+SWAPPINESS_CONF = "etc/sysctl.d/99-samurai-install.conf"
 
 
 class ApplyError(RuntimeError):
@@ -48,6 +50,9 @@ class State:
     crypttab: list[str] = field(default_factory=list)
     keys: list[tuple[str, str]] = field(default_factory=list)   # (file in rundir, name)
     disable_zram: bool = False
+    zram_size_gib: int = 0
+    zram_algorithm: str = ""
+    swappiness: int = 0
 
 
 class Executor:
@@ -356,7 +361,10 @@ class Executor:
     def swap(self) -> None:
         request, root = self.plan.request, self.plan.root
         assert root is not None
-        self.state.disable_zram = request.swap == "none"
+        self.state.disable_zram = request.swap == "none" or not request.zram
+        self.state.zram_size_gib = request.zram_size_gib
+        self.state.zram_algorithm = request.zram_algorithm
+        self.state.swappiness = request.swappiness
         if self.plan.swap_file_gib:
             size = f"{self.plan.swap_file_gib}"
             if root.filesystem == "btrfs":
@@ -428,6 +436,12 @@ class Executor:
         return self.state
 
 
+def _write_config(path: pathlib.Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# chosen in the Samurai OS installer\n" + text)
+    path.chmod(0o644)
+
+
 def finalize(state: State, rundir: pathlib.Path, target: pathlib.Path) -> None:
     """After pacstrap and genfstab: the files that belong to the layout. (Written earlier,
     the ``filesystem`` package would find them in its way.)"""
@@ -450,8 +464,17 @@ def finalize(state: State, rundir: pathlib.Path, target: pathlib.Path) -> None:
     if state.disable_zram:
         mask = target / ZRAM_MASK
         mask.parent.mkdir(parents=True, exist_ok=True)
-        mask.write_text("# swap = \"none\" in the install profile: no compressed memory swap\n")
+        mask.write_text("# switched off in the install profile: no compressed memory swap\n")
         mask.chmod(0o644)
+    tune = []
+    if state.zram_size_gib:
+        tune.append(f"zram-size = {state.zram_size_gib * 1024}")     # MiB
+    if state.zram_algorithm:
+        tune.append(f"compression-algorithm = {state.zram_algorithm}")
+    if tune:
+        _write_config(target / ZRAM_TUNE, "[zram0]\n" + "\n".join(tune) + "\n")
+    if state.swappiness:
+        _write_config(target / SWAPPINESS_CONF, f"vm.swappiness = {state.swappiness}\n")
     backup = rundir / "partition-table.sfdisk"
     if backup.is_file():
         logs = target / "var/log/samurai"
