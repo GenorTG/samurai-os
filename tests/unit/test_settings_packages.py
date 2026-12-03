@@ -114,6 +114,19 @@ def test_layout_script_matches_spec(layout):
         subprocess.run([node, "--check", "-"], input=script, text=True, check=True)
 
 
+def test_samurai_login_screen_and_wallpaper_are_wired(defaults, layout, tmp_path):
+    pkgbuild = (KDE / "PKGBUILD").read_text()
+    assert "Current=samurai" in (KDE / "10-samurai-kde.conf").read_text()
+    for name in ("sddm-Main.qml", "sddm-metadata.desktop", "background.png", "logo.png", "wallpaper.jpg"):
+        assert (KDE / name).is_file() and name in pkgbuild, name
+    defaults.main(["apply", "--root", str(tmp_path)])
+    lock = (tmp_path / "etc/xdg/kscreenlockerrc").read_text()
+    assert "[Greeter][Wallpaper][org.kde.image][General]\nImage=file:///usr/share/wallpapers/Samurai/" in lock
+    assert "usr/share/wallpapers/Samurai" in pkgbuild
+    assert "wallpaperPlugin" in layout.build_script(True)
+    assert "wallpaperPlugin" not in layout.build_script(False)
+
+
 def test_exe_files_open_with_wine():
     wine = REPO / "pkgbuilds" / "samurai-wine"
     claimed = set(re.search(r"(?m)^MimeType=(.*);$", (wine / "samurai-wine.desktop").read_text()).group(1).split(";"))

@@ -13,10 +13,11 @@ import math
 import pathlib
 import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 OUT = REPO / "pkgbuilds" / "samurai-branding"
+DESKTOP_OUT = REPO / "pkgbuilds" / "samurai-settings-kde"
 MINCHO = REPO / "site" / "fonts" / "shippori-mincho-latin-700-normal.woff2"
 PLEX = REPO / "site" / "fonts" / "ibm-plex-sans-latin-wght-normal.woff2"
 
@@ -140,6 +141,35 @@ def dialog(out: pathlib.Path) -> None:
     finish(image, out / "capslock.png")
 
 
+def backdrop(width: int, height: int) -> Image.Image:
+    """The dark ground of the login screen and wallpaper: a soft lift behind the centre."""
+    glow = Image.radial_gradient("L").resize((width, height), Image.BICUBIC)
+    lifted = Image.new("RGB", (width, height), (0x24, 0x2C, 0x3D))
+    deep = Image.new("RGB", (width, height), (0x10, 0x14, 0x1D))
+    ground = Image.composite(deep, lifted, glow)
+    # dithered: an 8-bit dark gradient bands visibly otherwise (noise is centred on 128)
+    noise = Image.effect_noise((width, height), 1.6).convert("RGB")
+    return ImageChops.add(ground, noise, offset=-128).convert("RGBA")
+
+
+def lockup(width: int, height: int, mark_size: int, title: int) -> Image.Image:
+    """Mark over the name, centred on a transparent canvas."""
+    image, draw = canvas(width, height)
+    mark(draw, (width - mark_size) / 2 * SCALE, 0, mark_size * SCALE)
+    text(draw, width / 2 * SCALE, mark_size * 1.07 * SCALE, "Samurai OS", MINCHO, title, INK)
+    return image.resize((width, height), Image.LANCZOS)
+
+
+def desktop(out: pathlib.Path) -> None:
+    """Wallpaper and login screen images (pkgbuilds/samurai-settings-kde)."""
+    wall = backdrop(3840, 2160)
+    art = lockup(1100, 700, 460, 120)
+    wall.alpha_composite(art, ((3840 - art.width) // 2, (2160 - art.height) // 2 - 40))
+    wall.convert("RGB").save(out / "wallpaper.jpg", quality=92, optimize=True)
+    backdrop(1920, 1080).convert("RGB").save(out / "background.png", optimize=True)
+    lockup(560, 320, 200, 56).save(out / "logo.png", optimize=True)
+
+
 def main() -> int:
     out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
     out.mkdir(parents=True, exist_ok=True)
@@ -147,6 +177,7 @@ def main() -> int:
     hint(out)
     throbber(out)
     dialog(out)
+    desktop(DESKTOP_OUT if out == OUT else out)
     print(f"wrote {len(list(out.glob('*.png')))} images to {out}")
     return 0
 

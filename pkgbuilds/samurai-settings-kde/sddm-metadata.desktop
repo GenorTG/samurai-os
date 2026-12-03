@@ -1,0 +1,7 @@
+[SddmGreeterTheme]
+Name=Samurai OS
+Description=Samurai OS login screen
+Type=sddm-theme
+MainScript=Main.qml
+Theme-Id=samurai
+QtVersion=6

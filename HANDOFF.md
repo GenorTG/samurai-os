@@ -55,6 +55,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - All indicators (choices, disk cards, notices, check and step badges) are vertically centred.
 - Install progress fixed against the 12-02 laptop log (stuck "0 of N", stage jumping on optional
   dependency lines). Replay-tested only.
+- Samurai SDDM theme + desktop/lock wallpaper in `samurai-settings-kde` 0.1.0-3 (needs repo publish
+  before the next ISO). Greeter test mode only; no real login, lock screen or first-login VM run.
 - Not run: VM GUI/attended tests, ISO build, GUI render of the new swap fields. More findings coming.
 
 ## Open / unverified

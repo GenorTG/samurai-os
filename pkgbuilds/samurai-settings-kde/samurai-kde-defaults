@@ -44,6 +44,10 @@ BASE_KEYS = {
     "etc/xdg/konsolerc": {
         "Desktop Entry": {"DefaultProfile": "Samurai.profile"},
     },
+    # the lock screen shows the Samurai wallpaper (the desktop's is set at first login)
+    "etc/xdg/kscreenlockerrc": {
+        "Greeter][Wallpaper][org.kde.image][General": {"Image": "file:///usr/share/wallpapers/Samurai/"},
+    },
     # Plasma's Welcome Center never opens by itself (the Samurai welcome does): its kded
     # launcher starts it when no version was seen yet, or after an upgrade with the update page on
     "etc/xdg/plasma-welcomerc": {

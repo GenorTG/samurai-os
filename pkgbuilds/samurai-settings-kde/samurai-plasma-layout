@@ -51,6 +51,16 @@ def monitors(gpus: list[str], sockets: int) -> list[dict]:
     return out
 
 
+# a new user's first login only: rebuilding the panels later keeps the chosen wallpaper
+WALLPAPER_SCRIPT = """var screens_ = desktops();
+for (var d = 0; d < screens_.length; d++) {
+    screens_[d].wallpaperPlugin = "org.kde.image";
+    screens_[d].currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+    screens_[d].writeConfig("Image", "file:///usr/share/wallpapers/Samurai/");
+}
+"""
+
+
 def layout_script(widgets: list[dict]) -> str:
     """Plasma scripting API (JavaScript) that rebuilds both panels."""
     return """var old = panels();
@@ -113,7 +123,7 @@ def sensor_list() -> str:
         return ""
 
 
-def build_script() -> str:
+def build_script(first_login: bool = False) -> str:
     widgets: list[dict] = []
     if widgets_enabled():
         try:
@@ -121,7 +131,7 @@ def build_script() -> str:
         except (OSError, subprocess.TimeoutExpired):
             lscpu = ""
         widgets = monitors(parse_gpus(sensor_list()), count_sockets(lscpu))
-    return layout_script(widgets)
+    return (WALLPAPER_SCRIPT if first_login else "") + layout_script(widgets)
 
 
 def wait_for_plasmashell(timeout: int = 120) -> bool:
@@ -148,13 +158,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="print the Plasma script instead of applying it")
     args = parser.parse_args(argv)
     if args.show:
-        print(build_script())
+        print(build_script(args.first_login))
         return 0
     if not wait_for_plasmashell():
         print("error: Plasma is not running (log into a Plasma session first)", file=sys.stderr)
         return 1
     result = run(["qdbus6", "org.kde.plasmashell", "/PlasmaShell",
-                  "org.kde.PlasmaShell.evaluateScript", build_script()], timeout=90)
+                  "org.kde.PlasmaShell.evaluateScript", build_script(args.first_login)], timeout=90)
     if result.returncode != 0 or "samurai-layout-ok" not in result.stdout:
         print(f"error: layout script failed: {result.stdout}{result.stderr}", file=sys.stderr)
         return 1

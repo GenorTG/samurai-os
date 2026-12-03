@@ -3,11 +3,12 @@
 # reduced effects, Baloo file names only, SDDM greeter, Konsole profile).
 pkgname=samurai-settings-kde
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Samurai OS KDE Plasma defaults: theme, panel layout, monitor widgets, reduced effects"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
 license=('PolyForm-Noncommercial-1.0.0')
+# the login theme needs only Qt Quick, which plasma-workspace brings
 # kscreen/lscpu/kstatsviewer/qdbus6 are used by samurai-plasma-layout
 depends=(python util-linux plasma-workspace ksystemstats plasma-systemmonitor qt6-tools konsole ttf-jetbrains-mono-nerd)
 install=samurai-settings-kde.install
@@ -18,14 +19,26 @@ source=(
     Samurai.profile
     10-samurai-kde.conf
     LICENSE
+    sddm-Main.qml
+    sddm-metadata.desktop
+    background.png
+    logo.png
+    wallpaper.jpg
+    wallpaper-metadata.json
 )
 sha256sums=(
-    '4da026e7951c435a3ff6fb7cc62bba41f505898cf2cd334e0cb7fc2dc6414d5e'
-    'cd122d504694a5d31211ae1e32c6b356c4118d976ed3bfc29b801c5ae0751c1c'
+    '71d19fceecf3c41d099e4942ce8124d642f2508d78c43c732fa93f2f7cca2a7c'
+    'd9151fb4c63684e11e83c50793f7a7ad2f6fbb545d4b2aaac3e3dfb81763c603'
     '2a8d901f4a4de23379f10f91ff618bed3feb9882bfe562898a5e9988e33ea6d9'
     '05905280d9c05b9b9a3040e7f4441913ae167afe7a74f2cdbeb4e6f28506112d'
-    '8ff3a4ce6f99477925a16825c2d3bfe0786507c52594f01a0191d51e809818ea'
+    '6b4fe2dfe0d1e56276960aa5182cc94a2d82a413214939b9f73fb0cca6321602'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
+    '3bf6c2d2d992c7d0346f87a78be44659b5de81a58ba9e8b272c1976f7898f382'
+    '6339f40443f42acec18f48ebfafbd89ef265b43787a85bd38683d58510fa8c55'
+    '56085b98f3c8e62f452a0670ae72b60195c72db3d04c1222cf455eeceb869476'
+    'fe6e78da599354e29248cfab21f1a2e5e7cc02ef07d522ebac35645181986908'
+    '07a45e9355ebd9a75e3b4f97294e91752957943fa7afcbfe9d4d0994bf826e7b'
+    'cf427fafb20ee3d71239c8d469c5b5e99cb23c3b0a9bc0eae121a15ae37c8623'
 )
 
 package() {
@@ -37,4 +50,11 @@ package() {
         "$pkgdir/etc/skel/.config/autostart/samurai-plasma-layout.desktop"
     install -Dm644 Samurai.profile "$pkgdir/usr/share/konsole/Samurai.profile"
     install -Dm644 10-samurai-kde.conf "$pkgdir/usr/lib/sddm/sddm.conf.d/10-samurai-kde.conf"
+    local theme="$pkgdir/usr/share/sddm/themes/samurai"
+    install -Dm644 sddm-Main.qml "$theme/Main.qml"
+    install -Dm644 sddm-metadata.desktop "$theme/metadata.desktop"
+    install -m644 -t "$theme" background.png logo.png
+    local wall="$pkgdir/usr/share/wallpapers/Samurai"
+    install -Dm644 wallpaper-metadata.json "$wall/metadata.json"
+    install -Dm644 wallpaper.jpg "$wall/contents/images/3840x2160.jpg"
 }
