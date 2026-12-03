@@ -4,9 +4,6 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
-## Notes from the merged branches
-- `docs/releases/2026-12-02-integration-notes.md` (per branch; open: apps run as a second `pacman -Su`).
-
 ## Release v0.0.1.169 (2026-12-03): published
 - GitHub release is Latest; 7 assets match local sizes. Test pre-release `v0.0.1.159-test1` deleted.
 - Tag is on a commit after the ISO source `7e5f2af` (release records, mirror, build-script changes).
@@ -41,15 +38,16 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Secure Boot (ADR-0010, `docs/security/secure-boot.md`) and optional gpu-unlock (ADR-0008, off by
   default). Tested / not tested: `docs/releases/2026-11-29-verified.md`.
 
-## Laptop test 2026-12-03 (v0.0.1.169): fixes on `main`, in no ISO yet
+## Laptop test 2026-12-03 (v0.0.1.169): installed and in use. Fixes on `main`, installer ones in no ISO
+- Rule (Genor): errors found on the installed system are fixed AND shipped as package updates.
 - Choice indicator centred; advanced swap (zram on/off, size, compression, swappiness; graphical and
   profile only, not the terminal wizard); both installers preselect Genor's 12-02 picks (pl, Warsaw,
   2 browsers, py 3.11-3.13, 3 AI CLIs, apps). Offline closure adds ungoogled-chromium, opencode, codex.
 - All indicators (choices, disk cards, notices, check and step badges) are vertically centred.
 - Install progress fixed against the 12-02 laptop log (stuck "0 of N", stage jumping on optional
   dependency lines). Replay-tested only.
-- Samurai SDDM theme + desktop/lock wallpaper in `samurai-settings-kde` 0.1.0-3 (needs repo publish
-  before the next ISO). Greeter test mode only; no real login, lock screen or first-login VM run.
+- Samurai SDDM theme + desktop/lock wallpaper in `samurai-settings-kde` 0.1.0-3 (published to testing +
+  stable 2026-12-03 with `samurai-tools` 0.4.0-23, GUI 0.1.0-6, chwd 1.25.0-5, whatsie 6.2.0-2). Greeter test mode only; no real login, lock screen or first-login VM run.
 - Not run: VM GUI/attended tests, ISO build, GUI render of the new swap fields. More findings coming.
 
 ## Open / unverified
