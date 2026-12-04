@@ -5,6 +5,7 @@
 #   actions.sh kcm <name>
 #   actions.sh update | toolbox | files | terminal
 #   actions.sh volume up|down|mute
+#   actions.sh pane <type> | arrange        ask the desktop to change its widgets
 #
 # Every branch is best-effort: fall back to the next tool, and never leave a
 # half-started process in the foreground.
@@ -39,6 +40,15 @@ reboot)
     ;;
 shutdown)
     dbus_call org.kde.Shutdown /Shutdown org.kde.Shutdown.shutdown || systemctl poweroff
+    ;;
+pane)
+    # Ask the desktop face to add a widget. The strip is a panel applet, so it talks to
+    # the containment through a request file rather than a second pane model.
+    [ -n "${2:-}" ] || exit 2
+    printf '{"action":"add","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
+    ;;
+arrange)
+    printf '{"action":"arrange","at":%s}\n' "$(date +%s%N)" > /tmp/samurai-desktop-request.json
     ;;
 kcm)
     [ -n "${2:-}" ] || exit 2

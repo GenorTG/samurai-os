@@ -74,6 +74,9 @@ fn executors_get_args_and_exit_code_passes_through() {
     let o = run(&d, &["adopt", "--preview"]);
     assert_eq!(out(&o), "adopt:--preview\n");
     assert_eq!(o.status.code(), Some(4));
+    stub(&d, "desktop", 0);
+    let o = run(&d, &["desktop", "status"]);
+    assert_eq!(out(&o), "desktop:status\n");
 }
 
 #[test]

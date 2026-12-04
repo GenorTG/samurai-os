@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Samurai OS contributors"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Samurai OS status strip: launcher, machine metrics, sound, battery, clock, session",
+        "Icon": "start-here-samurai",
+        "Id": "org.samurai.strip",
+        "License": "PolyForm-Noncommercial-1.0.0",
+        "Name": "Samurai Status Strip",
+        "Version": "0.1.0",
+        "Website": "https://github.com/GenorTG/samurai-os"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-RequiredExtensions": ["org.kde.plasma.panel"]
+}

@@ -38,7 +38,7 @@ Rectangle {
     radius: 10
     color: "#161821"
     border.width: 1
-    border.color: root.expanded ? "#d9453c" : (root.active ? "#333850" : "#222634")
+    border.color: root.expanded ? "#d9453c" : (root.active ? "#3d4560" : "#2f3446")
 
     Behavior on border.color { ColorAnimation { duration: 120 } }
 

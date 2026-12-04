@@ -1,0 +1,275 @@
+#!/usr/bin/env bash
+# samurai desktop: make the Samurai desktop *be* the desktop, and put the stock one back.
+#
+# The Samurai desktop is a Plasma containment (org.samurai.desktop), so "enabling" it is a
+# two-line change to the desktop's own configuration: point the desktop containment at the
+# plugin, and take the panel out of the way because the status strip carries what it had.
+# Both steps are backed up first, so `disable` is always a restore and never a rebuild.
+#
+#   samurai desktop status            what this machine shows
+#   samurai desktop enable            use the Samurai desktop
+#   samurai desktop disable           restore the stock Plasma desktop
+#   samurai desktop layout            print the current pane layout
+#
+# Exit codes: 0 done, 1 failed, 2 usage.
+set -uo pipefail
+
+PLUGIN="org.samurai.desktop"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc"
+STATE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/samurai"
+BACKUP_DIR="$STATE_DIR/desktop-backups"
+STATUS_JSON="$HOME/.cache/samurai-desktop/status.json"
+STOCK_PLUGINS="org.kde.plasma.folder org.kde.desktopcontainment"
+
+usage() {
+    cat <<'EOF'
+usage: samurai desktop <command>
+
+commands
+  status    is the Samurai desktop active, and is the shell healthy
+  enable    make the Samurai desktop the desktop (backs up the current setup)
+  disable   restore the desktop configuration saved before enabling
+  layout    print the pane layout of the Samurai desktop
+
+The Samurai desktop is a Plasma containment: enabling it points the desktop at
+org.samurai.desktop and removes the panel, whose contents the status strip carries.
+`disable` restores the configuration file saved by `enable`, so the panel and the
+desktop icons come back exactly as they were.
+EOF
+}
+
+die() { printf 'samurai desktop: %s\n' "$*" >&2; exit 1; }
+
+need_python() {
+    command -v python3 >/dev/null 2>&1 || die "python3 is needed to edit the Plasma configuration"
+}
+
+restart_shell() {
+    # Prefer the systemd unit when the session runs plasmashell that way; otherwise
+    # replace the running process. Either path keeps the session's environment, which is
+    # what makes the restarted shell inherit QML_XHR_ALLOW_FILE_READ.
+    if systemctl --user list-unit-files plasma-plasmashell.service >/dev/null 2>&1; then
+        systemctl --user restart plasma-plasmashell.service && return 0
+    fi
+    if command -v kquitapp6 >/dev/null 2>&1; then
+        kquitapp6 plasmashell >/dev/null 2>&1
+    fi
+    pkill -x plasmashell >/dev/null 2>&1
+    sleep 1
+    QML_XHR_ALLOW_FILE_READ=1 setsid plasmashell --no-respawn >/dev/null 2>&1 &
+
+    # Wait for the shell to come back rather than reporting success into a blank screen.
+    local waited=0
+    while [ "$waited" -lt 15 ]; do
+        pgrep -x plasmashell >/dev/null 2>&1 && break
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+is_enabled() {
+    [ -r "$CONF" ] && grep -qx "plugin=$PLUGIN" "$CONF"
+}
+
+# Rewrite the containment table: `set` points the desktop at our plugin and drops panels,
+# `restore` reads a backup back over the live file.
+edit_config() {
+    need_python
+    python3 - "$@" <<'PY'
+import re
+import sys
+
+mode, conf, plugin, stock = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split()
+
+text = open(conf, encoding="utf-8").read()
+lines = text.splitlines()
+
+blocks, current = [], None
+for line in lines:
+    m = re.match(r"^\[(.+)\]\s*$", line)
+    if m:
+        current = (m.group(1), [line])
+        blocks.append(current)
+    elif current is None:
+        blocks.append((None, [line]))
+    else:
+        current[1].append(line)
+
+def cid(section):
+    if section is None:
+        return None
+    parts = re.findall(r"\[([^\]]*)\]", "[" + section + "]")
+    return parts[1] if len(parts) >= 2 and parts[0] == "Containments" else None
+
+def value(body, key):
+    for line in body:
+        if line.strip().startswith(key + "="):
+            return line.split("=", 1)[1].strip()
+    return None
+
+out = []
+changed = False
+for section, body in blocks:
+    if cid(section) is None:
+        out.extend(body)
+        continue
+    plugin_name = value(body, "plugin")
+    if plugin_name == "org.kde.panel":
+        # The status strip carries the panel's contents; the panel itself goes away.
+        changed = True
+        continue
+    if plugin_name in stock:
+        body = [("plugin=" + plugin) if line.strip().startswith("plugin=") else line for line in body]
+        changed = True
+    out.extend(body)
+
+open(conf, "w", encoding="utf-8").write("\n".join(out).rstrip("\n") + "\n")
+print("changed" if changed else "unchanged")
+PY
+}
+
+cmd_status() {
+    local shell_pid layout
+    if is_enabled; then
+        printf 'desktop     Samurai (%s)\n' "$PLUGIN"
+    else
+        printf 'desktop     stock Plasma\n'
+    fi
+
+    if pgrep -x plasmashell >/dev/null 2>&1; then
+        printf 'shell       plasmashell running (pid %s)\n' "$(pgrep -x plasmashell | head -1)"
+    else
+        printf 'shell       plasmashell is not running\n'
+    fi
+
+    if [ -r "$STATUS_JSON" ]; then
+        layout=$(python3 - "$STATUS_JSON" <<'PY'
+import json, sys, time
+try:
+    state = json.load(open(sys.argv[1]))
+except Exception:
+    raise SystemExit(0)
+age = ""
+try:
+    import datetime
+    when = datetime.datetime.fromisoformat(state["at"].replace("Z", "+00:00"))
+    age = " %ds ago" % max(0, int((datetime.datetime.now(datetime.timezone.utc) - when).total_seconds()))
+except Exception:
+    pass
+print("%dx%d  %d panes (%s)  cpu %s%%  mem %s%%%s" % (
+    state.get("width", 0), state.get("height", 0), state.get("panes", 0),
+    ", ".join(state.get("paneTypes", [])), state.get("cpu", 0), state.get("memPct", 0), age))
+PY
+)
+        printf 'surface     %s\n' "${layout:-no snapshot}"
+    else
+        printf 'surface     no snapshot yet (the desktop writes one every 2 s)\n'
+    fi
+    return 0
+}
+
+evaluate() {
+    # Quote the script as a single argument; PlasmaShell parses it as JavaScript.
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$1" 2>/dev/null
+}
+
+create_panels() {
+    evaluate "$(cat <<'JS'
+var existing = panels();
+for (var i = existing.length - 1; i >= 0; i--) {
+    existing[i].remove();
+}
+var top = new Panel("org.kde.panel");
+top.location = "top";
+top.height = 46;
+top.hiding = "none";
+top.addWidget("org.samurai.strip");
+
+var bottom = new Panel("org.kde.panel");
+bottom.location = "bottom";
+bottom.height = 46;
+bottom.hiding = "none";
+bottom.addWidget("org.samurai.taskbar");
+JS
+)"
+}
+
+cmd_enable() {
+    [ -r "$CONF" ] || die "no Plasma desktop configuration at $CONF (is Plasma installed?)"
+    local pkg_dir="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids/$PLUGIN"
+    if [ ! -d "/usr/share/plasma/plasmoids/$PLUGIN" ] && [ ! -d "$pkg_dir" ]; then
+        die "the $PLUGIN package is not installed (pacman -S samurai-desktop-kde)"
+    fi
+
+    if is_enabled; then
+        # Already the desktop: make sure the bars exist, but do not touch the layout.
+        printf 'already the Samurai desktop\n'
+        create_panels
+        printf 'bars        status strip on top, taskbar at the bottom\n'
+        return 0
+    fi
+
+    mkdir -p "$BACKUP_DIR"
+    local backup="$BACKUP_DIR/appletsrc.$(date +%Y%m%d-%H%M%S)"
+    cp "$CONF" "$backup" || die "could not back up $CONF"
+    printf 'backup      %s\n' "$backup"
+
+    edit_config set "$CONF" "$PLUGIN" "$STOCK_PLUGINS"
+    printf 'desktop     Samurai (%s)\n' "$PLUGIN"
+    restart_shell
+    printf 'shell       restarted\n'
+
+    # Panels are runtime objects: they are created after the shell is up, and Plasma
+    # writes them into the same configuration file.
+    local waited=0
+    while [ "$waited" -lt 10 ]; do
+        if evaluate "print(1)" >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    create_panels
+    printf 'bars        status strip on top, taskbar at the bottom\n'
+}
+
+cmd_disable() {
+    local backup
+    backup=$(ls -1t "$BACKUP_DIR"/appletsrc.* 2>/dev/null | head -1)
+    if [ -z "$backup" ]; then
+        if ! is_enabled; then
+            printf 'the stock desktop is already active\n'
+            return 0
+        fi
+        printf 'no backup found; falling back to the stock containment\n'
+        edit_config set "$CONF" "org.kde.plasma.folder" "org.samurai.desktop"
+    else
+        cp "$backup" "$CONF" || die "could not restore $backup"
+        printf 'restored    %s\n' "$backup"
+    fi
+    restart_shell
+    printf 'shell       restarted\n'
+}
+
+cmd_layout() {
+    if [ -r "$STATUS_JSON" ]; then
+        python3 - "$STATUS_JSON" <<'PY'
+import json, sys
+state = json.load(open(sys.argv[1]))
+for kind in state.get("paneTypes", []):
+    print(kind)
+PY
+    else
+        printf 'the Samurai desktop is not running\n' >&2
+        return 1
+    fi
+}
+
+case "${1:-help}" in
+status)  cmd_status ;;
+enable)  cmd_enable ;;
+disable) cmd_disable ;;
+layout)  cmd_layout ;;
+help | --help | -h) usage ;;
+*) usage >&2; exit 2 ;;
+esac

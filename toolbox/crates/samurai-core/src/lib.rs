@@ -40,6 +40,7 @@ commands
   boot        boot entries, menu timeout, kernel parameters (samurai boot --help)
   kernel      list, install, remove, choose the default (samurai kernel --help)
   hw          hardware and driver profiles: detect, list, apply (samurai hw --help)
+  desktop     make the Samurai desktop the desktop, or put Plasma back: status/enable/disable
   security    security state of this machine: samurai security status
   firewall    zones, ports and one-step presets (samurai firewall --help)
   welcome     first steps on a new system
@@ -126,6 +127,10 @@ pub fn parse(cmd: &str) -> Action {
         "boot" => Action::Boot,
         "kernel" => Action::Kernel,
         "hw" => Action::Hw,
+        "desktop" => Action::Exec {
+            tool: "desktop",
+            prefix: &[],
+        },
         "security" => Action::Security,
         "firewall" => Action::Firewall,
         "welcome" => Action::Welcome,

@@ -36,6 +36,24 @@ package() {
           "$pkgdir/usr/share/plasma/plasmoids/org.samurai.desktop"
     find "$pkgdir/usr/share/plasma/plasmoids/org.samurai.desktop" -name '*.sh' -exec chmod 755 {} +
 
+    # The two panel applets are ours, not Plasma's: the status strip and the taskbar.
+    # StatusStrip.qml and the shell helpers are shared with the containment, so they are
+    # copied into the strip package instead of being maintained twice.
+    install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip"
+    cp -r "$startdir/../../dashboard/plasmoids/org.samurai.strip/." \
+          "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/"
+    install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code"
+    install -m644 "$startdir/../../dashboard/plasmoid/contents/ui/StatusStrip.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/StatusStrip.qml"
+    install -m755 "$startdir/../../dashboard/plasmoid/contents/code/status.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/status.sh"
+    install -m755 "$startdir/../../dashboard/plasmoid/contents/code/actions.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/actions.sh"
+
+    install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar"
+    cp -r "$startdir/../../dashboard/plasmoids/org.samurai.taskbar/." \
+          "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/"
+
     # Qt 6 refuses XMLHttpRequest against file:// without this; the desktop reads its
     # terminal screen and status snapshot that way.
     install -Dm644 "$startdir/../../dashboard/environment/50-samurai-desktop.conf" \

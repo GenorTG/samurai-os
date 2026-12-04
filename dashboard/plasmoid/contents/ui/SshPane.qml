@@ -216,7 +216,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.status !== ""
         text: root.status
-        color: "#7c839b"
+        color: "#9aa2ba"
         font.pixelSize: 9
         elide: Text.ElideRight
         Timer {
@@ -324,7 +324,7 @@ ColumnLayout {
                               + row.modelData.host
                               + (row.modelData.port && String(row.modelData.port) !== "22"
                                  ? ":" + row.modelData.port : "")
-                        color: "#7c839b"
+                        color: "#9aa2ba"
                         font.pixelSize: 9
                         font.family: "monospace"
                         elide: Text.ElideRight
@@ -358,7 +358,7 @@ ColumnLayout {
             text: root.filter === ""
                   ? "No connections yet — press + or import ~/.ssh/config"
                   : "Nothing matches “" + root.filter + "”"
-            color: "#6f778f"
+            color: "#8d95ad"
             font.pixelSize: 11
             width: parent.width - 20
             horizontalAlignment: Text.AlignHCenter

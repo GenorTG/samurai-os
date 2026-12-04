@@ -21,8 +21,11 @@ ColumnLayout {
             ? "journalctl -n 120 --no-pager -o short-iso 2>/dev/null | tail -120"
             : "journalctl -p warning -n 60 --no-pager -o short-iso 2>/dev/null | tail -60")]
         onNewData: (source, data) => {
-            const out = (data["stdout"] || "").trim()
-            root.text = out === "" ? (root.showAll ? "the journal is empty" : "no warnings") : out
+            // Plasmoid deprecation chatter and the lock screen's own debug lines are noise
+            // on a desktop pane: they repeat every few seconds and hide real warnings.
+            const noise = /Qt\.btoa\(|PlasmaQuick::Dialog|QML Connections: Detected function|PamAuthenticators|kscreenlocker|kde-fingerprint|ksplash|KSplash|QProcess: Destroyed|kdeconnect|wl-clipboard|org\.kde\.Klipper/
+            const lines = (data["stdout"] || "").split("\n").filter((line) => line.trim() !== "" && !noise.test(line))
+            root.text = lines.length === 0 ? (root.showAll ? "the journal is empty" : "no warnings") : lines.join("\n")
         }
     }
 

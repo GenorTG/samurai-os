@@ -29,7 +29,7 @@ ColumnLayout {
     Controls.Label {
         text: Qt.formatTime(root.now, "HH:mm")
         color: "#e9eaf0"
-        font.pixelSize: 40
+        font.pixelSize: 34
         font.bold: true
         Layout.alignment: Qt.AlignHCenter
     }
@@ -46,10 +46,11 @@ ColumnLayout {
         Layout.alignment: Qt.AlignHCenter
     }
 
-    Item { Layout.preferredHeight: 2 }
+    Item { Layout.preferredHeight: 1 }
 
     Grid {
         Layout.alignment: Qt.AlignHCenter
+        Layout.fillHeight: true
         columns: 7
         columnSpacing: 0
         rowSpacing: 0
@@ -61,8 +62,8 @@ ColumnLayout {
                 text: modelData
                 color: "#6f778f"
                 font.pixelSize: 9
-                width: 24
-                height: 18
+                width: 22
+                height: 16
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
@@ -74,8 +75,8 @@ ColumnLayout {
                 required property int index
                 readonly property int dayNumber: index - root.leading + 1
                 readonly property bool isToday: dayNumber === root.now.getDate()
-                width: 24
-                height: 20
+                width: 22
+                height: 18
                 radius: 5
                 color: isToday ? "#d9453c" : "transparent"
                 Controls.Label {

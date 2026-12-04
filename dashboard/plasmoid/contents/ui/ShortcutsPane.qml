@@ -11,9 +11,9 @@ ColumnLayout {
     spacing: Kirigami.Units.smallSpacing
 
     property var apps: [
-        { name: "Konsole",  desktop: "org.kde.konsole.desktop",   icon: "utilities-terminal" },
+        { name: "Konsole",  desktop: "org.kde.konsole.desktop",   icon: "konsole" },
         { name: "Dolphin",  desktop: "org.kde.dolphin.desktop",   icon: "system-file-manager" },
-        { name: "Kate",     desktop: "org.kde.kate.desktop",      icon: "accessories-text-editor" },
+        { name: "Kate",     desktop: "org.kde.kate.desktop",      icon: "kate" },
         { name: "Firefox",  desktop: "firefox.desktop",           icon: "firefox" },
         { name: "Toolbox",  desktop: "samurai-toolbox.desktop",   icon: "applications-system" },
         { name: "Settings", desktop: "systemsettings.desktop",    icon: "preferences-system" }
@@ -42,11 +42,11 @@ ColumnLayout {
                 id: tile
                 required property var modelData
                 Layout.fillWidth: true
-                Layout.preferredHeight: 46
+                Layout.preferredHeight: 44
                 text: tile.modelData.name
                 icon.name: tile.modelData.icon
-                icon.width: 22
-                icon.height: 22
+                icon.width: 20
+                icon.height: 20
                 font.pixelSize: 11
                 onClicked: root.launch(tile.modelData.desktop)
                 background: Rectangle {

@@ -106,7 +106,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     visible: cover.status !== Image.Ready
                     text: "\u266A"
-                    color: "#3d4358"
+                    color: "#5b6279"
                     font.pixelSize: 34
                 }
             }
@@ -135,7 +135,7 @@ ColumnLayout {
                 Controls.Label {
                     Layout.fillWidth: true
                     text: root.album
-                    color: "#7c839b"
+                    color: "#9aa2ba"
                     font.pixelSize: 10
                     elide: Text.ElideRight
                     visible: text !== ""
@@ -174,7 +174,7 @@ ColumnLayout {
                     Item { Layout.fillWidth: true }
                     Controls.Label {
                         text: root.player
-                        color: "#5c637a"
+                        color: "#7d859c"
                         font.pixelSize: 9
                         elide: Text.ElideRight
                     }
@@ -195,7 +195,7 @@ ColumnLayout {
             Controls.Label {
                 Layout.alignment: Qt.AlignHCenter
                 text: "No media playing"
-                color: "#7c839b"
+                color: "#9aa2ba"
                 font.pixelSize: 11
             }
         }

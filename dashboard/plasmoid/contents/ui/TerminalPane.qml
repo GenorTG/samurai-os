@@ -75,7 +75,7 @@ ColumnLayout {
                     Controls.Label {
                         visible: tab.current && root.sessions.length > 1
                         text: "\u2715"
-                        color: tabMouse.containsMouse ? "#e9eaf0" : "#6f778f"
+                        color: tabMouse.containsMouse ? "#e9eaf0" : "#8d95ad"
                         font.pixelSize: 10
                         MouseArea {
                             anchors.fill: parent
@@ -132,7 +132,7 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: root.sessions.length === 0
             text: "No terminal session — press + for a local console"
-            color: "#6f778f"
+            color: "#8d95ad"
             font.pixelSize: 11
         }
     }

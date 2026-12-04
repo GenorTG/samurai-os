@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Samurai OS contributors"
+            }
+        ],
+        "Category": "Windows and Tasks",
+        "Description": "Samurai OS taskbar: the open windows, in the desktop's own style",
+        "Icon": "start-here-samurai",
+        "Id": "org.samurai.taskbar",
+        "License": "PolyForm-Noncommercial-1.0.0",
+        "Name": "Samurai Taskbar",
+        "Version": "0.1.0",
+        "Website": "https://github.com/GenorTG/samurai-os"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-RequiredExtensions": ["org.kde.plasma.panel"]
+}

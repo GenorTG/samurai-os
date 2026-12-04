@@ -39,23 +39,6 @@ Item {
     property var sessions: []
     property string activeSessionId: ""
 
-    // status strip data, filled by the sampler below
-    property string hostName: "samurai"
-    property int cpu: 0
-    property int memPct: 0
-    property int memUsed: 0
-    property int memTotal: 0
-    property int cpuTemp: -1
-    property string gpuName: ""
-    property int gpuUtil: -1
-    property int gpuTemp: -1
-    property real netRate: 0          // bytes/s across all interfaces
-    property int vol: -1
-    property bool muted: false
-    property int battery: -1
-    property string batteryState: ""
-    property bool nowClock: false     // unused; kept so bindings stay obvious
-
     readonly property string store: ".config/samurai/dashboard.json"
 
     // State files go through code/state.sh: the JSON travels as one argument, so there
@@ -81,6 +64,46 @@ Item {
         onNewData: (source, data) => { root.engineTicks++ }
     }
 
+    // ---------------------------------------------------------------- mailbox
+    // The strip and the taskbar are separate applets in separate panels. They cannot
+    // reach this object directly, so they drop a request file and the desktop picks it
+    // up. One small file beats a second pane model living in the panel.
+    property string lastRequest: ""
+    readonly property string requestFile: "/tmp/samurai-desktop-request.json"
+
+    function pollRequests() {
+        const xhr = new XMLHttpRequest()
+        try {
+            xhr.open("GET", "file://" + root.requestFile, false)
+            xhr.send()
+        } catch (e) {
+            return
+        }
+        const body = (xhr.responseText || "").trim()
+        if (body === "" || body === root.lastRequest)
+            return
+        root.lastRequest = body
+        let request = null
+        try {
+            request = JSON.parse(body)
+        } catch (e) {
+            return
+        }
+        if (request.action === "add" && request.pane) {
+            root.addPane(request.pane)
+            root.editMode = true
+        } else if (request.action === "arrange") {
+            root.editMode = !root.editMode
+        }
+    }
+
+    Timer {
+        interval: 700
+        running: true
+        repeat: true
+        onTriggered: root.pollRequests()
+    }
+
     function heartbeat() {
         const state = {
             at: new Date().toISOString(),
@@ -92,10 +115,7 @@ Item {
             sessions: root.sessions.length,
             activeSession: root.activeSessionId,
             engineTicks: root.engineTicks,
-            cpu: root.cpu,
-            memPct: root.memPct,
-            gpu: root.gpuName,
-            net: Math.round(root.netRate)
+            editMode: root.editMode
         }
         root.writeState("~/.cache/samurai-desktop/status.json", state)
     }
@@ -231,88 +251,6 @@ Item {
         ]
     }
 
-    // ------------------------------------------------------------------ sampler
-    readonly property string helperPath: Qt.resolvedUrl("../code/status.sh").toString().replace(/^file:\/\//, "")
-
-    P5Support.DataSource {
-        id: sampler
-        engine: "executable"
-        interval: 2000
-        connectedSources: ["sh " + JSON.stringify(root.helperPath)]
-        onNewData: (source, data) => {
-            const out = data["stdout"] || ""
-            if (out === "")
-                return
-            const lines = out.split("\n")
-            let netRx = root.lastRx
-            let netTx = root.lastTx
-            let gotNet = false
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i].trim()
-                if (line === "")
-                    continue
-                const sp = line.indexOf(" ")
-                const key = sp < 0 ? line : line.slice(0, sp)
-                const val = sp < 0 ? "" : line.slice(sp + 1).trim()
-                const parts = val.split(/\s+/)
-                switch (key) {
-                case "cpu":      root.cpu = parseInt(parts[0]) || 0; break
-                case "mem":      root.memUsed = parseInt(parts[0]) || 0;
-                                 root.memTotal = parseInt(parts[1]) || 0; break
-                case "mem_pct":  root.memPct = parseInt(parts[0]) || 0; break
-                case "cpu_temp": root.cpuTemp = parseInt(parts[0]) || -1; break
-                case "gpu": {
-                    const bits = val.split("|")
-                    if (bits.length >= 3) {
-                        root.gpuUtil = parseInt(bits[0]) || 0
-                        root.gpuTemp = parseInt(bits[1]) || -1
-                        root.gpuName = bits[2].trim()
-                                          .replace(/^NVIDIA\s+(GeForce\s+)?/, "")
-                                          .replace(/^AMD\s+/, "")
-                    }
-                    break
-                }
-                case "net":      netRx = parseFloat(parts[0]) || 0
-                                 netTx = parseFloat(parts[1]) || 0
-                                 gotNet = true
-                                 break
-                case "vol":
-                    if (parts[0] === "na" || parts[0] === "") {
-                        root.vol = -1
-                    } else if (parts[0] === "muted") {
-                        root.muted = true
-                        root.vol = parseInt(parts[1]) || 0
-                    } else {
-                        root.muted = false
-                        root.vol = parseInt(parts[0]) || 0
-                    }
-                    break
-                case "battery":
-                    if (parts[0] === "na" || parts[0] === "") {
-                        root.battery = -1
-                    } else {
-                        root.battery = parseInt(parts[0]) || -1
-                        root.batteryState = parts[1] || ""
-                    }
-                    break
-                }
-            }
-            if (gotNet) {
-                if (root.lastRx >= 0 && netRx >= root.lastRx) {
-                    const dt = Math.max(1, (Date.now() - root.lastNetAt) / 1000)
-                    root.netRate = ((netRx - root.lastRx) + (netTx - root.lastTx)) / dt
-                }
-                root.lastRx = netRx
-                root.lastTx = netTx
-                root.lastNetAt = Date.now()
-            }
-        }
-    }
-
-    property real lastRx: -1
-    property real lastTx: -1
-    property real lastNetAt: 0
-
     P5Support.DataSource {
         id: io
         engine: "executable"
@@ -326,7 +264,6 @@ Item {
         root.panes = root.defaultPanes()
         root.sessions = [{ id: "local", label: "Local", command: "fish", kind: "local" }]
         root.activeSessionId = "local"
-        root.hostName = Qt.application.name === "" ? "samurai" : "samurai"
         io.connectSource("sh -c 'cat ~/" + root.store + " 2>/dev/null || true'")
     }
 
@@ -352,39 +289,9 @@ Item {
         }
     }
 
-    ColumnLayout {
+    Item {
         anchors.fill: parent
-        anchors.margins: 0
-        spacing: 0
-
-        StatusStrip {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 52
-            hostName: root.hostName
-            cpu: root.cpu
-            memPct: root.memPct
-            memUsed: root.memUsed
-            memTotal: root.memTotal
-            cpuTemp: root.cpuTemp
-            gpuName: root.gpuName
-            gpuUtil: root.gpuUtil
-            gpuTemp: root.gpuTemp
-            netRate: root.netRate
-            vol: root.vol
-            muted: root.muted
-            battery: root.battery
-            batteryState: root.batteryState
-            editMode: root.editMode
-            onEditToggled: root.editMode = !root.editMode
-            onAddRequested: (type) => root.addPane(type)
-            onDisableRequested: root.disableRequested()
-            onClockRequested: root.focusClock()
-        }
-
-        Item {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
+        clip: true
 
             // ---- the grid
             Grid {
@@ -458,7 +365,6 @@ Item {
                 }
             }
         }
-    }
 
     // ------------------------------------------------------------------- menus
     Controls.Menu {

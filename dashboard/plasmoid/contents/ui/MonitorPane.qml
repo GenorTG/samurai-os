@@ -140,7 +140,7 @@ ColumnLayout {
     Controls.Label {
         visible: root.uptime !== ""
         text: "up " + root.uptime
-        color: "#6f778f"
+        color: "#8d95ad"
         font.pixelSize: 10
     }
 }

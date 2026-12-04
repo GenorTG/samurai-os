@@ -35,15 +35,90 @@ Rectangle {
     property string batteryState: ""
     property bool editMode: false
 
+    readonly property string helperPath: Qt.resolvedUrl("../code/status.sh").toString().replace(/^file:\/\//, "")
+
+    P5Support.DataSource {
+        id: sampler
+        engine: "executable"
+        interval: 2000
+        connectedSources: ["sh " + JSON.stringify(root.helperPath)]
+        onNewData: (source, data) => root.absorb(data["stdout"] || "")
+    }
+
+    property real lastRx: -1
+    property real lastTx: -1
+    property real lastNetAt: 0
+
+    function absorb(out) {
+        if (out === "")
+            return
+        const lines = out.split("\n")
+        let rx = root.lastRx
+        let tx = root.lastTx
+        let gotNet = false
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim()
+            if (line === "")
+                continue
+            const sp = line.indexOf(" ")
+            const key = sp < 0 ? line : line.slice(0, sp)
+            const val = sp < 0 ? "" : line.slice(sp + 1).trim()
+            const parts = val.split(/\s+/)
+            switch (key) {
+            case "cpu":      root.cpu = parseInt(parts[0]) || 0; break
+            case "mem":      root.memUsed = parseInt(parts[0]) || 0
+                             root.memTotal = parseInt(parts[1]) || 0; break
+            case "mem_pct":  root.memPct = parseInt(parts[0]) || 0; break
+            case "cpu_temp": root.cpuTemp = parseInt(parts[0]) || -1; break
+            case "gpu": {
+                const bits = val.split("|")
+                if (bits.length >= 3) {
+                    root.gpuUtil = parseInt(bits[0]) || 0
+                    root.gpuTemp = parseInt(bits[1]) || -1
+                    root.gpuName = bits[2].trim().replace(/^NVIDIA\s+(GeForce\s+)?/, "").replace(/^AMD\s+/, "")
+                }
+                break
+            }
+            case "net":      rx = parseFloat(parts[0]) || 0; tx = parseFloat(parts[1]) || 0; gotNet = true; break
+            case "vol":
+                if (parts[0] === "na" || parts[0] === "") {
+                    root.vol = -1
+                } else if (parts[0] === "muted") {
+                    root.muted = true; root.vol = parseInt(parts[1]) || 0
+                } else {
+                    root.muted = false; root.vol = parseInt(parts[0]) || 0
+                }
+                break
+            case "battery":
+                if (parts[0] === "na" || parts[0] === "") {
+                    root.battery = -1
+                } else {
+                    root.battery = parseInt(parts[0]) || -1
+                    root.batteryState = parts[1] || ""
+                }
+                break
+            }
+        }
+        if (gotNet) {
+            if (root.lastRx >= 0 && rx >= root.lastRx) {
+                const dt = Math.max(1, (Date.now() - root.lastNetAt) / 1000)
+                root.netRate = ((rx - root.lastRx) + (tx - root.lastTx)) / dt
+            }
+            root.lastRx = rx
+            root.lastTx = tx
+            root.lastNetAt = Date.now()
+        }
+    }
+
     signal editToggled()
     signal addRequested(string paneType)
     signal disableRequested()
     signal clockRequested()
 
     readonly property color cSurfaceHi: "#1d2030"
-    readonly property color cLine: "#2a2e3d"
+    readonly property color cLine: "#343a4d"
     readonly property color cText: "#e9eaf0"
-    readonly property color cDim: "#98a0b8"
+    readonly property color cDim: "#b3bacd"
     readonly property color cAccent: "#d9453c"
     readonly property color cAccentWarm: "#f0b429"
 
@@ -86,7 +161,7 @@ Rectangle {
         property bool warn: false
 
         implicitWidth: chipRow.implicitWidth + Kirigami.Units.largeSpacing * 2
-        implicitHeight: 34
+        implicitHeight: 32
         radius: 8
         color: chip.warn ? Qt.rgba(0.85, 0.27, 0.24, 0.18) : Qt.rgba(1, 1, 1, 0.045)
         border.width: 1
@@ -117,8 +192,8 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: Kirigami.Units.largeSpacing
         anchors.verticalCenter: parent.verticalCenter
-        width: 150
-        height: 38
+        width: 168
+        height: 34
         radius: 9
         color: brandMouse.containsMouse ? root.cSurfaceHi : "transparent"
         border.width: 1
@@ -152,18 +227,20 @@ Rectangle {
                 }
             }
             ColumnLayout {
-                spacing: -3
+                spacing: 1
                 Controls.Label {
                     text: "SAMURAI"
                     color: root.cText
                     font.pixelSize: 12
                     font.bold: true
-                    font.letterSpacing: 2.2
+                    font.letterSpacing: 1.5
                 }
                 Controls.Label {
                     text: root.hostName
-                    color: root.cDim
+                    color: "#b3bacd"
                     font.pixelSize: 9
+                    elide: Text.ElideRight
+                    Layout.maximumWidth: 84
                 }
             }
         }
@@ -224,7 +301,7 @@ Rectangle {
         // sound: click mutes, wheel adjusts, right click opens the mixer
         Rectangle {
             implicitWidth: soundRow.implicitWidth + Kirigami.Units.largeSpacing * 2
-            implicitHeight: 34
+            implicitHeight: 32
             radius: 8
             color: soundMouse.containsMouse ? root.cSurfaceHi : Qt.rgba(1, 1, 1, 0.045)
             border.width: 1
@@ -234,10 +311,12 @@ Rectangle {
                 id: soundRow
                 anchors.centerIn: parent
                 spacing: 5
-                Controls.Label {
-                    text: root.muted || root.vol === 0 ? "\uD83D\uDD07"
-                        : root.vol < 45 ? "\uD83D\uDD08" : "\uD83D\uDD0A"
-                    font.pixelSize: 11
+                Kirigami.Icon {
+                    implicitWidth: 14
+                    implicitHeight: 14
+                    source: root.muted || root.vol === 0 ? "audio-volume-muted"
+                          : root.vol < 45 ? "audio-volume-low" : "audio-volume-high"
+                    color: root.muted ? root.cDim : root.cText
                 }
                 Controls.Label {
                     text: root.vol < 0 ? "—" : (root.muted ? "muted" : root.vol + "%")
@@ -273,7 +352,7 @@ Rectangle {
         // clock
         Rectangle {
             implicitWidth: clockCol.implicitWidth + Kirigami.Units.largeSpacing * 2
-            implicitHeight: 34
+            implicitHeight: 32
             radius: 8
             color: clockMouse.containsMouse ? root.cSurfaceHi : Qt.rgba(1, 1, 1, 0.045)
             border.width: 1
@@ -314,7 +393,7 @@ Rectangle {
         Controls.ToolButton {
             id: addBtn
             Layout.preferredWidth: 34
-            Layout.preferredHeight: 34
+            Layout.preferredHeight: 32
             text: "+"
             font.pixelSize: 18
             ToolTip.visible: hovered
