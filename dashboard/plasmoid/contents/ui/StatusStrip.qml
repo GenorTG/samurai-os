@@ -123,9 +123,9 @@ Rectangle {
     readonly property color cAccentWarm: "#f0b429"
 
     // how much of the optional detail fits
-    readonly property bool showNet: width > 1150
-    readonly property bool showTemp: width > 980
-    readonly property bool showGpu: width > 860
+    readonly property bool showNet: Screen.width > 1280
+    readonly property bool showTemp: Screen.width > 1100
+    readonly property bool showGpu: Screen.width > 900
 
     color: "#13151d"
 
@@ -187,107 +187,124 @@ Rectangle {
         }
     }
 
+    component Metric: RowLayout {
+            id: metric
+            property string label: ""
+            property string value: ""
+            property color tint: root.cText
+            spacing: 4
+            Controls.Label {
+                text: metric.label
+                color: root.cDim
+                font.pixelSize: 8
+                font.letterSpacing: 0.5
+            }
+            Controls.Label {
+                text: metric.value
+                color: metric.tint
+                font.pixelSize: 11
+                font.bold: true
+            }
+        }
+
+    // ------------------------------------------------- identity + loads, one widget
+    // These belong together: the mark says whose machine it is, the figures say how it is
+    // doing. One block, one border, real gaps -- not several little cards overlapping.
     Rectangle {
-        id: brand
+        id: statusWidget
         anchors.left: parent.left
         anchors.leftMargin: Kirigami.Units.largeSpacing
         anchors.verticalCenter: parent.verticalCenter
-        width: 168
         height: 34
+        width: statusRow.implicitWidth + 22
         radius: 9
-        color: brandMouse.containsMouse ? root.cSurfaceHi : "transparent"
+        color: Qt.rgba(1, 1, 1, 0.05)
         border.width: 1
-        border.color: brandMouse.containsMouse ? root.cLine : "transparent"
-
-        MouseArea {
-            id: brandMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: root.actDetached("launcher")
-        }
+        border.color: root.cLine
 
         RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 6
-            anchors.rightMargin: 8
-            spacing: Kirigami.Units.smallSpacing
+            id: statusRow
+            anchors.centerIn: parent
+            spacing: 10
 
-            // the mark: drawn, not themed, so it never renders as a missing-icon box
-            Rectangle {
-                width: 26
-                height: 26
-                radius: 7
-                color: root.cAccent
-                Controls.Label {
-                    anchors.centerIn: parent
-                    text: "S"
-                    color: "#ffffff"
-                    font.pixelSize: 15
-                    font.bold: true
+            // the mark, and the launcher behind it
+            Item {
+                implicitWidth: 24
+                implicitHeight: 24
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 7
+                    color: root.cAccent
+                    Controls.Label {
+                        anchors.centerIn: parent
+                        text: "S"
+                        color: "#ffffff"
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+                }
+                MouseArea {
+                    id: markMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    Controls.ToolTip.visible: containsMouse
+                    Controls.ToolTip.text: "Search and launch — KRunner"
+                    onClicked: root.actDetached("launcher")
                 }
             }
+
             ColumnLayout {
-                spacing: 1
+                spacing: 0
                 Controls.Label {
                     text: "SAMURAI"
                     color: root.cText
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     font.bold: true
-                    font.letterSpacing: 1.5
+                    font.letterSpacing: 1.4
                 }
                 Controls.Label {
                     text: root.hostName
-                    color: "#b3bacd"
-                    font.pixelSize: 9
-                    elide: Text.ElideRight
-                    Layout.maximumWidth: 84
+                    color: root.cDim
+                    font.pixelSize: 8
                 }
             }
-        }
-    }
 
-    RowLayout {
-        anchors.left: brand.right
-        anchors.leftMargin: Kirigami.Units.largeSpacing
-        anchors.right: rightCluster.left
-        anchors.rightMargin: Kirigami.Units.largeSpacing
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: Kirigami.Units.smallSpacing
+            Rectangle {
+                implicitWidth: 1
+                implicitHeight: 20
+                color: root.cLine
+            }
 
-        Chip {
-            label: "CPU"
-            value: root.cpu + "%"
-            tint: root.cpu > 85 ? root.cAccent : root.cText
-            warn: root.cpu > 85
+            Metric {
+                label: "CPU"
+                value: root.cpu + "%"
+                tint: root.cpu > 85 ? root.cAccent : root.cText
+            }
+            Metric {
+                label: "MEM"
+                value: root.memPct + "%"
+                tint: root.memPct > 88 ? root.cAccent : root.cText
+            }
+            Metric {
+                visible: root.showGpu && root.gpuName !== ""
+                label: root.gpuName
+                value: root.gpuUtil + "%"
+                tint: root.gpuUtil > 90 ? root.cAccent : root.cText
+            }
+            Metric {
+                visible: root.showTemp && root.cpuTemp > 0
+                label: "TEMP"
+                value: root.cpuTemp + "°"
+                tint: root.cpuTemp > 85 ? root.cAccent : root.cText
+            }
+            Metric {
+                visible: root.showNet
+                label: "NET"
+                value: root.netRate < 1024 ? "idle"
+                     : root.netRate < 1048576 ? (root.netRate / 1024).toFixed(0) + "K"
+                     : (root.netRate / 1048576).toFixed(1) + "M"
+            }
         }
-        Chip {
-            label: "MEM"
-            value: root.memPct + "%"
-            tint: root.memPct > 88 ? root.cAccent : root.cText
-            warn: root.memPct > 88
-        }
-        Chip {
-            visible: root.showGpu && root.gpuName !== ""
-            label: root.gpuName
-            value: root.gpuUtil + "%"
-            tint: root.gpuUtil > 90 ? root.cAccent : root.cText
-        }
-        Chip {
-            visible: root.showTemp && root.cpuTemp > 0
-            label: "TEMP"
-            value: root.cpuTemp + "°"
-            tint: root.cpuTemp > 85 ? root.cAccent : root.cText
-            warn: root.cpuTemp > 85
-        }
-        Chip {
-            visible: root.showNet
-            label: "NET"
-            value: root.netRate < 1024 ? "idle"
-                 : root.netRate < 1048576 ? (root.netRate / 1024).toFixed(0) + " KB/s"
-                 : (root.netRate / 1048576).toFixed(1) + " MB/s"
-        }
-
-        Item { Layout.fillWidth: true }
     }
 
     // ---------------------------------------------------------------- right side

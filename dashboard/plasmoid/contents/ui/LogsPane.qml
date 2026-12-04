@@ -18,8 +18,8 @@ ColumnLayout {
         engine: "executable"
         interval: 10000
         connectedSources: ["sh -c " + JSON.stringify(root.showAll
-            ? "journalctl -n 120 --no-pager -o short-iso 2>/dev/null | tail -120"
-            : "journalctl -p warning -n 60 --no-pager -o short-iso 2>/dev/null | tail -60")]
+            ? "journalctl --since \"-10 min\" -n 120 --no-pager -o short-iso 2>/dev/null | tail -120"
+            : "journalctl -p warning --since \"-10 min\" -n 60 --no-pager -o short-iso 2>/dev/null | tail -60")]
         onNewData: (source, data) => {
             // Plasmoid deprecation chatter and the lock screen's own debug lines are noise
             // on a desktop pane: they repeat every few seconds and hide real warnings.

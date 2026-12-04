@@ -34,7 +34,7 @@ awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{
     }' /proc/meminfo
 
 # --- cpu temperature: the hottest hwmon sensor, in whole degrees --------------
-temp=$(awk 'BEGIN{m=0} /_input$/{v=$1/1000; if (v>m && v<120) m=v} END{if (m>0) printf "%d", m}' \
+temp=$(awk 'BEGIN{m=0} {v=$1/1000; if (v>m && v<120) m=v} END{if (m>0) printf "%d", m}' \
     /sys/class/hwmon/hwmon*/temp*_input 2>/dev/null)
 [ -n "$temp" ] && echo "cpu_temp $temp"
 
