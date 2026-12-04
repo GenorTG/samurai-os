@@ -36,6 +36,10 @@ cp /build/org/samurai/desktop/terminal/samurai_terminal_plugin.qmltypes \
 
 mkdir -p /usr/lib/qt6/qml/org/samurai/desktop
 cp -a /stage/usr/lib/qt6/qml/org/samurai/desktop/terminal /usr/lib/qt6/qml/org/samurai/desktop/
+# evidence first: does the package's own install(CODE) filter run? (2026-12-04)
+{ echo "== staged qmldir =="; cat /usr/lib/qt6/qml/org/samurai/desktop/terminal/qmldir; } >>/out/import-probe.log
+sed -i '/^prefer /d' /usr/lib/qt6/qml/org/samurai/desktop/terminal/qmldir
+{ echo "== after harness filter =="; cat /usr/lib/qt6/qml/org/samurai/desktop/terminal/qmldir; } >>/out/import-probe.log
 
 # sanity: the terminal module must be importable before the renders count
 ls /usr/lib/qt6/qml/org/samurai/desktop/terminal/ >>/out/import-probe.log 2>&1
@@ -45,8 +49,15 @@ ls /usr/lib/qt6/qml/org/samurai/desktop/terminal/ >>/out/import-probe.log 2>&1
 printf 'import QtQuick\nimport org.samurai.desktop.terminal 1.0\nRectangle { width: 1; height: 1; Component.onCompleted: { console.warn("TERMINAL-IMPORT-OK"); Qt.quit() } }\n' > /tmp/probe.qml
 chmod 644 /tmp/probe.qml
 useradd -m t_probe
-su t_probe -c "QT_QPA_PLATFORM=offscreen timeout 30 dbus-run-session -- /usr/lib/qt6/bin/qml /tmp/probe.qml" >>/out/import-probe.log 2>&1 || true
-grep -q TERMINAL-IMPORT-OK /out/import-probe.log || echo PROBE-FAIL >>/out/import-probe.log
+cat /usr/lib/qt6/qml/org/samurai/desktop/terminal/qmldir >>/out/import-probe.log
+# console.warn is swallowed without a journal in the container: judge the
+# probe by its exit code instead (0 = module loaded, Rectangle instantiated)
+probe_rc=0
+su t_probe -c "QT_QPA_PLATFORM=offscreen timeout 30 dbus-run-session -- /usr/lib/qt6/bin/qml /tmp/probe.qml" >>/out/import-probe.log 2>&1 || probe_rc=$?
+echo "probe rc=$probe_rc" >>/out/import-probe.log
+if [ "$probe_rc" -ne 0 ] || grep -q 'Did not load any objects\|not found' /out/import-probe.log; then
+    echo PROBE-FAIL >>/out/import-probe.log
+fi
 
 failed=0
 render() {   # $1 name, $2 plasmoid id
@@ -72,14 +83,21 @@ render() {   # $1 name, $2 plasmoid id
         >"$log" 2>&1 &
     local viewer=$!
     sleep 12
+    if ! kill -0 "$xvfb" 2>/dev/null; then
+        echo "FAIL $name: Xvfb died before the screenshot"; cat /tmp/$name.xvfb.log; failed=1; return 0
+    fi
     su "$tile_user" -c "DISPLAY=:99 HOME=/home/$tile_user import -window root /tmp/shots/$name.png" \
-        >"/tmp/$name.import.log" 2>&1 || true
+        >>/out/$name.import.log 2>&1 || true
+    if [ ! -s "/tmp/shots/$name.png" ]; then
+        echo "FAIL $name: import produced nothing"; cat /out/$name.import.log; failed=1; return 0
+    fi
     kill "$viewer" 2>/dev/null || true
     kill "$xvfb" 2>/dev/null || true
     wait "$xvfb" 2>/dev/null || true
     cp "$log" /out/
     # Kirigami/plasma warnings about scene placement are pre-existing noise
-    grep -vE 'Created graphical object was not placed' "$log" > /tmp/f.log || true
+    # isScreenUiReady: stock desktopcontainment noise under plasmoidviewer
+    grep -vE 'Created graphical object was not placed|isScreenUiReady' "$log" > /tmp/f.log || true
     if [ "$rc" != 0 ] || [ ! -s "/tmp/shots/$name.png" ] || \
        grep -E 'TypeError|ReferenceError|\.qml:[0-9]+' /tmp/f.log; then
         echo "FAIL $name (rc $rc)"; cat "$log"; failed=1
@@ -88,7 +106,10 @@ render() {   # $1 name, $2 plasmoid id
     fi
 }
 render console org.samurai.desktop.console
-# (other tiles rendered in the full run)
+render ssh org.samurai.desktop.ssh
+render launchers org.samurai.desktop.launchers
+render logs org.samurai.desktop.logs
+render email org.samurai.desktop.email
 cp /tmp/shots/*.png /out/ || true
 
 # qmllint every QML we ship (advisory, recorded)

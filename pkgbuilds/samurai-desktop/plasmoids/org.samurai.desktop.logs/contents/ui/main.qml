@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Samurai OS contributors
 SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 */
 import QtQuick
+import org.kde.plasma.plasmoid
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components 3.0 as PlasmaComponents
@@ -10,7 +11,11 @@ import org.kde.plasma.plasma5support as P5Support
 
 // Logs tile: journalctl -f and the pacman history, each opened as a real
 // Konsole session (no fake scrolling text).
-ColumnLayout {
+PlasmoidItem {
+    id: root
+
+    fullRepresentation: ColumnLayout {
+        anchors.fill: parent
     id: root
     spacing: Kirigami.Units.smallSpacing
 
@@ -33,4 +38,5 @@ ColumnLayout {
         text: qsTr("pacman history")
         onClicked: runner.connectSource("konsole -e less /var/log/pacman.log")
     }
+}
 }

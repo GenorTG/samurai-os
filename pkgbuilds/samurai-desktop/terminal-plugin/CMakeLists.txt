@@ -27,20 +27,45 @@ endif()
 
 qt_standard_project_setup()
 
-# a shared-library QML module: the backing plugin carries the registered
-# SamuraiTerminal type; qmldir + plugin are installed into the QML import
-# path, like Kirigami and the other Plasma-facing modules ship
+# a shared-library QML module whose backing library IS the plugin (the
+# Kirigami shape). With the default split (library + separate plugin target)
+# the module's embedded resource went into the uninstalled library and the
+# qmldir's `prefer :/...` pointed at nothing: the engine failed the import
+# silently and every tile lost its terminal (found 2026-12-04).
+qt_add_library(samurai_terminal_plugin MODULE)
 qt_add_qml_module(samurai_terminal_plugin
     URI org.samurai.desktop.terminal
     VERSION 1.0
     SOURCES terminalitem.cpp terminalitem.h
+    PLUGIN_TARGET samurai_terminal_plugin
     OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/org/samurai/desktop/terminal
 )
-target_link_libraries(samurai_terminal_plugin PUBLIC Qt6::Quick KF6::Parts)
-target_link_libraries(samurai_terminal_pluginplugin PRIVATE Qt6::Quick KF6::Parts)
+target_link_libraries(samurai_terminal_plugin PRIVATE Qt6::Quick KF6::Parts)
 
-install(TARGETS samurai_terminal_pluginplugin
+# the generated qmldir carries `prefer :/org/samurai/desktop/terminal/`, but a
+# sources-only module's resource does not contain the qmldir itself: the engine
+# then refuses the disk-based qmldir and the import fails silently (rc 2,
+# "Did not load any objects"). Strip the line at install time so both makepkg
+# ($pkgdir) and DESTDIR staging ship the directory-based qmldir.
+# the QML engine only dlopens `lib<name>.so`: qt_add_qml_module names the
+# plugin artefact without the lib prefix, and the import then fails with
+# 'plugin "samurai_terminal_plugin" not found' even though the file is there
+# (proven 2026-12-04: with a lib-prefixed copy the plugin loads)
+install(FILES ${CMAKE_BINARY_DIR}/org/samurai/desktop/terminal/samurai_terminal_plugin.so
+        RENAME libsamurai_terminal_plugin.so
         DESTINATION ${SAMURAI_QMLDIR_REL}/org/samurai/desktop/terminal)
+install(CODE "
+    file(CHMOD \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${SAMURAI_QMLDIR_REL}/org/samurai/desktop/terminal/libsamurai_terminal_plugin.so\"
+         PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ WORLD_EXECUTE)
+")
 install(FILES ${CMAKE_BINARY_DIR}/org/samurai/desktop/terminal/qmldir
               ${CMAKE_BINARY_DIR}/org/samurai/desktop/terminal/samurai_terminal_plugin.qmltypes
         DESTINATION ${SAMURAI_QMLDIR_REL}/org/samurai/desktop/terminal)
+install(CODE "
+    set(_d \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${SAMURAI_QMLDIR_REL}/org/samurai/desktop/terminal/qmldir\")
+    if(EXISTS \"\$_d\")
+        file(READ \"\$_d\" _q)
+        string(REGEX REPLACE \"prefer [^\n]*\" \"\" _q \"\${_q}\")
+        file(WRITE \"\$_d\" \"\${_q}\")
+    endif()
+")

@@ -11,7 +11,11 @@ import org.kde.plasma.plasma5support as P5Support
 
 // Pinned shortcuts tile: IDEs and AI CLIs (desktop-file ids from the config)
 // plus docker/podman running/stopped counts from `samurai-tile-status`.
-ColumnLayout {
+PlasmoidItem {
+    id: root
+
+    fullRepresentation: ColumnLayout {
+        anchors.fill: parent
     id: root
     spacing: Kirigami.Units.smallSpacing
 
@@ -90,4 +94,5 @@ ColumnLayout {
         elide: Text.ElideRight
         // dynamic text stays plain
     }
+}
 }

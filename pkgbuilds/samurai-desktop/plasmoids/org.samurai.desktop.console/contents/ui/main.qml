@@ -14,7 +14,11 @@ import org.samurai.desktop.terminal 1.0
 // Local console tile: a real embedded terminal (Konsole's KPart) with tabs.
 // Without konsolepart it opens a Konsole window instead — it never fakes
 // a terminal.
-ColumnLayout {
+PlasmoidItem {
+    id: root
+
+    fullRepresentation: ColumnLayout {
+        anchors.fill: parent
     id: root
     spacing: Kirigami.Units.smallSpacing
 
@@ -34,9 +38,16 @@ ColumnLayout {
         runner.connectSource(command)
     }
 
+    // partAvailable is an instance property: probe it on a hidden item,
+    // never as a static call (TypeError in the offscreen render, 2026-12-04)
+    SamuraiTerminal {
+        id: terminalProbe
+        visible: false
+    }
+
     Component.onCompleted: {
         tabs.append({label: qsTr("local")})
-        if (!SamuraiTerminal.partAvailable()) {
+        if (!terminalProbe.partAvailable) {
             note.visible = true
         }
     }
@@ -102,4 +113,5 @@ ColumnLayout {
         text: qsTr("Open Konsole")
         onClicked: root.launch("konsole")
     }
+}
 }

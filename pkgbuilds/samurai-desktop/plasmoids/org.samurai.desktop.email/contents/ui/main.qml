@@ -3,6 +3,7 @@ SPDX-FileCopyrightText: 2026 Samurai OS contributors
 SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 */
 import QtQuick
+import org.kde.plasma.plasmoid
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components 3.0 as PlasmaComponents
@@ -10,7 +11,11 @@ import org.kde.plasma.plasma5support as P5Support
 
 // Email tile: opens the real Thunderbird at the inbox. There is no real
 // inbox embedding for Thunderbird — this tile does not fake one.
-ColumnLayout {
+PlasmoidItem {
+    id: root
+
+    fullRepresentation: ColumnLayout {
+        anchors.fill: parent
     id: root
     spacing: Kirigami.Units.smallSpacing
 
@@ -38,4 +43,5 @@ ColumnLayout {
         text: qsTr("Inbox")
         onClicked: runner.connectSource("kstart thunderbird -mail")
     }
+}
 }

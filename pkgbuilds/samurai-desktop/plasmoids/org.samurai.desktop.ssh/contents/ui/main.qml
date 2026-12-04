@@ -17,7 +17,11 @@ import org.samurai.desktop.terminal 1.0
 // stored or shown). Clicking a host opens a terminal tab connected to it;
 // switching hosts is switching tabs. Without konsolepart a Konsole window
 // opens instead — never a fake terminal.
-ColumnLayout {
+PlasmoidItem {
+    id: root
+
+    fullRepresentation: ColumnLayout {
+        anchors.fill: parent
     id: root
     spacing: Kirigami.Units.smallSpacing
 
@@ -40,9 +44,15 @@ ColumnLayout {
         onNewData: (source, data) => disconnectSource(source)
     }
 
+    // partAvailable is an instance property: read it from a hidden probe
+    SamuraiTerminal {
+        id: terminalProbe
+        visible: false
+    }
+
     function openHost(host) {
         // the agent holds the key; `ssh` handles everything itself
-        if (SamuraiTerminal.partAvailable()) {
+        if (terminalProbe.partAvailable) {
             tabs.append({label: host.alias, command: "ssh " + host.alias})
         } else {
             runner.connectSource("konsole -e ssh " + host.alias)
@@ -123,4 +133,5 @@ ColumnLayout {
             }
         }
     }
+}
 }
