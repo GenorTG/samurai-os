@@ -32,30 +32,49 @@ ColumnLayout {
 
     GridLayout {
         Layout.fillWidth: true
-        Layout.fillHeight: true
         columns: 3
-        columnSpacing: Kirigami.Units.smallSpacing
-        rowSpacing: Kirigami.Units.smallSpacing
+        columnSpacing: 10
+        rowSpacing: 10
         Repeater {
             model: root.apps
-            delegate: Controls.ItemDelegate {
+            delegate: Rectangle {
                 id: tile
                 required property var modelData
                 Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                text: tile.modelData.name
-                icon.name: tile.modelData.icon
-                icon.width: 20
-                icon.height: 20
-                font.pixelSize: 11
-                onClicked: root.launch(tile.modelData.desktop)
-                background: Rectangle {
-                    radius: 8
-                    color: tile.hovered ? "#1d2030" : "#12141b"
-                    border.width: 1
-                    border.color: tile.hovered ? "#333850" : "#20242f"
+                Layout.preferredHeight: 68
+                Layout.maximumHeight: 68
+                radius: 12
+                color: tileMouse.containsMouse ? "#1d2130" : "#12151d"
+                border.width: 1
+                border.color: tileMouse.containsMouse ? "#39405a" : "#1d2130"
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 4
+                    Kirigami.Icon {
+                        Layout.alignment: Qt.AlignHCenter
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        source: tile.modelData.icon || "application-x-executable"
+                    }
+                    Controls.Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: tile.modelData.name
+                        color: "#c6ccdd"
+                        font.pixelSize: 9
+                        elide: Text.ElideRight
+                        Layout.maximumWidth: 78
+                    }
+                }
+                MouseArea {
+                    id: tileMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: root.launch(tile.modelData.desktop)
                 }
             }
         }
     }
+
+    Item { Layout.fillHeight: true }
 }

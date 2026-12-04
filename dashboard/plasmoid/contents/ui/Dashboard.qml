@@ -21,13 +21,13 @@ Item {
     id: root
 
     // ------------------------------------------------------------------ palette
-    readonly property color cBg: "#0d0e12"
-    readonly property color cSurface: "#161821"
-    readonly property color cSurfaceHi: "#1d2030"
-    readonly property color cLine: "#2a2e3d"
-    readonly property color cText: "#e9eaf0"
-    readonly property color cDim: "#98a0b8"
-    readonly property color cAccent: "#d9453c"
+    readonly property color cBg: "#0a0b0f"
+    readonly property color cSurface: "#14161f"
+    readonly property color cSurfaceHi: "#1b1e2a"
+    readonly property color cLine: "#242838"
+    readonly property color cText: "#eef0f6"
+    readonly property color cDim: "#9aa1b6"
+    readonly property color cAccent: "#e04a3f"
     readonly property color cAccentWarm: "#f0b429"
 
     // ------------------------------------------------------------------- state
@@ -297,6 +297,43 @@ Item {
         root.expanded = index
     }
 
+    // How much width a widget asks for. Two columns for a terminal, one for a readout;
+    // the setting can override it, and rows never exceed three columns.
+    function spanOf(pane) {
+        if (pane.settings && pane.settings.span !== undefined)
+            return Math.min(3, Math.max(1, pane.settings.span))
+        return pane.type === "console" ? 2 : 1
+    }
+
+    // A row's height weight. The terminal is the thing you actually work in, so a row
+    // that holds it gets twice the height of a row of readouts.
+    function rowWeight(row) {
+        for (let i = 0; i < row.length; i++) {
+            if (root.panes[row[i].index].type === "console")
+                return 2
+        }
+        return 1
+    }
+
+    function rowsFor(list) {
+        const rows = []
+        let row = []
+        let used = 0
+        for (let i = 0; i < list.length; i++) {
+            const span = root.spanOf(list[i])
+            if (used + span > 3 && row.length > 0) {
+                rows.push(row)
+                row = []
+                used = 0
+            }
+            row.push({ index: i, span: span })
+            used += span
+        }
+        if (row.length > 0)
+            rows.push(row)
+        return rows
+    }
+
     function defaultPanes() {
         return [
             { type: "monitor", title: "Monitor" },
@@ -351,37 +388,57 @@ Item {
         clip: true
 
             // ---- the grid
-            Grid {
-                id: grid
+            // ---- widgets, laid out by span
+            ColumnLayout {
+                id: gridArea
                 anchors.fill: parent
-                anchors.margins: Kirigami.Units.gridUnit
+                anchors.margins: 12
+                spacing: 12
                 visible: root.expanded < 0
-                columns: width > 1500 ? 3 : (width > 900 ? 2 : 1)
-                spacing: Kirigami.Units.gridUnit
-                readonly property int rows: Math.max(1, Math.ceil(root.panes.length / columns))
-                readonly property real cellWidth: (width - spacing * (columns - 1)) / columns
-                readonly property real cellHeight: (height - spacing * (rows - 1)) / rows
 
                 Repeater {
-                    model: root.panes
-                    delegate: DashboardPane {
-                        required property int index
-                        width: grid.cellWidth
-                        height: grid.cellHeight
-                        paneType: root.panes[index].type
-                        title: root.panes[index].title
-                        editMode: root.editMode
-                        expanded: false
-                        settings: root.panes[index].settings || ({})
-                        sessions: root.sessions
-                        activeSessionId: root.activeSessionId
-                        onSettingsRequested: root.openSettings(index)
-                        onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
-                        onSessionClosed: (id) => root.closeSession(id)
-                        onNewLocalSessionRequested: root.newLocalSession()
-                        onExpandRequested: { root.expanded = index; root.editMode = false }
-                        onCloseRequested: root.removePane(index)
-                        onMoveRequested: (direction) => root.movePane(index, index + direction)
+                    model: root.rowsFor(root.panes)
+                    delegate: RowLayout {
+                        id: widgetRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredHeight: root.rowWeight(modelData)
+                        Layout.minimumHeight: 120
+                        spacing: 12
+
+                        Repeater {
+                            model: widgetRow.modelData
+                            delegate: Item {
+                                id: cell
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: cell.modelData.span
+                                Layout.minimumWidth: 140
+
+                                DashboardPane {
+                                    anchors.fill: parent
+                                    paneType: root.panes[cell.modelData.index].type
+                                    title: root.panes[cell.modelData.index].title
+                                    editMode: root.editMode
+                                    expanded: false
+                                    settings: root.panes[cell.modelData.index].settings || ({})
+                                    sessions: root.sessions
+                                    activeSessionId: root.activeSessionId
+                                    onSettingsRequested: root.openSettings(cell.modelData.index)
+                                    onExpandRequested: {
+                                        root.expanded = cell.modelData.index
+                                        root.editMode = false
+                                    }
+                                    onCloseRequested: root.removePane(cell.modelData.index)
+                                    onMoveRequested: (direction) => root.movePane(cell.modelData.index, cell.modelData.index + direction)
+                                    onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
+                                    onSessionClosed: (id) => root.closeSession(id)
+                                    onNewLocalSessionRequested: root.newLocalSession()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -510,6 +567,22 @@ Item {
 
             readonly property string paneType: root.settingsIndex >= 0
                                                ? root.panes[root.settingsIndex].type : ""
+
+            Controls.Label {
+                Layout.fillWidth: true
+                text: "Width in the grid (columns)"
+                color: "#b3bacd"
+                font.pixelSize: 11
+            }
+            Controls.SpinBox {
+                Layout.fillWidth: true
+                from: 1
+                to: 3
+                value: root.settingsDraft.span !== undefined
+                       ? root.settingsDraft.span
+                       : (root.settingsIndex >= 0 ? root.spanOf(root.panes[root.settingsIndex]) : 1)
+                onValueModified: root.settingsDraft.span = value
+            }
 
             Controls.Label {
                 Layout.fillWidth: true

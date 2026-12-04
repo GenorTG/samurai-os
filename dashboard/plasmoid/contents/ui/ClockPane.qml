@@ -30,19 +30,19 @@ ColumnLayout {
     Controls.Label {
         text: Qt.formatTime(root.now, root.clock24 ? "HH:mm" : "hh:mm AP")
         color: "#e9eaf0"
-        font.pixelSize: 34
+        font.pixelSize: 42
         font.bold: true
         Layout.alignment: Qt.AlignHCenter
     }
     Controls.Label {
         text: Qt.formatDate(root.now, "dddd d MMMM")
-        color: "#98a0b8"
+        color: "#b3bacd"
         font.pixelSize: 12
         Layout.alignment: Qt.AlignHCenter
     }
     Controls.Label {
         text: "week " + Qt.formatDate(root.now, "ww") + "  ·  " + root.now.getFullYear()
-        color: "#6f778f"
+        color: "#6b7286"
         font.pixelSize: 10
         Layout.alignment: Qt.AlignHCenter
     }

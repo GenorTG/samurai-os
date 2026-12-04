@@ -184,19 +184,36 @@ ColumnLayout {
 
         ColumnLayout {
             anchors.centerIn: parent
-            spacing: 4
+            spacing: 10
             visible: !root.hasSession
-            Controls.Label {
+
+            Rectangle {
                 Layout.alignment: Qt.AlignHCenter
-                text: "\u266A"
-                color: "#2f3446"
-                font.pixelSize: 30
+                width: 66
+                height: 66
+                radius: 33
+                color: "#111419"
+                border.width: 1
+                border.color: "#242838"
+                Controls.Label {
+                    anchors.centerIn: parent
+                    text: "\u266A"
+                    color: "#3f4658"
+                    font.pixelSize: 26
+                }
             }
             Controls.Label {
                 Layout.alignment: Qt.AlignHCenter
-                text: "No media playing"
-                color: "#9aa2ba"
-                font.pixelSize: 11
+                text: "Nothing playing"
+                color: "#eef0f6"
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
+            }
+            Controls.Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: "Start something in any player and it appears here"
+                color: "#7d8496"
+                font.pixelSize: 10
             }
         }
     }

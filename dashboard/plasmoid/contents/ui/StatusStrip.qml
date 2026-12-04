@@ -127,14 +127,22 @@ Rectangle {
     readonly property bool showTemp: Screen.width > 1100
     readonly property bool showGpu: Screen.width > 900
 
-    color: "#13151d"
+    color: "#12141b"
 
+    // a hairline of light on top and a shadow line below: the bar reads as a layer
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 1
+        color: Qt.rgba(1, 1, 1, 0.05)
+    }
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        color: root.cLine
+        color: "#05060a"
     }
 
     readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
@@ -161,8 +169,8 @@ Rectangle {
         property bool warn: false
 
         implicitWidth: chipRow.implicitWidth + Kirigami.Units.largeSpacing * 2
-        implicitHeight: 32
-        radius: 8
+        implicitHeight: 34
+        radius: 9
         color: chip.warn ? Qt.rgba(0.85, 0.27, 0.24, 0.18) : Qt.rgba(1, 1, 1, 0.045)
         border.width: 1
         border.color: chip.warn ? Qt.rgba(0.85, 0.27, 0.24, 0.5) : root.cLine
@@ -215,8 +223,8 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: Kirigami.Units.largeSpacing
         anchors.verticalCenter: parent.verticalCenter
-        height: 34
-        width: statusRow.implicitWidth + 22
+        height: 36
+        width: statusRow.implicitWidth + 26
         radius: 9
         color: Qt.rgba(1, 1, 1, 0.05)
         border.width: 1
@@ -259,8 +267,8 @@ Rectangle {
                     text: "SAMURAI"
                     color: root.cText
                     font.pixelSize: 11
-                    font.bold: true
-                    font.letterSpacing: 1.4
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: 1.8
                 }
                 Controls.Label {
                     text: root.hostName

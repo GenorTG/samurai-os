@@ -13,7 +13,7 @@ import org.kde.plasma.plasma5support as P5Support
 
 ColumnLayout {
     id: root
-    spacing: Kirigami.Units.smallSpacing
+    spacing: 16
 
     property real cpu: 0
     property real memUsed: 0
@@ -99,18 +99,47 @@ ColumnLayout {
         }
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 6
-            radius: 3
-            color: "#0e1016"
+            Layout.preferredHeight: 8
+            radius: 4
+            color: "#0b0d13"
             Rectangle {
-                width: Math.max(2, parent.width * Math.max(0, Math.min(1, bar.value)))
+                width: Math.max(3, parent.width * Math.max(0, Math.min(1, bar.value)))
                 height: parent.height
-                radius: 3
+                radius: 4
                 color: bar.value > 0.85 ? "#d9453c" : (bar.value > 0.65 ? "#f0b429" : "#3fbf7f")
                 Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: 250 } }
             }
         }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 14
+        Layout.topMargin: 2
+
+        Controls.Label {
+            text: Math.round(root.cpu) + "%"
+            color: root.cpu > 85 ? "#e04a3f" : "#eef0f6"
+            font.pixelSize: 34
+            font.weight: Font.DemiBold
+        }
+        ColumnLayout {
+            spacing: -2
+            Controls.Label {
+                text: "processor"
+                color: "#9aa1b6"
+                font.pixelSize: 9
+                font.letterSpacing: 1.0
+                font.capitalization: Font.AllUppercase
+            }
+            Controls.Label {
+                text: "load " + root.load1.toFixed(2) + "  ·  up " + root.uptime
+                color: "#7d8496"
+                font.pixelSize: 10
+            }
+        }
+        Item { Layout.fillWidth: true }
     }
 
     Bar {
@@ -138,10 +167,4 @@ ColumnLayout {
 
     Item { Layout.fillHeight: true }
 
-    Controls.Label {
-        visible: root.uptime !== ""
-        text: "up " + root.uptime
-        color: "#8d95ad"
-        font.pixelSize: 10
-    }
 }
