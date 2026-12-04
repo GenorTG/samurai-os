@@ -68,6 +68,57 @@ Item {
     // The strip and the taskbar are separate applets in separate panels. They cannot
     // reach this object directly, so they drop a request file and the desktop picks it
     // up. One small file beats a second pane model living in the panel.
+    property int settingsIndex: -1
+    property var settingsDraft: ({})
+    property bool chooserOpen: false
+
+    // Every widget this desktop knows how to host, with what it is for. The chooser reads
+    // this, so adding a widget is a described choice instead of a list of nouns.
+    readonly property var widgetCatalog: [
+        { type: "monitor",   name: "Monitor",    hint: "CPU, memory, swap and GPU load" },
+        { type: "console",   name: "Console",    hint: "A real fish terminal, one tab per session" },
+        { type: "ssh",       name: "SSH hosts",  hint: "Saved connections, one click to open a terminal" },
+        { type: "logs",      name: "Logs",       hint: "What the journal has complained about recently" },
+        { type: "media",     name: "Media",      hint: "What is playing, with transport controls" },
+        { type: "clock",     name: "Clock",      hint: "Time, date and the month at a glance" },
+        { type: "shortcuts", name: "Shortcuts",  hint: "The applications you launch all day" }
+    ]
+
+    function openSettings(index) {
+        if (index < 0 || index >= root.panes.length)
+            return
+        root.settingsIndex = index
+        root.settingsDraft = Object.assign({}, root.panes[index].settings || {})
+        chooserDialog.close()
+        settingsDialog.open()
+    }
+
+    function applySettings() {
+        if (root.settingsIndex < 0)
+            return
+        const next = root.panes.slice()
+        const pane = Object.assign({}, next[root.settingsIndex])
+        pane.settings = Object.assign({}, root.settingsDraft)
+        next[root.settingsIndex] = pane
+        root.panes = next
+        root.save()
+        root.settingsIndex = -1
+        settingsDialog.close()
+    }
+
+    function clearPaneSettings() {
+        if (root.settingsIndex < 0)
+            return
+        const next = root.panes.slice()
+        const pane = Object.assign({}, next[root.settingsIndex])
+        delete pane.settings
+        next[root.settingsIndex] = pane
+        root.panes = next
+        root.save()
+        root.settingsIndex = -1
+        settingsDialog.close()
+    }
+
     property string lastRequest: ""
     readonly property string requestFile: "/tmp/samurai-desktop-request.json"
 
@@ -89,12 +140,18 @@ Item {
         } catch (e) {
             return
         }
-        if (request.action === "add" && request.pane) {
+        if (request.action === "add" && request.pane === "*") {
+            chooserDialog.open()
+        } else if (request.action === "add" && request.pane) {
             root.addPane(request.pane)
             root.editMode = true
         } else if (request.action === "arrange") {
             root.editMode = !root.editMode
+        } else if (request.action === "settings") {
+            root.openSettings(request.index === undefined ? 0 : request.index)
         }
+        // consume it: a stale request would otherwise replay the next time the shell starts
+        root.writeState("/tmp/samurai-desktop-request.json", { at: 0 })
     }
 
     Timer {
@@ -315,8 +372,10 @@ Item {
                         title: root.panes[index].title
                         editMode: root.editMode
                         expanded: false
+                        settings: root.panes[index].settings || ({})
                         sessions: root.sessions
                         activeSessionId: root.activeSessionId
+                        onSettingsRequested: root.openSettings(index)
                         onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                         onSessionClosed: (id) => root.closeSession(id)
                         onNewLocalSessionRequested: root.newLocalSession()
@@ -337,8 +396,10 @@ Item {
                 title: visible ? root.panes[root.expanded].title : ""
                 expanded: true
                 editMode: false
+                settings: root.expanded >= 0 ? (root.panes[root.expanded].settings || ({})) : ({})
                 sessions: root.sessions
                 activeSessionId: root.activeSessionId
+                onSettingsRequested: root.openSettings(root.expanded)
                 onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                 onSessionClosed: (id) => root.closeSession(id)
                 onNewLocalSessionRequested: root.newLocalSession()
@@ -392,7 +453,7 @@ Item {
             icon.name: "configure"
             onTriggered: root.editMode = !root.editMode
         }
-        Controls.MenuItem { text: "Add pane"; icon.name: "list-add"; onTriggered: addMenu.popup() }
+        Controls.MenuItem { text: "Add a widget…"; icon.name: "list-add"; onTriggered: chooserDialog.open() }
         Controls.MenuSeparator { }
         Controls.MenuItem { text: "Desktop settings"; icon.name: "preferences-desktop"; onTriggered: root.run("systemsettings6 kcm_plasmashell") }
         Controls.MenuSeparator { }
@@ -408,5 +469,201 @@ Item {
 
     function run(command) {
         runner.connectSource("sh -c " + JSON.stringify("setsid " + command + " >/dev/null 2>&1 &"))
+    }
+
+    // ------------------------------------------------------------------ dialogs
+    Controls.Dialog {
+        id: settingsDialog
+        title: root.settingsIndex >= 0
+               ? root.panes[root.settingsIndex].title + " settings"
+               : "Widget settings"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(380, root.width - 40)
+        standardButtons: Controls.Dialog.Save | Controls.Dialog.Cancel
+        onAccepted: root.applySettings()
+
+        header: Rectangle {
+            color: "#171a24"
+            implicitHeight: 40
+            Controls.Label {
+                anchors.left: parent.left
+                anchors.leftMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.settingsIndex >= 0 ? root.panes[root.settingsIndex].title + " settings" : "Widget settings"
+                color: "#e9eaf0"
+                font.pixelSize: 13
+                font.bold: true
+            }
+        }
+
+        background: Rectangle {
+            color: "#171a24"
+            radius: 10
+            border.width: 1
+            border.color: "#3d4560"
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            readonly property string paneType: root.settingsIndex >= 0
+                                               ? root.panes[root.settingsIndex].type : ""
+
+            Controls.Label {
+                Layout.fillWidth: true
+                text: "Terminal font size"
+                color: "#b3bacd"
+                font.pixelSize: 11
+                visible: parent.paneType === "console"
+            }
+            Controls.SpinBox {
+                Layout.fillWidth: true
+                visible: parent.paneType === "console"
+                from: 9
+                to: 20
+                value: root.settingsDraft.fontPx !== undefined ? root.settingsDraft.fontPx : 12
+                onValueModified: root.settingsDraft.fontPx = value
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                text: "Refresh every (seconds)"
+                color: "#b3bacd"
+                font.pixelSize: 11
+                visible: parent.paneType === "monitor"
+            }
+            Controls.SpinBox {
+                Layout.fillWidth: true
+                visible: parent.paneType === "monitor"
+                from: 1
+                to: 10
+                value: root.settingsDraft.interval !== undefined
+                       ? Math.round(root.settingsDraft.interval / 1000) : 2
+                onValueModified: root.settingsDraft.interval = value * 1000
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                text: "How far back to look (minutes)"
+                color: "#b3bacd"
+                font.pixelSize: 11
+                visible: parent.paneType === "logs"
+            }
+            Controls.SpinBox {
+                Layout.fillWidth: true
+                visible: parent.paneType === "logs"
+                from: 1
+                to: 240
+                value: root.settingsDraft.windowMinutes !== undefined
+                       ? root.settingsDraft.windowMinutes : 10
+                onValueModified: root.settingsDraft.windowMinutes = value
+            }
+            Controls.CheckBox {
+                Layout.fillWidth: true
+                visible: parent.paneType === "logs"
+                text: "Show everything, not only warnings"
+                checked: root.settingsDraft.showAll === true
+                onToggled: root.settingsDraft.showAll = checked
+            }
+
+            Controls.CheckBox {
+                Layout.fillWidth: true
+                visible: parent.paneType === "clock"
+                text: "24-hour clock"
+                checked: root.settingsDraft.clock24 !== false
+                onToggled: root.settingsDraft.clock24 = checked
+            }
+
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: parent.paneType !== "console" && parent.paneType !== "monitor"
+                         && parent.paneType !== "logs" && parent.paneType !== "clock"
+                text: "This widget has no options yet."
+                color: "#8d95ad"
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
+            }
+
+            Item { Layout.fillHeight: true }
+
+            Controls.Button {
+                Layout.alignment: Qt.AlignRight
+                text: "Reset to defaults"
+                onClicked: root.clearPaneSettings()
+            }
+        }
+    }
+
+    Controls.Dialog {
+        id: chooserDialog
+        title: "Add a widget"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(440, root.width - 40)
+        standardButtons: Controls.Dialog.Close
+
+        header: Rectangle {
+            color: "#171a24"
+            implicitHeight: 40
+            Controls.Label {
+                anchors.left: parent.left
+                anchors.leftMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Add a widget"
+                color: "#e9eaf0"
+                font.pixelSize: 13
+                font.bold: true
+            }
+        }
+
+        background: Rectangle {
+            color: "#171a24"
+            radius: 10
+            border.width: 1
+            border.color: "#3d4560"
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 6
+
+            Repeater {
+                model: root.widgetCatalog
+                delegate: Controls.ItemDelegate {
+                    id: entry
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 46
+                    onClicked: {
+                        root.addPane(entry.modelData.type)
+                        chooserDialog.close()
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: entry.hovered ? "#222838" : "#12141b"
+                        border.width: 1
+                        border.color: entry.hovered ? "#3d4560" : "#20242f"
+                    }
+                    contentItem: ColumnLayout {
+                        spacing: 0
+                        Controls.Label {
+                            text: entry.modelData.name
+                            color: "#e9eaf0"
+                            font.pixelSize: 12
+                            font.bold: true
+                        }
+                        Controls.Label {
+                            text: entry.modelData.hint
+                            color: "#9aa2ba"
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+            }
+        }
     }
 }

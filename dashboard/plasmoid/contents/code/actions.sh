@@ -47,6 +47,9 @@ pane)
     [ -n "${2:-}" ] || exit 2
     printf '{"action":"add","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
     ;;
+settings)
+    printf '{"action":"settings","index":%s,"at":%s}\n' "${2:-0}" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
+    ;;
 arrange)
     printf '{"action":"arrange","at":%s}\n' "$(date +%s%N)" > /tmp/samurai-desktop-request.json
     ;;

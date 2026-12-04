@@ -15,6 +15,7 @@ ColumnLayout {
     spacing: Kirigami.Units.smallSpacing
 
     property var now: new Date()
+    property bool clock24: true
     property var monthStart: new Date(now.getFullYear(), now.getMonth(), 1)
     property int daysInMonth: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
     property int leading: (monthStart.getDay() + 6) % 7        // Monday-first
@@ -27,7 +28,7 @@ ColumnLayout {
     }
 
     Controls.Label {
-        text: Qt.formatTime(root.now, "HH:mm")
+        text: Qt.formatTime(root.now, root.clock24 ? "HH:mm" : "hh:mm AP")
         color: "#e9eaf0"
         font.pixelSize: 34
         font.bold: true

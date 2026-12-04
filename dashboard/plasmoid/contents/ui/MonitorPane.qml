@@ -25,13 +25,14 @@ ColumnLayout {
     property int gpuTemp: -1
     property real load1: 0
     property string uptime: ""
+    property int interval: 2000
 
     readonly property string helperPath: Qt.resolvedUrl("../code/monitor.sh").toString().replace(/^file:\/\//, "")
 
     P5Support.DataSource {
         id: probe
         engine: "executable"
-        interval: 2000
+        interval: root.interval
         connectedSources: ["sh " + JSON.stringify(root.helperPath)]
         onNewData: (source, data) => {
             const lines = (data["stdout"] || "").trim().split("\n")

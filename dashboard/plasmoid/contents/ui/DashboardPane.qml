@@ -20,6 +20,7 @@ Rectangle {
     property string title: ""
     property bool expanded: false
     property bool editMode: false
+    property var settings: ({})
 
     // sessions are owned by the desktop and shared with every terminal pane
     property var sessions: []
@@ -29,6 +30,7 @@ Rectangle {
     signal sessionClosed(string id)
     signal newLocalSessionRequested()
 
+    signal settingsRequested()
     signal expandRequested()
     signal closeRequested()
     signal moveRequested(int direction)
@@ -93,6 +95,18 @@ Rectangle {
                 onClicked: root.moveRequested(1)
             }
             Controls.ToolButton {
+                visible: root.active || root.editMode
+                implicitWidth: 24
+                implicitHeight: 24
+                icon.name: "configure"
+                icon.width: 12
+                icon.height: 12
+                display: Controls.AbstractButton.IconOnly
+                ToolTip.visible: hovered
+                ToolTip.text: "This widget's settings"
+                onClicked: root.settingsRequested()
+            }
+            Controls.ToolButton {
                 visible: root.active || root.expanded
                 implicitWidth: 24
                 implicitHeight: 24
@@ -139,12 +153,16 @@ Rectangle {
         TerminalPane {
             sessions: root.sessions
             activeId: root.activeSessionId
+            fontPx: root.settings.fontPx !== undefined ? root.settings.fontPx : 12
             onCloseRequested: (id) => root.sessionClosed(id)
             onNewLocalRequested: root.newLocalSessionRequested()
         }
     }
-    Component { id: monitorPane;   MonitorPane { } }
-    Component { id: logsPane;      LogsPane { } }
+    Component { id: monitorPane;   MonitorPane { interval: root.settings.interval !== undefined ? root.settings.interval : 2000 } }
+    Component { id: logsPane;      LogsPane {
+        showAll: root.settings.showAll === true
+        windowMinutes: root.settings.windowMinutes !== undefined ? root.settings.windowMinutes : 10
+    } }
     Component {
         id: sshPane
         SshPane {
@@ -153,5 +171,5 @@ Rectangle {
     }
     Component { id: shortcutsPane; ShortcutsPane { } }
     Component { id: mediaPane;     MediaPane { } }
-    Component { id: clockPane;     ClockPane { } }
+    Component { id: clockPane;     ClockPane { clock24: root.settings.clock24 !== false } }
 }

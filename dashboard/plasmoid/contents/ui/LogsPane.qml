@@ -11,15 +11,18 @@ ColumnLayout {
     spacing: Kirigami.Units.smallSpacing
 
     property bool showAll: false
+    property int windowMinutes: 10
     property string text: "reading the journal…"
 
     P5Support.DataSource {
         id: journal
         engine: "executable"
         interval: 10000
-        connectedSources: ["sh -c " + JSON.stringify(root.showAll
-            ? "journalctl --since \"-10 min\" -n 120 --no-pager -o short-iso 2>/dev/null | tail -120"
-            : "journalctl -p warning --since \"-10 min\" -n 60 --no-pager -o short-iso 2>/dev/null | tail -60")]
+        connectedSources: ["sh -c " + JSON.stringify(
+            (root.showAll
+                ? "journalctl -n 120 --no-pager -o short-iso"
+                : "journalctl -p warning -n 60 --no-pager -o short-iso")
+            + " --since \"-" + root.windowMinutes + " min\" 2>/dev/null")]
         onNewData: (source, data) => {
             // Plasmoid deprecation chatter and the lock screen's own debug lines are noise
             // on a desktop pane: they repeat every few seconds and hide real warnings.

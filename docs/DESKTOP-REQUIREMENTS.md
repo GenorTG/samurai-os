@@ -105,11 +105,11 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 |---|---------|-----------|-------|
 | W1 | Console is a literal fish console | Real pty, real prompt, full-screen programs work, one tab per session | ✅ |
 | W2 | SSH is a fully fleshed-out manager | Add, manage, organise, rename, connect, view connections; switch sessions like terminal tabs | ✅ |
-| W3 | Add widgets from an edit menu | A chooser listing every widget with a description, adding it where the user expects | 🟡 menu exists in the strip, no chooser |
+| W3 | Add widgets from an edit menu | A chooser listing every widget with a description, adding it where the user expects | ✅ "Add a widget" chooser, 7 described entries |
 | W4 | Remove widgets | Visible remove control per widget when arranging | ✅ |
-| W5 | Change a widget's settings | Per-widget settings (e.g. what the monitor shows, which folder shortcuts use, terminal font) | ⬜ |
+| W5 | Change a widget's settings | Per-widget settings (e.g. what the monitor shows, which folder shortcuts use, terminal font) | ✅ gear per widget: console font, monitor refresh, logs window/severity, clock 24h, reset |
 | W6 | Widgets can be moved/reordered | Move left/right in arrange mode, layout persisted | ✅ |
-| W7 | No "barely-working no feature" panes | Each pane does its whole job | 🟡 media, logs and shortcuts are thin |
+| W7 | No "barely-working no feature" panes | Each pane does its whole job | 🟡 media and shortcuts are still thin |
 
 ### Working rules he set
 
@@ -130,6 +130,6 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 2. **S4 + B3** — inset the containment by `Plasmoid.availableScreenRect` so the bars push
    the panes instead of covering them.
 3. **S5** — contrast pass measured on the real screenshot.
-4. **W3 + W5** — a real add-widget chooser and per-widget settings.
-5. **B4** — prove the show-desktop shortcut.
-6. **W7** — thicken media, logs and shortcuts.
+4. **B4** — prove the show-desktop shortcut.
+5. **W7** — thicken media and shortcuts.
+6. **F2** — fold the remaining panel contents into the strip.

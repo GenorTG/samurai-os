@@ -473,6 +473,8 @@ Rectangle {
         Controls.MenuItem { text: "Media";     icon.name: "multimedia-player";         onTriggered: root.addRequested("media") }
         Controls.MenuItem { text: "Clock";     icon.name: "clock";                    onTriggered: root.addRequested("clock") }
         Controls.MenuItem { text: "Shortcuts"; icon.name: "view-grid";                onTriggered: root.addRequested("shortcuts") }
+        Controls.MenuSeparator { }
+        Controls.MenuItem { text: "More widgets…"; icon.name: "list-add";            onTriggered: root.addRequested("*") }
     }
 
     Controls.Menu {
