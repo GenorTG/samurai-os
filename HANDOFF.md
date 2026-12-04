@@ -4,35 +4,37 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
-## Release v0.0.1.169 (2026-12-03): published
-- GitHub release is Latest; 7 assets match local sizes. Test pre-release `v0.0.1.159-test1` deleted.
-- Tag is on a commit after the ISO source `7e5f2af` (release records, mirror, build-script changes).
-- ISOs kept in `build/rel-{online,offline}-20`. Notes: `docs/releases/2026-12-03-v0.0.1.169-{new,verified}.md`.
-- Backup mirror `https://repo.smart-samurai.pl` is live (NPM proxy to `ci/mirror/`, db identical to GitHub).
-- Known: Secure Boot setup loses the graphical prompt (unlock after that restart unverified).
-- Next: Genor tests the offline ISO on his laptop. `SAMURAI_ISO_FAST=1` is not yet exercised by a build.
+## Now (2026-12-04): the dashboard IS the desktop
 
-## Integrated and published (2026-12-02)
-- Merged into `main`: feat/installer-apps, fix/installer-downloads (samurai-fetch), feat/boot-ux,
-  feat/disk-options, feat/upstream-sources, plus this session's installer redesign, live package
-  progress, apps repair + local catalog, initramfs hook mask and Heroic from CachyOS. Unit suite 771.
-  Side branches/worktrees (`samurai-os-*`) still exist: their content is in `main`, delete when sure.
-- Published to GitHub: `main` pushed (CI green), repo channels `x86_64-testing` and `x86_64` carry
-  `samurai-tools` 0.4.0-22, `samurai-toolbox-gui` 0.1.0-5, `samurai-chwd` 1.25.0-4 and the new
-  `samurai-branding`, `samurai-caprine`, `whatsie`, `samurai-upstream`; legacy Proton-GE/Python/
-  Miniforge files stay (`ci/legacy-packages.txt`). Guide: `docs/MIRRORS-AND-PUBLISHING.md`.
-- NOT done: no new release ISO is published; the new installer pages (disk, boot screen, network gate)
-  keep their old look inside the new theme; `docs/releases` has no note for this integration.
+- `dashboard/plasmoid` is a Plasma **containment** (`org.samurai.desktop`,
+  `X-Plasma-ContainmentType: Desktop`), shipped by `samurai-desktop-kde` to
+  `/usr/share/plasma/plasmoids/`. Enabling it points the desktop containment at the
+  plugin (`~/.config/plasma-org.kde.plasma.desktop-appletsrc` → `[Containments][1] plugin`).
+  Backup before switching: `~/appletsrc.before-samurai`.
+- Verified live on the test laptop via `~/.cache/samurai-desktop/status.json`:
+  `1920x1080`, 6 panes, engine ticks, CPU 41%, GTX 1050, net 380 B/s — i.e. the
+  containment instantiated, is full-screen, and its panes receive data.
+- Console is a real terminal: tmux owns the pty (`term.sh`), the pane paints the grid
+  (`Terminal.qml` + `code/ansi.js`); the screen is streamed to
+  `/tmp/samurai-term/<session>.screen`. fish/vim/htop work.
+- SSH pane is a connection manager (add/edit/delete/group/filter/import/probe) opening
+  terminal tabs; store `~/.config/samurai/connections.json`.
+- Hard-won rules (do not undo):
+  - `Qt.btoa(string)` is NOT standard base64 on Qt 6 → all state writes go through
+    `code/state.sh write <path> <json>` (JSON as one argument).
+  - Qt 6 blocks `file://` XHR without `QML_XHR_ALLOW_FILE_READ=1` →
+    `/usr/lib/environment.d/50-samurai-desktop.conf`.
+  - Mutating `tmux` calls must redirect all three streams, or the daemon holds the
+    Plasma executable engine's pipe and every pane goes silent.
+  - The engine is one shared process: never poll it at frame rate.
+- Next: `samurai desktop enable|disable|status` subcommand (parse + `updates/samurai-desktop`
+  executor, still missing); hide/absorb the panel; installer opt-in; screenshot pass once
+  the laptop is unlocked.
 
-## Released (2026-12-01): `v0.0.1.149`, fix release after v0.0.1.113
-- Release assets verified (7 files). Kept locally: ISOs in `build/rel-{online,offline}-19`, `build/repo`.
-- Merged `test/vm-gaps`, `test/secureboot-gaps`; stable carries `samurai-tools` 0.4.0-21, GUI 0.1.0-4,
-  `samurai-gpu-unlock` 2.0.0-2, `samurai-chwd` 1.25.0-3. ISOs built from `f34cb14`.
-- Notes and evidence: `docs/releases/2026-11-30-{new,verified,vm-gaps}.md`.
-- GitHub answered HTTP 618 on repo downloads during the VM gate; reruns passed.
-- Next: retries for downloads; working second mirror (`repo.smart-samurai.pl` fails TLS; Genor to
-  decide hosting, GitHub Pages proposed); branch `feat/upstream-sources` (large third-party packages
-  from upstream, separate session).
+## Earlier releases (docs/releases/)
+- v0.0.1.169 (2026-12-03) published; v0.0.1.149 (12-01) installer integration; v0.0.1.113 (11-29)
+  Secure Boot (ADR-0010) + optional gpu-unlock (ADR-0008). Secure Boot unlock after the graphical
+  prompt restart is still unverified.
 
 ## Released (2026-11-29): `v0.0.1.113`
 - Secure Boot (ADR-0010, `docs/security/secure-boot.md`) and optional gpu-unlock (ADR-0008, off by
