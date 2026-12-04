@@ -17,6 +17,9 @@ depends=(
     plasma-systemmonitor ksystemstats
     kio-admin xdg-desktop-portal-kde
     samurai-toolbox-gui
+    # the Samurai desktop surface: tmux owns the console pane's pty, playerctl feeds the
+    # media pane (dashboard/plasmoid)
+    tmux playerctl
 )
 source=(LICENSE)
 sha256sums=(
@@ -25,4 +28,16 @@ sha256sums=(
 
 package() {
     install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+    # The Samurai desktop containment: this is what makes the dashboard the desktop
+    # itself rather than a window (spec 14b).
+    install -d "$pkgdir/usr/share/plasma/plasmoids"
+    cp -r "$startdir/../../dashboard/plasmoid" \
+          "$pkgdir/usr/share/plasma/plasmoids/org.samurai.desktop"
+    find "$pkgdir/usr/share/plasma/plasmoids/org.samurai.desktop" -name '*.sh' -exec chmod 755 {} +
+
+    # Qt 6 refuses XMLHttpRequest against file:// without this; the desktop reads its
+    # terminal screen and status snapshot that way.
+    install -Dm644 "$startdir/../../dashboard/environment/50-samurai-desktop.conf" \
+        "$pkgdir/usr/lib/environment.d/50-samurai-desktop.conf"
 }

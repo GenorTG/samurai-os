@@ -1,0 +1,139 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+The terminal pane: a tab per session, one live Terminal per tab.
+
+Sessions come from the desktop, so the SSH manager can open a host here and the local
+fish console lives in the same strip. Closing a tab kills its tmux session; switching
+tabs only toggles which Terminal is active, so background sessions keep running.
+*/
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
+
+ColumnLayout {
+    id: root
+    spacing: Kirigami.Units.smallSpacing
+
+    property var sessions: []          // [{id, label, command, kind}]
+    property string activeId: ""
+    property int fontPx: 12
+
+    function select(id) {
+        root.activeId = id
+    }
+
+    // ---------------------------------------------------------------- tab strip
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 4
+        visible: root.sessions.length > 0
+
+        ListView {
+            id: tabs
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+            orientation: ListView.Horizontal
+            spacing: 4
+            clip: true
+            model: root.sessions
+
+            delegate: Rectangle {
+                id: tab
+                required property var modelData
+                readonly property bool current: modelData.id === root.activeId
+
+                width: tabRow.implicitWidth + 22
+                height: 26
+                radius: 7
+                color: tab.current ? "#232838"
+                     : tabMouse.containsMouse ? "#1b1f2b" : "transparent"
+                border.width: 1
+                border.color: tab.current ? "#3a4056" : "transparent"
+
+                RowLayout {
+                    id: tabRow
+                    anchors.centerIn: parent
+                    spacing: 6
+                    Rectangle {
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: tab.modelData.kind === "ssh" ? "#4aa5f0"
+                             : tab.modelData.kind === "media" ? "#c162de" : "#3fbf7f"
+                    }
+                    Controls.Label {
+                        text: tab.modelData.label
+                        color: tab.current ? "#e9eaf0" : "#98a0b8"
+                        font.pixelSize: 11
+                        font.bold: tab.current
+                    }
+                    Controls.Label {
+                        visible: tab.current && root.sessions.length > 1
+                        text: "\u2715"
+                        color: tabMouse.containsMouse ? "#e9eaf0" : "#6f778f"
+                        font.pixelSize: 10
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            onClicked: root.closeRequested(tab.modelData.id)
+                        }
+                    }
+                }
+
+                MouseArea {
+                    id: tabMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: root.select(tab.modelData.id)
+                }
+            }
+        }
+
+        Controls.ToolButton {
+            Layout.preferredWidth: 26
+            Layout.preferredHeight: 26
+            text: "+"
+            font.pixelSize: 14
+            ToolTip.visible: hovered
+            ToolTip.text: "New local console"
+            onClicked: root.newLocalRequested()
+        }
+    }
+
+    signal closeRequested(string id)
+    signal newLocalRequested()
+
+    // ------------------------------------------------------------------- bodies
+    Item {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+
+        Repeater {
+            model: root.sessions
+            delegate: Terminal {
+                id: term
+                required property var modelData
+                readonly property bool current: modelData.id === root.activeId
+                anchors.fill: parent
+                visible: term.current
+                active: term.current
+                session: "samurai-" + modelData.id
+                command: modelData.command
+                fontPx: root.fontPx
+            }
+        }
+
+        Controls.Label {
+            anchors.centerIn: parent
+            visible: root.sessions.length === 0
+            text: "No terminal session — press + for a local console"
+            color: "#6f778f"
+            font.pixelSize: 11
+        }
+    }
+}

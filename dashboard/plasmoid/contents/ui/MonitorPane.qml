@@ -1,0 +1,146 @@
+/*
+Monitor pane: CPU, memory, swap and GPU, drawn as plain bars.
+
+The bars are hand-drawn on purpose: QtQuick Controls' ProgressBar picks up the Plasma
+style, and that style needs a sized background -- it throws at desktop sizes.
+*/
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
+
+ColumnLayout {
+    id: root
+    spacing: Kirigami.Units.smallSpacing
+
+    property real cpu: 0
+    property real memUsed: 0
+    property real memTotal: 1
+    property real swapUsed: 0
+    property real swapTotal: 0
+    property real gpuUtil: -1
+    property string gpuName: ""
+    property int gpuTemp: -1
+    property real load1: 0
+    property string uptime: ""
+
+    readonly property string helperPath: Qt.resolvedUrl("../code/monitor.sh").toString().replace(/^file:\/\//, "")
+
+    P5Support.DataSource {
+        id: probe
+        engine: "executable"
+        interval: 2000
+        connectedSources: ["sh " + JSON.stringify(root.helperPath)]
+        onNewData: (source, data) => {
+            const lines = (data["stdout"] || "").trim().split("\n")
+            for (let n = 0; n < lines.length; n++) {
+                const line = lines[n].trim()
+                if (line === "")
+                    continue
+                const sp = line.indexOf(" ")
+                const key = sp < 0 ? line : line.slice(0, sp)
+                const parts = (sp < 0 ? "" : line.slice(sp + 1).trim()).split(/\s+/)
+                switch (key) {
+                case "cpu":  root.cpu = parseFloat(parts[0]) || 0; break
+                case "mem":  root.memUsed = parseFloat(parts[0]) || 0
+                             root.memTotal = parseFloat(parts[1]) || 1; break
+                case "swap": root.swapUsed = parseFloat(parts[0]) || 0
+                             root.swapTotal = parseFloat(parts[1]) || 0; break
+                case "load": root.load1 = parseFloat(parts[0]) || 0; break
+                case "up": {
+                    const mins = parseInt(parts[0]) || 0
+                    root.uptime = mins >= 1440 ? Math.floor(mins / 1440) + "d " + Math.floor((mins % 1440) / 60) + "h"
+                                : mins >= 60 ? Math.floor(mins / 60) + "h " + (mins % 60) + "m"
+                                : mins + "m"
+                    break
+                }
+                case "gpu": {
+                    const bits = line.slice(4).split("|")
+                    if (bits.length >= 3) {
+                        root.gpuUtil = parseFloat(bits[0]) || 0
+                        root.gpuTemp = parseInt(bits[1]) || -1
+                        root.gpuName = bits[2].trim().replace(/^NVIDIA\s+(GeForce\s+)?/, "")
+                    }
+                    break
+                }
+                }
+            }
+        }
+    }
+
+    component Bar: ColumnLayout {
+        id: bar
+        property string label: ""
+        property real value: 0        // 0..1
+        property string detail: ""
+        spacing: 3
+        Layout.fillWidth: true
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label {
+                text: bar.label
+                color: "#98a0b8"
+                font.pixelSize: 9
+                font.letterSpacing: 0.7
+                font.capitalization: Font.AllUppercase
+            }
+            Item { Layout.fillWidth: true }
+            Controls.Label {
+                text: bar.detail
+                color: "#e9eaf0"
+                font.pixelSize: 11
+                font.bold: true
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 6
+            radius: 3
+            color: "#0e1016"
+            Rectangle {
+                width: Math.max(2, parent.width * Math.max(0, Math.min(1, bar.value)))
+                height: parent.height
+                radius: 3
+                color: bar.value > 0.85 ? "#d9453c" : (bar.value > 0.65 ? "#f0b429" : "#3fbf7f")
+                Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+                Behavior on color { ColorAnimation { duration: 250 } }
+            }
+        }
+    }
+
+    Bar {
+        label: "CPU"
+        value: root.cpu / 100
+        detail: Math.round(root.cpu) + "%  ·  load " + root.load1.toFixed(2)
+    }
+    Bar {
+        label: "Memory"
+        value: root.memTotal > 0 ? root.memUsed / root.memTotal : 0
+        detail: Math.round(root.memUsed) + " / " + Math.round(root.memTotal) + " MiB"
+    }
+    Bar {
+        label: "Swap"
+        value: root.swapTotal > 0 ? root.swapUsed / root.swapTotal : 0
+        detail: root.swapTotal > 0 ? Math.round(root.swapUsed) + " / " + Math.round(root.swapTotal) + " MiB"
+                                   : "none"
+    }
+    Bar {
+        visible: root.gpuName !== ""
+        label: root.gpuName
+        value: root.gpuUtil / 100
+        detail: Math.round(root.gpuUtil) + "%" + (root.gpuTemp > 0 ? "  ·  " + root.gpuTemp + "°C" : "")
+    }
+
+    Item { Layout.fillHeight: true }
+
+    Controls.Label {
+        visible: root.uptime !== ""
+        text: "up " + root.uptime
+        color: "#6f778f"
+        font.pixelSize: 10
+    }
+}

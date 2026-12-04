@@ -1,0 +1,50 @@
+#!/bin/sh
+# State files for the desktop.
+#
+# The dashboard writes its layout and a live status snapshot, and the SSH manager keeps
+# its connections. Doing that from QML means passing JSON through the Plasma executable
+# engine, which re-parses the command line -- so any clever quoting inside a `sh -c`
+# string is one backslash away from silently doing nothing. Here the JSON is simply an
+# argument: no nested quotes, no redirection in the caller.
+#
+#   state.sh write <path> <json>    create the parent directory and replace the file
+#   state.sh read  <path>           print the file (empty when missing)
+#   state.sh path  <name>           print the default path for a named state file
+#
+# <path> may start with ~/ and is expanded here.
+
+expand() {
+    case "$1" in
+    "~" | "~/"*) printf '%s%s\n' "$HOME" "${1#\~}" ;;
+    *) printf '%s\n' "$1" ;;
+    esac
+}
+
+case "${1:-}" in
+write)
+    [ $# -ge 3 ] || exit 2
+    target=$(expand "$2")
+    mkdir -p "$(dirname "$target")" || exit 1
+    # write beside the target and rename, so a reader never sees half a file
+    tmp="$target.tmp.$$"
+    printf '%s' "$3" > "$tmp" || { rm -f "$tmp"; exit 1; }
+    mv "$tmp" "$target"
+    ;;
+read)
+    [ $# -ge 2 ] || exit 2
+    target=$(expand "$2")
+    [ -r "$target" ] && cat "$target"
+    ;;
+path)
+    case "${2:-}" in
+    status) echo "$HOME/.cache/samurai-desktop/status.json" ;;
+    layout) echo "$HOME/.config/samurai/dashboard.json" ;;
+    connections) echo "$HOME/.config/samurai/connections.json" ;;
+    *) exit 2 ;;
+    esac
+    ;;
+*)
+    echo "usage: state.sh write <path> <json> | read <path> | path <name>" >&2
+    exit 2
+    ;;
+esac

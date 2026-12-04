@@ -1,0 +1,397 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+The strip along the top of the Samurai desktop. It carries what the panel used to:
+launcher, host identity, live machine metrics, sound, battery, clock and the session
+menu. Every item is its own block with a gap around it, so nothing is a run-on band.
+
+Metrics drop out as the strip gets narrower, in the order net / temperature / gpu, so
+the clock and the session menu never get squeezed off a small screen.
+*/
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
+
+Rectangle {
+    id: root
+
+    property string hostName: "samurai"
+    property int cpu: 0
+    property int memPct: 0
+    property int memUsed: 0
+    property int memTotal: 0
+    property int cpuTemp: -1
+    property string gpuName: ""
+    property int gpuUtil: -1
+    property int gpuTemp: -1
+    property real netRate: 0
+    property int vol: -1
+    property bool muted: false
+    property int battery: -1
+    property string batteryState: ""
+    property bool editMode: false
+
+    signal editToggled()
+    signal addRequested(string paneType)
+    signal disableRequested()
+    signal clockRequested()
+
+    readonly property color cSurfaceHi: "#1d2030"
+    readonly property color cLine: "#2a2e3d"
+    readonly property color cText: "#e9eaf0"
+    readonly property color cDim: "#98a0b8"
+    readonly property color cAccent: "#d9453c"
+    readonly property color cAccentWarm: "#f0b429"
+
+    // how much of the optional detail fits
+    readonly property bool showNet: width > 1150
+    readonly property bool showTemp: width > 980
+    readonly property bool showGpu: width > 860
+
+    color: "#13151d"
+
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 1
+        color: root.cLine
+    }
+
+    readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
+
+    P5Support.DataSource {
+        id: runner
+        engine: "executable"
+        onNewData: (source, data) => { }
+    }
+
+    function act(args) {
+        runner.connectSource("sh " + JSON.stringify(root.actionsPath) + " " + args)
+    }
+    function actDetached(args) {
+        runner.connectSource("sh -c " + JSON.stringify("setsid sh " + root.actionsPath + " " + args + " >/dev/null 2>&1 &"))
+    }
+
+    // ------------------------------------------------------------------ chips
+    component Chip: Rectangle {
+        id: chip
+        property string label: ""
+        property string value: ""
+        property color tint: root.cText
+        property bool warn: false
+
+        implicitWidth: chipRow.implicitWidth + Kirigami.Units.largeSpacing * 2
+        implicitHeight: 34
+        radius: 8
+        color: chip.warn ? Qt.rgba(0.85, 0.27, 0.24, 0.18) : Qt.rgba(1, 1, 1, 0.045)
+        border.width: 1
+        border.color: chip.warn ? Qt.rgba(0.85, 0.27, 0.24, 0.5) : root.cLine
+
+        RowLayout {
+            id: chipRow
+            anchors.centerIn: parent
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label {
+                text: chip.label
+                color: root.cDim
+                font.pixelSize: 9
+                font.letterSpacing: 0.6
+                font.capitalization: Font.AllUppercase
+            }
+            Controls.Label {
+                text: chip.value
+                color: chip.tint
+                font.pixelSize: 12
+                font.bold: true
+            }
+        }
+    }
+
+    Rectangle {
+        id: brand
+        anchors.left: parent.left
+        anchors.leftMargin: Kirigami.Units.largeSpacing
+        anchors.verticalCenter: parent.verticalCenter
+        width: 150
+        height: 38
+        radius: 9
+        color: brandMouse.containsMouse ? root.cSurfaceHi : "transparent"
+        border.width: 1
+        border.color: brandMouse.containsMouse ? root.cLine : "transparent"
+
+        MouseArea {
+            id: brandMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: root.actDetached("launcher")
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 8
+            spacing: Kirigami.Units.smallSpacing
+
+            // the mark: drawn, not themed, so it never renders as a missing-icon box
+            Rectangle {
+                width: 26
+                height: 26
+                radius: 7
+                color: root.cAccent
+                Controls.Label {
+                    anchors.centerIn: parent
+                    text: "S"
+                    color: "#ffffff"
+                    font.pixelSize: 15
+                    font.bold: true
+                }
+            }
+            ColumnLayout {
+                spacing: -3
+                Controls.Label {
+                    text: "SAMURAI"
+                    color: root.cText
+                    font.pixelSize: 12
+                    font.bold: true
+                    font.letterSpacing: 2.2
+                }
+                Controls.Label {
+                    text: root.hostName
+                    color: root.cDim
+                    font.pixelSize: 9
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        anchors.left: brand.right
+        anchors.leftMargin: Kirigami.Units.largeSpacing
+        anchors.right: rightCluster.left
+        anchors.rightMargin: Kirigami.Units.largeSpacing
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Kirigami.Units.smallSpacing
+
+        Chip {
+            label: "CPU"
+            value: root.cpu + "%"
+            tint: root.cpu > 85 ? root.cAccent : root.cText
+            warn: root.cpu > 85
+        }
+        Chip {
+            label: "MEM"
+            value: root.memPct + "%"
+            tint: root.memPct > 88 ? root.cAccent : root.cText
+            warn: root.memPct > 88
+        }
+        Chip {
+            visible: root.showGpu && root.gpuName !== ""
+            label: root.gpuName
+            value: root.gpuUtil + "%"
+            tint: root.gpuUtil > 90 ? root.cAccent : root.cText
+        }
+        Chip {
+            visible: root.showTemp && root.cpuTemp > 0
+            label: "TEMP"
+            value: root.cpuTemp + "°"
+            tint: root.cpuTemp > 85 ? root.cAccent : root.cText
+            warn: root.cpuTemp > 85
+        }
+        Chip {
+            visible: root.showNet
+            label: "NET"
+            value: root.netRate < 1024 ? "idle"
+                 : root.netRate < 1048576 ? (root.netRate / 1024).toFixed(0) + " KB/s"
+                 : (root.netRate / 1048576).toFixed(1) + " MB/s"
+        }
+
+        Item { Layout.fillWidth: true }
+    }
+
+    // ---------------------------------------------------------------- right side
+    RowLayout {
+        id: rightCluster
+        anchors.right: parent.right
+        anchors.rightMargin: Kirigami.Units.largeSpacing
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Kirigami.Units.smallSpacing
+
+        // sound: click mutes, wheel adjusts, right click opens the mixer
+        Rectangle {
+            implicitWidth: soundRow.implicitWidth + Kirigami.Units.largeSpacing * 2
+            implicitHeight: 34
+            radius: 8
+            color: soundMouse.containsMouse ? root.cSurfaceHi : Qt.rgba(1, 1, 1, 0.045)
+            border.width: 1
+            border.color: root.cLine
+
+            RowLayout {
+                id: soundRow
+                anchors.centerIn: parent
+                spacing: 5
+                Controls.Label {
+                    text: root.muted || root.vol === 0 ? "\uD83D\uDD07"
+                        : root.vol < 45 ? "\uD83D\uDD08" : "\uD83D\uDD0A"
+                    font.pixelSize: 11
+                }
+                Controls.Label {
+                    text: root.vol < 0 ? "—" : (root.muted ? "muted" : root.vol + "%")
+                    color: root.muted ? root.cDim : root.cText
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+            }
+            MouseArea {
+                id: soundMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: (mouse) => {
+                    if (mouse.button === Qt.RightButton)
+                        root.actDetached("kcm kcm_pulseaudio")
+                    else
+                        root.act("volume mute")
+                }
+                onWheel: (wheel) => root.act("volume " + (wheel.angleDelta.y > 0 ? "up" : "down"))
+            }
+        }
+
+        Chip {
+            visible: root.battery >= 0
+            label: root.batteryState === "Charging" ? "CHG"
+                 : root.batteryState === "Full" ? "FULL" : "BAT"
+            value: root.battery + "%"
+            tint: root.battery <= 15 && root.batteryState !== "Charging" ? root.cAccent : root.cText
+            warn: root.battery <= 15 && root.batteryState !== "Charging"
+        }
+
+        // clock
+        Rectangle {
+            implicitWidth: clockCol.implicitWidth + Kirigami.Units.largeSpacing * 2
+            implicitHeight: 34
+            radius: 8
+            color: clockMouse.containsMouse ? root.cSurfaceHi : Qt.rgba(1, 1, 1, 0.045)
+            border.width: 1
+            border.color: root.cLine
+
+            ColumnLayout {
+                id: clockCol
+                anchors.centerIn: parent
+                spacing: -3
+                Controls.Label {
+                    text: Qt.formatTime(clockTimer.now, "HH:mm")
+                    color: root.cText
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+                Controls.Label {
+                    text: Qt.formatDate(clockTimer.now, "ddd d MMM")
+                    color: root.cDim
+                    font.pixelSize: 9
+                }
+            }
+            MouseArea {
+                id: clockMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.clockRequested()
+            }
+            Timer {
+                id: clockTimer
+                property var now: new Date()
+                interval: 1000
+                running: true
+                repeat: true
+                onTriggered: now = new Date()
+            }
+        }
+
+        Controls.ToolButton {
+            id: addBtn
+            Layout.preferredWidth: 34
+            Layout.preferredHeight: 34
+            text: "+"
+            font.pixelSize: 18
+            ToolTip.visible: hovered
+            ToolTip.text: "Add a pane"
+            onClicked: addMenu.popup()
+            background: Rectangle {
+                radius: 8
+                color: addBtn.hovered ? root.cSurfaceHi : "transparent"
+                border.width: 1
+                border.color: addBtn.hovered ? root.cLine : "transparent"
+            }
+        }
+
+        Controls.ToolButton {
+            id: editBtn
+            Layout.preferredWidth: 34
+            Layout.preferredHeight: 34
+            icon.name: "configure"
+            icon.width: 16
+            icon.height: 16
+            display: Controls.AbstractButton.IconOnly
+            checkable: true
+            checked: root.editMode
+            ToolTip.visible: hovered
+            ToolTip.text: root.editMode ? "Done arranging" : "Arrange panes"
+            onClicked: root.editToggled()
+            background: Rectangle {
+                radius: 8
+                color: editBtn.checked ? Qt.rgba(0.85, 0.27, 0.24, 0.22)
+                     : editBtn.hovered ? root.cSurfaceHi : "transparent"
+                border.width: 1
+                border.color: editBtn.checked ? root.cAccent : (editBtn.hovered ? root.cLine : "transparent")
+            }
+        }
+
+        Controls.ToolButton {
+            id: menuBtn
+            Layout.preferredWidth: 34
+            Layout.preferredHeight: 34
+            text: "\u22EF"
+            font.pixelSize: 18
+            ToolTip.visible: hovered
+            ToolTip.text: "Session and system"
+            onClicked: systemMenu.popup()
+            background: Rectangle {
+                radius: 8
+                color: menuBtn.hovered ? root.cSurfaceHi : "transparent"
+                border.width: 1
+                border.color: menuBtn.hovered ? root.cLine : "transparent"
+            }
+        }
+    }
+
+    Controls.Menu {
+        id: addMenu
+        Controls.MenuItem { text: "Monitor";   icon.name: "utilities-system-monitor"; onTriggered: root.addRequested("monitor") }
+        Controls.MenuItem { text: "Console";   icon.name: "utilities-terminal";       onTriggered: root.addRequested("console") }
+        Controls.MenuItem { text: "Logs";      icon.name: "text-x-generic";           onTriggered: root.addRequested("logs") }
+        Controls.MenuItem { text: "SSH hosts"; icon.name: "network-server";           onTriggered: root.addRequested("ssh") }
+        Controls.MenuItem { text: "Media";     icon.name: "multimedia-player";         onTriggered: root.addRequested("media") }
+        Controls.MenuItem { text: "Clock";     icon.name: "clock";                    onTriggered: root.addRequested("clock") }
+        Controls.MenuItem { text: "Shortcuts"; icon.name: "view-grid";                onTriggered: root.addRequested("shortcuts") }
+    }
+
+    Controls.Menu {
+        id: systemMenu
+        Controls.MenuItem { text: "Network";   icon.name: "network-wireless";   onTriggered: root.actDetached("kcm kcm_networkmanagement") }
+        Controls.MenuItem { text: "Bluetooth"; icon.name: "preferences-system-bluetooth"; onTriggered: root.actDetached("kcm kcm_bluetooth") }
+        Controls.MenuItem { text: "Sound";     icon.name: "audio-volume-high";  onTriggered: root.actDetached("kcm kcm_pulseaudio") }
+        Controls.MenuItem { text: "Displays";  icon.name: "video-display";      onTriggered: root.actDetached("kcm kcm_kscreen") }
+        Controls.MenuSeparator { }
+        Controls.MenuItem { text: "Samurai update"; icon.name: "system-software-update"; onTriggered: root.actDetached("update") }
+        Controls.MenuItem { text: "Toolbox";   icon.name: "applications-system"; onTriggered: root.actDetached("toolbox") }
+        Controls.MenuItem { text: "System settings"; icon.name: "preferences-system"; onTriggered: root.actDetached("kcm kcm_landingpage") }
+        Controls.MenuSeparator { }
+        Controls.MenuItem { text: "Lock";      icon.name: "system-lock-screen"; onTriggered: root.actDetached("lock") }
+        Controls.MenuItem { text: "Switch user"; icon.name: "system-switch-user"; onTriggered: root.actDetached("switchuser") }
+        Controls.MenuItem { text: "Leave the Samurai desktop"; icon.name: "go-home"; onTriggered: root.disableRequested() }
+    }
+}
