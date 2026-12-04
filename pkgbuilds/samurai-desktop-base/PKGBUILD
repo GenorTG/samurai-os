@@ -12,6 +12,8 @@ depends=(
     pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber realtime-privileges
     noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-liberation
     bluez bluez-utils flatpak xdg-user-dirs power-profiles-daemon nvtop
+    # the desktop console pane is a real terminal: tmux owns its pty (spec 14b)
+    tmux playerctl
 )
 source=(LICENSE)
 sha256sums=(
