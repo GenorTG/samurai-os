@@ -78,11 +78,13 @@ render() {   # $1 name, $2 plasmoid id
         echo "FAIL $name: Xvfb died at start"; cat /tmp/$name.xvfb.log; failed=1; return 0
     fi
     # viewer in the background: the screenshot must be taken while it shows
+    # readable tile size: plasmoidviewer defaults to a tiny applet window,
+    # which made the screenshots useless for review (2026-12-04)
     su "$tile_user" -c "DISPLAY=:99 QT_QUICK_BACKEND=software HOME=/home/$tile_user \
-        QT_FORCE_STDERR_LOGGING=1 dbus-run-session -- timeout 30 plasmoidviewer -a $id" \
+        QT_FORCE_STDERR_LOGGING=1 dbus-run-session -- timeout 40 plasmoidviewer -a $id -s 1024x700" \
         >"$log" 2>&1 &
     local viewer=$!
-    sleep 12
+    sleep 16
     if ! kill -0 "$xvfb" 2>/dev/null; then
         echo "FAIL $name: Xvfb died before the screenshot"; cat /tmp/$name.xvfb.log; failed=1; return 0
     fi
@@ -105,11 +107,9 @@ render() {   # $1 name, $2 plasmoid id
         echo "ok   $name"
     fi
 }
-render console org.samurai.desktop.console
-render ssh org.samurai.desktop.ssh
-render launchers org.samurai.desktop.launchers
-render logs org.samurai.desktop.logs
-render email org.samurai.desktop.email
+for tile in ${SAMURAI_RENDER_ONLY:-console ssh launchers logs email}; do
+    render "$tile" "org.samurai.desktop.$tile"
+done
 cp /tmp/shots/*.png /out/ || true
 
 # qmllint every QML we ship (advisory, recorded)

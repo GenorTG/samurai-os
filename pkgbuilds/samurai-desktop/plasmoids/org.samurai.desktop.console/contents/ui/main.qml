@@ -17,6 +17,12 @@ import org.samurai.desktop.terminal 1.0
 PlasmoidItem {
     id: root
 
+    // a dashboard tile has to ask for room: without an implicit size the
+    // containment floats it at applet-icon size (2026-12-04)
+    implicitWidth: 640
+    implicitHeight: 480
+    preferredRepresentation: fullRepresentation
+
     fullRepresentation: ColumnLayout {
         anchors.fill: parent
     id: root
