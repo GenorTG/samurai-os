@@ -58,6 +58,7 @@ source=(
     chaotic-bootstrap.sh
     chaotic-key.pubkey
     samurai-notifier
+    samurai-maintenance
     samurai-notifier.service
     samurai-notifier.timer
     samurai-health.service
@@ -77,7 +78,7 @@ source=(
     LICENSE
 )
 sha256sums=(
-    '18624817e32188c5c5bd77d25c3b3a241839e81ae07a029af0fce582b368e6d1'
+    '7b14ac9f285a106b064ca3a1766a5e0a558907cf69655a5bcc738587e1401175'
     'abf73143928cfb38306ed1f5b8e09876d883401961ecdb911d7c3214b0d486d5'
     'eeed13efbe2ec7a0af01c116e4e2404c551634b6cf58c820e2a927810718fa82'
     '5bc6926132e902fec879821b3b46e46ab72c4ce09d40f6d721460d690cbb8675'
@@ -86,6 +87,7 @@ sha256sums=(
     'a781bb934e5d22ddf319dd3549fded544ba95c1693d513afa279c1d9f36e9cee'
     '481a52e8389bc7ac1dbb074a1bfd3a7e384484917d383a358a8136299a0d69aa'
     '35359d65d64abd558463cdb39b2d334746dce065598a64353fc183f01f0bff0c'
+    '5ce82baaf6f0040fdfa480945c0686801d7aeec755a8e7b6ac2055f751e2f82a'
     '0b5c683b1add36f4ea478cb59caca2f046080b8ca2b95f1570f636dcf4f0fc2a'
     '832e6dede8d1bf108c41c2eb9d856cc7bc565c73c280e79359e181feb2996eac'
     'db772712a2adb305f4b1b57bde73e90543c0a859f43890c8c91ba20d9250a938'
@@ -128,6 +130,7 @@ package() {
     install -Dm644 garuda-setup-wizard.toml "$pkgdir/usr/share/samurai/catalog/garuda-setup-wizard.toml"
     install -Dm644 samurai.toml "$pkgdir/usr/share/samurai/catalog/samurai.toml"
     install -Dm755 samurai-notifier "$pkgdir/usr/local/bin/samurai-notifier"
+    install -Dm755 samurai-maintenance "$pkgdir/usr/local/bin/samurai-maintenance"
     install -Dm644 samurai-notifier.service "$pkgdir/usr/lib/systemd/user/samurai-notifier.service"
     install -Dm644 samurai-notifier.timer "$pkgdir/usr/lib/systemd/user/samurai-notifier.timer"
     install -Dm644 samurai-health.service "$pkgdir/usr/lib/systemd/system/samurai-health.service"

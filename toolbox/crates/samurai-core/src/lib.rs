@@ -113,6 +113,10 @@ pub fn parse(cmd: &str) -> Action {
             tool: "upstream",
             prefix: &[],
         },
+        "maintenance" => Action::Exec {
+            tool: "maintenance",
+            prefix: &[],
+        },
         "status" => Action::Status,
         "health" => Action::Health,
         "diag" => Action::Diag,

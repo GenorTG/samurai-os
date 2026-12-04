@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# samurai maintenance — the Garuda-toolbox-style housekeeping pass (spec 04).
+#
+# One command that does what Garuda's system-maintenance + btrfs tooling does by
+# hand: rotate the journal, trim the package cache, report orphans, scrub and
+# trim btrfs, and prune snapshots. Read-only by default: `run` changes things
+# and `--yes` skips the confirmation; every action is listed with what it would
+# free or how long it may take.
+#
+# Exit codes: 0 ok, 1 an action failed (others still ran), 2 usage.
+set -euo pipefail
+
+export LC_ALL=C
+VERSION="0.1.0"
+
+log() { printf '%s %s\n' "$(date -Is)" "$*"; }
+die() { printf 'FATAL: %s\n' "$*" >&2; exit "${2:-1}"; }
+
+usage() {
+    cat <<'EOF'
+usage: samurai maintenance [status|run] [--yes] [--only a,b] [--json] [--help]
+
+  status            what the housekeeping pass would do (default; changes nothing)
+  run               perform the actions (asks unless --yes)
+  --only a,b        restrict run to these actions:
+                    journal, paccache, orphans, scrub, trim, snapshots, updatedb
+  --json            machine-readable status
+  --yes             do not ask before changing anything
+
+actions:
+  journal    vacuum the systemd journal to the configured size limit
+  paccache   keep the 3 newest versions of installed packages, drop uninstalled
+  orphans    list orphaned packages (never removes them without you asking)
+  scrub      btrfs scrub: verify checksums on / (background, reports status)
+  trim       fstrim on mounted filesystems that support discard
+  snapshots  delete old snapper snapshots per the configured limits
+  updatedb   refresh the locate database when plocate is installed
+
+examples:
+  samurai maintenance                     # what would happen
+  samurai maintenance run --yes           # do it
+  samurai maintenance run --only paccache,journal --yes
+EOF
+}
+
+MODE="status"
+ASSUME_YES=0
+JSON=0
+ONLY=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        status) MODE="status"; shift ;;
+        run) MODE="run"; shift ;;
+        --yes|-y) ASSUME_YES=1; shift ;;
+        --json) JSON=1; shift ;;
+        --only) ONLY="${2:?--only needs a comma list}"; shift 2 ;;
+        --help|-h) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+
+want() {
+    [ -z "$ONLY" ] && return 0
+    case ",$ONLY," in *",$1,"*) return 0 ;; esac
+    return 1
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# ---------------------------------------------------------------- status bits
+journal_bytes() {
+    journalctl --disk-usage 2>/dev/null | grep -oE '[0-9.]+[KMGTP]?B' | head -1 || true
+}
+pkg_cache_bytes() {
+    du -sh /var/cache/pacman/pkg 2>/dev/null | awk '{print $1}' | tr -d '[:space:]' || true
+}
+orphan_count() {
+    pacman -Qdtq 2>/dev/null | wc -l | tr -d '[:space:]'
+}
+scrub_state() {
+    if have btrfs; then
+        btrfs scrub status / 2>/dev/null | head -1 || echo "btrfs scrub: no status"
+    else
+        echo "btrfs-tools missing"
+    fi
+}
+snapshot_count() {
+    have snapper && snapper -c root list 2>/dev/null | tail -n +3 | wc -l || echo 0
+}
+
+emit_status() {
+    local jb cb oc ss sn
+    # a read-only status page must never die on a missing tool: probes run with
+    # errexit off and fall back to "unknown" (host without pacman/btrfs, 2026-12-04)
+    set +e
+    jb=$(journal_bytes 2>/dev/null)
+    cb=$(pkg_cache_bytes || true)
+    oc=$(orphan_count 2>/dev/null)
+    oc=${oc:-0}
+    ss=$(scrub_state || echo unknown)
+    sn=$(snapshot_count || echo 0)
+    if [ "$JSON" -eq 1 ]; then
+        printf '{"journal":"%s","pkg_cache":"%s","orphans":%s,"scrub":"%s","snapshots":%s,"actions":"journal,paccache,orphans,scrub,trim,snapshots,updatedb"}\n' \
+            "${jb:-unknown}" "${cb:-unknown}" "${oc:-0}" "${ss//\"/}" "${sn:-0}"
+        return 0
+    fi
+    echo "== Samurai maintenance =="
+    printf '  journal       %s\n' "${jb:-unknown}"
+    printf '  package cache %s\n' "${cb:-unknown}"
+    printf '  orphans       %s package(s)\n' "${oc:-0}"
+    printf '  snapshots     %s\n' "${sn:-0}"
+    printf '  scrub         %s\n' "${ss:-unknown}"
+    echo
+    echo "run 'samurai maintenance run' to perform: journal vacuum, paccache, scrub, fstrim, snapshot cleanup"
+    set -e
+}
+
+# ------------------------------------------------------------------- actions
+FAILED=0
+step() { printf '\n== %s ==\n' "$*"; }
+
+do_journal() {
+    step "journal vacuum (retain the configured SystemMaxUse)"
+    if ! have journalctl; then log "journalctl missing"; return 0; fi
+    if [ "$MODE" = run ]; then
+        journalctl --vacuum-size=500M 2>&1 | tail -3 || { log "journal vacuum failed"; FAILED=1; }
+    else
+        log "would vacuum the journal (currently $(journal_bytes))"
+    fi
+}
+
+do_paccache() {
+    step "package cache (keep 3 versions of installed packages)"
+    if ! have paccache; then log "paccache missing (pacman-contrib)"; return 0; fi
+    if [ "$MODE" = run ]; then
+        paccache -rk3 2>&1 | tail -2 || { log "paccache failed"; FAILED=1; }
+        paccache -ruk0 2>&1 | tail -2 || true
+    else
+        log "would prune /var/cache/pacman/pkg (currently $(pkg_cache_bytes))"
+    fi
+}
+
+do_orphans() {
+    step "orphaned packages (report only)"
+    local n; n=$(orphan_count)
+    log "$n orphaned package(s)"
+    pacman -Qdtq 2>/dev/null | head -20 || true
+}
+
+do_scrub() {
+    step "btrfs scrub"
+    if ! have btrfs; then log "btrfs-progs missing"; return 0; fi
+    if [ "$MODE" = run ]; then
+        btrfs scrub start -B -c 0 / 2>&1 | tail -5 || { log "scrub failed"; FAILED=1; }
+    else
+        log "would scrub / (current: $(scrub_state))"
+    fi
+}
+
+do_trim() {
+    step "fstrim"
+    if ! have fstrim; then log "fstrim missing"; return 0; fi
+    if [ "$MODE" = run ]; then
+        fstrim -av 2>&1 | tail -5 || { log "fstrim failed"; FAILED=1; }
+    else
+        log "would run fstrim on supported filesystems"
+    fi
+}
+
+do_snapshots() {
+    step "snapshot cleanup (snapper, configured limits)"
+    if ! have snapper; then log "snapper missing"; return 0; fi
+    if [ "$MODE" = run ]; then
+        snapper -c root cleanup number 2>&1 | tail -3 || { log "snapshot cleanup failed"; FAILED=1; }
+    else
+        log "would run snapper cleanup (currently $(snapshot_count) snapshot(s))"
+    fi
+}
+
+do_updatedb() {
+    step "locate database"
+    if have updatedb; then
+        if [ "$MODE" = run ]; then updatedb 2>&1 | tail -2 || true; else log "would refresh the locate database"; fi
+    else
+        log "plocate not installed, skipping"
+    fi
+}
+
+# ---------------------------------------------------------------------- main
+if [ "$MODE" = status ]; then
+    emit_status
+    exit 0
+fi
+
+if [ "$ASSUME_YES" -ne 1 ] && [ -t 0 ]; then
+    echo "This will vacuum the journal, prune the package cache, scrub and trim the filesystem,"
+    echo "and clean old snapshots. Continue? [y/N]"
+    read -r answer
+    case "$answer" in
+        y|Y|yes|YES) ;;
+        *) echo "nothing was changed"; exit 0 ;;
+    esac
+fi
+
+want journal && do_journal
+want paccache && do_paccache
+want orphans && do_orphans
+want scrub && do_scrub
+want trim && do_trim
+want snapshots && do_snapshots
+want updatedb && do_updatedb
+
+if [ "$JSON" -eq 1 ]; then
+    printf '{"ok":%s}\n' "$([ "$FAILED" -eq 0 ] && echo true || echo false)"
+fi
+[ "$FAILED" -eq 0 ] || exit 1
+echo
+echo "maintenance complete"

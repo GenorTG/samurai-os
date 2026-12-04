@@ -17,7 +17,7 @@ where noted.
 |---|-------|--------------|----------------------|
 | 0 | Preflight | not booted from a snapshot; network up; pacman lock free (a stale lock with no pacman process is removed after a prompt); clock synced; free space on `/` ≥ download+install size + 2 GiB (btrfs-aware, `btrfs fi usage`); AC power on laptops | booted from snapshot → offer `samurai snap rollback`; low space → offer `samurai clean` |
 | 1 | Keyrings | `pacman -Sy`, then install only `samurai-keyring` / `archlinux-keyring` if outdated; the updater itself is updated inside the full transaction below | — |
-| 2 | Mirrors | refresh Arch mirrorlist if older than `mirrors.max_age_days` (default 7) | skippable: `--skip-mirrors` |
+| 2 | Mirrors | rank https mirrors with `reflector` on every run (Garuda-style: `--latest 20 --sort rate`), validate the result, keep the previous list as `.bak`, then `pacman -Sy`; a missing reflector or an unusable ranking keeps the current list and only warns | skippable: `--skip-mirrors` |
 | 3 | News | fetch Arch news since the last successful update; show new items; items matching our "manual intervention" list need an acknowledgement unless an intervention (below) handles them | unacknowledged intervention news → stop with exit 3 |
 | 4 | Pre interventions | run pending interventions of phase `pre` | an intervention fails → stop, nothing changed yet |
 | 5 | Snapshot | snap-pac takes the pre/post pair automatically. We tag the pre snapshot `samurai-update <updater version>`, and refuse to continue if snapper is broken unless `--no-snapshot` is given | snapper unhealthy → stop, suggest `samurai snap repair` |

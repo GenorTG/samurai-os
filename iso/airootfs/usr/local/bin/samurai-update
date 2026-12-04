@@ -27,6 +27,7 @@ DONE_FILE=$STATE_DIR/interventions.done
 INTERVENTIONS_DIR=/usr/lib/samurai/interventions
 VALIDATOR=/usr/lib/samurai/validate-interventions.py
 MIRRORLIST=/etc/pacman.d/mirrorlist
+# mirrors are ranked on every run (Garuda-style); the age is only reported
 MIRROR_MAX_AGE_DAYS=7
 PROBE_URL=https://geo.mirror.pkgbuild.com/
 NEWS_URL=https://archlinux.org/feeds/news/
@@ -476,26 +477,27 @@ else
         log "mirrors: replaced the archive pin with the default CDN mirror"
         RESYNC=1
     fi
+    # Garuda-style: rank mirrors on EVERY update, not only when the list is old.
+    # A stale-but-working mirror list is fine for the update; a ranked list is
+    # faster and drops mirrors that went away since the last run.
     if [ -f "$MIRRORLIST" ]; then
         AGE_DAYS=$(( ( $(date +%s) - $(stat -c %Y -- "$MIRRORLIST") ) / 86400 ))
-        if [ "$AGE_DAYS" -ge "$MIRROR_MAX_AGE_DAYS" ]; then
-            if command -v reflector >/dev/null 2>&1; then
-                log "mirrors: mirrorlist is $AGE_DAYS days old — refreshing with reflector"
-                if timeout 300 reflector --protocol https --latest 20 --sort rate \
-                        --connection-timeout 10 --download-timeout 10 --save "$TMPD/mirrorlist" \
-                        >>"$LOG" 2>&1 \
-                   && grep -q '^Server = https://' "$TMPD/mirrorlist" \
-                   && ! grep -vE '^(#.*|\s*|Server = https://[A-Za-z0-9._:/-]+\$repo/os/\$arch)$' "$TMPD/mirrorlist" >/dev/null; then
-                    cp -p -- "$MIRRORLIST" "$MIRRORLIST.bak"
-                    install -m644 -- "$TMPD/mirrorlist" "$MIRRORLIST"
-                    log "mirrors: mirrorlist refreshed (previous one at $MIRRORLIST.bak)"
-                    RESYNC=1
-                else
-                    warn "mirrors: reflector produced no usable mirrorlist; keeping the current one"
-                fi
+        if command -v reflector >/dev/null 2>&1; then
+            log "mirrors: ranking https mirrors with reflector (list is $AGE_DAYS day(s) old)"
+            if timeout 300 reflector --protocol https --latest 20 --sort rate \
+                    --connection-timeout 10 --download-timeout 10 --save "$TMPD/mirrorlist" \
+                    >>"$LOG" 2>&1 \
+               && grep -q '^Server = https://' "$TMPD/mirrorlist" \
+               && ! grep -vE '^(#.*|\s*|Server = https://[A-Za-z0-9._:/-]+\$repo/os/\$arch)$' "$TMPD/mirrorlist" >/dev/null; then
+                cp -p -- "$MIRRORLIST" "$MIRRORLIST.bak"
+                install -m644 -- "$TMPD/mirrorlist" "$MIRRORLIST"
+                log "mirrors: mirrorlist refreshed (previous one at $MIRRORLIST.bak)"
+                RESYNC=1
             else
-                log "mirrors: mirrorlist is $AGE_DAYS days old (install reflector to refresh it automatically)"
+                warn "mirrors: reflector produced no usable mirrorlist; keeping the current one"
             fi
+        else
+            log "mirrors: reflector not installed (pacman -S reflector); keeping the current list"
         fi
     fi
     if [ "$RESYNC" -eq 1 ]; then
