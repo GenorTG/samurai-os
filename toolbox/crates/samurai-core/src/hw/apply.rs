@@ -61,6 +61,108 @@ fn pacman(sys: &dyn System, op: &[&str], pkgs: &[String]) -> Result<(), String> 
     }
 }
 
+/// A dependency pacman cannot satisfy because a later repo is shadowed by an
+/// earlier one. Real case (2026-12-04, Pascal laptop): `linux-cachyos-headers`
+/// wants `pahole>=1:1.32-2`; Arch ships 1:1.32-1 and Chaotic-AUR has 1:1.32-2,
+/// but our repo order puts Arch first, so the resolver never sees the newer
+/// build and the whole profile fails before anything is downloaded.
+///
+/// Returns `(dependency, repo)` pairs to pass as `repo/name` on a retry.
+fn shadowed_deps(sys: &dyn System, stderr: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for line in stderr.lines() {
+        // ":: unable to satisfy dependency 'pahole>=1:1.32-2' required by ..." and
+        // "warning: cannot resolve \"pahole>=1:1.32-2\", a dependency of ..."
+        let Some(idx) = line.find("dependency ") else {
+            continue;
+        };
+        let rest = &line[idx + "dependency ".len()..];
+        let rest = rest.trim_start_matches(['\'', '"']);
+        let Some(end) = rest.find(['\'', '"']) else {
+            continue;
+        };
+        let spec = &rest[..end];
+        let Some((name, want)) = spec.split_once(">=") else {
+            continue;
+        };
+        if name.is_empty() || want.is_empty() {
+            continue;
+        }
+        // which repo actually carries a satisfying version?
+        let Some(si) = sys.run("pacman", &["-Si", name]) else {
+            continue;
+        };
+        let mut repo = String::new();
+        for block in si.stdout.split("\n\n") {
+            let mut r = "";
+            let mut v = "";
+            for l in block.lines() {
+                let mut parts = l.splitn(2, ':');
+                let (k, val) = (
+                    parts.next().unwrap_or("").trim(),
+                    parts.next().unwrap_or("").trim(),
+                );
+                match k {
+                    "Repository" => r = val,
+                    "Version" => v = val,
+                    _ => {}
+                }
+            }
+            if r.is_empty() || v.is_empty() {
+                continue;
+            }
+            let ok = sys
+                .run("vercmp", &[v, want])
+                .map(|o| o.stdout.trim() != "-1")
+                .unwrap_or(false);
+            if ok {
+                repo = r.to_string();
+                break;
+            }
+        }
+        if repo.is_empty() {
+            continue;
+        }
+        let qualified = format!("{repo}/{name}");
+        if !out.iter().any(|(n, _)| n == name) {
+            out.push((name.to_string(), qualified));
+        }
+    }
+    out
+}
+
+/// `pacman -Sw` with one retry that qualifies shadowed dependencies by repo.
+fn download(sys: &dyn System, pkgs: &[String]) -> Result<(), String> {
+    let mut args: Vec<&str> = vec!["-Sw", "--noconfirm"];
+    args.extend(pkgs.iter().map(String::as_str));
+    if let Some(0) = sys.run_visible("pacman", &args) {
+        return Ok(());
+    }
+    // the failure text tells us which dependency is unmet; capture it again quietly
+    let mut probe_args: Vec<&str> = vec!["-Sw", "--noconfirm", "--print"];
+    probe_args.extend(pkgs.iter().map(String::as_str));
+    // CmdOut merges stderr into stdout
+    let stderr = sys
+        .run("pacman", &probe_args)
+        .map(|o| o.stdout)
+        .unwrap_or_default();
+    let extra = shadowed_deps(sys, &stderr);
+    if extra.is_empty() {
+        return Err("pacman -Sw exited non-zero".into());
+    }
+    let mut retry: Vec<String> = extra.iter().map(|(_, q)| q.clone()).collect();
+    retry.extend(pkgs.iter().cloned());
+    let mut retry_args: Vec<&str> = vec!["-Sw", "--noconfirm"];
+    retry_args.extend(retry.iter().map(String::as_str));
+    match sys.run_visible("pacman", &retry_args) {
+        Some(0) => Ok(()),
+        Some(c) => Err(format!(
+            "pacman -Sw exited {c} (also with repo-qualified dependencies)"
+        )),
+        None => Err("pacman is not available".into()),
+    }
+}
+
 fn snapshot(sys: &dyn System) -> Result<String, String> {
     if !sys.exists("/usr/bin/snapper") {
         return Err("snapper is not installed".into());
@@ -278,7 +380,7 @@ pub fn apply(sys: &dyn System, plan: &Plan, policy: SnapshotPolicy) -> Result<Re
     // everything must be in the cache before anything is removed: no -y, never a partial upgrade
     let wanted = union(steps.iter().map(|s| &s.install));
     if !wanted.is_empty() {
-        pacman(sys, &["-Sw", "--noconfirm"], &wanted).map_err(|e| {
+        download(sys, &wanted).map_err(|e| {
             Failure::untouched(format!(
                 "cannot download the new packages ({e}); update first: samurai update"
             ))

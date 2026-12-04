@@ -526,7 +526,15 @@ fn a_failed_download_changes_nothing() {
     );
     let failure = apply::apply(&sys, &plan, SnapshotPolicy::Skip).unwrap_err();
     assert_eq!(failure.outcome, "nothing was changed");
-    assert_eq!(mutating(&sys).len(), 1, "{:?}", mutating(&sys));
+    // the retry probe (`pacman -Sw --print`) is read-only; what must not happen is an
+    // install or removal after a failed download
+    let calls = sys.calls();
+    assert!(
+        !calls.iter().any(|c| c.starts_with("pacman -S ")
+            || c.starts_with("pacman -R")
+            || c.starts_with("chwd -i")),
+        "{calls:?}"
+    );
 }
 
 fn switch_downloads(sys: Fake) -> Fake {

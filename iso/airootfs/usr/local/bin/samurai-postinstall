@@ -800,6 +800,8 @@ else
             -e 's|^NUMBER_LIMIT=.*|NUMBER_LIMIT="20"|' \
             -e 's|^NUMBER_LIMIT_IMPORTANT=.*|NUMBER_LIMIT_IMPORTANT="10"|' \
             -e 's|^EMPTY_PRE_POST_CLEANUP=.*|EMPTY_PRE_POST_CLEANUP="yes"|' \
+            -e 's|^ALLOW_GROUPS=.*|ALLOW_GROUPS="wheel"|' \
+            -e 's|^ALLOW_USERS=.*|ALLOW_USERS=""|' \
             /usr/share/snapper/config-templates/default > /etc/snapper/configs/root \
             || fatal "cannot write snapper root config" 15
     fi

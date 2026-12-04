@@ -1,0 +1,6 @@
+id = "0002-snapper-wheel"
+title = "Let the wheel group list snapshots"
+news_url = ""
+phase = "pre"
+script = "0002-snapper-wheel.sh"
+idempotent = true
