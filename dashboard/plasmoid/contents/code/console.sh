@@ -16,10 +16,22 @@
 # leaves work in progress alive.
 set -eu
 
-id=${1:?session id}
+command=${1:?session or command}
 if [ "$#" -gt 0 ]; then
     shift
 fi
+
+# Closing a tab has to take its session with it, or every closed ssh tab leaves a shell
+# behind on the private tmux server.
+if [ "$command" = "close" ]; then
+    id=${1:?session id}
+    tmux_bin=$(command -v tmux 2>/dev/null || true)
+    [ -n "$tmux_bin" ] || tmux_bin=$HOME/.local/tmux/usr/bin/tmux
+    [ -x "$tmux_bin" ] || exit 0
+    exec "$tmux_bin" -L samurai-desktop kill-session -t "samurai-$id" 2>/dev/null
+fi
+
+id=$command
 
 tmux_bin=$(command -v tmux 2>/dev/null || true)
 if [ -z "$tmux_bin" ]; then
@@ -35,6 +47,24 @@ if [ -z "$tmux_bin" ]; then
     exec /bin/sh
 fi
 
-# A plain local console runs the user's own shell inside tmux; an ssh tab runs its command
-# as the session's command, so reattaching shows the same thing either way.
-exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id" "$@"
+# A plain local console runs the user's own shell inside tmux. An ssh tab runs its command
+# and then leaves a shell behind in the same session: a tab that dies the moment ssh exits
+# is a dead tab, and Konsole's "keep open" behaviour is the one people expect.
+#
+# The command cannot be appended to the tmux one-liner: tmux runs that string with the
+# user's login shell, and fish rejects POSIX-only syntax like ${SHELL:-/bin/sh}, which
+# killed the session instantly. The whole session script is written out and run by sh, so
+# quoting stays out of the picture and the shell that comes back is the real login shell.
+if [ "$#" -gt 0 ]; then
+    state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/samurai/console
+    mkdir -p "$state_dir"
+    session_script=$state_dir/$id.sh
+    {
+        printf '%s\n' "$*"
+        printf 'exec %s\n' "${SHELL:-/bin/sh}"
+    } > "$session_script"
+    exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id" \
+        "sh '$session_script'"
+fi
+
+exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id"

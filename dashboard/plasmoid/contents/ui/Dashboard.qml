@@ -89,7 +89,7 @@ Item {
             return
         root.settingsIndex = index
         root.settingsDraft = Object.assign({}, root.panes[index].settings || {})
-        chooserDialog.close()
+        chooser.close()
         settingsDialog.open()
     }
 
@@ -120,6 +120,7 @@ Item {
     }
 
     property string lastRequest: ""
+    readonly property string consoleSh: Qt.resolvedUrl("../code/console.sh").toString().replace(/^file:\/\//, "")
     readonly property string requestFile: "/tmp/samurai-desktop-request.json"
 
     function pollRequests() {
@@ -141,7 +142,7 @@ Item {
             return
         }
         if (request.action === "add" && request.pane === "*") {
-            chooserDialog.open()
+            chooser.open()
         } else if (request.action === "add" && request.pane) {
             root.addPane(request.pane)
             root.editMode = true
@@ -149,6 +150,12 @@ Item {
             root.editMode = !root.editMode
         } else if (request.action === "settings") {
             root.openSettings(request.index === undefined ? 0 : request.index)
+        } else if (request.action === "collapse") {
+            root.expanded = -1
+        } else if (request.action === "terminal") {
+            // the path an SSH connection takes: open a tab on the console
+            root.openSession(request.label || "Terminal", request.command || "fish",
+                             request.kind || "ssh")
         }
         // consume it: a stale request would otherwise replay the next time the shell starts
         root.writeState("/tmp/samurai-desktop-request.json", { at: 0 })
@@ -255,7 +262,8 @@ Item {
         root.sessions = next
         if (root.activeSessionId === id)
             root.activeSessionId = next.length > 0 ? next[Math.max(0, index - 1)].id : ""
-        // the tmux session is left alone on purpose: the pane kills it when it goes away
+        // take the session with it: a closed tab must not leave a shell running
+        root.run("sh " + JSON.stringify(root.consoleSh) + " close " + JSON.stringify(id))
     }
 
     function newLocalSession() {
@@ -510,7 +518,7 @@ Item {
             icon.name: "configure"
             onTriggered: root.editMode = !root.editMode
         }
-        Controls.MenuItem { text: "Add a widget…"; icon.name: "list-add"; onTriggered: chooserDialog.open() }
+        Controls.MenuItem { text: "Add a widget…"; icon.name: "list-add"; onTriggered: chooser.open() }
         Controls.MenuSeparator { }
         Controls.MenuItem { text: "Desktop settings"; icon.name: "preferences-desktop"; onTriggered: root.run("systemsettings6 kcm_plasmashell") }
         Controls.MenuSeparator { }
@@ -529,36 +537,14 @@ Item {
     }
 
     // ------------------------------------------------------------------ dialogs
-    Controls.Dialog {
+    OverlayCard {
         id: settingsDialog
         title: root.settingsIndex >= 0
                ? root.panes[root.settingsIndex].title + " settings"
                : "Widget settings"
-        modal: true
-        anchors.centerIn: parent
-        width: Math.min(380, root.width - 40)
-        standardButtons: Controls.Dialog.Save | Controls.Dialog.Cancel
-        onAccepted: root.applySettings()
 
-        header: Rectangle {
-            color: "#171a24"
-            implicitHeight: 40
-            Controls.Label {
-                anchors.left: parent.left
-                anchors.leftMargin: 14
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.settingsIndex >= 0 ? root.panes[root.settingsIndex].title + " settings" : "Widget settings"
-                color: "#e9eaf0"
-                font.pixelSize: 13
-                font.bold: true
-            }
-        }
-
-        background: Rectangle {
-            color: "#171a24"
-            radius: 10
-            border.width: 1
-            border.color: "#3d4560"
+        function accept() {
+            root.applySettings()
         }
 
         ColumnLayout {
@@ -661,42 +647,30 @@ Item {
 
             Item { Layout.fillHeight: true }
 
-            Controls.Button {
-                Layout.alignment: Qt.AlignRight
-                text: "Reset to defaults"
-                onClicked: root.clearPaneSettings()
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Controls.Button {
+                    text: "Reset to defaults"
+                    onClicked: root.clearPaneSettings()
+                }
+                Item { Layout.fillWidth: true }
+                Controls.Button {
+                    text: "Cancel"
+                    onClicked: settingsDialog.close()
+                }
+                Controls.Button {
+                    text: "Save"
+                    highlighted: true
+                    onClicked: settingsDialog.accept()
+                }
             }
         }
     }
 
-    Controls.Dialog {
-        id: chooserDialog
+    OverlayCard {
+        id: chooser
         title: "Add a widget"
-        modal: true
-        anchors.centerIn: parent
-        width: Math.min(440, root.width - 40)
-        standardButtons: Controls.Dialog.Close
-
-        header: Rectangle {
-            color: "#171a24"
-            implicitHeight: 40
-            Controls.Label {
-                anchors.left: parent.left
-                anchors.leftMargin: 14
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Add a widget"
-                color: "#e9eaf0"
-                font.pixelSize: 13
-                font.bold: true
-            }
-        }
-
-        background: Rectangle {
-            color: "#171a24"
-            radius: 10
-            border.width: 1
-            border.color: "#3d4560"
-        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -708,10 +682,10 @@ Item {
                     id: entry
                     required property var modelData
                     Layout.fillWidth: true
-                    implicitHeight: 46
+                    implicitHeight: 48
                     onClicked: {
                         root.addPane(entry.modelData.type)
-                        chooserDialog.close()
+                        chooser.close()
                     }
                     background: Rectangle {
                         radius: 8
@@ -720,7 +694,7 @@ Item {
                         border.color: entry.hovered ? "#3d4560" : "#20242f"
                     }
                     contentItem: ColumnLayout {
-                        spacing: 0
+                        spacing: 1
                         Controls.Label {
                             text: entry.modelData.name
                             color: "#e9eaf0"

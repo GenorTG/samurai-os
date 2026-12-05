@@ -368,6 +368,10 @@ ColumnLayout {
 
     // -------------------------------------------------------------------- editor
     Controls.Dialog {
+        // A Plasma desktop is a background surface: a dialog that opens its own window
+        // is placed behind the full-screen desktop, so nothing appears. Rendering it in
+        // this scene is what makes it visible.
+        popupType: Controls.Popup.Item
         id: editor
         title: root.draft && root.connections.some((c) => root.draft && c.id === root.draft.id)
                ? "Edit connection" : "New connection"

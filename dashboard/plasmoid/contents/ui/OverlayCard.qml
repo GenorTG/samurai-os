@@ -1,0 +1,129 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+A modal card drawn inside the desktop surface instead of a window of its own.
+
+QtQuick Controls dialogs open a separate window, and this item lives in the desktop
+window -- the full-screen, always-bottom layer that KWin never raises. A dialog parented
+to it is placed behind the desktop, so nothing appears and the action looks broken.
+
+Drawing the card in the same scene sidesteps window stacking completely: it is always
+visible, it dims the workspace behind it, and Escape or a click outside closes it.
+*/
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+
+Item {
+    id: root
+
+    property bool shown: false
+    property string title: ""
+    property string subtitle: ""
+    default property alias cardContent: body.data
+
+    signal closed()
+
+    anchors.fill: parent
+    visible: shown
+    z: 1000
+    focus: shown
+
+    function open() {
+        root.shown = true
+        root.forceActiveFocus()
+    }
+
+    function close() {
+        if (!root.shown)
+            return
+        root.shown = false
+        root.closed()
+    }
+
+    Keys.onEscapePressed: root.close()
+
+    // dimmed workspace, and a click outside the card closes
+    Rectangle {
+        anchors.fill: parent
+        color: "#05060a"
+        opacity: 0.62
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.close()
+        }
+    }
+
+    Rectangle {
+        id: card
+        anchors.centerIn: parent
+        width: Math.min(460, root.width - 40)
+        height: Math.min(440, root.height - 60)
+        radius: 12
+        color: "#171a24"
+        border.width: 1
+        border.color: "#3d4560"
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 1
+            spacing: 0
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 44
+                color: "#1d2230"
+                radius: 12
+
+                // square off the bottom so the header reads as part of the card
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 14
+                    color: parent.color
+                }
+
+                Controls.Label {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.title
+                    color: "#eef0f6"
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+
+                Controls.Label {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 16
+                    anchors.top: parent.top
+                    anchors.topMargin: 26
+                    visible: root.subtitle !== ""
+                    text: root.subtitle
+                    color: "#9aa2ba"
+                    font.pixelSize: 10
+                }
+
+                Controls.ToolButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 28
+                    text: "\u2715"
+                    font.pixelSize: 12
+                    onClicked: root.close()
+                }
+            }
+
+            Item {
+                id: body
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.margins: 12
+            }
+        }
+    }
+}
