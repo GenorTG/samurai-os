@@ -23,6 +23,10 @@ import org.kde.taskmanager as TaskManager
 PlasmoidItem {
     id: root
 
+    Layout.fillWidth: true
+    Layout.preferredWidth: 0
+    Layout.minimumWidth: 0
+
     preferredRepresentation: fullRepresentation
 
     readonly property color cSurfaceHi: "#1d2030"
@@ -97,7 +101,6 @@ PlasmoidItem {
 
                 delegate: Rectangle {
                     id: button
-                    required property int index
 
                     readonly property bool hot: hover.containsMouse
                     readonly property bool activeWindow: model.IsActive === true
@@ -140,7 +143,7 @@ PlasmoidItem {
                             MouseArea {
                                 anchors.fill: parent
                                 anchors.margins: -5
-                                onClicked: tasks.requestClose(button.index)
+                                onClicked: tasks.requestClose(index)
                             }
                         }
                     }
@@ -164,11 +167,11 @@ PlasmoidItem {
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                         onClicked: (mouse) => {
                             if (mouse.button === Qt.MiddleButton) {
-                                tasks.requestClose(button.index)
+                                tasks.requestClose(index)
                             } else if (button.activeWindow && !button.minimized) {
-                                tasks.requestToggleMinimized(button.index)
+                                tasks.requestToggleMinimized(index)
                             } else {
-                                tasks.requestActivate(button.index)
+                                tasks.requestActivate(index)
                             }
                         }
                     }

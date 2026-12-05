@@ -9,11 +9,16 @@ above normal windows: a maximised window must not cover the clock and the metric
 `samurai desktop enable` puts it in the top panel.
 */
 import QtQuick
+import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.plasma5support as P5Support
 
 PlasmoidItem {
     id: root
+
+    Layout.fillWidth: true
+    Layout.preferredWidth: 0
+    Layout.minimumWidth: 0
 
     preferredRepresentation: fullRepresentation
 
@@ -34,7 +39,7 @@ PlasmoidItem {
             "sh " + JSON.stringify(root.scriptPath) + " pane " + type)
         onEditToggled: runner.connectSource(
             "sh " + JSON.stringify(root.scriptPath) + " arrange")
-        onDisableRequested: runner.connectSource(
-            "sh -c " + JSON.stringify("setsid samurai desktop disable >/dev/null 2>&1 &"))
+        onDisableRequested: runner.connectSource("sh -c " + JSON.stringify(
+            "setsid sh " + root.scriptPath + " desktop disable </dev/null >/dev/null 2>&1 &"))
     }
 }

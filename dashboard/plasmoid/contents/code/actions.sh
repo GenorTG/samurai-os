@@ -19,10 +19,25 @@ dbus_call() {
 
 case "${1:-}" in
 launcher)
+    # The normal "press the Windows key" menu is KRunner. The D-Bus call is the tidy way,
+    # the binary is the reliable one: on this box the call is silent and does nothing.
+    if command -v krunner >/dev/null 2>&1; then
+        exec krunner
+    fi
     dbus_call org.kde.krunner /App org.kde.krunner.App.display && exit 0
     dbus_call org.kde.krunner /App display && exit 0
-    command -v krunner >/dev/null 2>&1 && exec krunner
-    command -v plasma-search >/dev/null 2>&1 && exec plasma-search
+    exit 1
+    ;;
+launch)
+    # Launch a .desktop entry. kioclient6 is not installed here, so gio does it; a plain
+    # Exec= fallback covers the entries gio refuses.
+    entry=${2:?desktop file}
+    [ -r "$entry" ] || exit 2
+    if command -v gio >/dev/null 2>&1; then
+        exec gio launch "$entry"
+    fi
+    cmd=$(sed -n 's/^Exec=//p' "$entry" | head -1 | sed 's/%[fFuUdDnNickvm]//g')
+    [ -n "$cmd" ] && exec sh -c "$cmd"
     exit 1
     ;;
 lock)
@@ -31,6 +46,21 @@ lock)
     ;;
 switchuser)
     dbus_call org.kde.ScreenSaver /ScreenSaver org.kde.screensaver.SwitchUser
+    ;;
+desktop)
+    # Leave the Samurai desktop. `samurai` may not be on plasmashell's PATH, so try the
+    # installed subcommand, then the executor beside it.
+    case "${2:-disable}" in
+    enable | disable | status) ;;
+    *) exit 2 ;;
+    esac
+    if command -v samurai >/dev/null 2>&1; then
+        exec samurai desktop "$2"
+    fi
+    for candidate in "$HOME/.local/bin/samurai-desktop" /usr/local/bin/samurai-desktop /usr/bin/samurai-desktop; do
+        [ -x "$candidate" ] && exec "$candidate" "$2"
+    done
+    exit 1
     ;;
 logout)
     dbus_call org.kde.Shutdown /Shutdown org.kde.Shutdown.logout || systemctl --user exit

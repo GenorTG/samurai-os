@@ -48,6 +48,9 @@ ContainmentItem {
 
     Dashboard {
         id: dashboard
+        // the shared helper, so "leave the desktop" works even when `samurai` is not on
+        // plasmashell's PATH
+        readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
 
         anchors.left: parent.left
         anchors.right: parent.right
@@ -58,7 +61,7 @@ ContainmentItem {
         anchors.topMargin: root.topInset
         anchors.bottomMargin: root.bottomInset
 
-        onDisableRequested: runner.connectSource(
-            "sh -c " + JSON.stringify("setsid samurai desktop disable >/dev/null 2>&1 &"))
+        onDisableRequested: runner.connectSource("sh -c " + JSON.stringify(
+            "setsid sh " + dashboard.actionsPath + " desktop disable </dev/null >/dev/null 2>&1 &"))
     }
 }

@@ -25,9 +25,12 @@ ColumnLayout {
         onNewData: (source, data) => { }
     }
 
+    readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
+
     function launch(desktopFile) {
         launcher.connectSource("sh -c " + JSON.stringify(
-            "setsid kioclient6 exec /usr/share/applications/" + desktopFile + " >/dev/null 2>&1 &"))
+            "setsid sh " + root.actionsPath + " launch /usr/share/applications/" + desktopFile +
+            " </dev/null >/dev/null 2>&1 &"))
     }
 
     GridLayout {
