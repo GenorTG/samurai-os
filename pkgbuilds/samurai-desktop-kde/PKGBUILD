@@ -28,12 +28,18 @@ sha256sums=(
 )
 
 package() {
+    # The plasmoid sources live beside pkgbuilds/, not in the source tarball. Locally that
+    # is $startdir/../.., but the release build copies the package into /build and mounts
+    # the repository read-only at /src, so the tree has to be found rather than assumed.
+    local repo_root="$startdir/../.."
+    [ -d "$repo_root/dashboard" ] || repo_root="/src"
+
     install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 
     # The Samurai desktop containment: this is what makes the dashboard the desktop
     # itself rather than a window (spec 14b).
     install -d "$pkgdir/usr/share/plasma/plasmoids"
-    cp -r "$startdir/../../dashboard/plasmoid" \
+    cp -r "$repo_root/dashboard/plasmoid" \
           "$pkgdir/usr/share/plasma/plasmoids/org.samurai.desktop"
     find "$pkgdir/usr/share/plasma/plasmoids/org.samurai.desktop" -name '*.sh' -exec chmod 755 {} +
 
@@ -41,22 +47,22 @@ package() {
     # StatusStrip.qml and the shell helpers are shared with the containment, so they are
     # copied into the strip package instead of being maintained twice.
     install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip"
-    cp -r "$startdir/../../dashboard/plasmoids/org.samurai.strip/." \
+    cp -r "$repo_root/dashboard/plasmoids/org.samurai.strip/." \
           "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/"
     install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code"
-    install -m644 "$startdir/../../dashboard/plasmoid/contents/ui/StatusStrip.qml" \
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/StatusStrip.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/StatusStrip.qml"
-    install -m755 "$startdir/../../dashboard/plasmoid/contents/code/status.sh" \
+    install -m755 "$repo_root/dashboard/plasmoid/contents/code/status.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/status.sh"
-    install -m755 "$startdir/../../dashboard/plasmoid/contents/code/actions.sh" \
+    install -m755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/actions.sh"
 
     install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar"
-    cp -r "$startdir/../../dashboard/plasmoids/org.samurai.taskbar/." \
+    cp -r "$repo_root/dashboard/plasmoids/org.samurai.taskbar/." \
           "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/"
 
     # Qt 6 refuses XMLHttpRequest against file:// without this; the desktop reads its
     # terminal screen and status snapshot that way.
-    install -Dm644 "$startdir/../../dashboard/environment/50-samurai-desktop.conf" \
+    install -Dm644 "$repo_root/dashboard/environment/50-samurai-desktop.conf" \
         "$pkgdir/usr/lib/environment.d/50-samurai-desktop.conf"
 }
