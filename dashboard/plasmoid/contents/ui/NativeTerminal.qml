@@ -1,0 +1,86 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+The console pane is a terminal, not a picture of one.
+
+QMLTermWidget is the terminal emulator itself (the engine behind cool-retro-term), so the
+pane owns a real pseudo-terminal: fish, vim, htop and ssh read and write the pty directly,
+the widget parses the escape sequences, and a keystroke is a key event. Nothing is
+serialised into a shell command and nothing is replayed from a screen dump.
+
+The program the pane runs is code/console.sh, which puts the session inside tmux -- that is
+what keeps a shell alive when the tab is closed, the desktop restarts, or the same session
+is opened in Konsole. It is a session container, not a transport: the terminal talks to the
+pty directly.
+
+A Plasma desktop surface does not hand the keyboard to whatever was clicked, so the press
+is taken here and given to the terminal before the widget sees it.
+
+This file imports QMLTermWidget, which is an optional package. Terminal.qml loads it
+through a Loader so a missing module costs one pane, never the whole desktop.
+*/
+import QtQuick
+import QMLTermWidget 2.0
+
+Item {
+    id: root
+
+    property string session: ""
+    property string command: "fish"
+    property bool active: false
+    property int fontPx: 12
+    property bool started: false
+
+    readonly property string consoleSh: Qt.resolvedUrl("../code/console.sh").toString().replace(/^file:\/\//, "")
+
+    onActiveChanged: {
+        if (root.active) {
+            root.start()
+            term.forceActiveFocus()
+        }
+    }
+    Component.onCompleted: if (root.active) root.start()
+
+    function start() {
+        if (root.started || root.session === "")
+            return
+        root.started = true
+        const args = [root.session]
+        // A plain local console runs the user's shell inside tmux; an ssh tab runs its
+        // command as the session's command, so reattaching shows the same thing either way.
+        if (root.command !== "" && root.command !== "fish")
+            args.push(root.command)
+        termSession.shellProgram = root.consoleSh
+        termSession.shellProgramArgs = args
+        termSession.startShellProgram()
+        term.forceActiveFocus()
+    }
+
+    QMLTermWidget {
+        id: term
+        anchors.fill: parent
+        font.family: "Noto Sans Mono"
+        font.pixelSize: root.fontPx
+        colorScheme: "BreezeModified"
+        blinkingCursor: true
+        session: QMLTermSession {
+            id: termSession
+            initialWorkingDirectory: "$HOME"
+            onFinished: root.started = false
+        }
+    }
+
+    // The press is taken, the keyboard handed to the terminal, and the event then ignored
+    // here so the widget underneath still receives it: selection, links and mouse
+    // reporting keep working.
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+        onPressed: (mouse) => {
+            term.forceActiveFocus()
+            mouse.accepted = false
+        }
+        onWheel: (wheel) => wheel.accepted = false
+    }
+}

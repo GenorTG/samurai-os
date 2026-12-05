@@ -115,6 +115,7 @@ pv
 pyside6
 python
 qemu-guest-agent
+qmltermwidget
 qqc2-desktop-style
 qt6-declarative
 qt6-wayland

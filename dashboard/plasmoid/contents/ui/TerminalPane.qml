@@ -122,7 +122,7 @@ ColumnLayout {
                 anchors.fill: parent
                 visible: term.current
                 active: term.current
-                session: "samurai-" + modelData.id
+                session: modelData.id
                 command: modelData.command
                 fontPx: root.fontPx
             }

@@ -14,9 +14,21 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Verified live on the test laptop via `~/.cache/samurai-desktop/status.json`:
   `1920x1080`, 6 panes, engine ticks, CPU 41%, GTX 1050, net 380 B/s — i.e. the
   containment instantiated, is full-screen, and its panes receive data.
-- Console is a real terminal: tmux owns the pty (`term.sh`), the pane paints the grid
-  (`Terminal.qml` + `code/ansi.js`); the screen is streamed to
-  `/tmp/samurai-term/<session>.screen`. fish/vim/htop work.
+- Console is a real terminal, not a picture of one: `NativeTerminal.qml` embeds
+  **QMLTermWidget** (the emulator behind cool-retro-term), so the widget owns the pty and
+  a keystroke is a key event. `Terminal.qml` loads it through a Loader, so a missing
+  `qmltermwidget` package costs one pane, never the desktop. `code/console.sh <id>
+  [command]` is the program: it runs the session inside `tmux -L samurai-desktop`, which
+  keeps work alive across tab close / plasmashell restart, and gives ssh tabs their
+  command. Verified live: `echo native-ok` typed with ydotool arrives intact.
+  `term.sh`, `ansi.js` and `TerminalView.qml` are gone — the relay and the screen-dump
+  renderer were the hack.
+  - A Plasma desktop does not hand the keyboard to whatever was clicked: take the press in
+    a MouseArea, `forceActiveFocus()` the terminal, then set `mouse.accepted = false` so
+    the widget still gets selection and links.
+  - `shellProgramArgs` exists on `QMLTermSession` (QStringList) even though the upstream
+    example never shows it; without it the only way to pass a session id is a generated
+    launcher script.
 - SSH pane is a connection manager (add/edit/delete/group/filter/import/probe) opening
   terminal tabs; store `~/.config/samurai/connections.json`.
 - Hard-won rules (do not undo):

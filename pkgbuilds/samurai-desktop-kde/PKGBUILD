@@ -17,9 +17,10 @@ depends=(
     plasma-systemmonitor ksystemstats
     kio-admin xdg-desktop-portal-kde
     samurai-toolbox-gui
-    # the Samurai desktop surface: tmux owns the console pane's pty, playerctl feeds the
-    # media pane (dashboard/plasmoid)
-    tmux playerctl
+    # the Samurai desktop surface: the console pane is a real terminal emulator
+    # (dashboard/plasmoid NativeTerminal.qml) inside a tmux session, playerctl feeds the
+    # media pane
+    qmltermwidget tmux playerctl
 )
 source=(LICENSE)
 sha256sums=(
