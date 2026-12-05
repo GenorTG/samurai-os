@@ -19,6 +19,16 @@ of a ten-minute build, one package per run. Before starting a release:
   (`[ -d "$startdir/../.." ] || /src`) or stage it in `ci/build-packages.sh`, and every
   name in `samurai-tools`' `source=()` must be staged there too.
 
+## Released (2026-12-05)
+
+`[samurai]` repo published to `GenorTG/samurai-repo` tag `x86_64`: 27 packages, db + files
+signed, all verified. The test laptop upgraded with `pacman -Su` and now runs
+samurai-tools 0.4.0-24, samurai-desktop-kde 0.1.0-2, samurai-desktop-base 0.1.0-2,
+samurai-toolbox-gui 0.1.0-7, qmltermwidget 2.0.0.git1-1 from the repo -- the dev copies in
+`~/.local/share/plasma/plasmoids` and `~/.local/lib/qt6/qml` are gone, so what runs is what
+the package ships. Verified after the switch: the console opens and
+`echo packaged-ok` typed into it arrives intact.
+
 ## Now (2026-12-04): the dashboard IS the desktop
 
 - `dashboard/plasmoid` is a Plasma **containment** (`org.samurai.desktop`,
