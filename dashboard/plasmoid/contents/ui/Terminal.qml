@@ -39,6 +39,7 @@ Item {
 
     readonly property string screenFile: "/tmp/samurai-term/" + root.session + ".screen"
     readonly property string scriptPath: Qt.resolvedUrl("../code/term.sh").toString().replace(/^file:\/\//, "")
+    readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
 
     onActiveChanged: {
         if (root.active) {
@@ -126,21 +127,53 @@ Item {
         root.screenHtml = Ansi.toHtml(body.replace(/\n$/, ""), "#cfd3e0", "#0b0d12")
     }
 
+    // Keystrokes arrive one character at a time, and every command is its own process.
+    // Sending them one per process lets the scheduler reorder them -- "sudo" arrives as
+    // "usdo". Characters are collected for a moment and sent as one chunk, and a special
+    // key flushes the chunk and the key inside a single shell, so order is preserved.
+    property string pendingText: ""
+
     function sendText(text) {
         if (text === "" || root.session === "")
             return
-        engine.connectSource("sh " + q(root.scriptPath) + " send " + root.session + " " + text)
+        root.pendingText += text
+        flushTimer.restart()
+    }
+
+    Timer {
+        id: flushTimer
+        interval: 45
+        onTriggered: root.flushText()
+    }
+
+    function flushText() {
+        if (root.pendingText === "" || root.session === "")
+            return
+        const chunk = root.pendingText
+        root.pendingText = ""
+        engine.connectSource("sh " + q(root.scriptPath) + " send " +
+                             q(root.session) + " " + q(chunk))
     }
 
     function sendKey(key) {
         if (root.session === "")
             return
         if (key === "@scroll-up" || key === "@scroll-down") {
-            engine.connectSource("sh " + q(root.scriptPath) + " scroll " + root.session + " " +
-                                 (key === "@scroll-up" ? "up" : "down"))
+            root.flushText()
+            engine.connectSource("sh " + q(root.scriptPath) + " scroll " + q(root.session) + " " +
+                                 q(key === "@scroll-up" ? "up" : "down"))
             return
         }
-        engine.connectSource("sh " + q(root.scriptPath) + " key " + root.session + " " + key)
+        const chunk = root.pendingText
+        root.pendingText = ""
+        if (chunk !== "") {
+            // one shell, two steps: the text cannot overtake the key or fall behind it
+            engine.connectSource("sh -c " + q(
+                "sh " + root.scriptPath + " send " + q(root.session) + " " + q(chunk) + "; " +
+                "sh " + root.scriptPath + " key " + q(root.session) + " " + q(key)))
+        } else {
+            engine.connectSource("sh " + q(root.scriptPath) + " key " + q(root.session) + " " + q(key))
+        }
     }
 
     // ------------------------------------------------------------------- views
@@ -160,47 +193,12 @@ Item {
         onTextTyped: (text) => root.sendText(text)
         onKeyPressed: (key) => root.sendKey(key)
         onClicked: {
-            // the desktop cannot hold the keyboard, so typing happens in a window
-            if (floatWindow.visible)
-                return
-            const origin = root.mapToGlobal(0, 0)
-            floatWindow.x = Math.round(origin.x)
-            floatWindow.y = Math.round(origin.y)
-            floatWindow.width = Math.max(520, Math.round(root.width))
-            floatWindow.height = Math.max(320, Math.round(root.height))
-            floatWindow.visible = true
-            floatView.takeFocus()
+            // A Plasma desktop is a background surface and does not reliably hold the
+            // keyboard, so the widget shows the session and a click opens it properly:
+            // Konsole attached to the same tmux session, typing into the same shell.
+            engine.connectSource("sh -c " + q("setsid sh " + root.actionsPath + " terminal " +
+                                              q(root.session) + " </dev/null >/dev/null 2>&1 &"))
         }
     }
 
-    Window {
-        id: floatWindow
-        flags: Qt.FramelessWindowHint | Qt.Tool
-        color: "#0b0d12"
-        visible: false
-        title: "Samurai console"
-        onActiveChanged: if (!active) visible = false
-
-        TerminalView {
-            id: floatView
-            anchors.fill: parent
-            session: root.session
-            fontPx: root.fontPx
-            active: floatWindow.visible
-            running: root.running
-            screenHtml: root.screenHtml
-            cursorX: root.cursorX
-            cursorY: root.cursorY
-            cursorVisible: root.cursorVisible
-            started: root.started
-            onTextTyped: (text) => root.sendText(text)
-            onKeyPressed: (key) => root.sendKey(key)
-
-            Shortcut {
-                sequences: ["Escape"]
-                enabled: floatWindow.visible
-                onActivated: floatWindow.visible = false
-            }
-        }
-    }
 }

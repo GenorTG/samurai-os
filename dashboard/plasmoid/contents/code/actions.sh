@@ -90,6 +90,19 @@ kcm)
 update)
     exec konsole -e samurai update
     ;;
+terminal)
+    # Open the desktop's console in a real Konsole window. The grid widget is a preview:
+    # a Plasma desktop is a background surface and cannot reliably hold the keyboard, so
+    # this is the path that always types.
+    session=${2:-samurai-local}
+    tmux_bin=tmux
+    if ! command -v tmux >/dev/null 2>&1; then
+        for candidate in "$HOME/.local/tmux/usr/bin/tmux" /usr/local/bin/tmux; do
+            [ -x "$candidate" ] && tmux_bin=$candidate && break
+        done
+    fi
+    exec konsole -e "$tmux_bin" -L samurai-desktop attach -t "$session"
+    ;;
 toolbox)
     exec samurai-toolbox
     ;;
