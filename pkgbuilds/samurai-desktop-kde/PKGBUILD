@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"

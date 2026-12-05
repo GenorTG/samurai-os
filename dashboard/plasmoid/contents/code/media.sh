@@ -30,7 +30,7 @@ ctl() {
     p=$(pick)
     [ -n "$p" ] || exit 0
     if command -v playerctl >/dev/null 2>&1; then
-        exec playerctl -p "$p" "$1"
+        exec playerctl -p "$p" "$@"
     fi
     case "$1" in
     playpause) method=PlayPause ;;
@@ -56,6 +56,15 @@ status() {
         echo "artist $(playerctl -p "$p" metadata artist 2>/dev/null)"
         echo "album $(playerctl -p "$p" metadata album 2>/dev/null)"
         echo "art $(playerctl -p "$p" metadata mpris:artUrl 2>/dev/null)"
+        # position and length in whole seconds: what a progress bar needs
+        pos=$(playerctl -p "$p" position 2>/dev/null | cut -d. -f1)
+        len=$(playerctl -p "$p" metadata mpris:length 2>/dev/null)
+        [ -n "$pos" ] && echo "pos ${pos:-0}"
+        # mpris:length is microseconds
+        case "$len" in
+            ''|*[!0-9]*) ;;
+            *) echo "len $((len / 1000000))" ;;
+        esac
         exit 0
     fi
 
@@ -73,5 +82,6 @@ status() {
 case "${1:-status}" in
 status)    status ;;
 playpause|next|prev|stop) ctl "$1" ;;
+seek)      ctl position "${2:?seconds}" ;;
 *)         exit 2 ;;
 esac

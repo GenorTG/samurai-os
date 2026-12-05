@@ -22,6 +22,8 @@ ColumnLayout {
     property string album: ""
     property string art: ""
     property string state: "Stopped"
+    property int pos: 0
+    property int len: 0
     readonly property bool playing: state === "Playing"
     readonly property bool hasSession: player !== "" && state !== "Stopped"
 
@@ -50,9 +52,11 @@ ColumnLayout {
                 case "album":  root.album = val; break
                 case "art":    root.art = val; break
                 case "state":  root.state = val; break
+                case "pos":    root.pos = parseInt(val) || 0; break
+                case "len":    root.len = parseInt(val) || 0; break
                 }
             }
-            if (!seen["state"]) { root.state = "Stopped"; root.player = "" }
+            if (!seen["state"]) { root.state = "Stopped"; root.player = ""; root.pos = 0; root.len = 0 }
         }
     }
 
@@ -60,6 +64,12 @@ ColumnLayout {
         id: ctl
         engine: "executable"
         onNewData: (source, data) => { }
+    }
+
+    function fmt(seconds) {
+        const s = Math.max(0, seconds)
+        const m = Math.floor(s / 60)
+        return m + ":" + String(s % 60).padStart(2, "0")
     }
 
     function send(action) {
@@ -118,7 +128,9 @@ ColumnLayout {
 
                 Controls.Label {
                     Layout.fillWidth: true
-                    text: root.title !== "" ? root.title : "Nothing playing"
+                    text: root.title !== "" ? root.title
+                          : root.hasSession ? root.player
+                          : "Nothing playing"
                     color: "#e9eaf0"
                     font.pixelSize: 13
                     font.bold: true
@@ -141,6 +153,54 @@ ColumnLayout {
                     visible: text !== ""
                 }
                 Item { Layout.fillHeight: true }
+
+                // position: a bare bar and two times. Seeking needs a click target that a
+                // quarter-screen widget can offer, so the bar itself is the target.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    visible: root.len > 0
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 4
+                        radius: 2
+                        color: "#242836"
+
+                        Rectangle {
+                            width: parent.width * Math.min(1, root.len > 0 ? root.pos / root.len : 0)
+                            height: parent.height
+                            radius: 2
+                            color: "#e04a3f"
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.topMargin: -6
+                            anchors.bottomMargin: -6
+                            onClicked: (mouse) => {
+                                if (root.len <= 0)
+                                    return
+                                const seconds = Math.round(root.len * (mouse.x / width))
+                                ctl.connectSource("sh " + JSON.stringify(root.scriptPath) + " seek " + seconds)
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Controls.Label {
+                            text: root.fmt(root.pos)
+                            color: "#8d95ad"
+                            font.pixelSize: 9
+                        }
+                        Item { Layout.fillWidth: true }
+                        Controls.Label {
+                            text: root.fmt(root.len)
+                            color: "#8d95ad"
+                            font.pixelSize: 9
+                        }
+                    }
+                }
 
                 RowLayout {
                     spacing: Kirigami.Units.smallSpacing
