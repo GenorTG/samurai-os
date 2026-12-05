@@ -154,16 +154,20 @@ ColumnLayout {
 
     // ------------------------------------------------------------------ editing
     property var draft: null
+    property bool editing: false
 
     function startNew() {
         root.draft = { id: root.newId(), name: "", host: "", user: "", port: "22",
                        identity: "", group: "", notes: "" }
-        editor.open()
+        root.filter = ""
+        root.editing = true
+        Qt.callLater(() => nameField.forceActiveFocus())
     }
 
     function startEdit(c) {
         root.draft = Object.assign({}, c)
-        editor.open()
+        root.editing = true
+        Qt.callLater(() => nameField.forceActiveFocus())
     }
 
     function commitDraft() {
@@ -176,7 +180,7 @@ ColumnLayout {
             return
         root.upsert(entry)
         root.draft = null
-        editor.close()
+        root.editing = false
     }
 
     // ------------------------------------------------------------------- header
@@ -233,6 +237,7 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         spacing: 3
+        visible: !root.editing
         model: root.visibleConnections
 
         delegate: Rectangle {
@@ -354,7 +359,7 @@ ColumnLayout {
 
         Controls.Label {
             anchors.centerIn: parent
-            visible: root.visibleConnections.length === 0 && !root.loading
+            visible: !root.editing && root.visibleConnections.length === 0 && !root.loading
             text: root.filter === ""
                   ? "No connections yet — press + or import ~/.ssh/config"
                   : "Nothing matches “" + root.filter + "”"
@@ -367,79 +372,99 @@ ColumnLayout {
     }
 
     // -------------------------------------------------------------------- editor
-    Controls.Dialog {
-        // A Plasma desktop is a background surface: a dialog that opens its own window
-        // is placed behind the full-screen desktop, so nothing appears. Rendering it in
-        // this scene is what makes it visible.
-        popupType: Controls.Popup.Item
-        id: editor
-        title: root.draft && root.connections.some((c) => root.draft && c.id === root.draft.id)
-               ? "Edit connection" : "New connection"
-        modal: true
-        anchors.centerIn: parent
-        width: Math.min(420, root.width - 20)
-        standardButtons: Controls.Dialog.Save | Controls.Dialog.Cancel
-        onAccepted: root.commitDraft()
+    // A form, not a dialog: a dialog opens its own window, and this pane lives in the
+    // desktop window -- the always-bottom layer KWin never raises, so the dialog would be
+    // drawn behind the desktop. The pane swaps its list for the form instead, which is
+    // also the only thing that fits when a pane is a quarter of the screen.
+    Controls.ScrollView {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: root.editing && root.draft !== null
+        clip: true
 
-        background: Rectangle {
-            color: "#171a24"
-            radius: 10
-            border.width: 1
-            border.color: "#333850"
-        }
+        ColumnLayout {
+            width: root.width - 24
+            spacing: 6
 
-        GridLayout {
-            anchors.fill: parent
-            columns: 2
-            columnSpacing: 8
-            rowSpacing: 6
-
-            Controls.Label { text: "Name"; color: "#98a0b8"; font.pixelSize: 11 }
-            Controls.TextField {
+            Controls.Label {
                 Layout.fillWidth: true
+                text: root.draft && root.connections.some((c) => c.id === root.draft.id)
+                      ? "Edit connection" : "New connection"
+                color: "#e9eaf0"
+                font.pixelSize: 12
+                font.bold: true
+            }
+
+            Controls.TextField {
+                id: nameField
+                Layout.fillWidth: true
+                placeholderText: "Name"
                 text: root.draft ? root.draft.name : ""
                 onTextChanged: if (root.draft) root.draft.name = text
+                onAccepted: root.commitDraft()
             }
-
-            Controls.Label { text: "Host"; color: "#98a0b8"; font.pixelSize: 11 }
             Controls.TextField {
                 Layout.fillWidth: true
+                placeholderText: "Host (hostname or IP)"
                 text: root.draft ? root.draft.host : ""
-                placeholderText: "hostname or IP"
                 onTextChanged: if (root.draft) root.draft.host = text
+                onAccepted: root.commitDraft()
             }
-
-            Controls.Label { text: "User"; color: "#98a0b8"; font.pixelSize: 11 }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Controls.TextField {
+                    Layout.fillWidth: true
+                    placeholderText: "User"
+                    text: root.draft ? root.draft.user : ""
+                    onTextChanged: if (root.draft) root.draft.user = text
+                onAccepted: root.commitDraft()
+                }
+                Controls.TextField {
+                    Layout.preferredWidth: 70
+                    placeholderText: "Port"
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    text: root.draft ? root.draft.port : "22"
+                    onTextChanged: if (root.draft) root.draft.port = text
+                onAccepted: root.commitDraft()
+                }
+            }
             Controls.TextField {
                 Layout.fillWidth: true
-                text: root.draft ? root.draft.user : ""
-                placeholderText: "root"
-                onTextChanged: if (root.draft) root.draft.user = text
-            }
-
-            Controls.Label { text: "Port"; color: "#98a0b8"; font.pixelSize: 11 }
-            Controls.TextField {
-                Layout.fillWidth: true
-                text: root.draft ? root.draft.port : "22"
-                inputMethodHints: Qt.ImhDigitsOnly
-                onTextChanged: if (root.draft) root.draft.port = text
-            }
-
-            Controls.Label { text: "Key"; color: "#98a0b8"; font.pixelSize: 11 }
-            Controls.TextField {
-                Layout.fillWidth: true
+                placeholderText: "Key (~/.ssh/id_ed25519, optional)"
                 text: root.draft ? root.draft.identity : ""
-                placeholderText: "~/.ssh/id_ed25519 (optional)"
                 onTextChanged: if (root.draft) root.draft.identity = text
+                onAccepted: root.commitDraft()
             }
-
-            Controls.Label { text: "Group"; color: "#98a0b8"; font.pixelSize: 11 }
             Controls.TextField {
                 Layout.fillWidth: true
+                placeholderText: "Group (optional)"
                 text: root.draft ? root.draft.group : ""
-                placeholderText: "servers"
                 onTextChanged: if (root.draft) root.draft.group = text
+                onAccepted: root.commitDraft()
             }
+
+        }
+    }
+
+    // Actions stay outside the scroller: the pane can be a quarter of the screen, and a
+    // Save button below the fold is a form you cannot finish.
+    RowLayout {
+        Layout.fillWidth: true
+        visible: root.editing
+        spacing: 8
+        Controls.Button {
+            text: "Cancel"
+            font.pixelSize: 11
+            onClicked: root.draft = null
+        }
+        Item { Layout.fillWidth: true }
+        Controls.Button {
+            text: "Save"
+            font.pixelSize: 11
+            highlighted: true
+            enabled: root.draft !== null && root.draft.host.trim() !== ""
+            onClicked: root.commitDraft()
         }
     }
 }
