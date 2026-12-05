@@ -4,6 +4,21 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
+### Releasing the repo (learned the hard way, 2026-12-05)
+
+`ci/build-repo.sh` builds everything in a container and refuses to publish a version whose
+bytes differ from the one already on the release. That is correct, but it fails at the END
+of a ten-minute build, one package per run. Before starting a release:
+
+- bump `pkgrel` for every package whose sources changed since the published set (the
+  release's asset list names the published versions);
+- bump it for **compiled** packages unconditionally (`whatsie`, `samurai-wine`,
+  `samurai-tools`, `samurai-chwd`): a rebuilt binary never matches the published bytes;
+- the container copies each `pkgbuilds/<pkg>` into `/build` and mounts the repo read-only
+  at `/src`, so a PKGBUILD cannot reach `$startdir/../../dashboard` — resolve the tree
+  (`[ -d "$startdir/../.." ] || /src`) or stage it in `ci/build-packages.sh`, and every
+  name in `samurai-tools`' `source=()` must be staged there too.
+
 ## Now (2026-12-04): the dashboard IS the desktop
 
 - `dashboard/plasmoid` is a Plasma **containment** (`org.samurai.desktop`,
