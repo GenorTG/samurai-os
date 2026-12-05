@@ -5,7 +5,7 @@
 # not claim the type current shared-mime-info gives them.
 pkgname=samurai-wine
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Samurai OS Wine stack: wine-staging with its documented optional dependencies"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
