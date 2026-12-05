@@ -29,6 +29,15 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   - `shellProgramArgs` exists on `QMLTermSession` (QStringList) even though the upstream
     example never shows it; without it the only way to pass a session id is a generated
     launcher script.
+- Dialogs cannot be QtQuick Controls dialogs. They open their own window, and this item
+  lives in the desktop window -- the full-screen always-bottom layer KWin never raises, so
+  the dialog is placed *behind* the desktop and the menu item looks dead. `OverlayCard.qml`
+  draws the widget chooser and the widget settings inside the scene instead. Verified.
+- An ssh tab keeps its session when the connection ends: `console.sh` writes a session
+  script (`<command>` then `exec $SHELL`) and runs it with `sh`. The one-liner version
+  never worked -- tmux runs that string with the user's login shell, and fish rejects
+  POSIX-only `${SHELL:-/bin/sh}`, killing the session instantly. Closing a tab kills its
+  session (`console.sh close <id>`), so tabs stop leaking shells.
 - SSH pane is a connection manager (add/edit/delete/group/filter/import/probe) opening
   terminal tabs; store `~/.config/samurai/connections.json`.
 - Hard-won rules (do not undo):

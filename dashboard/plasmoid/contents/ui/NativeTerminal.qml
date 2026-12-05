@@ -60,8 +60,9 @@ Item {
     QMLTermWidget {
         id: term
         anchors.fill: parent
-        font.family: "Noto Sans Mono"
-        font.pixelSize: root.fontPx
+        // one assignment, not two: setting family and then size makes the widget look at a
+        // half-built QFont (default family, no size) and warn about a variable-width font
+        font: Qt.font({ family: "Noto Sans Mono", pixelSize: root.fontPx })
         colorScheme: "BreezeModified"
         blinkingCursor: true
         session: QMLTermSession {
