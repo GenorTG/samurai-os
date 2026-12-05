@@ -1,4 +1,18 @@
-/* Shortcuts pane: pinned applications, launched the way Plasma launches them. */
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+Shortcuts: pinned applications, launched the way Plasma launches them.
+
+The pins are the user's, not the programmer's: they live in
+~/.config/samurai/shortcuts.json, a right-click unpins, and the last tile opens a picker
+that lists what is actually installed. On a fresh account the picker's absence would leave
+an empty widget, so the defaults below are used until the file exists.
+
+The picker is drawn inside the pane rather than opened as a dialog: a dialog is its own
+window, and this pane lives in the desktop window, which KWin keeps at the bottom -- the
+dialog would open behind it and the button would look dead.
+*/
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls as Controls
@@ -10,7 +24,7 @@ ColumnLayout {
     id: root
     spacing: Kirigami.Units.smallSpacing
 
-    property var apps: [
+    readonly property var defaults: [
         { name: "Konsole",  desktop: "org.kde.konsole.desktop",   icon: "konsole" },
         { name: "Dolphin",  desktop: "org.kde.dolphin.desktop",   icon: "system-file-manager" },
         { name: "Kate",     desktop: "org.kde.kate.desktop",      icon: "kate" },
@@ -19,25 +33,184 @@ ColumnLayout {
         { name: "Settings", desktop: "systemsettings.desktop",    icon: "preferences-system" }
     ]
 
+    property var apps: []
+    property bool picking: false
+    property var available: []
+    property string filter: ""
+
+    readonly property var shown: {
+        const needle = root.filter.toLowerCase()
+        return root.available.filter((a) => needle === "" || a.name.toLowerCase().indexOf(needle) >= 0)
+    }
+
+    readonly property string statePath: Qt.resolvedUrl("../code/state.sh").toString().replace(/^file:\/\//, "")
+    readonly property string scriptPath: Qt.resolvedUrl("../code/shortcuts.sh").toString().replace(/^file:\/\//, "")
+    readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
+    readonly property string store: ".config/samurai/shortcuts.json"
+
+    // One source per job: matching on the command text is a trap, because the helper path
+    // is quoted and "state.sh read" never appears in the string it was checking.
     P5Support.DataSource {
-        id: launcher
+        id: reader
+        engine: "executable"
+        onNewData: (source, data) => root.load((data["stdout"] || "").trim())
+    }
+
+    P5Support.DataSource {
+        id: scanner
+        engine: "executable"
+        onNewData: (source, data) => {
+            const lines = (data["stdout"] || "").split("\n").filter((l) => l.trim() !== "")
+            root.available = lines.map((line) => {
+                const parts = line.split("|")
+                return { desktop: parts[0], name: parts[1], icon: parts[2] }
+            }).filter((a) => a.desktop)
+        }
+    }
+
+    P5Support.DataSource {
+        id: writer
         engine: "executable"
         onNewData: (source, data) => { }
     }
 
-    readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
+    Component.onCompleted: reader.connectSource("sh " + JSON.stringify(root.statePath) + " read ~/" + root.store)
+
+    function load(text) {
+        if (text === "") {
+            root.apps = root.defaults.slice()
+            return
+        }
+        try {
+            const data = JSON.parse(text)
+            root.apps = Array.isArray(data.apps) && data.apps.length > 0 ? data.apps : root.defaults.slice()
+        } catch (e) {
+            root.apps = root.defaults.slice()
+        }
+    }
+
+    function save() {
+        writer.connectSource("sh " + JSON.stringify(root.statePath) + " write " +
+                             JSON.stringify("~/" + root.store) + " " +
+                             JSON.stringify(JSON.stringify({ apps: root.apps })))
+    }
+
+    function pin(entry) {
+        if (root.apps.some((a) => a.desktop === entry.desktop))
+            return
+        const next = root.apps.slice()
+        next.push({ name: entry.name, desktop: entry.desktop, icon: entry.icon })
+        root.apps = next
+        root.save()
+        root.picking = false
+        root.filter = ""
+    }
+
+    function unpin(desktop) {
+        root.apps = root.apps.filter((a) => a.desktop !== desktop)
+        root.save()
+    }
 
     function launch(desktopFile) {
-        launcher.connectSource("sh -c " + JSON.stringify(
+        writer.connectSource("sh -c " + JSON.stringify(
             "setsid sh " + root.actionsPath + " launch /usr/share/applications/" + desktopFile +
             " </dev/null >/dev/null 2>&1 &"))
     }
 
+    function openPicker() {
+        root.picking = true
+        root.filter = ""
+        scanner.connectSource("sh " + JSON.stringify(root.scriptPath) + " list")
+    }
+
+    // ------------------------------------------------------------------ picker
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: root.picking
+        spacing: 6
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            Controls.Label {
+                text: "Pin an application"
+                color: "#e9eaf0"
+                font.pixelSize: 12
+                font.bold: true
+            }
+            Item { Layout.fillWidth: true }
+            Controls.ToolButton {
+                text: "\u2715"
+                font.pixelSize: 11
+                onClicked: {
+                    root.picking = false
+                    root.filter = ""
+                }
+            }
+        }
+
+        Controls.TextField {
+            id: filterField
+            Layout.fillWidth: true
+            placeholderText: "Filter"
+            font.pixelSize: 11
+            text: root.filter
+            onTextChanged: root.filter = text
+            Component.onCompleted: if (root.picking) forceActiveFocus()
+        }
+
+        ListView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            spacing: 2
+            model: root.shown
+
+            delegate: Controls.ItemDelegate {
+                required property var modelData
+                width: ListView.view.width
+                implicitHeight: 34
+                onClicked: root.pin(modelData)
+                background: Rectangle {
+                    radius: 7
+                    color: parent.hovered ? "#222838" : "transparent"
+                }
+                contentItem: RowLayout {
+                    spacing: 8
+                    Kirigami.Icon {
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        source: modelData.icon || "application-x-executable"
+                    }
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: modelData.name
+                        color: "#d7dbe8"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+        }
+
+        Controls.Label {
+            Layout.fillWidth: true
+            visible: root.shown.length === 0
+            text: root.available.length === 0 ? "Reading installed applications…" : "Nothing matches"
+            color: "#8d95ad"
+            font.pixelSize: 10
+        }
+    }
+
+    // -------------------------------------------------------------------- tiles
     GridLayout {
         Layout.fillWidth: true
         columns: 3
         columnSpacing: 10
         rowSpacing: 10
+        visible: !root.picking
+
         Repeater {
             model: root.apps
             delegate: Rectangle {
@@ -69,12 +242,48 @@ ColumnLayout {
                         Layout.maximumWidth: 78
                     }
                 }
+
                 MouseArea {
                     id: tileMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.launch(tile.modelData.desktop)
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: (mouse) => {
+                        if (mouse.button === Qt.RightButton)
+                            root.unpin(tile.modelData.desktop)
+                        else
+                            root.launch(tile.modelData.desktop)
+                    }
                 }
+
+                Controls.ToolTip.visible: tileMouse.containsMouse
+                Controls.ToolTip.text: "Click to launch, right-click to unpin"
+            }
+        }
+
+        // the last tile is the way in
+        Rectangle {
+            id: addTile
+            Layout.fillWidth: true
+            Layout.preferredHeight: 68
+            Layout.maximumHeight: 68
+            radius: 12
+            color: addMouse.containsMouse ? "#1d2130" : "transparent"
+            border.width: 1
+            border.color: addMouse.containsMouse ? "#39405a" : "#232838"
+
+            Controls.Label {
+                anchors.centerIn: parent
+                text: "+"
+                color: addMouse.containsMouse ? "#e9eaf0" : "#6d7693"
+                font.pixelSize: 22
+            }
+
+            MouseArea {
+                id: addMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.openPicker()
             }
         }
     }
