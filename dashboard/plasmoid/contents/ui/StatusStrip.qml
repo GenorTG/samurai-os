@@ -23,6 +23,8 @@ Rectangle {
 
     property string hostName: "samurai"
     property int vol: -1
+    property int cpuPct: -1
+    property int memPct: -1
     property bool muted: false
     property int battery: -1
     property string batteryState: ""
@@ -85,7 +87,11 @@ Rectangle {
                 const key = line.slice(0, sp)
                 const value = line.slice(sp + 1).trim()
                 const parts = value.split(/\s+/)
-                if (key === "vol") {
+                if (key === "cpu") {
+                    root.cpuPct = parseInt(parts[0]) || 0
+                } else if (key === "mem_pct") {
+                    root.memPct = parseInt(parts[0]) || 0
+                } else if (key === "vol") {
                     if (parts[0] === "muted") {
                         root.muted = true
                         root.vol = parseInt(parts[1]) || 0
@@ -156,6 +162,48 @@ Rectangle {
                     text: root.hostName
                     color: root.cDim
                     font.pixelSize: 8
+                }
+            }
+
+            // The loads belong to the identity, not beside it: one widget that says who
+            // this machine is and what it is doing, which is the whole point of the mark.
+            Rectangle {
+                implicitWidth: 1
+                implicitHeight: 20
+                color: "#2c3142"
+            }
+
+            RowLayout {
+                spacing: 10
+                ColumnLayout {
+                    spacing: -1
+                    Controls.Label {
+                        text: "CPU"
+                        color: root.cDim
+                        font.pixelSize: 7
+                        font.letterSpacing: 0.8
+                    }
+                    Controls.Label {
+                        text: root.cpuPct < 0 ? "—" : root.cpuPct + "%"
+                        color: root.cpuPct >= 85 ? root.cAccent : root.cText
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                }
+                ColumnLayout {
+                    spacing: -1
+                    Controls.Label {
+                        text: "MEM"
+                        color: root.cDim
+                        font.pixelSize: 7
+                        font.letterSpacing: 0.8
+                    }
+                    Controls.Label {
+                        text: root.memPct < 0 ? "—" : root.memPct + "%"
+                        color: root.memPct >= 90 ? root.cAccent : root.cText
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
                 }
             }
         }

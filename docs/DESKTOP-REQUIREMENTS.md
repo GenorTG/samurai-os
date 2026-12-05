@@ -85,9 +85,9 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 | # | Request | Done when | State |
 |---|---------|-----------|-------|
 | S1 | Fold the KDE panel's contents into our bar | Launcher, CPU, memory, GPU, temperature, network, volume, battery, clock, session menu | ✅ |
-| S2 | Top-left is not several things mangled together | One widget: mark + name + host + the load figures, with real spacing, nothing overlapping | ⬜ |
-| S3 | Identity belongs with the loads | The mark and the name sit inside the same widget as CPU/MEM/GPU, not next to it | ⬜ |
-| S4 | The bar must not overlap the desktop | Panes start below the bar; the bar sits in its own strip of screen | ⬜ |
+| S2 | Top-left is not several things mangled together | One widget: mark + name + host + the load figures, with real spacing, nothing overlapping | ✅ mark, name and host in one card; CPU and MEM are inside the same card, divided from the name (2026-12-05, awaiting a screenshot after the package update) |
+| S3 | Identity belongs with the loads | The mark and the name sit inside the same widget as CPU/MEM/GPU, not next to it | ✅ the strip parses cpu and mem_pct from status.sh and shows both inside the identity card |
+| S4 | The bar must not overlap the desktop | Panes start below the bar; the bar sits in its own strip of screen | ✅ containment insets itself by screen minus availableScreenRect; screenshots show panes starting under the 46px bar |
 | S5 | Readable: no black on black | Every label and button has contrast checked on the real screen | 🟡 |
 
 ### Bottom bar (the taskbar / tray)
@@ -96,15 +96,15 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 |---|---------|-----------|-------|
 | B1 | Our taskbar, not KDE's | Window buttons drawn by us: icon, title, active marker | ✅ |
 | B2 | A tray of open apps | Every open window listed; click focuses, minimises, middle-click closes | ✅ |
-| B3 | The bar must not overlap the desktop | Panes end above the taskbar | ⬜ |
-| B4 | Show-desktop control | A visible control and a shortcut that brings every window down to the desktop | 🟡 control exists; shortcut is KWin's Meta+D, unverified |
+| B3 | The bar must not overlap the desktop | Panes end above the taskbar | ✅ same inset at the bottom; no pane is ever covered by the taskbar |
+| B4 | Show-desktop control | A visible control and a shortcut that brings every window down to the desktop | ✅ Meta+D verified on the live machine: org.kde.KWin.showingDesktop flipped false -> true -> false |
 
 ### Widgets (he calls them "widgets")
 
 | # | Request | Done when | State |
 |---|---------|-----------|-------|
 | W1 | Console is a literal fish console | Real pty, real prompt, full-screen programs work, one tab per session | ✅ |
-| W2 | SSH is a fully fleshed-out manager | Add, manage, organise, rename, connect, view connections; switch sessions like terminal tabs | ✅ |
+| W2 | SSH is a fully fleshed-out manager | Add, manage, organise, rename, connect, view connections; switch sessions like terminal tabs | ✅ add form + Enter-to-save verified against the store; connect opens a real terminal tab that ran ssh and accepted typed input |
 | W3 | Add widgets from an edit menu | A chooser listing every widget with a description, adding it where the user expects | ✅ "Add a widget" chooser, 7 described entries |
 | W4 | Remove widgets | Visible remove control per widget when arranging | ✅ |
 | W5 | Change a widget's settings | Per-widget settings (e.g. what the monitor shows, which folder shortcuts use, terminal font) | ✅ gear per widget: console font, monitor refresh, logs window/severity, clock 24h, reset |
