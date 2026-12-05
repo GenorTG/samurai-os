@@ -3,7 +3,7 @@
 # Reason: shared by every desktop choice (spec 08 page 6).
 pkgname=samurai-desktop-base
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Samurai OS desktop base: PipeWire audio, fonts, Bluetooth, Flatpak"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
