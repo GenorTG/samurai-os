@@ -95,7 +95,7 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 | # | Request | Done when | State |
 |---|---------|-----------|-------|
 | B1 | Our taskbar, not KDE's | Window buttons drawn by us: icon, title, active marker | ✅ |
-| B2 | A tray of open apps | Every open window listed; click focuses, minimises, middle-click closes | ✅ |
+| B2 | A tray of open apps | Every open window listed; click focuses, minimises, middle-click closes | ✅ verified 2026-12-05: click minimises the active window, middle-click closes it. The actions were dead before: TasksModel takes a QModelIndex and was being handed a row number |
 | B3 | The bar must not overlap the desktop | Panes end above the taskbar | ✅ same inset at the bottom; no pane is ever covered by the taskbar |
 | B4 | Show-desktop control | A visible control and a shortcut that brings every window down to the desktop | ✅ Meta+D verified on the live machine: org.kde.KWin.showingDesktop flipped false -> true -> false |
 
@@ -109,7 +109,7 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 | W4 | Remove widgets | Visible remove control per widget when arranging | ✅ |
 | W5 | Change a widget's settings | Per-widget settings (e.g. what the monitor shows, which folder shortcuts use, terminal font) | ✅ gear per widget: console font, monitor refresh, logs window/severity, clock 24h, reset |
 | W6 | Widgets can be moved/reordered | Move left/right in arrange mode, layout persisted | ✅ |
-| W7 | No "barely-working no feature" panes | Each pane does its whole job | 🟡 media and shortcuts are still thin |
+| W7 | No "barely-working no feature" panes | Each pane does its whole job | 🟡 media now has position, elapsed/total and click-to-seek; shortcuts are still a fixed list of six |
 
 ### Working rules he set
 

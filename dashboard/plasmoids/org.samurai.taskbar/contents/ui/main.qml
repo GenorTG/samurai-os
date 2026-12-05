@@ -143,7 +143,7 @@ PlasmoidItem {
                             MouseArea {
                                 anchors.fill: parent
                                 anchors.margins: -5
-                                onClicked: tasks.requestClose(index)
+                                onClicked: tasks.requestClose(tasks.index(index, 0))
                             }
                         }
                     }
@@ -165,13 +165,16 @@ PlasmoidItem {
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        // TasksModel takes QModelIndex, not a row number: passing the
+                        // row silently did nothing, which is why clicking a window button
+                        // never minimised or closed anything.
                         onClicked: (mouse) => {
                             if (mouse.button === Qt.MiddleButton) {
-                                tasks.requestClose(index)
+                                tasks.requestClose(tasks.index(index, 0))
                             } else if (button.activeWindow && !button.minimized) {
-                                tasks.requestToggleMinimized(index)
+                                tasks.requestToggleMinimized(tasks.index(index, 0))
                             } else {
-                                tasks.requestActivate(index)
+                                tasks.requestActivate(tasks.index(index, 0))
                             }
                         }
                     }
