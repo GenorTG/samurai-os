@@ -33,7 +33,10 @@ for src in /src/pkgbuilds/*/; do
         # the Rust CLI replaces the shell dispatcher (updates/samurai stays for the live ISO)
         mkdir -p "$pkg/toolbox"
         tar -C /src/toolbox --exclude=target --exclude=./gui -cf - . | tar -C "$pkg/toolbox" -xf -
-        for name in samurai-update samurai-snap samurai-rescue samurai-apps samurai-adopt samurai-notifier validate-interventions.py \
+        # every name here must also appear in samurai-tools' source=() list: makepkg
+        # resolves those from the package directory, and the repository tree is mounted
+        # read-only at /src, so the build has to stage each one.
+        for name in samurai-update samurai-snap samurai-rescue samurai-apps samurai-adopt samurai-notifier samurai-maintenance validate-interventions.py \
                     samurai-notifier.service samurai-notifier.timer \
                     samurai-health.service samurai-health.timer \
                     95-samurai-boot.hook samurai-hw-fingerprint.service \
