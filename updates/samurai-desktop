@@ -184,6 +184,10 @@ top.location = "top";
 top.height = 46;
 top.hiding = "none";
 top.addWidget("org.samurai.strip");
+// The strip carries the Samurai status readouts; the tray is Plasma's own, because
+// network, volume, notifications and updates are Plasma applets and a hand-drawn copy
+// would only be a worse version of them.
+top.addWidget("org.kde.plasma.systemtray");
 
 var bottom = new Panel("org.kde.panel");
 bottom.location = "bottom";

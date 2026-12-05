@@ -26,7 +26,7 @@ ColumnLayout {
         onNewData: (source, data) => {
             // Plasmoid deprecation chatter and the lock screen's own debug lines are noise
             // on a desktop pane: they repeat every few seconds and hide real warnings.
-            const noise = /Qt\.btoa\(|PlasmaQuick::Dialog|QML Connections: Detected function|PamAuthenticators|kscreenlocker|kde-fingerprint|ksplash|KSplash|QProcess: Destroyed|kdeconnect|wl-clipboard|org\.kde\.Klipper/
+            const noise = /Qt\.btoa\(|PlasmaQuick::Dialog|QML Connections: Detected function|PamAuthenticators|kscreenlocker|kde-fingerprint|ksplash|KSplash|QProcess: Destroyed|kdeconnect|wl-clipboard|org\.kde\.Klipper|variable-width font|Both point size and pixel size/
             const lines = (data["stdout"] || "").split("\n").filter((line) => line.trim() !== "" && !noise.test(line))
             root.text = lines.length === 0 ? (root.showAll ? "the journal is empty" : "no warnings") : lines.join("\n")
         }
