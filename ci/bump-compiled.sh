@@ -22,7 +22,7 @@ cd "$repo_root"
 
 # Packages that run a compiler (Rust, C/C++, or a repack of a compiled upstream artefact
 # whose bits still shift).
-COMPILED=(samurai-tools samurai-chwd whatsie samurai-wine)
+COMPILED=(samurai-tools samurai-chwd samurai-toolbox-gui whatsie samurai-wine)
 
 check=0
 [ "${1:-}" = "--check" ] && check=1
