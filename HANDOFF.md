@@ -19,6 +19,22 @@ of a ten-minute build, one package per run. Before starting a release:
   (`[ -d "$startdir/../.." ] || /src`) or stage it in `ci/build-packages.sh`, and every
   name in `samurai-tools`' `source=()` must be staged there too.
 
+### Releasing, continued (2026-12-05, second release)
+
+- Compiled packages never reproduce their bytes; `ci/bump-compiled.sh` moves their pkgrel
+  (samurai-tools, samurai-chwd, samurai-toolbox-gui, whatsie) and `--check` says whether a
+  release needs it. Every other collision this session was a package whose sources changed
+  without a bump.
+- GitHub's release assets stall on a big download (samurai-miniforge sat at 4 KB for 15
+  minutes). The mirror serves the same file instantly, so a release build can point
+  `SAMURAI_PUBLISHED_URL=https://repo.smart-samurai.pl/samurai/x86_64`.
+- Upgrading a machine that was ever deployed by hand needs
+  `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`: those copied files
+  are not owned by any package, and pacman refuses to overwrite unowned files.
+- Released set 2026-12-05b: samurai-tools 0.4.0-25, samurai-desktop-kde 0.1.0-3,
+  samurai-toolbox-gui 0.1.0-8, samurai-chwd 1.25.0-7, whatsie 6.2.0-4. The laptop runs it
+  and every plasmoid file is owned by the package.
+
 ## Released (2026-12-05)
 
 `[samurai]` repo published to `GenorTG/samurai-repo` tag `x86_64`: 27 packages, db + files
