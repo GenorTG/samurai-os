@@ -17,6 +17,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.extras as PlasmaExtras
 
 Rectangle {
     id: root
@@ -31,6 +32,7 @@ Rectangle {
     property int battery: -1
     property string batteryState: ""
     property bool editMode: false
+    property bool canHibernate: false
 
     signal editToggled()
     signal addRequested(string paneType)
@@ -109,6 +111,16 @@ Rectangle {
                     root.batteryState = parts[1] || ""
                 }
             }
+        }
+    }
+
+    P5Support.DataSource {
+        id: hibernateProbe
+        engine: "executable"
+        connectedSources: ["sh " + JSON.stringify(root.actionsPath) + " can-hibernate"]
+        onNewData: (source, data) => {
+            root.canHibernate = (data["stdout"] || "").trim() === "yes"
+            disconnectSource(source)
         }
     }
 
@@ -342,92 +354,116 @@ Rectangle {
             }
         }
 
-        Controls.ToolButton {
+        // The three action buttons are drawn here, not as ToolButtons: inside a panel
+        // the Qt palette resolves to black, so stock buttons were black glyphs on the dark
+        // bar -- present, clickable, and invisible.
+        StripButton {
             id: addButton
-            Layout.preferredWidth: 34
-            Layout.preferredHeight: 34
-            text: "+"
-            font.pixelSize: 17
-            ToolTip.visible: hovered
-            ToolTip.text: "Add a widget"
-            onClicked: addMenu.popup()
-            background: Rectangle {
-                radius: 9
-                color: addButton.hovered ? root.cSurfaceHi : "transparent"
-                border.width: 1
-                border.color: addButton.hovered ? root.cLine : "transparent"
-            }
+            glyph: "list-add"
+            tip: "Add a widget"
+            onActivated: addMenu.openRelative()
         }
-
-        Controls.ToolButton {
+        StripButton {
             id: arrangeButton
-            Layout.preferredWidth: 34
-            Layout.preferredHeight: 34
-            icon.name: "configure"
-            icon.width: 15
-            icon.height: 15
-            display: Controls.AbstractButton.IconOnly
-            checkable: true
-            checked: root.editMode
-            ToolTip.visible: hovered
-            ToolTip.text: root.editMode ? "Done arranging" : "Arrange widgets"
-            onClicked: root.editToggled()
-            background: Rectangle {
-                radius: 9
-                color: arrangeButton.checked ? pal.alpha(pal.accent, 0.22)
-                     : arrangeButton.hovered ? root.cSurfaceHi : "transparent"
-                border.width: 1
-                border.color: arrangeButton.checked ? root.cAccent
-                              : (arrangeButton.hovered ? root.cLine : "transparent")
-            }
+            glyph: "configure"
+            tip: "Arrange widgets"
+            onActivated: root.editToggled()
         }
-
-        Controls.ToolButton {
-            id: menuButton
-            Layout.preferredWidth: 34
-            Layout.preferredHeight: 34
-            text: "\u22EF"
-            font.pixelSize: 18
-            ToolTip.visible: hovered
-            ToolTip.text: "Session and system"
-            onClicked: systemMenu.popup()
-            background: Rectangle {
-                radius: 9
-                color: menuButton.hovered ? root.cSurfaceHi : "transparent"
-                border.width: 1
-                border.color: menuButton.hovered ? root.cLine : "transparent"
-            }
+        StripButton {
+            id: settingsButton
+            glyph: "application-menu"
+            tip: "Settings and system"
+            onActivated: systemMenu.openRelative()
+        }
+        StripButton {
+            id: powerButton
+            glyph: "system-shutdown"
+            tip: "Lock, sleep, log out, restart, shut down"
+            accentHover: true
+            onActivated: powerMenu.openRelative()
         }
     }
 
-    Controls.Menu {
+    component StripButton: Rectangle {
+        id: sb
+        property string glyph
+        property string tip
+        property bool accentHover: false
+        signal activated()
+        implicitWidth: 34
+        implicitHeight: 34
+        radius: 9
+        color: sbMouse.pressed ? pal.alpha(pal.accent, 0.30)
+             : sbMouse.containsMouse ? (sb.accentHover ? pal.alpha(pal.accent, 0.20) : root.cSurfaceHi)
+             : "transparent"
+        border.width: 1
+        border.color: sbMouse.containsMouse ? (sb.accentHover ? root.cAccent : root.cLine) : pal.line
+        Kirigami.Icon {
+            anchors.centerIn: parent
+            implicitWidth: 16
+            implicitHeight: 16
+            source: sb.glyph
+            isMask: true
+            color: sbMouse.containsMouse && sb.accentHover ? root.cAccent : root.cText
+        }
+        MouseArea {
+            id: sbMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: sb.activated()
+        }
+        Controls.ToolTip.visible: sbMouse.containsMouse
+        Controls.ToolTip.text: sb.tip
+    }
+
+    // Menus are native Plasma menus (QMenu windows). A QtQuick Menu inside a 46px panel
+    // is clipped to the panel's own window and never shows.
+    PlasmaExtras.Menu {
         id: addMenu
-        Controls.MenuItem { text: "Search";    icon.name: "edit-find";                onTriggered: root.addRequested("search") }
-        Controls.MenuItem { text: "Monitor";   icon.name: "utilities-system-monitor"; onTriggered: root.addRequested("monitor") }
-        Controls.MenuItem { text: "Console";   icon.name: "utilities-terminal";       onTriggered: root.addRequested("console") }
-        Controls.MenuItem { text: "Services";  icon.name: "system-run";               onTriggered: root.addRequested("services") }
-        Controls.MenuItem { text: "Logs";      icon.name: "text-x-generic";           onTriggered: root.addRequested("logs") }
-        Controls.MenuItem { text: "SSH hosts"; icon.name: "network-server";           onTriggered: root.addRequested("ssh") }
-        Controls.MenuItem { text: "Media";     icon.name: "multimedia-player";        onTriggered: root.addRequested("media") }
-        Controls.MenuItem { text: "Clock";     icon.name: "clock";                    onTriggered: root.addRequested("clock") }
-        Controls.MenuItem { text: "Shortcuts"; icon.name: "view-grid";                onTriggered: root.addRequested("shortcuts") }
-        Controls.MenuSeparator { }
-        Controls.MenuItem { text: "More widgets…"; icon.name: "list-add";             onTriggered: root.addRequested("*") }
+        visualParent: addButton
+        placement: PlasmaExtras.Menu.BottomPosedLeftAlignedPopup
+        PlasmaExtras.MenuItem { text: "Search";    icon: "edit-find";                onClicked: root.addRequested("search") }
+        PlasmaExtras.MenuItem { text: "Monitor";   icon: "utilities-system-monitor"; onClicked: root.addRequested("monitor") }
+        PlasmaExtras.MenuItem { text: "Console";   icon: "utilities-terminal";       onClicked: root.addRequested("console") }
+        PlasmaExtras.MenuItem { text: "Services";  icon: "system-run";               onClicked: root.addRequested("services") }
+        PlasmaExtras.MenuItem { text: "Logs";      icon: "text-x-generic";           onClicked: root.addRequested("logs") }
+        PlasmaExtras.MenuItem { text: "SSH hosts"; icon: "network-server";           onClicked: root.addRequested("ssh") }
+        PlasmaExtras.MenuItem { text: "Media";     icon: "multimedia-player";        onClicked: root.addRequested("media") }
+        PlasmaExtras.MenuItem { text: "Clock";     icon: "clock";                    onClicked: root.addRequested("clock") }
+        PlasmaExtras.MenuItem { text: "Shortcuts"; icon: "view-grid";                onClicked: root.addRequested("shortcuts") }
+        PlasmaExtras.MenuItem { text: "Gaming";    icon: "input-gaming";             onClicked: root.addRequested("gaming") }
+        PlasmaExtras.MenuItem { text: "Sandbox";   icon: "security-high";            onClicked: root.addRequested("sandbox") }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: "All widgets…"; icon: "list-add";              onClicked: root.addRequested("*") }
     }
 
-    Controls.Menu {
+    PlasmaExtras.Menu {
         id: systemMenu
-        Controls.MenuItem { text: "Network";   icon.name: "network-wireless";   onTriggered: root.actDetached("kcm kcm_networkmanagement") }
-        Controls.MenuItem { text: "Bluetooth"; icon.name: "preferences-system-bluetooth"; onTriggered: root.actDetached("kcm kcm_bluetooth") }
-        Controls.MenuItem { text: "Sound";     icon.name: "audio-volume-high";  onTriggered: root.actDetached("kcm kcm_pulseaudio") }
-        Controls.MenuItem { text: "Displays";  icon.name: "video-display";      onTriggered: root.actDetached("kcm kcm_kscreen") }
-        Controls.MenuSeparator { }
-        Controls.MenuItem { text: "Samurai update"; icon.name: "system-software-update"; onTriggered: root.actDetached("update") }
-        Controls.MenuItem { text: "Toolbox";   icon.name: "applications-system"; onTriggered: root.actDetached("toolbox") }
-        Controls.MenuItem { text: "System settings"; icon.name: "preferences-system"; onTriggered: root.actDetached("kcm kcm_landingpage") }
-        Controls.MenuSeparator { }
-        Controls.MenuItem { text: "Lock";      icon.name: "system-lock-screen"; onTriggered: root.actDetached("lock") }
-        Controls.MenuItem { text: "Switch user"; icon.name: "system-switch-user"; onTriggered: root.actDetached("switchuser") }
-        Controls.MenuItem { text: "Leave the Samurai desktop"; icon.name: "go-home"; onTriggered: root.disableRequested() }
+        visualParent: settingsButton
+        placement: PlasmaExtras.Menu.BottomPosedLeftAlignedPopup
+        PlasmaExtras.MenuItem { text: "Network";   icon: "network-wireless";   onClicked: root.actDetached("kcm kcm_networkmanagement") }
+        PlasmaExtras.MenuItem { text: "Bluetooth"; icon: "preferences-system-bluetooth"; onClicked: root.actDetached("kcm kcm_bluetooth") }
+        PlasmaExtras.MenuItem { text: "Sound";     icon: "audio-volume-high";  onClicked: root.actDetached("kcm kcm_pulseaudio") }
+        PlasmaExtras.MenuItem { text: "Displays";  icon: "video-display";      onClicked: root.actDetached("kcm kcm_kscreen") }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: "Samurai update"; icon: "system-software-update"; onClicked: root.actDetached("update") }
+        PlasmaExtras.MenuItem { text: "Samurai Toolbox"; icon: "applications-system"; onClicked: root.actDetached("toolbox") }
+        PlasmaExtras.MenuItem { text: "System settings"; icon: "preferences-system"; onClicked: root.actDetached("kcm kcm_landingpage") }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: "Leave the Samurai desktop"; icon: "go-home"; onClicked: root.disableRequested() }
+    }
+
+    PlasmaExtras.Menu {
+        id: powerMenu
+        visualParent: powerButton
+        placement: PlasmaExtras.Menu.BottomPosedLeftAlignedPopup
+        PlasmaExtras.MenuItem { text: "Lock screen"; icon: "system-lock-screen"; onClicked: root.actDetached("lock") }
+        PlasmaExtras.MenuItem { text: "Sleep";       icon: "system-suspend";     onClicked: root.actDetached("suspend") }
+        PlasmaExtras.MenuItem { text: "Hibernate";   icon: "system-suspend-hibernate"; visible: root.canHibernate; onClicked: root.actDetached("hibernate") }
+        PlasmaExtras.MenuItem { text: "Switch user"; icon: "system-switch-user"; onClicked: root.actDetached("switchuser") }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: "Log out…";    icon: "system-log-out";     onClicked: root.actDetached("logout") }
+        PlasmaExtras.MenuItem { text: "Restart…";    icon: "system-reboot";      onClicked: root.actDetached("reboot") }
+        PlasmaExtras.MenuItem { text: "Shut down…";  icon: "system-shutdown";    onClicked: root.actDetached("shutdown") }
     }
 }

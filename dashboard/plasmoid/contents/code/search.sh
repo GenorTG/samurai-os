@@ -12,6 +12,19 @@
 # parses Exec itself, so a %U or a quoting rule in a field never reaches a shell here.
 set -u
 
+# Start a program in its own systemd scope, the way KDE launches apps. Without this,
+# anything started from the desktop lives in plasmashell's cgroup and dies whenever
+# plasmashell restarts or crashes (2026-12-06: Steam opened from Search was killed that
+# way, so "open Steam" looked broken).
+app() {
+    name=$1; shift
+    if command -v systemd-run >/dev/null 2>&1; then
+        exec setsid -f systemd-run --user --scope --collect --quiet --slice=app.slice \
+            --unit="app-samurai-$name-$(date +%s%N).scope" -- "$@" </dev/null >/dev/null 2>&1
+    fi
+    exec setsid -f "$@" </dev/null >/dev/null 2>&1
+}
+
 query=${1:-}
 text=${2:-}
 lower=$(printf '%s' "$text" | tr '[:upper:]' '[:lower:]')
@@ -77,17 +90,17 @@ if [ "$query" = "launch" ]; then
     "" | *[!A-Za-z0-9@._+-]*) exit 2 ;;
     esac
     case "$id" in
-    @toolbox)  exec samurai-toolbox ;;
-    @settings) exec systemsettings6 ;;
-    @terminal) exec konsole ;;
+    @toolbox)  app toolbox samurai-toolbox ;;
+    @settings) app settings systemsettings6 ;;
+    @terminal) app konsole konsole ;;
     @lock)     exec loginctl lock-session ;;
     esac
     if command -v gtk-launch >/dev/null 2>&1; then
-        exec gtk-launch "$id"
+        app "$id" gtk-launch "$id"
     fi
     for dir in "$HOME/.local/share/applications" /usr/share/applications; do
         if [ -r "$dir/$id.desktop" ]; then
-            exec kioclient exec "$dir/$id.desktop"
+            app "$id" kioclient exec "$dir/$id.desktop"
         fi
     done
     exit 1

@@ -19,6 +19,8 @@ import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
 
 import org.kde.taskmanager as TaskManager
+import org.kde.plasma.extras as PlasmaExtras
+import org.kde.plasma.plasma5support as P5Support
 
 PlasmoidItem {
     id: root
@@ -40,6 +42,36 @@ PlasmoidItem {
     // This Plasma's TasksModel has per-attribute filters rather than a single `filter`
     // flag, so ask for every window on every desktop and screen and let the panel decide
     // what fits.
+    readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
+
+    P5Support.DataSource {
+        id: runner
+        engine: "executable"
+        onNewData: (source, data) => disconnectSource(source)
+    }
+    function actDetached(args) {
+        runner.connectSource("sh -c " + JSON.stringify(
+            "setsid sh " + root.actionsPath + " " + args + " </dev/null >/dev/null 2>&1 &"))
+    }
+
+    // The start menu: what a user reaches for first on any desktop -- apps, files, a
+    // terminal, settings, and the way out (sleep, log out, restart, shut down).
+    PlasmaExtras.Menu {
+        id: startMenu
+        placement: PlasmaExtras.Menu.TopPosedLeftAlignedPopup
+        PlasmaExtras.MenuItem { text: "Search apps and files…"; icon: "search";          onClicked: root.actDetached("launcher") }
+        PlasmaExtras.MenuItem { text: "Files";            icon: "system-file-manager";      onClicked: root.actDetached("files") }
+        PlasmaExtras.MenuItem { text: "Terminal";         icon: "utilities-terminal";       onClicked: root.actDetached("konsole") }
+        PlasmaExtras.MenuItem { text: "Samurai Toolbox";  icon: "applications-system";      onClicked: root.actDetached("toolbox") }
+        PlasmaExtras.MenuItem { text: "System settings";  icon: "preferences-system";       onClicked: root.actDetached("kcm kcm_landingpage") }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: "Lock screen";      icon: "system-lock-screen";       onClicked: root.actDetached("lock") }
+        PlasmaExtras.MenuItem { text: "Sleep";            icon: "system-suspend";           onClicked: root.actDetached("suspend") }
+        PlasmaExtras.MenuItem { text: "Log out…";         icon: "system-log-out";           onClicked: root.actDetached("logout") }
+        PlasmaExtras.MenuItem { text: "Restart…";         icon: "system-reboot";            onClicked: root.actDetached("reboot") }
+        PlasmaExtras.MenuItem { text: "Shut down…";       icon: "system-shutdown";          onClicked: root.actDetached("shutdown") }
+    }
+
     TaskManager.TasksModel {
         id: tasks
         filterByVirtualDesktop: false
@@ -56,16 +88,17 @@ PlasmoidItem {
             anchors.rightMargin: Kirigami.Units.smallSpacing
             spacing: Kirigami.Units.smallSpacing
 
-            // ---- show the desktop: the Samurai mark on the left of the taskbar
+            // ---- start: the Samurai mark opens the start menu
             Rectangle {
+                id: startButton
                 Layout.preferredWidth: 40
                 Layout.fillHeight: true
                 Layout.topMargin: 4
                 Layout.bottomMargin: 4
                 radius: 8
-                color: showDesktopMouse.containsMouse ? root.cSurfaceHi : "transparent"
+                color: startMouse.containsMouse ? root.cSurfaceHi : "transparent"
                 border.width: 1
-                border.color: showDesktopMouse.containsMouse ? root.cLine : "transparent"
+                border.color: startMouse.containsMouse ? root.cLine : "transparent"
 
                 Controls.Label {
                     anchors.centerIn: parent
@@ -82,12 +115,13 @@ PlasmoidItem {
                     z: -1
                 }
                 MouseArea {
-                    id: showDesktopMouse
+                    id: startMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    Controls.ToolTip.visible: showDesktopMouse.containsMouse
-                    Controls.ToolTip.text: "Show the desktop"
-                    onClicked: tasks.requestActivate(tasks.index(0, 0))
+                    Controls.ToolTip.visible: startMouse.containsMouse
+                    Controls.ToolTip.text: "Start: apps, settings, power"
+                    // It used to say "Show the desktop" and activate the first window.
+                    onClicked: { startMenu.visualParent = startButton; startMenu.openRelative() }
                 }
             }
 
@@ -190,6 +224,26 @@ PlasmoidItem {
                 color: pal.faint
                 font.pixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
+            }
+
+            // ---- show desktop: the corner sliver, same toggle as Meta+D
+            Rectangle {
+                Layout.preferredWidth: 12
+                Layout.fillHeight: true
+                Layout.topMargin: 6
+                Layout.bottomMargin: 6
+                radius: 3
+                color: showDesktopMouse.containsMouse ? pal.alpha(pal.accent, 0.35) : "transparent"
+                border.width: 1
+                border.color: showDesktopMouse.containsMouse ? root.cAccent : pal.line
+                MouseArea {
+                    id: showDesktopMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    Controls.ToolTip.visible: showDesktopMouse.containsMouse
+                    Controls.ToolTip.text: "Show the desktop (Meta+D)"
+                    onClicked: root.actDetached("showdesktop")
+                }
             }
         }
     }

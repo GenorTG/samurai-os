@@ -4,116 +4,273 @@
 #
 # Gaming backend for the Gaming widget.
 #
-#   gaming.sh status           key|value lines (tools, GameMode, power profile)
-#   gaming.sh games            appid|name|sizeGiB|lastPlayed, most recent first
-#   gaming.sh launch <appid> [gamemode] [mangohud]
-#   gaming.sh boost on|off     performance / balanced power profile
-#   gaming.sh steam|bigpicture start Steam (or its Big Picture UI)
+#   gaming.sh status             key|value lines: tools, game mode, overlay, power, steam
+#   gaming.sh games              source|id|name|sizeGiB|lastPlayed|cover   (recent first)
+#   gaming.sh stats              key|value lines: gpu name/util/temp/vram, cpu temp
+#   gaming.sh play <source> <id> start a game (steam appid, or heroic legendary/gog id)
+#   gaming.sh mode on|off        game mode: performance profile + GameMode + no sleep/lock
+#   gaming.sh overlay on|off     MangoHud FPS overlay for games started through Steam
+#   gaming.sh steam | bigpicture | restart-steam | heroic | protonup | store
 #
-# Steam libraries are read from libraryfolders.vdf, so a second drive works the
-# same way as the default one. Nothing is launched unless the appid is a number.
+# Why game mode is a held session and not a launch wrapper: `gamemoderun steam
+# -applaunch N` wraps only the Steam *client call*; when Steam already runs it forwards
+# the request and the game never sees GameMode. A GameMode client held open for as long
+# as the switch is on makes gamemoded apply its system-wide part (CPU governor, GPU
+# performance level, screensaver inhibit) to whatever is played, however it is started.
+#
+# The overlay works the same way round: MangoHud is a Vulkan layer that is enabled by
+# MANGOHUD=1 in the environment of the process tree, so Steam itself has to be started
+# with it. If Steam is already running the change applies after a Steam restart, and the
+# status says so instead of pretending.
 set -u
+
+# Programs are started in their own systemd scope (app_bg below), the way KDE launches
+# apps: otherwise they live in plasmashell's cgroup and die when plasmashell restarts
+# (2026-12-06: Steam opened from the desktop was killed that way).
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
+conf_dir=${XDG_CONFIG_HOME:-$HOME/.config}/samurai
+conf=$conf_dir/gaming.conf
+unit=samurai-game-mode
+
+conf_get() { [ -r "$conf" ] && sed -n "s/^$1=//p" "$conf" | tail -1; }
+conf_set() {
+    mkdir -p "$conf_dir"
+    { [ -r "$conf" ] && grep -v "^$1=" "$conf"; echo "$1=$2"; } > "$conf.tmp" && mv "$conf.tmp" "$conf"
+}
+
+# detached: the widget never waits on a launcher
+# Detached in its own session too: the widget's process runner may kill its process group.
+app_bg() {
+    name=$1; shift
+    if command -v systemd-run >/dev/null 2>&1; then
+        setsid -f systemd-run --user --scope --collect --quiet --slice=app.slice \
+            --unit="app-samurai-$name-$(date +%s%N).scope" -- "$@" </dev/null >/dev/null 2>&1
+    else
+        setsid -f "$@" </dev/null >/dev/null 2>&1
+    fi
+}
+
 steam_roots() {
-    [ -d "$HOME/.steam/steam" ] && echo "$HOME/.steam/steam"
-    [ -d "$HOME/.local/share/Steam" ] && echo "$HOME/.local/share/Steam"
+    for r in "$HOME/.local/share/Steam" "$HOME/.steam/steam"; do
+        [ -d "$r" ] && readlink -f "$r"
+    done | awk '!seen[$0]++'
 }
 
 libraries() {
-    seen=""
     for root in $(steam_roots); do
-        [ -d "$root/steamapps" ] || continue
-        case " $seen " in *" $root/steamapps "*) continue ;; esac
         echo "$root/steamapps"
-        seen="$seen $root/steamapps"
-        [ -r "$root/steamapps/libraryfolders.vdf" ] || continue
-        awk -F'"' '/^[[:space:]]*"path"/ { print $4 "/steamapps" }' \
-            "$root/steamapps/libraryfolders.vdf"
+        for vdf in "$root/steamapps/libraryfolders.vdf" "$root/config/libraryfolders.vdf"; do
+            [ -r "$vdf" ] && awk -F'"' '/^[[:space:]]*"path"/ { print $4 "/steamapps" }' "$vdf"
+        done
+    done | awk '!seen[$0]++'
+}
+
+steam_cover() {
+    # Steam caches the library art per appid; newer clients add a hash directory.
+    for root in $(steam_roots); do
+        c=$(find "$root/appcache/librarycache/$1" "$root/appcache/librarycache" -maxdepth 2 \
+                \( -name "library_600x900.jpg" -o -name "${1}_library_600x900.jpg" \) 2>/dev/null \
+                | grep -E "/$1/|/${1}_" | head -1)
+        [ -n "$c" ] && { echo "$c"; return; }
+        c=$(find "$root/appcache/librarycache/$1" -maxdepth 2 -name 'header.jpg' 2>/dev/null | head -1)
+        [ -n "$c" ] && { echo "$c"; return; }
     done
 }
 
-games() {
+steam_games() {
     for apps in $(libraries); do
         [ -d "$apps" ] || continue
         for manifest in "$apps"/appmanifest_*.acf; do
             [ -r "$manifest" ] || continue
             awk -F'"' '
-                /"appid"/       { id = $4 }
-                /"name"/        { name = $4 }
-                /"SizeOnDisk"/  { size = $4 }
-                /"LastPlayed"/  { played = $4 }
+                /"appid"/       && id == ""     { id = $4 }
+                /"name"/        && name == ""   { name = $4 }
+                /"SizeOnDisk"/                  { size = $4 }
+                /"LastPlayed"/                  { played = $4 }
                 END {
-                    if (id == "" || name == "" || id == "228980") exit   # Steamworks redistributables
+                    if (id == "" || name == "") exit
+                    if (id == "228980") exit                         # Steamworks redistributables
+                    if (name ~ /^Proton |^Steam Linux Runtime/) exit # tools, not games
                     gsub(/\|/, " ", name)
-                    printf "%s|%s|%d|%s\n", id, name, size / 1073741824, (played == "" ? 0 : played)
+                    printf "steam|%s|%s|%.1f|%s\n", id, name, size / 1073741824, (played == "" ? 0 : played)
                 }' "$manifest"
         done
-    done | sort -t'|' -k4,4nr | head -8
+    done | while IFS='|' read -r src id name size played; do
+        printf '%s|%s|%s|%s|%s|%s\n' "$src" "$id" "$name" "$size" "$played" "$(steam_cover "$id")"
+    done
 }
 
+heroic_games() {
+    # Heroic keeps the Epic list in legendary's installed.json and GOG in its own store
+    # file. Both are JSON; python is part of the base system.
+    have python3 || return 0
+    python3 - "$HOME" <<'PY' 2>/dev/null
+import json, os, sys
+home = sys.argv[1]
+def load(p):
+    try:
+        with open(p) as f: return json.load(f)
+    except Exception: return None
+legendary = load(os.path.join(home, ".config/heroic/legendaryConfig/legendary/installed.json")) \
+         or load(os.path.join(home, ".config/legendary/installed.json")) or {}
+for app, g in legendary.items():
+    name = str(g.get("title", app)).replace("|", " ")
+    size = (g.get("install_size") or 0) / 1073741824
+    print(f"legendary|{app}|{name}|{size:.1f}|0|")
+gog = load(os.path.join(home, ".config/heroic/gog_store/installed.json")) or {}
+for g in gog.get("installed", []):
+    app = g.get("appName", "")
+    if app:
+        print(f"gog|{app}|{app}|0|0|")
+PY
+}
+
+games() {
+    { steam_games; heroic_games; } | sort -t'|' -k5,5nr | head -12
+}
+
+# Power profiles go through PowerDevil first: it runs in the session and is authorised
+# by it, while powerprofilesctl from anything outside the active session (a user unit,
+# ssh) is refused by polkit.
+get_profile() {
+    qdbus6 org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/PowerProfile currentProfile 2>/dev/null \
+        || powerprofilesctl get 2>/dev/null
+}
+set_profile() {
+    qdbus6 org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/PowerProfile setProfile "$1" >/dev/null 2>&1 \
+        || powerprofilesctl set "$1" 2>/dev/null
+}
+
+mode_active() { systemctl --user is-active --quiet "$unit"; }
+
 status() {
-    printf 'steam|%s\n' "$(have steam && echo yes || echo no)"
-    printf 'gamemode|%s\n' "$(have gamemoderun && echo yes || echo no)"
-    printf 'mangohud|%s\n' "$(have mangohud && echo yes || echo no)"
-    printf 'gamescope|%s\n' "$(have gamescope && echo yes || echo no)"
-    if have gamemoded && gamemoded -s 2>/dev/null | grep -q 'is active'; then
-        printf 'gamemode_active|yes\n'
-    else
-        printf 'gamemode_active|no\n'
-    fi
-    if have powerprofilesctl; then
-        printf 'power|%s\n' "$(powerprofilesctl get 2>/dev/null || echo unknown)"
-        printf 'power_profiles|%s\n' "$(powerprofilesctl list 2>/dev/null | grep -c '^  ' || echo 0)"
-    else
-        printf 'power|none\n'
-        printf 'power_profiles|0\n'
-    fi
-    if pgrep -x steam >/dev/null 2>&1; then
+    for t in steam gamemoderun mangohud gamescope heroic protonup-qt; do
+        printf '%s|%s\n' "$t" "$(have "$t" && echo yes || echo no)"
+    done
+    printf 'mode|%s\n' "$(mode_active && echo on || echo off)"
+    printf 'overlay|%s\n' "$([ "$(conf_get overlay)" = 1 ] && echo on || echo off)"
+    # the overlay is live only if the running Steam was started with it
+    live=no
+    pid=$(pgrep -x steam | head -1)
+    if [ -n "$pid" ]; then
         printf 'steam_running|yes\n'
+        tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qx 'MANGOHUD=1' && live=yes
     else
         printf 'steam_running|no\n'
     fi
-    printf 'games|%s\n' "$(games | wc -l)"
+    printf 'overlay_live|%s\n' "$live"
+    printf 'power|%s\n' "$(get_profile || echo none)"
 }
 
-launch() {
-    id=${1:-}
-    gm=${2:-0}
-    mh=${3:-0}
-    case "$id" in
-    "" | *[!0-9]*) echo "gaming: appid must be a number" >&2; exit 2 ;;
-    esac
-    have steam || { echo "gaming: steam is not installed" >&2; exit 3; }
-    set -- steam -applaunch "$id"
-    if [ "$mh" = "1" ] && have mangohud; then
-        set -- mangohud "$@"
+stats() {
+    if have nvidia-smi; then
+        nvidia-smi --query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total \
+            --format=csv,noheader,nounits 2>/dev/null | head -1 \
+            | awk -F', *' '{ printf "gpu|%s\ngpu_util|%s\ngpu_temp|%s\nvram_used|%s\nvram_total|%s\n", $1, $2, $3, $4, $5 }'
+    else
+        for card in /sys/class/drm/card*/device; do
+            [ -r "$card/gpu_busy_percent" ] || continue
+            printf 'gpu|%s\n' "AMD GPU"
+            printf 'gpu_util|%s\n' "$(cat "$card/gpu_busy_percent")"
+            t=$(cat "$card"/hwmon/hwmon*/temp1_input 2>/dev/null | head -1)
+            [ -n "$t" ] && printf 'gpu_temp|%s\n' "$((t / 1000))"
+            break
+        done
     fi
-    if [ "$gm" = "1" ] && have gamemoderun; then
-        set -- gamemoderun "$@"
-    fi
-    exec "$@"
+    for h in /sys/class/hwmon/hwmon*; do
+        case "$(cat "$h/name" 2>/dev/null)" in
+        coretemp | k10temp | zenpower)
+            t=$(cat "$h/temp1_input" 2>/dev/null) && printf 'cpu_temp|%s\n' "$((t / 1000))"
+            break ;;
+        esac
+    done
 }
 
-boost() {
-    want=${1:-}
-    case "$want" in
-    on|performance) profile=performance ;;
-    off|balanced) profile=balanced ;;
-    *) echo "usage: gaming.sh boost on|off" >&2; exit 2 ;;
+start_steam() {
+    # Steam inherits the overlay switch; detached so the widget never waits on it.
+    if [ "$(conf_get overlay)" = 1 ] && have mangohud; then
+        MANGOHUD=1 app_bg steam steam "$@"
+    else
+        app_bg steam steam "$@"
+    fi
+}
+
+play() {
+    src=${1:-}
+    id=${2:-}
+    case "$src" in
+    steam)
+        case "$id" in "" | *[!0-9]*) echo "gaming: steam appid must be a number" >&2; exit 2 ;; esac
+        have steam || { echo "gaming: steam is not installed" >&2; exit 3; }
+        if pgrep -x steam >/dev/null; then
+            app_bg steam steam "steam://rungameid/$id"
+        else
+            start_steam "steam://rungameid/$id"
+        fi
+        ;;
+    legendary | gog)
+        case "$id" in "" | *[!A-Za-z0-9_-]*) echo "gaming: bad game id" >&2; exit 2 ;; esac
+        have heroic || { echo "gaming: heroic is not installed" >&2; exit 3; }
+        app_bg heroic xdg-open "heroic://launch?appName=$id&runner=$src"
+        ;;
+    *) echo "gaming: unknown source '$src'" >&2; exit 2 ;;
     esac
-    have powerprofilesctl || { echo "gaming: power-profiles-daemon is not installed" >&2; exit 3; }
-    powerprofilesctl set "$profile" || exit 1
-    powerprofilesctl get
+}
+
+mode() {
+    case "${1:-}" in
+    on)
+        mode_active && { echo on; return; }
+        conf_set previous_power "$(get_profile)"
+        set_profile performance
+        # One held process: blocks sleep and idle lock, and is a GameMode client.
+        set -- systemd-inhibit --what=idle:sleep --who="Samurai game mode" --why="Playing" sleep infinity
+        have gamemoderun && set -- gamemoderun "$@"
+        systemd-run --user --quiet --collect --unit="$unit" "$@" || exit 1
+        echo on
+        ;;
+    off)
+        systemctl --user stop "$unit" 2>/dev/null
+        prev=$(conf_get previous_power)
+        i=0
+        while [ $i -lt 5 ]; do
+            set_profile "${prev:-balanced}"
+            sleep 0.5
+            [ "$(get_profile)" = "${prev:-balanced}" ] && break
+            i=$((i + 1))
+        done
+        echo off
+        ;;
+    *) echo "usage: gaming.sh mode on|off" >&2; exit 2 ;;
+    esac
 }
 
 case "${1:-status}" in
 status) status ;;
 games) games ;;
-launch) shift; launch "$@" ;;
-boost) shift; boost "$@" ;;
-steam) exec steam ;;
-bigpicture) exec steam -gamepadui ;;
-*) echo "usage: gaming.sh status | games | launch <appid> [gamemode] [mangohud] | boost on|off | steam | bigpicture" >&2; exit 2 ;;
+stats) stats ;;
+play) shift; play "$@" ;;
+launch) shift; play steam "${1:-}" ;;        # older callers
+mode) shift; mode "$@" ;;
+overlay)
+    case "${2:-}" in
+    on) conf_set overlay 1 ;;
+    off) conf_set overlay 0 ;;
+    *) echo "usage: gaming.sh overlay on|off" >&2; exit 2 ;;
+    esac ;;
+steam) start_steam ;;
+bigpicture) if pgrep -x steam >/dev/null; then app_bg steam steam steam://open/bigpicture; else start_steam -gamepadui; fi ;;
+store) if pgrep -x steam >/dev/null; then app_bg steam steam steam://store; else start_steam steam://store; fi ;;
+restart-steam)
+    if pgrep -x steam >/dev/null; then
+        steam -shutdown >/dev/null 2>&1
+        i=0
+        while pgrep -x steam >/dev/null && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
+    fi
+    start_steam ;;
+heroic) app_bg heroic heroic ;;
+protonup) app_bg protonup protonup-qt ;;
+*) echo "usage: gaming.sh status | games | stats | play <src> <id> | mode on|off | overlay on|off | steam | bigpicture | store | restart-steam | heroic | protonup" >&2; exit 2 ;;
 esac

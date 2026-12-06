@@ -40,8 +40,9 @@ ColumnLayout {
             return
         const entry = root.results[index]
         runner.connectSource("sh " + JSON.stringify(root.searchSh) + " launch " + JSON.stringify(entry.id))
-        root.lastLaunched = entry.name
-        toast.restart()
+        // No "Launched X" footer (Genor 2026-12-06: ugly, says nothing): the window
+        // appearing in the taskbar is the feedback. Reset the field for the next search.
+        field.text = ""
     }
 
     function move(step) {
@@ -51,7 +52,6 @@ ColumnLayout {
         list.positionViewAtIndex(root.current, ListView.Contain)
     }
 
-    property string lastLaunched: ""
 
     P5Support.DataSource {
         id: backend
@@ -82,11 +82,6 @@ ColumnLayout {
         onTriggered: root.request(root.query)
     }
 
-    Timer {
-        id: toast
-        interval: 1800
-        repeat: false
-    }
 
     Component.onCompleted: root.request("")
 
@@ -257,12 +252,4 @@ ColumnLayout {
         Item { Layout.fillHeight: true }
     }
 
-    Controls.Label {
-        Layout.fillWidth: true
-        visible: toast.running && root.lastLaunched !== ""
-        text: "Launched " + root.lastLaunched
-        color: pal.positive
-        font.pixelSize: 9
-        horizontalAlignment: Text.AlignRight
-    }
 }

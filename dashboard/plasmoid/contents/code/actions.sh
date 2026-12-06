@@ -1,7 +1,8 @@
 #!/bin/sh
 # Desktop actions, kept out of QML so they are testable from a shell.
 #
-#   actions.sh launcher | lock | logout | reboot | shutdown | switchuser
+#   actions.sh launcher | lock | logout | reboot | shutdown | suspend | hibernate | switchuser
+#   actions.sh showdesktop | can-hibernate
 #   actions.sh kcm <name>
 #   actions.sh update | toolbox | files | terminal
 #   actions.sh volume up|down|mute
@@ -11,6 +12,19 @@
 # half-started process in the foreground.
 
 set -u
+
+# Start a program in its own systemd scope, the way KDE launches apps. Without this,
+# anything started from the desktop lives in plasmashell's cgroup and dies whenever
+# plasmashell restarts or crashes (2026-12-06: Steam opened from Search was killed that
+# way, so "open Steam" looked broken).
+app() {
+    name=$1; shift
+    if command -v systemd-run >/dev/null 2>&1; then
+        exec setsid -f systemd-run --user --scope --collect --quiet --slice=app.slice \
+            --unit="app-samurai-$name-$(date +%s%N).scope" -- "$@" </dev/null >/dev/null 2>&1
+    fi
+    exec setsid -f "$@" </dev/null >/dev/null 2>&1
+}
 
 dbus_call() {
     # Try the Plasma 6 name, then the Plasma 5 one. Both are silent on failure.
@@ -34,10 +48,10 @@ launch)
     entry=${2:?desktop file}
     [ -r "$entry" ] || exit 2
     if command -v gio >/dev/null 2>&1; then
-        exec gio launch "$entry"
+        app launch gio launch "$entry"
     fi
     cmd=$(sed -n 's/^Exec=//p' "$entry" | head -1 | sed 's/%[fFuUdDnNickvm]//g')
-    [ -n "$cmd" ] && exec sh -c "$cmd"
+    [ -n "$cmd" ] && app launch sh -c "$cmd"
     exit 1
     ;;
 lock)
@@ -62,14 +76,40 @@ desktop)
     done
     exit 1
     ;;
-logout)
-    dbus_call org.kde.Shutdown /Shutdown org.kde.Shutdown.logout || systemctl --user exit
+logout | reboot | shutdown)
+    # Plasma 6's ksmserver has logout / logoutAndReboot / logoutAndShutdown (there is no
+    # `reboot`/`shutdown` method: the old calls always fell through to a bare systemctl
+    # that skipped session save). KDE's own LogoutPrompt is not used: on 6.8 its greeter
+    # is activated and draws nothing, so the button looked dead. We confirm with kdialog,
+    # then ask ksmserver, which saves the session; systemd is the last resort.
+    case "$1" in
+    logout)   direct=logout            verb="Log out"   sd="systemctl --user exit" ;;
+    reboot)   direct=logoutAndReboot   verb="Restart"   sd="systemctl reboot" ;;
+    shutdown) direct=logoutAndShutdown verb="Shut down" sd="systemctl poweroff" ;;
+    esac
+    if [ "${2:-}" != "--now" ] && command -v kdialog >/dev/null 2>&1; then
+        kdialog --title "$verb" --warningcontinuecancel \
+            "$verb now? Open applications will be asked to close." \
+            --continue-label "$verb" || exit 0
+    fi
+    dbus_call org.kde.Shutdown /Shutdown "org.kde.Shutdown.$direct" && exit 0
+    exec $sd
     ;;
-reboot)
-    dbus_call org.kde.Shutdown /Shutdown org.kde.Shutdown.reboot || systemctl reboot
+suspend)
+    loginctl lock-session 2>/dev/null
+    exec systemctl suspend
     ;;
-shutdown)
-    dbus_call org.kde.Shutdown /Shutdown org.kde.Shutdown.shutdown || systemctl poweroff
+hibernate)
+    exec systemctl hibernate
+    ;;
+can-hibernate)
+    # prints yes/no; hibernation needs swap at least the size of RAM and logind's consent
+    busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanHibernate 2>/dev/null \
+        | grep -q '"yes"' && echo yes || echo no
+    ;;
+showdesktop)
+    # The same toggle as Meta+D, so the shortcut and the button never disagree.
+    dbus_call org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component.invokeShortcut "Show Desktop"
     ;;
 pane)
     # Ask the desktop face to add a widget. The strip is a panel applet, so it talks to
@@ -85,10 +125,10 @@ arrange)
     ;;
 kcm)
     [ -n "${2:-}" ] || exit 2
-    exec kcmshell6 "$2"
+    app kcm kcmshell6 "$2"
     ;;
 update)
-    exec konsole -e samurai update
+    app update konsole -e samurai update
     ;;
 terminal)
     # Open the desktop's console in a real Konsole window. The grid widget is a preview:
@@ -101,16 +141,16 @@ terminal)
             [ -x "$candidate" ] && tmux_bin=$candidate && break
         done
     fi
-    exec konsole -e "$tmux_bin" -L samurai-desktop attach -t "$session"
+    app terminal konsole -e "$tmux_bin" -L samurai-desktop attach -t "$session"
     ;;
 toolbox)
-    exec samurai-toolbox
+    app toolbox samurai-toolbox
     ;;
 files)
-    exec dolphin
+    app files dolphin
     ;;
-terminal)
-    exec konsole
+konsole)
+    app konsole konsole
     ;;
 volume)
     case "${2:-}" in

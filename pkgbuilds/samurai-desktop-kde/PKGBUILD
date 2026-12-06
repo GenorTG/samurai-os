@@ -23,6 +23,8 @@ depends=(
     qmltermwidget tmux playerctl
     # console profiles for agentic tools: a real bubblewrap jail, not a wrapper script
     bubblewrap
+    # confirmation before log out / restart / shut down (actions.sh)
+    kdialog
 )
 source=(LICENSE)
 sha256sums=(
