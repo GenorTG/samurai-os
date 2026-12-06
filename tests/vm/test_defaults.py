@@ -230,7 +230,7 @@ def test_default_kde_system(mirror):
               ["cpu/all/usage", "cpu/all/averageFrequency"], timeout=90)
         c.run("theme", f"grep -rh -E 'ColorScheme|LookAndFeelPackage' /home/{USER}/.config/kdeglobals "
               f"/home/{USER}/.config/kdedefaults/ 2>/dev/null; "
-              + env + " kreadconfig6 --file kdeglobals --group General --key ColorScheme", ["BreezeDark"])
+              + env + " kreadconfig6 --file kdeglobals --group General --key ColorScheme", ["Samurai"])
         c.run("effects-live", env + " qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects",
               ["overview"], absent=["blur", "slidingpopups", "squash"])
         c.run("session-health", "systemctl --failed --no-legend | wc -l; "
@@ -252,6 +252,38 @@ def test_default_kde_system(mirror):
         c.run("terminal", env + " systemd-run --user --collect --quiet konsole; sleep 10; "
               f"pgrep -u {USER} -x konsole >/dev/null && echo KONSOLE-OK", ["KONSOLE-OK"], timeout=60)
         vm.screendump("defaults-02-konsole")
+
+        # the Samurai desktop IS the desktop (HANDOFF 2026-12-04): enable it, then
+        # prove the containment instantiated, is sized, and writes its snapshot
+        c.run("samurai-status", env + " sh -c 'samurai status; echo STATUS-RC=$?'",
+              ["STATUS-RC=0"], timeout=120)
+        c.run("desktop-enable", env + " samurai desktop enable", ["Samurai (org.samurai.desktop)"],
+              timeout=300)
+        jsonp = f"/home/{USER}/.cache/samurai-desktop/status.json"
+        c.run("desktop-surface",
+              f"for i in $(seq 90); do [ -s {jsonp} ] && break; sleep 2; done; "
+              + env + " samurai desktop status; "
+              + env + " python3 -c \"import json;d=json.load(open('" + jsonp + "'));"
+              "print('SIZE=%dx%d PANES=%d' % (d['width'], d['height'], d['panes']));"
+              "raise SystemExit(0 if d['width'] > 0 and d['panes'] > 0 else 1)\" && echo SURFACE-OK",
+              ["shell       plasmashell running", "SURFACE-OK"], timeout=300)
+        vm.screendump("defaults-03-samurai-desktop")
+        # no repeatable QML/plasmoid errors: normalize (digits -> N) and count.
+        # Stock KDE faces are printed but not gated: the textonly sensor face logs an
+        # upstream QColor warning (6x per boot) that our layout selection triggers but
+        # does not own (pkgbuilds/samurai-settings-kde, not this lane).
+        qml = c.run("qml-errors",
+                    "journalctl -b --no-pager -o cat | grep -iE 'qml:|Error loading QML|is not a type|Cannot assign' "
+                    "| sed -E 's/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -12", timeout=120)
+        repeated = [l for l in qml.splitlines() if l.strip() and int(l.split()[0]) > 2
+                    and "ksysguard/sensorfaces/" not in l]
+        if repeated:
+            c.failures.append("qml-errors: repeatable QML/plasmoid errors:\n" + "\n".join(repeated))
+        # diagnostics only: the desktop's log pane surfaces these; keep them in the report
+        c.run("journal-warnings",
+              "journalctl -b -p warning --no-pager -o cat | sed -E 's/[0-9]+/N/g' "
+              "| sort | uniq -c | sort -rn | head -12", timeout=120)
+
         c.run("disk-use", "df -h / | tail -1; du -sh /var/cache/pacman/pkg 2>/dev/null")
         c.ga.close()
         assert not c.failures, "\n".join(c.failures)
