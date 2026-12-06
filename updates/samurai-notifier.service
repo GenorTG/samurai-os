@@ -12,18 +12,20 @@ IOSchedulingClass=idle
 # the checker only needs its own state/cache dirs and the network
 NoNewPrivileges=yes
 RestrictSUIDSGID=yes
-ProtectSystem=strict
-# systemd creates both (writable) before the sandbox is set up: naming them in ReadWritePaths= failed
-# the unit on every account that did not have them yet
+# No ProtectSystem=/PrivateTmp=/ProtectKernelTunables=/ProtectControlGroups= here:
+# each of them puts the unit in a mount namespace, and a user unit then gets a
+# uid_map of just the caller's uid. pacman's downloader drops to DownloadUser=alpm
+# (uid 970) and its chown() of the temporary download directory fails with EINVAL,
+# so `checkupdates` answers "failed to initialize download" and the checker never
+# runs. Proven 2026-12-06 on the test laptop: any one of those four properties
+# alone reproduces it; without a namespace the same command exits 0.
+# systemd creates both (writable) before any sandbox is set up
 StateDirectory=samurai
 StateDirectoryMode=0700
 CacheDirectory=samurai
 CacheDirectoryMode=0700
-PrivateTmp=yes
-ProtectKernelTunables=yes
 # not ProtectKernelModules=yes: in a user unit it hides /usr/lib/modules too, and every check
 # then reported "reboot pending"
-ProtectControlGroups=yes
 RestrictRealtime=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes

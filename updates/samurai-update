@@ -139,7 +139,10 @@ SNAPSHOT_PRE=""
 mkdir -p "$LOG_DIR" "$STATE_DIR" "$NEWS_DIR"
 LOG="$LOG_DIR/update-$(date +%Y%m%d-%H%M%S).log"
 : > "$LOG"
-chmod 0640 "$LOG"
+# the help text and `samurai status` advertise this path to the user, and the log
+# holds no secrets: keep it readable so the advice is actionable. Nothing re-chmods
+# an existing log; a file left at 0640 by an older run stays as it is.
+chmod 0644 "$LOG"
 TMPD=$(mktemp -d /tmp/samurai-update.XXXXXX)
 trap 'rm -rf -- "$TMPD"' EXIT
 
@@ -158,6 +161,38 @@ join_lines() {   # $@ -> one string, newline separated (empty when no items)
     local out="" item
     for item in "$@"; do out+="$item"$'\n'; done
     printf '%s' "$out"
+}
+
+# Installer/ISO staging left executors in /usr/local/bin that no package owns:
+# they shadow the packaged copies on PATH (samurai-profile-plan now lives in
+# /usr/lib/samurai). Remove one only when pacman disowns the path AND the content
+# is recognisably ours — exact digest, or the shipped header of that script.
+# `name|sha256|header marker`, one per line.
+LEGACY_UNOWNED_SCRIPTS="samurai-postinstall|f7d5ce1d5f416709fa78dc5a659a0ed51c41ccaa85af5682e761a147d091650e|applies a validated install profile
+samurai-profile-plan|7ca128c43691061976f3da1e6a7f5ccf1cfcb0f2d3b6f01de00efd34fe195bee|what an install profile installs"
+
+legacy_unowned_cleanup() {   # <dir>; prints nothing, logs every decision
+    local dir=$1 name digest marker path sum
+    [ -d "$dir" ] || return 0
+    while IFS='|' read -r name digest marker; do
+        [ -n "$name" ] || continue
+        path="$dir/$name"
+        [ -f "$path" ] || continue
+        if pacman -Qo -- "$path" >/dev/null 2>&1; then
+            continue                       # a package owns it: not ours to remove
+        fi
+        sum=$(sha256sum -- "$path" 2>/dev/null | awk '{print $1}')
+        if [ "$sum" = "$digest" ] \
+            || head -n 8 -- "$path" 2>/dev/null | grep -qF -- "$marker"; then
+            if rm -f -- "$path"; then
+                log "legacy: removed unowned $path (superseded; the packaged copy is /usr/lib/samurai)"
+            else
+                warn "could not remove unowned $path"
+            fi
+        else
+            log "legacy: kept unowned $path — content not recognised, left for a human"
+        fi
+    done <<< "$LEGACY_UNOWNED_SCRIPTS"
 }
 
 write_report() {   # $1 exit code  (JSON to stdout with --json; always to the state file)
@@ -731,6 +766,9 @@ if command -v paccache >/dev/null 2>&1; then
 fi
 N_ORPHANS=$(pacman -Qdtq 2>/dev/null | grep -c . || true)
 log "housekeeping: $N_ORPHANS orphan(s) (never removed automatically: pacman -Qdt)"
+# /usr/local/bin leftovers from the installer/ISO: unowned and only removed when the
+# content is ours (see LEGACY_UNOWNED_SCRIPTS)
+legacy_unowned_cleanup /usr/local/bin
 if command -v flatpak >/dev/null 2>&1 && [ -n "$(flatpak list --system --app --columns=application 2>/dev/null)" ]; then
     log "housekeeping: flatpak update --system"
     FLATPAK_OPTS=()

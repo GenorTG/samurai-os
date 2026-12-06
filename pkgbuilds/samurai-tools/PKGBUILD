@@ -48,39 +48,35 @@ optdepends=('firewalld: samurai firewall'
             'snapper: rollback point before samurai update (samurai snap)'
             'samurai-hardware: driver profiles for samurai hw')
 install=samurai-tools.install
-source=(
-    samurai-update
-    samurai-snap
-    samurai-rescue
-    samurai-apps
-    samurai-adopt
-    samurai-desktop
-    samurai-profile-plan
-    chaotic-bootstrap.sh
-    chaotic-key.pubkey
-    samurai-notifier
-    samurai-maintenance
-    samurai-notifier.service
-    samurai-notifier.timer
-    samurai-health.service
-    samurai-health.timer
-    samurai-hw-fingerprint.service
-    95-samurai-boot.hook
-    96-samurai-secureboot.hook
-    samurai-secureboot.initcpio
-    samurai-secureboot-bless.service
-    samurai.bash
-    samurai.fish
-    0001-update-mechanism-demo.toml
-    0001-update-mechanism-demo.sh
-    garuda-setup-wizard.toml
-    samurai.toml
-    validate-interventions.py
-    LICENSE
+source=(samurai-update
+samurai-snap
+samurai-rescue
+samurai-apps
+samurai-adopt
+samurai-desktop
+samurai-profile-plan
+chaotic-bootstrap.sh
+chaotic-key.pubkey
+samurai-notifier
+samurai-maintenance
+samurai-notifier.service
+samurai-notifier.timer
+samurai-health.service
+samurai-health.timer
+samurai-hw-fingerprint.service
+95-samurai-boot.hook
+96-samurai-secureboot.hook
+samurai-secureboot.initcpio
+samurai-secureboot-bless.service
+samurai.bash
+samurai.fish
+garuda-setup-wizard.toml
+samurai.toml
+validate-interventions.py
+LICENSE
 )
-sha256sums=(
-    '7b14ac9f285a106b064ca3a1766a5e0a558907cf69655a5bcc738587e1401175'
-    'abf73143928cfb38306ed1f5b8e09876d883401961ecdb911d7c3214b0d486d5'
+sha256sums=(    '6ccf582871f54da5ef69e4563a098b733b259477f01adf31a7b8cfa10ea537ba'
+    'ef1df76b32679fea17df59ff68bef3ba5fb6283022ab7150f77eda805b0553a8'
     'eeed13efbe2ec7a0af01c116e4e2404c551634b6cf58c820e2a927810718fa82'
     '5bc6926132e902fec879821b3b46e46ab72c4ce09d40f6d721460d690cbb8675'
     '81992dd997bef500f3b92c7446654b2bd771ea9fa91a0c6d20551dd10ee34c8a'
@@ -90,7 +86,7 @@ sha256sums=(
     '481a52e8389bc7ac1dbb074a1bfd3a7e384484917d383a358a8136299a0d69aa'
     '35359d65d64abd558463cdb39b2d334746dce065598a64353fc183f01f0bff0c'
     '5ce82baaf6f0040fdfa480945c0686801d7aeec755a8e7b6ac2055f751e2f82a'
-    '0b5c683b1add36f4ea478cb59caca2f046080b8ca2b95f1570f636dcf4f0fc2a'
+    '31d4029b1327305161767be3d7c8bacaa9e9b1c3353de42131038f9793e58c47'
     '832e6dede8d1bf108c41c2eb9d856cc7bc565c73c280e79359e181feb2996eac'
     'db772712a2adb305f4b1b57bde73e90543c0a859f43890c8c91ba20d9250a938'
     'b6ecd99a5c8def7315492de18157c4681c575abe7ebfc8bf03a22009cdafcbc1'
@@ -101,8 +97,6 @@ sha256sums=(
     '1d60fc1f073174772a98e21f690d48cc0dc903cd6029a4bd409429ba920109dc'
     '32b58e7d6c54ea2f00fec2b4a41d6303b9a010875b674d8af395a8722a4cba7d'
     '969b4e76f1aa82ceb53d744b2b0c4be5822f1a5a3f00e0109b9f380834b73cef'
-    '3fbf554fe2729136489e72fe11a162bd17d25cb170fb72863c793d0664eeb877'
-    '60a47ce64a90aab079c0a8d50c126ee795fd9263d0304a3b63128862066c7331'
     'c03375cb3acd7ead49fbe319a44a596b493b1e716388a10346271b33ca47fdf8'
     '9005d095ab16196bf430fd852e5919bab5c4f545e17f146ed5385a42acb012b1'
     'd0dfb80c5e60d29900dd6bc672d0bd8185fc8bc434f8e1f97f164e16f2d29c97'
@@ -150,10 +144,6 @@ package() {
     install -Dm644 samurai.bash "$pkgdir/usr/share/bash-completion/completions/samurai"
     install -Dm644 samurai.fish "$pkgdir/usr/share/fish/vendor_completions.d/samurai.fish"
     install -Dm755 validate-interventions.py "$pkgdir/usr/lib/samurai/validate-interventions.py"
-    install -Dm644 0001-update-mechanism-demo.toml \
-        "$pkgdir/usr/lib/samurai/interventions/0001-update-mechanism-demo.toml"
-    install -Dm755 0001-update-mechanism-demo.sh \
-        "$pkgdir/usr/lib/samurai/interventions/0001-update-mechanism-demo.sh"
     # `samurai version` reads this before falling back to pacman -Q
     printf '%s-%s\n' "$pkgver" "$pkgrel" > "$pkgdir/usr/share/samurai/tools-version"
 }

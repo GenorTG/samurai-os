@@ -41,30 +41,27 @@ def installed_vm(mirror):
         vm.stop()
 
 
-def test_update_and_intervention(installed_vm):
+def test_update_path(installed_vm):
     vm, ga = installed_vm
     # the stable [samurai] channel is what installed systems update from; the
     # tools copied from the ISO must be replaced by the packaged samurai-tools
     _, out = ga.exec("grep -q '^\\[samurai\\]$' /etc/pacman.conf && echo STABLE-CHANNEL-READY", check=False)
     assert "STABLE-CHANNEL-READY" in out, out
 
-    # run 1: the intervention fires
+    # the M3 demonstration intervention was test scaffolding and must not ship
     code, out = ga.exec(
-        "samurai-update >/dev/null 2>&1; echo UP-RC=$?; "
-        "test -f /var/lib/samurai/intervention-0001-demo && echo INT-RAN; "
-        "grep -q '^0001-update-mechanism-demo ' /var/lib/samurai/interventions.done && echo INT-DONE",
-        timeout=UPDATE_TIMEOUT, check=False)
+        "ls /usr/lib/samurai/interventions/ 2>/dev/null | grep -q '^0001-update-mechanism-demo' "
+        "&& echo DEMO-SHIPPED || echo DEMO-ABSENT", check=False)
+    assert "DEMO-ABSENT" in out, out
+
+    # run 1: the update path runs cleanly
+    code, out = ga.exec("samurai-update >/dev/null 2>&1; echo UP-RC=$?",
+                        timeout=UPDATE_TIMEOUT, check=False)
     assert "UP-RC=0" in out or "UP-RC=2" in out, out[-800:]
-    assert "INT-RAN" in out, "intervention 0001 did not run"
-    assert "INT-DONE" in out, "intervention 0001 not recorded in .done"
     code, out = ga.exec("pacman -Q samurai-tools && pacman -Qo /usr/local/bin/samurai-update")
     assert "samurai-tools" in out, f"updater executors are not package-managed: {out}"
 
-    # run 2: idempotent — the intervention must NOT run again
-    code, out = ga.exec(
-        "samurai-update >/dev/null 2>&1; echo UP-RC=$?; "
-        "test -f /var/lib/samurai/intervention-0001-demo && echo INT-RAN",
-        timeout=UPDATE_TIMEOUT, check=False)
+    # run 2: idempotent — a second run is a no-op and still succeeds
+    code, out = ga.exec("samurai-update >/dev/null 2>&1; echo UP-RC=$?",
+                        timeout=UPDATE_TIMEOUT, check=False)
     assert "UP-RC=0" in out or "UP-RC=2" in out, out[-800:]
-    out_lines = [l for l in out.splitlines() if l.strip()]
-    assert out_lines.count("INT-RAN") == 1, f"intervention ran again: {out}"

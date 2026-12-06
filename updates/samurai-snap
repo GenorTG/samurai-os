@@ -7,7 +7,7 @@ set -euo pipefail
 export LC_ALL=C
 
 log() { printf '%s %s\n' "$(date -Is)" "$*"; }
-die() { printf 'FATAL: %s\n' "$*" >&2; exit "${2:-1}"; }
+die() { printf 'FATAL: %s\n' "$1" >&2; exit "${2:-1}"; }   # $1 message, $2 exit code
 
 CONFIG="root"
 # run inside the restored root: its kernels -> /boot, then every initramfs preset and the menu
@@ -64,13 +64,32 @@ require_snapper() {
     command -v snapper >/dev/null 2>&1 || die "snapper is not installed"
 }
 
+# snapper tells a caller without access "No permissions." — on stderr, and with
+# exit status 0 on some versions — so a plain `snapper list` looked like an empty
+# list. Treat either signal as "needs root" and say so instead.
+snapshot_list_hint() {   # <combined snapper output>
+    local last
+    last=$(printf '%s\n' "$1" | sed '/^$/d' | tail -n 1)
+    printf "listing snapshots needs root: run 'sudo samurai snap list', or use the Snapshots page in Samurai Toolbox (it authenticates through pkexec)"
+    [ -z "$last" ] || printf ' — snapper said: %s' "$last"
+}
+
+snapshot_list_unusable() {   # <exit status> <combined output>
+    [ "$1" -ne 0 ] && return 0
+    case "$2" in *"No permissions."*) return 0 ;; esac
+    return 1
+}
+
 case "$cmd" in
     list)
         require_snapper
         if [ "${1:-}" = --json ]; then
             # machine-readable (schema 1) for the toolbox; snapshot 0 is the live system
-            raw=$(snapper --jsonout -c "$CONFIG" list --columns number,type,date,description,cleanup) \
-                || die "snapper cannot list config $CONFIG (needs root)"
+            raw=$(snapper --jsonout -c "$CONFIG" list --columns number,type,date,description,cleanup 2>&1) \
+                && rc=0 || rc=$?
+            if snapshot_list_unusable "$rc" "$raw"; then
+                die "$(snapshot_list_hint "$raw")" 4
+            fi
             printf '%s' "$raw" | python3 -I -c '
 import json, sys
 config = sys.argv[1]
@@ -83,8 +102,12 @@ print(json.dumps({"schema": 1, "config": config, "snapshots": [
             exit 0
         fi
         [ $# -eq 0 ] || die "usage: samurai snap list [--json]" 2
+        raw=$(snapper -c "$CONFIG" list 2>&1) && rc=0 || rc=$?
+        if snapshot_list_unusable "$rc" "$raw"; then
+            die "$(snapshot_list_hint "$raw")" 4
+        fi
         echo "== snapshots (config: $CONFIG) =="
-        snapper -c "$CONFIG" list
+        printf '%s\n' "$raw"
         echo "== bootable snapshot entries (ESP) =="
         grep -E '^/' /boot/limine/limine.conf 2>/dev/null | grep -E 'snapshot' | head -10 || echo "(none in limine.conf)"
         ;;

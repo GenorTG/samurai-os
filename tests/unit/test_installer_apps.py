@@ -103,9 +103,7 @@ def test_pkgbuild_sources_and_checksums():
     sources = _bash_array(text, "source")
     sums = _bash_array(text, "sha256sums")
     assert len(sources) == len(sums)
-    origin = {"0001-update-mechanism-demo.toml": "updates/interventions/0001-update-mechanism-demo.toml",
-              "0001-update-mechanism-demo.sh": "updates/interventions/0001-update-mechanism-demo.sh",
-              "garuda-setup-wizard.toml": "catalog/garuda-setup-wizard.toml",
+    origin = {"garuda-setup-wizard.toml": "catalog/garuda-setup-wizard.toml",
               "samurai.toml": "catalog/samurai.toml",
               # shell completions live beside the PKGBUILD (makepkg finds local sources there)
               "LICENSE": "LICENSE",

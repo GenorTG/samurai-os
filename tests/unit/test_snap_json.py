@@ -42,9 +42,24 @@ def test_list_json_skips_the_live_system_and_keeps_text_verbatim(tmp_path):
 
 def test_list_json_reports_a_snapper_failure(tmp_path):
     out = run(tmp_path, "list", "--json", rc=1)
-    assert out.returncode == 1
+    # refused (precondition): not root and no ALLOW_GROUPS access
+    assert out.returncode == 4
     assert out.stdout == ""
-    assert "cannot list" in out.stderr
+    assert "needs root" in out.stderr
+
+
+def test_list_json_treats_no_permissions_as_a_failure(tmp_path):
+    # snapper prints this on stderr and exits 0 for a user without access; that
+    # used to look like an empty snapshot list
+    fake = tmp_path / "snapper"
+    fake.write_text("#!/bin/sh\necho 'No permissions.' >&2\nexit 0\n")
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    out = subprocess.run(["bash", str(SNAP), "list", "--json"], capture_output=True,
+                         text=True, env=env)
+    assert out.returncode == 4, out
+    assert out.stdout == ""
+    assert "needs root" in out.stderr and "No permissions." in out.stderr
 
 
 def test_list_rejects_unknown_arguments(tmp_path):

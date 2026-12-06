@@ -11,9 +11,7 @@ _remove_legacy_unowned_files() {
         /usr/local/bin/samurai-apps \
         /usr/share/samurai/catalog/garuda-setup-wizard.toml \
         /usr/share/samurai/catalog/samurai.toml \
-        /usr/local/bin/samurai-notifier \
-        /usr/lib/samurai/interventions/0001-update-mechanism-demo.toml \
-        /usr/lib/samurai/interventions/0001-update-mechanism-demo.sh; do
+        /usr/local/bin/samurai-notifier; do
         if [[ -f "$file" ]] && ! pacman -Qo -- "$file" >/dev/null 2>&1; then
             rm -f -- "$file"
         fi

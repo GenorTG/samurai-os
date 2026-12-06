@@ -2,5 +2,6 @@ id = "0002-snapper-wheel"
 title = "Let the wheel group list snapshots"
 news_url = ""
 phase = "pre"
+applies_if = "path-exists /etc/snapper/configs/root"
 script = "0002-snapper-wheel.sh"
 idempotent = true

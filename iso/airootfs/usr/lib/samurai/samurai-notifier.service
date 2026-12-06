@@ -1,6 +1,32 @@
 [Unit]
-Description=Samurai OS update checker (user)
+Description=Samurai OS update checker (user session, never installs anything)
+Documentation=file:///usr/local/bin/samurai-notifier
+# a desktop session is not required: the state file is written either way
 
 [Service]
 Type=oneshot
-ExecStart=%h/.local/bin/samurai-notifier
+ExecStart=/usr/local/bin/samurai-notifier
+TimeoutStartSec=15min
+Nice=19
+IOSchedulingClass=idle
+# the checker only needs its own state/cache dirs and the network
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+# No ProtectSystem=/PrivateTmp=/ProtectKernelTunables=/ProtectControlGroups= here:
+# each of them puts the unit in a mount namespace, and a user unit then gets a
+# uid_map of just the caller's uid. pacman's downloader drops to DownloadUser=alpm
+# (uid 970) and its chown() of the temporary download directory fails with EINVAL,
+# so `checkupdates` answers "failed to initialize download" and the checker never
+# runs. Proven 2026-12-06 on the test laptop: any one of those four properties
+# alone reproduces it; without a namespace the same command exits 0.
+# systemd creates both (writable) before any sandbox is set up
+StateDirectory=samurai
+StateDirectoryMode=0700
+CacheDirectory=samurai
+CacheDirectoryMode=0700
+# not ProtectKernelModules=yes: in a user unit it hides /usr/lib/modules too, and every check
+# then reported "reboot pending"
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
