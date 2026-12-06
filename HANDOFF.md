@@ -74,9 +74,15 @@ the package ships. Verified after the switch: the console opens and
   intervention is gone; update logs are 0644; `samurai snap list` exits 4 for non-root; the
   unowned /usr/local/bin copies are migrated away only when disowned and digest/header match.
 - The toolbox rail is branded and follows the scheme (built and grabbed on the laptop).
-- Next: install this set on the laptop (`samurai update` needs the account password), then
-  rebuild the ISO so it ships 0.1.0-5. The panel applets only proved themselves after the
-  package install; the user-level test covered the desktop surface.
+- Installed 2026-12-06 on the laptop: samurai-desktop-kde 0.1.0-5, samurai-tools 0.4.0-27,
+  toolbox-gui 0.1.0-10, whatsie 6.2.0-6, chwd 1.25.0-9; `pacman -Qkk` clean, second
+  `samurai update` = 0 upgraded. Panel applets follow the scheme after the package install.
+- **ISO release v0.0.1.225** (2026-12-06): online 2,107,064,320 B `e8c313e4...57fdc`;
+  offline 8,342,478,848 B `e0a8c316...b34945`, split .001-.005. The offline ISO installed
+  behind a dead mirror and booted in QEMU: 8 panes at 1280x800, SURFACE-OK, no Samurai QML
+  errors. Release `v0.0.1.225` on GenorTG/samurai-os (8 assets).
+- Next: panel/menu polish, SSH manager native tabs, installer UX (disk choices, progress,
+  saved defaults), Secure Boot and encrypted-path VM runs.
 
 ## Earlier releases (docs/releases/)
 - v0.0.1.169 (2026-12-03) published; v0.0.1.149 (12-01) installer integration; v0.0.1.113 (11-29)
