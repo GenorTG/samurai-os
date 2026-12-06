@@ -174,7 +174,7 @@ ColumnLayout {
             text: "Sandbox"
             icon.name: "security-high"
             enabled: root.present
-            onClicked: root.runRequested(JSON.stringify(root.sandboxSh) + " run agent " + root.binary,
+            onClicked: root.runRequested(JSON.stringify(root.sandboxSh) + " open agent " + root.binary,
                                          root.pretty + " (sandbox)")
         }
         Controls.Button {

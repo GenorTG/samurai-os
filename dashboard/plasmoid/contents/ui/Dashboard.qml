@@ -356,7 +356,7 @@ Item {
             index = root.panes.length - 1
         }
         root.editMode = false
-        root.expanded = index
+        root.zoomToIndex(index)
     }
 
     function addPaneSilently(type) {
@@ -378,7 +378,7 @@ Item {
             index = root.panes.length - 1
         }
         root.editMode = false
-        root.expanded = index
+        root.zoomToIndex(index)
     }
 
     // How much width a widget asks for. Two columns for a terminal, one for a readout;
@@ -419,11 +419,39 @@ Item {
     function zoomIn(index, item) {
         const p = item.mapToItem(zoomLayer, 0, 0)
         root.zoomFrom = Qt.rect(p.x, p.y, item.width, item.height)
-        enlarged.x = p.x; enlarged.y = p.y; enlarged.width = item.width; enlarged.height = item.height
+        enlarged.x = zoomLayer.x + p.x; enlarged.y = zoomLayer.y + p.y
+        enlarged.width = item.width; enlarged.height = item.height
         root.editMode = false
         root.expanded = index
         root.zooming = true
         zoomOutAnim.stop()
+        zoomInAnim.start()
+    }
+    // Zoom a widget by its index (used by "open in console", the clock request, ...).
+    // The grid cell is found by objectName; a widget added this instant has no cell yet,
+    // so it is retried once the layout has run, and falls back to growing from the centre.
+    function findCell(item, name) {
+        if (!item) return null
+        if (item.objectName === name) return item
+        const kids = item.children || []
+        for (let i = 0; i < kids.length; i++) {
+            const hit = root.findCell(kids[i], name)
+            if (hit) return hit
+        }
+        return null
+    }
+    function zoomToIndex(index, retried) {
+        if (root.expanded === index && !root.zooming) return
+        const cell = root.findCell(gridArea, "cell-" + index)
+        if (cell) { root.zoomIn(index, cell); return }
+        if (!retried) { Qt.callLater(root.zoomToIndex, index, true); return }
+        const cx = zoomLayer.width / 2, cy = zoomLayer.height / 2
+        root.zoomFrom = Qt.rect(cx - 40, cy - 30, 80, 60)
+        enlarged.x = zoomLayer.x + cx - 40; enlarged.y = zoomLayer.y + cy - 30
+        enlarged.width = 80; enlarged.height = 60
+        root.editMode = false
+        root.expanded = index
+        root.zooming = true
         zoomInAnim.start()
     }
     function zoomOut() {
@@ -555,6 +583,7 @@ Item {
                             delegate: Item {
                                 id: cell
                                 required property var modelData
+                                objectName: "cell-" + modelData.index
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 Layout.preferredWidth: cell.modelData.span * 160

@@ -7,6 +7,7 @@
 #   sandbox.sh list                 id|label|network|writable|hint
 #   sandbox.sh run <id> [command]   run command (default: fish) inside the jail
 #   sandbox.sh check                prove the isolation on this machine
+#   sandbox.sh open <id> [command]  ask which project folder, then run there (desktop use)
 #
 # What the jail does NOT mount is the point: your real home (so no ~/.ssh, no
 # ~/.config, no browser profile, no wallet), the session bus, other users' homes,
@@ -81,7 +82,15 @@ jail() {
            --symlink usr/lib /lib --symlink usr/bin /bin \
            --ro-bind /etc /etc --ro-bind /usr /usr \
            --dev /dev --proc /proc \
-           --new-session --die-with-parent --unshare-all "$@"
+           --die-with-parent --unshare-all "$@"
+    # --new-session stops a jailed program from pushing keystrokes into the outer
+    # terminal (TIOCSTI) -- but it also drops the controlling terminal, so no interactive
+    # shell can run (fish: "No TTY for interactive shell"), which made every sandbox
+    # console tab die. Kernels with dev.tty.legacy_tiocsti=0 refuse TIOCSTI outright, so
+    # the flag is only added where the kernel still allows the injection.
+    if [ "$(cat /proc/sys/dev/tty/legacy_tiocsti 2>/dev/null)" != "0" ]; then
+        set -- --new-session "$@"
+    fi
     [ -d /opt ] && set -- --ro-bind /opt /opt "$@"
     if [ "$mode" = "ro" ]; then
         set -- --ro-bind "$proj" "$proj" "$@"
@@ -120,9 +129,15 @@ check() {
     trap 'rm -rf "$project"' EXIT
 
     real_home=$HOME
-    # The real home is not mounted. Inside the jail $HOME is the private dir, so the
-    # check looks for the known path of the real one.
-    ( cd "$project" && "$self" run agent sh -c "test ! -e '$real_home/.ssh' && test ! -e '$real_home/.config'" )
+    # The real home is not mounted. Inside the jail $HOME is the private dir, which can
+    # legitimately grow its own .config (fish creates one), so the proof is a canary file
+    # planted in the real home just for this check: it must not be visible inside.
+    canary="$real_home/.samurai-sandbox-canary-$$"
+    : > "$canary"
+    ( cd "$project" && "$self" run agent sh -c "test ! -e '$canary'" )
+    rc=$?
+    rm -f "$canary"
+    [ $rc -eq 0 ]
     say $? "the real home (and ~/.ssh, ~/.config) is not visible"
 
     ( cd "$project" && "$self" run agent sh -c "test -d /usr && test -r /etc/hostname" )
@@ -141,6 +156,13 @@ check() {
     ( cd "$project" && "$self" run review sh -c "test ! -w '$project'" )
     say $? "the review profile makes the project read-only"
 
+    # The console tab is a terminal: a jailed shell must get a working tty, or every
+    # sandbox tab dies at once (it did, through --new-session, until 2026-12-06).
+    if command -v script >/dev/null 2>&1; then
+        ( cd "$project" && script -qec "'$self' run agent sh -c 'test -t 0 && tty >/dev/null'" /dev/null ) >/dev/null 2>&1
+        say $? "an interactive terminal works inside the jail"
+    fi
+
     ( cd "$real_home" && "$self" run agent true ) >/dev/null 2>&1
     [ $? -ne 0 ]
     say $? "running from the real home is refused"
@@ -149,9 +171,42 @@ check() {
     [ "$fails" -eq 0 ]
 }
 
+# Desktop entry point. The desktop starts consoles in ~, where `run` (correctly) refuses;
+# the console then fell through to a plain, unsandboxed shell in a tab still labelled
+# "Agent sandbox". `open` asks for the project folder first, and if the jail cannot start
+# it says so and stays dead: it never hands out an unjailed shell.
+open_in_project() {
+    id=${1:-}; shift
+    conf=${XDG_CONFIG_HOME:-$HOME/.config}/samurai/sandbox-last-project
+    start=$(cat "$conf" 2>/dev/null)
+    [ -d "$start" ] || start=$HOME/projects
+    [ -d "$start" ] || start=$HOME
+    dir=""
+    if command -v kdialog >/dev/null 2>&1; then
+        dir=$(kdialog --title "Sandbox: which project?" --getexistingdirectory "$start" 2>/dev/null)
+    fi
+    if [ -z "$dir" ]; then
+        printf '\033[1;33msandbox:\033[0m no project folder chosen, nothing started.\r\n'
+        printf 'Close this tab, or open the sandbox again and pick a folder.\r\n'
+        while :; do sleep 3600; done
+    fi
+    mkdir -p "$(dirname "$conf")" && printf '%s\n' "$dir" > "$conf"
+    cd "$dir" || exit 1
+    printf '\033[1;32msandbox:\033[0m %s in %s\r\n' "$id" "$dir"
+    "$self" run "$id" "$@"
+    rc=$?
+    if [ $rc -ne 0 ]; then
+        printf '\033[1;31msandbox: the jail did not start (exit %s); no shell is given outside it.\033[0m\r\n' "$rc"
+    else
+        printf '\033[2msandbox session ended.\033[0m\r\n'
+    fi
+    while :; do sleep 3600; done
+}
+
 case "${1:-list}" in
 list) profiles ;;
 run) shift; run "$@" ;;
+open) shift; open_in_project "$@" ;;
 check) check ;;
 *) echo "usage: sandbox.sh list | run <id> [command] | check" >&2; exit 2 ;;
 esac

@@ -141,7 +141,7 @@ ColumnLayout {
                     text: "Sandbox: " + modelData.label
                     icon.name: modelData.network ? "security-high" : "security-medium"
                     onTriggered: root.openRequested("Agent sandbox",
-                                                    JSON.stringify(root.sandboxSh) + " run " + modelData.id + " fish")
+                                                    JSON.stringify(root.sandboxSh) + " open " + modelData.id + " fish")
                 }
             }
         }

@@ -58,7 +58,7 @@ ColumnLayout {
     Component.onCompleted: list.connectSource("sh " + JSON.stringify(root.sandboxSh) + " list")
 
     function open(profile) {
-        root.runRequested(JSON.stringify(root.sandboxSh) + " run " + profile + " fish",
+        root.runRequested(JSON.stringify(root.sandboxSh) + " open " + profile + " fish",
                           profile === "offline" ? "Agent (offline)" : "Agent sandbox")
     }
 
