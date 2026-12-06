@@ -56,6 +56,16 @@ the package ships. Verified after the switch: the console opens and
   installed CLI, list from `code/ai.sh`, so a toolbox install adds its widget), and Logs
   categories (`code/logs.sh`: system, services, user, boot, desktop, security, packages,
   docker, python, AI - each offered only when the machine can produce it).
+- **Gaming** (`code/gaming.sh`): Steam libraries are parsed from libraryfolders.vdf
+  (second drives included), launch goes through gamemoderun/mangohud when the switches are
+  on, and the power chip is a real `powerprofilesctl` toggle. The laptop has Steam but no
+  library yet, so the empty state is what was seen live; parsing was verified with a
+  fixture (Portal 2 across a second library, redistributables skipped, appid validated).
+- **Sandbox** (`code/sandbox.sh` + `SandboxPane`, console `+` menu, AI "Sandbox" button):
+  bubblewrap jail with a private empty home, only the project mounted, no session bus and
+  no real `~/.ssh`/`~/.config`; the offline profile has no network; review is read-only.
+  `sandbox.sh check` is the proof and passed all six checks on the laptop (home hidden,
+  system readable, project writable, network on/off, project read-only).
 - Colours: `DesktopPalette.qml` + `code/theme.sh`. **Kirigami.Theme and Platform.Theme both
   resolve to #000000 inside a containment** (verified in the live shell), so the palette
   reads `kdeglobals` and refreshes every 30 s; a light-scheme change was captured. A
@@ -74,9 +84,11 @@ the package ships. Verified after the switch: the console opens and
   intervention is gone; update logs are 0644; `samurai snap list` exits 4 for non-root; the
   unowned /usr/local/bin copies are migrated away only when disowned and digest/header match.
 - The toolbox rail is branded and follows the scheme (built and grabbed on the laptop).
-- Installed 2026-12-06 on the laptop: samurai-desktop-kde 0.1.0-5, samurai-tools 0.4.0-27,
-  toolbox-gui 0.1.0-10, whatsie 6.2.0-6, chwd 1.25.0-9; `pacman -Qkk` clean, second
-  `samurai update` = 0 upgraded. Panel applets follow the scheme after the package install.
+- Installed 2026-12-06 on the laptop: samurai-desktop-kde 0.1.0-6 (gaming + sandbox
+  widgets), samurai-tools 0.4.0-28, toolbox-gui 0.1.0-11, whatsie 6.2.0-7, chwd 1.25.0-10;
+  `pacman -Qkk` clean (71 files). The installed `sandbox.sh check` passes 7/7.
+- The ISO v0.0.1.225 predates the gaming/sandbox widgets; the next ISO build picks up
+  0.1.0-6 from `build/repo`.
 - **ISO release v0.0.1.225** (2026-12-06): online 2,107,064,320 B `e8c313e4...57fdc`;
   offline 8,342,478,848 B `e0a8c316...b34945`, split .001-.005. The offline ISO installed
   behind a dead mirror and booted in QEMU: 8 panes at 1280x800, SURFACE-OK, no Samurai QML
