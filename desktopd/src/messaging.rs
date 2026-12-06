@@ -1,0 +1,227 @@
+// SPDX-FileCopyrightText: 2026 Samurai OS contributors
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+//! Messengers: which are installed, which run, and their unread counts.
+//!
+//! Counts come from each app's StatusNotifierItem (the tray icon) over the session bus:
+//! the title and tooltip text an app publishes ("Whatsie — 3 unread") and its
+//! NeedsAttention status. An app that only paints the number into its icon gets
+//! `unread: null` and `attention`, never an invented 0.
+
+use serde::Serialize;
+use std::path::Path;
+use zbus::blocking::{proxy::Builder, Connection, Proxy};
+use zbus::proxy::CacheProperties;
+use zbus::zvariant::OwnedValue;
+
+pub struct Known {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub desktop: &'static [&'static str],
+    /// lower-case substrings matched against the SNI Id / Title / bus path
+    pub sni: &'static [&'static str],
+}
+
+pub const KNOWN: &[Known] = &[
+    Known { id: "whatsie", name: "WhatsApp", desktop: &["com.ktechpit.whatsie.desktop", "whatsie.desktop"], sni: &["whatsie"] },
+    Known { id: "signal", name: "Signal", desktop: &["signal-desktop.desktop", "org.signal.Signal.desktop", "signal.desktop"], sni: &["signal"] },
+    Known { id: "telegram", name: "Telegram", desktop: &["org.telegram.desktop.desktop", "telegramdesktop.desktop", "telegram-desktop.desktop"], sni: &["telegram"] },
+    Known { id: "discord", name: "Discord", desktop: &["discord.desktop", "com.discordapp.Discord.desktop"], sni: &["discord"] },
+    Known { id: "vesktop", name: "Vesktop", desktop: &["vesktop.desktop", "dev.vencord.Vesktop.desktop"], sni: &["vesktop"] },
+    Known { id: "element", name: "Element", desktop: &["element-desktop.desktop", "im.riot.Riot.desktop", "io.element.Element.desktop"], sni: &["element", "riot"] },
+    Known { id: "caprine", name: "Messenger", desktop: &["caprine.desktop", "com.sindresorhus.Caprine.desktop"], sni: &["caprine"] },
+    Known { id: "slack", name: "Slack", desktop: &["slack.desktop", "com.slack.Slack.desktop"], sni: &["slack"] },
+    Known { id: "thunderbird", name: "Thunderbird", desktop: &["org.mozilla.Thunderbird.desktop", "thunderbird.desktop"], sni: &["thunderbird"] },
+];
+
+#[derive(Serialize, Clone, PartialEq, Debug)]
+pub struct Messenger {
+    pub id: String,
+    pub name: String,
+    pub desktop: String,
+    pub icon: String,
+    pub running: bool,
+    pub unread: Option<u32>,
+    pub attention: bool,
+    #[serde(skip)]
+    pub sni: Option<(String, String)>,
+}
+
+#[derive(Serialize, Clone, PartialEq, Default, Debug)]
+pub struct Messaging {
+    pub apps: Vec<Messenger>,
+    pub dnd: bool,
+}
+
+fn app_dirs() -> Vec<String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    vec![
+        format!("{home}/.local/share/applications"),
+        format!("{home}/.local/share/flatpak/exports/share/applications"),
+        "/var/lib/flatpak/exports/share/applications".into(),
+        "/usr/share/applications".into(),
+    ]
+}
+
+fn icon_of(path: &Path) -> String {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("Icon=").map(str::to_string)))
+        .unwrap_or_default()
+}
+
+pub fn installed() -> Vec<Messenger> {
+    let dirs = app_dirs();
+    let mut out = Vec::new();
+    for k in KNOWN {
+        'found: for d in &dirs {
+            for f in k.desktop {
+                let p = Path::new(d).join(f);
+                if p.is_file() {
+                    out.push(Messenger {
+                        id: k.id.into(),
+                        name: k.name.into(),
+                        desktop: f.trim_end_matches(".desktop").into(),
+                        icon: icon_of(&p),
+                        running: false,
+                        unread: None,
+                        attention: false,
+                        sni: None,
+                    });
+                    break 'found;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The unread number in a tray text, or None. Accepts "3 unread", "(3)", "3 new",
+/// "3 nieprzeczytane", "Telegram (3)".
+pub fn parse_count(text: &str) -> Option<u32> {
+    let lower = text.to_lowercase();
+    let b = lower.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i].is_ascii_digit() {
+            let start = i;
+            while i < b.len() && b[i].is_ascii_digit() {
+                i += 1;
+            }
+            let n: u32 = lower[start..i].parse().ok()?;
+            let before = lower[..start].trim_end();
+            let after = lower[i..].trim_start();
+            if before.ends_with('(') && after.starts_with(')') {
+                return Some(n);
+            }
+            for w in ["unread", "new", "message", "nieprzeczyt", "nowe", "nowych", "wiadomo"] {
+                if after.starts_with(w) {
+                    return Some(n);
+                }
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+#[derive(Debug)]
+pub struct TrayItem {
+    pub service: String,
+    pub path: String,
+    pub key: String,
+    pub texts: Vec<String>,
+    pub attention: bool,
+}
+
+/// An uncached proxy: the default caching proxy subscribes to PropertiesChanged and
+/// serves stale values; this scan rebuilds its proxies every two seconds anyway.
+pub fn proxy<'a>(conn: &Connection, dest: String, path: String, iface: &'a str) -> Option<Proxy<'a>> {
+    Builder::<Proxy>::new(conn)
+        .destination(dest)
+        .ok()?
+        .path(path)
+        .ok()?
+        .interface(iface)
+        .ok()?
+        .cache_properties(CacheProperties::No)
+        .build()
+        .ok()
+}
+
+fn prop(p: &Proxy, name: &str) -> Option<OwnedValue> {
+    p.get_property::<OwnedValue>(name).ok()
+}
+
+pub fn tray_items(conn: &Connection) -> Vec<TrayItem> {
+    let Some(w) = proxy(conn, "org.kde.StatusNotifierWatcher".into(), "/StatusNotifierWatcher".into(), "org.kde.StatusNotifierWatcher") else {
+        return vec![];
+    };
+    let items: Vec<String> = w.get_property("RegisteredStatusNotifierItems").unwrap_or_default();
+    let mut out = Vec::new();
+    for it in items {
+        let (service, path) = match it.find('/') {
+            Some(i) => (it[..i].to_string(), it[i..].to_string()),
+            None => (it.clone(), "/StatusNotifierItem".to_string()),
+        };
+        let Some(p) = proxy(conn, service.clone(), path.clone(), "org.kde.StatusNotifierItem") else { continue };
+        let s = |n: &str| prop(&p, n).and_then(|v| String::try_from(v).ok()).unwrap_or_default();
+        let id = s("Id");
+        let title = s("Title");
+        let status = s("Status");
+        let mut texts = vec![title.clone()];
+        if let Some(v) = prop(&p, "ToolTip") {
+            if let Ok((_icon, _px, t, d)) = <(String, Vec<(i32, i32, Vec<u8>)>, String, String)>::try_from(v) {
+                texts.push(t);
+                texts.push(d);
+            }
+        }
+        out.push(TrayItem {
+            key: format!("{} {} {}", id, title, path).to_lowercase(),
+            service,
+            path,
+            texts,
+            attention: status == "NeedsAttention",
+        });
+    }
+    out
+}
+
+pub fn merge(mut apps: Vec<Messenger>, tray: &[TrayItem]) -> Vec<Messenger> {
+    for a in apps.iter_mut() {
+        let k = KNOWN.iter().find(|k| k.id == a.id);
+        let Some(k) = k else { continue };
+        if let Some(t) = tray.iter().find(|t| k.sni.iter().any(|s| t.key.contains(s))) {
+            a.running = true;
+            a.attention = t.attention;
+            a.unread = t.texts.iter().find_map(|x| parse_count(x));
+            // an app that says nothing about a count but is calm is at zero only if it
+            // is one that does publish counts (Whatsie writes the number when there is one)
+            if a.unread.is_none() && !t.attention && a.id == "whatsie" {
+                a.unread = Some(0);
+            }
+            a.sni = Some((t.service.clone(), t.path.clone()));
+        }
+    }
+    apps
+}
+
+/// Plasma's notification server: Inhibited property.
+pub fn dnd_state(conn: &Connection) -> bool {
+    proxy(conn, "org.freedesktop.Notifications".into(), "/org/freedesktop/Notifications".into(), "org.freedesktop.Notifications")
+        .and_then(|p| p.get_property::<bool>("Inhibited").ok())
+        .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_count;
+    #[test]
+    fn counts() {
+        assert_eq!(parse_count("Whatsie — 3 unread"), Some(3));
+        assert_eq!(parse_count("Telegram (12)"), Some(12));
+        assert_eq!(parse_count("Whatsie"), None);
+        assert_eq!(parse_count("Whatsie — Do not disturb until 18:30"), None);
+        assert_eq!(parse_count("5 nieprzeczytane"), Some(5));
+    }
+}

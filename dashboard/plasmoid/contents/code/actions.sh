@@ -115,6 +115,9 @@ pane)
     # Ask the desktop face to add a widget. The strip is a panel applet, so it talks to
     # the containment through a request file rather than a second pane model.
     [ -n "${2:-}" ] || exit 2
+    # a widget type or "*" (the chooser); anything else is a caller bug, e.g. an unquoted *
+    case $2 in '*' | [a-z]*) ;; *) exit 2 ;; esac
+    case $2 in *[!a-z*-]*) exit 2 ;; esac
     printf '{"action":"add","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
     ;;
 settings)

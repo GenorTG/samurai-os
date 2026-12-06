@@ -87,6 +87,7 @@ Item {
         { type: "ssh",       name: "SSH hosts",  hint: "Saved connections, one click to open a terminal" },
         { type: "services",  name: "Services",   hint: "User services, and system services behind your password" },
         { type: "gaming",    name: "Gaming",     hint: "Recent Steam games, GameMode and MangoHud" },
+        { type: "messaging", name: "Messaging",  hint: "Your messengers with unread counts, and Do Not Disturb" },
         { type: "sandbox",   name: "Sandbox",    hint: "Open a console with its own empty home, no SSH keys" },
         { type: "logs",      name: "Logs",       hint: "Journal categories: system, services, docker, python, AI" },
         { type: "media",     name: "Media",      hint: "What is playing, with transport controls" },
@@ -240,8 +241,18 @@ Item {
             engineTicks: root.engineTicks,
             editMode: root.editMode
         }
+        // written only when something changed (and once a minute as a liveness mark):
+        // every write is a process, and this ran every two seconds for nothing
+        const key = JSON.stringify(Object.assign({}, state, { at: 0 }))
+        const now = Date.now()
+        if (key === root.lastBeat && now - root.lastBeatAt < 60000)
+            return
+        root.lastBeat = key
+        root.lastBeatAt = now
         root.writeState("~/.cache/samurai-desktop/status.json", state)
     }
+    property string lastBeat: ""
+    property real lastBeatAt: 0
 
     Timer {
         interval: 2000
@@ -261,8 +272,12 @@ Item {
     function load(text) {
         try {
             const data = JSON.parse(text)
-            if (Array.isArray(data.panes) && data.panes.length > 0)
-                root.panes = data.panes
+            // unknown types (a pane from a newer release, or the blank pane an unquoted
+            // "*" used to create) are dropped instead of drawn empty
+            const known = (p) => p && (p.type === "ai" || root.baseCatalog.some((e) => e.type === p.type))
+            const panes = Array.isArray(data.panes) ? data.panes.filter(known) : []
+            if (panes.length > 0)
+                root.panes = panes
         } catch (e) {
             // first run: defaults stay
         }
@@ -272,11 +287,14 @@ Item {
         return ({ search: "Search", console: "Console", monitor: "Monitor",
                   logs: "Logs", services: "Services", ssh: "SSH hosts",
                   shortcuts: "Shortcuts", clock: "Clock", media: "Media",
-                  gaming: "Gaming", sandbox: "Sandbox",
+                  gaming: "Gaming", sandbox: "Sandbox", messaging: "Messaging",
                   ai: "AI tool" })[type] || type
     }
 
     function addPane(type) {
+        // only widgets this desktop knows; a stray request must not create a blank pane
+        if (!root.baseCatalog.some((e) => e.type === type))
+            return
         const next = root.panes.slice()
         next.push({ type: type, title: root.titleFor(type) })
         root.panes = next
@@ -764,6 +782,7 @@ Item {
                 Controls.MenuItem { text: "Services";  icon.name: "system-run";               onTriggered: root.addPane("services") }
                 Controls.MenuItem { text: "Gaming";    icon.name: "applications-games";       onTriggered: root.addPane("gaming") }
                 Controls.MenuItem { text: "Sandbox";   icon.name: "security-high";            onTriggered: root.addPane("sandbox") }
+                Controls.MenuItem { text: "Messaging"; icon.name: "internet-chat";            onTriggered: root.addPane("messaging") }
         Controls.MenuItem { text: "Logs";      icon.name: "text-x-generic";           onTriggered: root.addPane("logs") }
         Controls.MenuItem { text: "SSH hosts"; icon.name: "network-server";           onTriggered: root.addPane("ssh") }
         Controls.MenuItem { text: "Clock";     icon.name: "clock";                    onTriggered: root.addPane("clock") }

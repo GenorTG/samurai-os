@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: 2026 Samurai OS contributors
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+//! samurai-desktopd: the desktop's one sampler.
+//!
+//! Every widget used to spawn its own shell script on a timer (status.sh every 3 s,
+//! monitor.sh every 2 s, gaming stats, ...), each forking awk and sleeping for a CPU
+//! delta. This daemon samples once a second in-process and publishes:
+//!
+//! * `$XDG_RUNTIME_DIR/samurai-desktop/state.json` (atomic rename): the widgets read it
+//!   with XMLHttpRequest, so a refresh costs no process at all;
+//! * D-Bus `org.samurai.Desktop1` on the session bus: `Snapshot()`, `Activate(id)`,
+//!   `SetDnd(on)`, and a `Changed(topic)` signal when messenger state moves.
+//!
+//!   samurai-desktopd                 run the daemon (systemd user unit)
+//!   samurai-desktopd ctl snapshot    print the current state
+//!   samurai-desktopd ctl activate ID raise or start a messenger
+//!   samurai-desktopd ctl dnd on|off  global Do Not Disturb
+
+mod messaging;
+mod metrics;
+
+use messaging::Messaging;
+use metrics::Metrics;
+use serde::Serialize;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use zbus::blocking::{connection, Connection, Proxy};
+use zbus::interface;
+use zbus::object_server::SignalEmitter;
+use zbus::zvariant::Value;
+
+const BUS: &str = "org.samurai.Desktop1";
+const PATH: &str = "/org/samurai/Desktop";
+
+#[derive(Serialize, Default, Clone)]
+struct State {
+    at: u64,
+    version: &'static str,
+    metrics: Metrics,
+    messaging: Messaging,
+}
+
+#[derive(Default)]
+struct Shared {
+    state: State,
+    dnd_cookie: Option<u32>,
+    session: Option<Connection>,
+}
+
+/// Work the D-Bus handlers hand to the main thread. A handler must never make a
+/// blocking call on its own connection: the reply would be dispatched by the executor
+/// the handler is occupying (2026-12-06: SetDnd froze the daemon this way).
+enum Cmd {
+    Dnd(bool),
+    Activate { desktop: String, id: String, running: bool },
+}
+
+/// Bring a running app's window forward through a KWin script. On Wayland a window may
+/// not take focus on its own without an activation token, so the single-instance
+/// "raise" an app performs when started again is refused by focus-stealing prevention.
+fn kwin_raise(conn: &Connection, terms: &[String]) -> Result<(), String> {
+    let list = terms.iter().map(|t| format!("{:?}", t.to_lowercase())).collect::<Vec<_>>().join(",");
+    let js = format!(
+        "const want=[{list}];\nfor (const w of workspace.windowList()) {{\n  const c=((w.resourceClass||\"\")+\" \"+(w.resourceName||\"\")+\" \"+(w.desktopFileName||\"\")).toLowerCase();\n  if (w.normalWindow && want.some(x => c.indexOf(x) >= 0)) {{ w.minimized=false; workspace.activeWindow=w; break; }}\n}}\n"
+    );
+    let path = state_dir().join("raise.js");
+    std::fs::write(&path, js).map_err(|e| e.to_string())?;
+    let s = Proxy::new(conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting").map_err(|e| e.to_string())?;
+    let name = "samurai-raise";
+    let _: Result<bool, _> = s.call("unloadScript", &(name,));
+    let id: i32 = s.call("loadScript", &(path.to_string_lossy().as_ref(), name)).map_err(|e| e.to_string())?;
+    let script = Proxy::new(conn, "org.kde.KWin", format!("/Scripting/Script{id}"), "org.kde.kwin.Script").map_err(|e| e.to_string())?;
+    let _: () = script.call("run", &()).map_err(|e| e.to_string())?;
+    std::thread::sleep(Duration::from_millis(200));
+    let _: Result<bool, _> = s.call("unloadScript", &(name,));
+    Ok(())
+}
+
+struct Desktop {
+    shared: Arc<Mutex<Shared>>,
+    cmds: Mutex<Sender<Cmd>>,
+}
+
+fn launch(desktop: &str, tag: &str) -> Result<(), String> {
+    // A transient service started by the user manager, not a --scope: a scope keeps the
+    // app as this daemon's child, inheriting its sandbox (read-only filesystem,
+    // MemoryDenyWriteExecute breaks every Electron JIT). ExitType=cgroup keeps the unit
+    // alive after gtk-launch exits, for as long as the app runs.
+    let unit = format!("app-samurai-{tag}-{}", std::process::id() ^ now_ms() as u32);
+    let child = Command::new("systemd-run")
+        .args(["--user", "--collect", "--quiet", "-p", "ExitType=cgroup", "--unit", &unit, "gtk-launch", desktop])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    std::thread::spawn(move || {
+        let mut c = child;
+        let _ = c.wait();
+    });
+    Ok(())
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn set_dnd(shared: &Arc<Mutex<Shared>>, on: bool) -> Result<bool, String> {
+    let (conn, cookie) = {
+        let g = shared.lock().unwrap();
+        (g.session.clone().ok_or("no session bus")?, g.dnd_cookie)
+    };
+    let p = Proxy::new(&conn, "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications")
+        .map_err(|e| e.to_string())?;
+    let mut cookie = cookie;
+    if on && cookie.is_none() {
+        // Plasma's notification server keeps the inhibition while this connection lives.
+        let hints: std::collections::HashMap<&str, Value> = std::collections::HashMap::new();
+        let c: u32 = p
+            .call("Inhibit", &("org.samurai.desktop", "Do not disturb (Samurai desktop)", hints))
+            .map_err(|e| e.to_string())?;
+        cookie = Some(c);
+    } else if !on {
+        if let Some(c) = cookie.take() {
+            let _: () = p.call("UnInhibit", &(c,)).map_err(|e| e.to_string())?;
+        }
+    }
+    let state = messaging::dnd_state(&conn);
+    let mut g = shared.lock().unwrap();
+    g.dnd_cookie = cookie;
+    g.state.messaging.dnd = state;
+    Ok(state)
+}
+
+#[interface(name = "org.samurai.Desktop1")]
+impl Desktop {
+    fn snapshot(&self) -> String {
+        serde_json::to_string(&self.shared.lock().unwrap().state).unwrap_or_default()
+    }
+
+    /// Raise a running messenger or start it. The known apps are single-instance, so
+    /// starting the desktop entry again hands the window to the running copy.
+    fn activate(&self, id: &str) -> zbus::fdo::Result<String> {
+        let app = {
+            let g = self.shared.lock().unwrap();
+            g.state.messaging.apps.iter().find(|a| a.id == id).map(|a| (a.desktop.clone(), a.running))
+        };
+        let (desktop, running) = app.ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("not installed: {id}")))?;
+        self.cmds
+            .lock()
+            .unwrap()
+            .send(Cmd::Activate { desktop: desktop.clone(), id: id.to_string(), running })
+            .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        Ok(desktop)
+    }
+
+    /// Queued for the main thread; returns the requested state.
+    fn set_dnd(&self, on: bool) -> zbus::fdo::Result<bool> {
+        self.cmds.lock().unwrap().send(Cmd::Dnd(on)).map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        Ok(on)
+    }
+
+    #[zbus(signal)]
+    async fn changed(emitter: &SignalEmitter<'_>, topic: &str) -> zbus::Result<()>;
+}
+
+fn state_dir() -> std::path::PathBuf {
+    let rt = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| format!("/run/user/{}", unsafe_uid()));
+    std::path::Path::new(&rt).join("samurai-desktop")
+}
+
+fn unsafe_uid() -> u32 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("Uid:").and_then(|v| v.split_whitespace().next()?.parse().ok())))
+        .unwrap_or(1000)
+}
+
+fn write_state(dir: &std::path::Path, s: &State) {
+    let tmp = dir.join(".state.json.tmp");
+    if let Ok(json) = serde_json::to_vec(s) {
+        if std::fs::write(&tmp, json).is_ok() {
+            let _ = std::fs::rename(&tmp, dir.join("state.json"));
+        }
+    }
+}
+
+fn run() -> zbus::Result<()> {
+    let shared = Arc::new(Mutex::new(Shared::default()));
+    let (tx, rx) = channel::<Cmd>();
+    let conn = connection::Builder::session()?
+        .name(BUS)?
+        .serve_at(PATH, Desktop { shared: shared.clone(), cmds: Mutex::new(tx) })?
+        .build()?;
+    shared.lock().unwrap().session = Some(conn.clone());
+    let dir = state_dir();
+    std::fs::create_dir_all(&dir).ok();
+
+    let iface = conn.object_server().interface::<_, Desktop>(PATH)?;
+    let mut sampler = metrics::Sampler::new();
+    let mut installed = messaging::installed();
+    let mut installed_at = Instant::now();
+    let mut last_msg: Option<Messaging> = None;
+    let mut tick: u64 = 0;
+    loop {
+        let m = sampler.sample();
+        // messengers every 2 s; the installed list every minute (a new app shows up
+        // without restarting anything)
+        let msg = if tick % 2 == 0 || last_msg.is_none() {
+            if installed_at.elapsed() >= Duration::from_secs(60) {
+                installed = messaging::installed();
+                installed_at = Instant::now();
+            }
+            let tray = messaging::tray_items(&conn);
+            Some(Messaging { apps: messaging::merge(installed.clone(), &tray), dnd: messaging::dnd_state(&conn) })
+        } else {
+            None
+        };
+        let snapshot = {
+            let mut g = shared.lock().unwrap();
+            g.state.at = now_ms();
+            g.state.version = env!("CARGO_PKG_VERSION");
+            g.state.metrics = m;
+            if let Some(msg) = &msg {
+                g.state.messaging = msg.clone();
+            }
+            g.state.clone()
+        };
+        write_state(&dir, &snapshot);
+        if let Some(msg) = msg {
+            if last_msg.as_ref() != Some(&msg) {
+                let _ = zbus::block_on(Desktop::changed(iface.signal_emitter(), "messaging"));
+                last_msg = Some(msg);
+            }
+        }
+        tick += 1;
+        // the one-second pause doubles as the command queue: a click is served at once
+        let until = Instant::now() + Duration::from_millis(1000);
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match rx.recv_timeout(left) {
+                Ok(Cmd::Dnd(on)) => {
+                    if let Err(e) = set_dnd(&shared, on) {
+                        eprintln!("dnd: {e}");
+                    }
+                    last_msg = None; // republish with the new state
+                }
+                Ok(Cmd::Activate { desktop, id, running }) => {
+                    // started again, a single-instance app shows its window (also from
+                    // the tray); then KWin hands it the focus
+                    if let Err(e) = launch(&desktop, &id) {
+                        eprintln!("launch {desktop}: {e}");
+                    }
+                    if running {
+                        std::thread::sleep(Duration::from_millis(700));
+                        let mut terms = vec![id.clone(), desktop.clone()];
+                        if let Some(k) = messaging::KNOWN.iter().find(|k| k.id == id) {
+                            terms.extend(k.sni.iter().map(|s| s.to_string()));
+                        }
+                        if let Err(e) = kwin_raise(&conn, &terms) {
+                            eprintln!("raise {id}: {e}");
+                        }
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            }
+        }
+    }
+}
+
+fn ctl(args: &[String]) -> i32 {
+    let conn = match Connection::session() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("session bus: {e}");
+            return 1;
+        }
+    };
+    let p = match Proxy::new(&conn, BUS, PATH, BUS) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
+    let r: Result<String, zbus::Error> = match args.first().map(String::as_str) {
+        Some("snapshot") => p.call("Snapshot", &()),
+        Some("activate") if args.len() > 1 => p.call("Activate", &(args[1].as_str(),)),
+        Some("dnd") if args.len() > 1 => p.call::<_, _, bool>("SetDnd", &(args[1] == "on",)).map(|b| format!("dnd {}", if b { "on" } else { "off" })),
+        _ => {
+            eprintln!("usage: samurai-desktopd ctl snapshot | activate ID | dnd on|off");
+            return 2;
+        }
+    };
+    match r {
+        Ok(s) => {
+            println!("{s}");
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("ctl") {
+        std::process::exit(ctl(&args[1..]));
+    }
+    if let Err(e) = run() {
+        eprintln!("samurai-desktopd: {e}");
+        std::process::exit(1);
+    }
+}

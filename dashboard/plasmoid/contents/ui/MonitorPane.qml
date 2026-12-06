@@ -31,11 +31,39 @@ ColumnLayout {
 
     readonly property string helperPath: Qt.resolvedUrl("../code/monitor.sh").toString().replace(/^file:\/\//, "")
 
+    function uptimeText(mins) {
+        return mins >= 1440 ? Math.floor(mins / 1440) + "d " + Math.floor((mins % 1440) / 60) + "h"
+             : mins >= 60 ? Math.floor(mins / 60) + "h " + (mins % 60) + "m"
+             : mins + "m"
+    }
+
+    DesktopState {
+        id: daemon
+        interval: Math.max(1000, root.interval)
+        onSnapshotChanged: {
+            const m = daemon.metrics
+            if (!m || !daemon.live)
+                return
+            root.cpu = m.cpu
+            root.memUsed = m.mem_used_mib
+            root.memTotal = m.mem_total_mib || 1
+            root.swapUsed = m.swap_used_mib
+            root.swapTotal = m.swap_total_mib
+            root.load1 = m.load[0]
+            root.uptime = root.uptimeText(m.uptime_min)
+            if (m.gpu && m.gpu.state === "active" && m.gpu.util !== null) {
+                root.gpuUtil = m.gpu.util
+                root.gpuTemp = m.gpu.temp === null ? -1 : m.gpu.temp
+                root.gpuName = m.gpu.name.replace(/^NVIDIA\s+(GeForce\s+)?/, "")
+            }
+        }
+    }
+
     P5Support.DataSource {
         id: probe
         engine: "executable"
         interval: root.interval
-        connectedSources: ["sh " + JSON.stringify(root.helperPath)]
+        connectedSources: daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.helperPath)] : []
         onNewData: (source, data) => {
             const lines = (data["stdout"] || "").trim().split("\n")
             for (let n = 0; n < lines.length; n++) {

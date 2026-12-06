@@ -47,6 +47,11 @@ for src in /src/pkgbuilds/*/; do
         cp -a /src/installer/samurai-profile-plan /src/ci/chaotic-bootstrap.sh "$pkg/"
         cp -a /src/iso/airootfs/usr/share/samurai/chaotic-key.asc "$pkg/chaotic-key.pubkey"
     fi
+    if [ "$pkg" = samurai-desktopd ]; then
+        pacman -S --noconfirm --needed rust >/dev/null
+        mkdir -p "$pkg/desktopd"
+        tar -C /src/desktopd --exclude=target -cf - . | tar -C "$pkg/desktopd" -xf -
+    fi
     if [ "$pkg" = samurai-chwd ]; then
         pacman -S --noconfirm --needed rust clang git lua pciutils libusb >/dev/null
     fi

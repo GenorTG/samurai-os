@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=7
+pkgrel=8
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -25,6 +25,9 @@ depends=(
     bubblewrap
     # confirmation before log out / restart / shut down (actions.sh)
     kdialog
+    # one sampler for every widget (metrics, messengers, Do Not Disturb) instead of a
+    # shell script per refresh; widgets fall back to their scripts without it
+    samurai-desktopd
 )
 source=(LICENSE)
 sha256sums=(
@@ -59,6 +62,8 @@ package() {
     # both custom applets read the same colour-scheme palette
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/DesktopPalette.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/DesktopPalette.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/DesktopState.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/DesktopState.qml"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/theme.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/theme.sh"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/status.sh" \

@@ -1,0 +1,27 @@
+[Unit]
+Description=Samurai desktop state daemon (metrics, messengers, Do Not Disturb)
+Documentation=file:///usr/share/doc/samurai-desktopd/README.md
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.samurai.Desktop1
+ExecStart=/usr/bin/samurai-desktopd
+Restart=on-failure
+RestartSec=2
+# a reader of procfs/sysfs and the session bus: nothing to write but its runtime dir
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%t/samurai-desktop
+RuntimeDirectory=samurai-desktop
+RuntimeDirectoryPreserve=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+Nice=5
+
+[Install]
+WantedBy=graphical-session.target

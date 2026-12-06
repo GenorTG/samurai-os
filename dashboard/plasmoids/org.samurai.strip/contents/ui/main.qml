@@ -36,7 +36,7 @@ PlasmoidItem {
         // The strip can ask for a pane or for the stock desktop; both belong to the
         // desktop face, so they are run as commands rather than through a second model.
         onAddRequested: (type) => runner.connectSource(
-            "sh " + JSON.stringify(root.scriptPath) + " pane " + type)
+            "sh " + JSON.stringify(root.scriptPath) + " pane " + JSON.stringify(type))   // quoted: "*" would glob
         onEditToggled: runner.connectSource(
             "sh " + JSON.stringify(root.scriptPath) + " arrange")
         onDisableRequested: runner.connectSource("sh -c " + JSON.stringify(

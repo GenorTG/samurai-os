@@ -87,11 +87,34 @@ Item {
             root.power = kv.power || ""
         }
     }
+    // live GPU/CPU figures come from samurai-desktopd when it runs (no nvidia-smi fork
+    // per widget, and a sleeping dGPU is reported as asleep instead of being woken)
+    DesktopState {
+        id: daemon
+        interval: 3000
+        onSnapshotChanged: {
+            const m = daemon.metrics
+            if (!m || !daemon.live)
+                return
+            const st = {}
+            if (m.gpu && m.gpu.state !== "none") {
+                st.gpu = m.gpu.name
+                if (m.gpu.state === "suspended") st.gpu_util = "off"
+                if (m.gpu.util !== null) st.gpu_util = m.gpu.util
+                if (m.gpu.temp !== null) st.gpu_temp = m.gpu.temp
+                if (m.gpu.vram_used !== null) st.vram_used = m.gpu.vram_used
+                if (m.gpu.vram_total !== null) st.vram_total = m.gpu.vram_total
+            }
+            if (m.cpu_temp !== null) st.cpu_temp = m.cpu_temp
+            root.stats = st
+        }
+    }
+
     P5Support.DataSource {
         id: statsIo
         engine: "executable"
         interval: 3000
-        connectedSources: ["sh " + JSON.stringify(root.sh) + " stats"]
+        connectedSources: daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.sh) + " stats"] : []
         onNewData: (source, data) => root.stats = root.parseKv(data["stdout"])
     }
     P5Support.DataSource {
@@ -420,7 +443,7 @@ Item {
                 spacing: 6
                 Repeater {
                     model: [
-                        { k: root.stats.gpu ? root.stats.gpu.replace("NVIDIA GeForce ", "") : "GPU", v: root.stats.gpu_util !== undefined ? root.stats.gpu_util + "%" : "—",
+                        { k: root.stats.gpu ? root.stats.gpu.replace("NVIDIA GeForce ", "") : "GPU", v: root.stats.gpu_util !== undefined ? root.stats.gpu_util + (root.stats.gpu_util === "off" ? "" : "%") : "—",
                           t: root.stats.gpu_temp !== undefined ? root.stats.gpu_temp + "°" : "" },
                         { k: "VRAM", v: root.stats.vram_used !== undefined ? (root.stats.vram_used / 1024).toFixed(1) + "G" : "—",
                           t: root.stats.vram_total !== undefined ? "/" + Math.round(root.stats.vram_total / 1024) + "G" : "" },

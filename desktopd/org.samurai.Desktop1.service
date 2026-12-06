@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.samurai.Desktop1
+Exec=/usr/bin/samurai-desktopd
+SystemdService=samurai-desktopd.service

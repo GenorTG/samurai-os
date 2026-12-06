@@ -1,0 +1,240 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+Messengers, as a widget.
+
+The list is what samurai-desktopd found installed (WhatsApp through Whatsie, Signal,
+Telegram, Discord, Vesktop, Element, Messenger, Slack, Thunderbird); a newly installed
+one appears within a minute. Unread counts are what each app publishes on its tray item;
+an app that only paints the number into its icon shows a dot when it asks for attention
+and "—" otherwise, never an invented 0. Clicking a row raises the app (they are
+single-instance) or starts it. Do Not Disturb is Plasma's own notification inhibition.
+*/
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
+
+ColumnLayout {
+    id: root
+    spacing: 8
+
+    DesktopPalette { id: pal }
+    DesktopState { id: daemon; interval: 1500 }
+
+    readonly property var apps: daemon.messaging ? daemon.messaging.apps : []
+    readonly property bool dnd: daemon.messaging ? daemon.messaging.dnd : false
+    property string note: ""
+    property string busy: ""
+
+    readonly property int totalUnread: {
+        let n = 0
+        for (let i = 0; i < root.apps.length; i++)
+            n += root.apps[i].unread || 0
+        return n
+    }
+
+    P5Support.DataSource {
+        id: ctl
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const err = (data["stderr"] || "").trim()
+            root.note = err === "" ? "" : err.split("\n")[0]
+            root.busy = ""
+        }
+    }
+
+    function run(args) {
+        // ~/.local/bin last: a development build there never shadows the packaged one
+        ctl.connectSource("sh -c " + JSON.stringify("PATH=\"$PATH:$HOME/.local/bin\" exec samurai-desktopd ctl " + args))
+    }
+    function open(app) {
+        root.busy = app.id
+        root.note = ""
+        root.run("activate " + app.id)
+        clearBusy.restart()
+    }
+    Timer { id: clearBusy; interval: 2500; onTriggered: root.busy = "" }
+
+    // ---------------------------------------------------------------- header row
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Controls.Label {
+            Layout.fillWidth: true
+            text: !daemon.live ? (daemon.settled ? "samurai-desktopd is not running" : "")
+                 : root.apps.length === 0 ? ""
+                 : root.totalUnread > 0 ? root.totalUnread + " unread" : "Nothing unread"
+            color: root.totalUnread > 0 ? pal.text : pal.dim
+            font.pixelSize: 11
+            font.bold: root.totalUnread > 0
+            elide: Text.ElideRight
+        }
+        Rectangle {        // Do Not Disturb
+            id: dndBox
+            implicitHeight: 26
+            implicitWidth: dndRow.implicitWidth + 20
+            radius: 8
+            color: root.dnd ? pal.alpha(pal.accent, 0.18) : (dndMouse.containsMouse ? pal.surfaceHi : "transparent")
+            border.width: 1
+            border.color: root.dnd ? pal.accent : pal.line
+            opacity: daemon.live ? 1 : 0.45
+            RowLayout {
+                id: dndRow
+                anchors.centerIn: parent
+                spacing: 8
+                Kirigami.Icon {
+                    source: root.dnd ? "notifications-disabled" : "notifications"
+                    implicitWidth: 14; implicitHeight: 14
+                    color: pal.text
+                }
+                Controls.Label { text: "Do not disturb"; color: pal.text; font.pixelSize: 10 }
+                Rectangle {
+                    implicitWidth: 28; implicitHeight: 15; radius: 7.5
+                    color: root.dnd ? pal.accent : pal.alpha(pal.text, 0.18)
+                    Rectangle {
+                        width: 11; height: 11; radius: 5.5; y: 2
+                        x: root.dnd ? parent.width - width - 2 : 2
+                        color: root.dnd ? pal.textOnAccent : pal.text
+                        Behavior on x { NumberAnimation { duration: 120 } }
+                    }
+                }
+            }
+            MouseArea {
+                id: dndMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: daemon.live
+                onClicked: root.run("dnd " + (root.dnd ? "off" : "on"))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the apps
+    Controls.ScrollView {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        contentWidth: availableWidth
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 6
+
+            Repeater {
+                model: root.apps
+                delegate: Rectangle {
+                    id: row
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 44
+                    radius: 8
+                    color: rowMouse.pressed ? pal.alpha(pal.accent, 0.25)
+                         : rowMouse.containsMouse ? pal.surfaceHi : pal.surface
+                    border.width: 1
+                    border.color: rowMouse.containsMouse ? pal.accent : pal.line
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 10
+                        Item {
+                            implicitWidth: 26; implicitHeight: 26
+                            Kirigami.Icon {
+                                anchors.fill: parent
+                                source: row.modelData.icon || "internet-chat"
+                                opacity: row.modelData.running ? 1 : 0.55
+                            }
+                            Rectangle {      // running mark
+                                visible: row.modelData.running
+                                width: 8; height: 8; radius: 4
+                                anchors.right: parent.right; anchors.bottom: parent.bottom
+                                color: pal.positive
+                                border.width: 1; border.color: pal.surface
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                text: row.modelData.name
+                                color: pal.text; font.pixelSize: 12; font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                text: root.busy === row.modelData.id ? (row.modelData.running ? "Bringing it up…" : "Starting…")
+                                     : row.modelData.running ? "Running · click to open" : "Not running · click to start"
+                                color: pal.dim; font.pixelSize: 9
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Rectangle {      // unread badge
+                            readonly property bool counted: row.modelData.unread !== null && row.modelData.unread !== undefined
+                            readonly property bool hot: (counted && row.modelData.unread > 0) || row.modelData.attention
+                            visible: row.modelData.running
+                            implicitHeight: 20
+                            implicitWidth: Math.max(20, badge.implicitWidth + 12)
+                            radius: 10
+                            color: hot ? pal.accent : "transparent"
+                            border.width: hot ? 0 : 1
+                            border.color: pal.line
+                            Controls.Label {
+                                id: badge
+                                anchors.centerIn: parent
+                                text: parent.counted ? (row.modelData.unread > 99 ? "99+" : String(row.modelData.unread))
+                                     : row.modelData.attention ? "•" : "—"
+                                color: parent.hot ? pal.textOnAccent : pal.dim
+                                font.pixelSize: 10; font.bold: parent.hot
+                            }
+                            Controls.ToolTip.visible: badgeMouse.containsMouse
+                            Controls.ToolTip.text: parent.counted ? "Unread, as the app reports it"
+                                                   : "This app does not publish a count"
+                            MouseArea { id: badgeMouse; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                        }
+                    }
+                    MouseArea {
+                        id: rowMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.open(row.modelData)
+                    }
+                }
+            }
+
+            ColumnLayout {      // nothing installed
+                visible: daemon.live && root.apps.length === 0
+                Layout.fillWidth: true
+                Layout.topMargin: 12
+                spacing: 4
+                Controls.Label {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: "No messenger installed"
+                    color: pal.text; font.pixelSize: 12; font.bold: true
+                }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: "Install WhatsApp (Whatsie), Signal, Telegram, Discord or Element from the toolbox; it shows up here by itself."
+                    color: pal.dim; font.pixelSize: 9
+                }
+            }
+        }
+    }
+
+    Controls.Label {
+        visible: root.note !== ""
+        Layout.fillWidth: true
+        text: root.note
+        color: pal.negative
+        font.pixelSize: 9
+        elide: Text.ElideRight
+    }
+}

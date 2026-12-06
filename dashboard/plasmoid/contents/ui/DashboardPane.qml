@@ -188,6 +188,7 @@ Rectangle {
                 case "services":  return servicesPane
                 case "gaming":    return gamingPane
                 case "sandbox":   return sandboxPane
+                case "messaging": return messagingPane
                 case "ssh":       return sshPane
                 case "shortcuts": return shortcutsPane
                 case "media":     return mediaPane
@@ -236,6 +237,7 @@ Rectangle {
         }
     }
     Component { id: gamingPane; GamingPane { } }
+    Component { id: messagingPane; MessagingPane { } }
     Component {
         id: sandboxPane
         SandboxPane {

@@ -76,11 +76,28 @@ Rectangle {
         onNewData: (source, data) => { }
     }
 
+    DesktopState {
+        id: daemon
+        interval: 2000
+        onSnapshotChanged: {
+            const m = daemon.metrics
+            if (!m || !daemon.live)
+                return
+            root.cpuPct = m.cpu
+            root.memPct = m.mem_total_mib > 0 ? Math.round(100 * m.mem_used_mib / m.mem_total_mib) : 0
+            root.vol = m.volume === null ? -1 : m.volume
+            root.muted = m.muted
+            root.battery = m.battery === null ? -1 : m.battery
+            root.batteryState = m.battery_status || ""
+        }
+    }
+
     P5Support.DataSource {
         id: sampler
         engine: "executable"
         interval: 3000
-        connectedSources: ["sh " + JSON.stringify(root.statusPath)]
+        // only when samurai-desktopd is not publishing (see DesktopState.qml)
+        connectedSources: daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.statusPath)] : []
         onNewData: (source, data) => {
             const lines = (data["stdout"] || "").split("\n")
             for (let i = 0; i < lines.length; i++) {
@@ -433,6 +450,7 @@ Rectangle {
         PlasmaExtras.MenuItem { text: "Shortcuts"; icon: "view-grid";                onClicked: root.addRequested("shortcuts") }
         PlasmaExtras.MenuItem { text: "Gaming";    icon: "input-gaming";             onClicked: root.addRequested("gaming") }
         PlasmaExtras.MenuItem { text: "Sandbox";   icon: "security-high";            onClicked: root.addRequested("sandbox") }
+        PlasmaExtras.MenuItem { text: "Messaging"; icon: "dialog-messages";          onClicked: root.addRequested("messaging") }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "All widgets…"; icon: "list-add";              onClicked: root.addRequested("*") }
     }
