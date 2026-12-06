@@ -191,7 +191,9 @@ mod tests {
     #[test]
     fn accuracy() {
         assert!(move_accuracy(0.0) > 99.9);
-        assert!(move_accuracy(20.0) < 40.0);
+        // lichess: losing 20 win-% in one move is ~40 accuracy
+        let a = move_accuracy(20.0);
+        assert!((39.0..41.5).contains(&a), "{a}");
         let perfect = side_accuracy(&[100.0, 100.0, 100.0]).unwrap();
         assert!(perfect > 99.0);
         let one_blunder = side_accuracy(&[100.0, 100.0, 5.0]).unwrap();

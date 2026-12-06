@@ -93,7 +93,8 @@ Item {
         { type: "logs",      name: "Logs",       hint: "Journal categories: system, services, docker, python, AI" },
         { type: "media",     name: "Media",      hint: "What is playing, with transport controls" },
         { type: "clock",     name: "Clock",      hint: "Time, date and the month at a glance" },
-        { type: "shortcuts", name: "Shortcuts",  hint: "The applications you launch all day" }
+        { type: "shortcuts", name: "Shortcuts",  hint: "The applications you launch all day" },
+        { type: "chess",     name: "Chess",      hint: "Play bots from 400 to 3000 Elo with Stockfish, review your games" }
     ]
 
     // Installed AI command-line tools become widgets of their own. The list is read from
@@ -290,7 +291,7 @@ Item {
                   logs: "Logs", services: "Services", ssh: "SSH hosts",
                   shortcuts: "Shortcuts", clock: "Clock", media: "Media",
                   gaming: "Gaming", sandbox: "Sandbox", messaging: "Messaging",
-                  ai: "AI tool" })[type] || type
+                  ai: "AI tool", chess: "Chess" })[type] || type
     }
 
     function addPane(type) {
@@ -420,7 +421,7 @@ Item {
     function minBodyOf(type) {
         return ({ monitor: 210, clock: 230, gaming: 270, sandbox: 210, messaging: 170,
                   media: 170, search: 140, console: 150, services: 200, logs: 200, ssh: 200,
-                  shortcuts: 120, ai: 190 })[type] || 150
+                  shortcuts: 120, ai: 190, chess: 300 })[type] || 150
     }
 
     // Height in row units (1-4). A row is as tall as its tallest widget asks for.
@@ -429,7 +430,7 @@ Item {
             return Math.min(4, Math.max(1, pane.settings.rows))
         const t = pane.type
         return (t === "search" || t === "console" || t === "services" || t === "clock"
-                || t === "ai" || t === "gaming") ? 2 : 1
+                || t === "ai" || t === "gaming" || t === "chess") ? 2 : 1
     }
 
     // Patch one widget's settings and persist (used by the resize grip).
@@ -810,6 +811,7 @@ Item {
         Controls.MenuItem { text: "SSH hosts"; icon.name: "network-server";           onTriggered: root.addPane("ssh") }
         Controls.MenuItem { text: "Clock";     icon.name: "clock";                    onTriggered: root.addPane("clock") }
         Controls.MenuItem { text: "Shortcuts"; icon.name: "view-grid";                onTriggered: root.addPane("shortcuts") }
+        Controls.MenuItem { text: "Chess";     icon.name: "games-config-board";       onTriggered: root.addPane("chess") }
     }
 
     // right-click anywhere on the surface: the desktop's own menu

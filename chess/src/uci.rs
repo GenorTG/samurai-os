@@ -27,6 +27,7 @@ impl Score {
             Score::Mate(_) => -10_000,
         }
     }
+    #[cfg(test)]
     pub fn negate(self) -> Score {
         match self {
             Score::Cp(c) => Score::Cp(-c),
@@ -228,8 +229,12 @@ pub fn find_stockfish() -> Option<String> {
     if let Ok(p) = std::env::var("SAMURAI_CHESS_ENGINE") {
         return Some(p);
     }
+    // the user unit's PATH has no ~/.local/bin; a hand-installed engine lives there
+    let home = std::env::var("HOME").unwrap_or_default();
     let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin".into());
     path.split(':')
+        .map(String::from)
+        .chain(["/usr/bin".into(), "/usr/games".into(), format!("{home}/.local/bin")])
         .map(|d| format!("{d}/stockfish"))
         .find(|p| std::path::Path::new(p).is_file())
 }

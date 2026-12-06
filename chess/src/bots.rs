@@ -52,6 +52,13 @@ pub struct Strength {
     pub multipv: u32,
 }
 
+/// Chance that a sub-1300 bot plays a random legal move instead of a searched one.
+/// Depth-1 search with sampling still never hangs a piece; real 400-800 players do,
+/// often (measured: Pebble without this scored 92% accuracy, no mistakes, 2026-12-06).
+pub fn blunder_rate(elo: u32) -> f64 {
+    (1300.0 - elo as f64).max(0.0) / 900.0 * 0.25
+}
+
 pub fn strength(elo: u32) -> Strength {
     if elo >= 2900 {
         return Strength {
@@ -158,5 +165,8 @@ mod tests {
         assert!(strength(400).limit.starts_with("depth 1"));
         assert!(strength(1500).options.iter().any(|(k, v)| *k == "UCI_Elo" && v == "1500"));
         assert_eq!(strength(3000).multipv, 1);
+        assert!((blunder_rate(400) - 0.25).abs() < 1e-9);
+        assert!(blunder_rate(800) > 0.1 && blunder_rate(800) < 0.2);
+        assert_eq!(blunder_rate(1500), 0.0);
     }
 }

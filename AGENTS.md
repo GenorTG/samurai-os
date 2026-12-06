@@ -31,6 +31,9 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Chess widget (`chess/` + `ChessPane.qml`): an ongoing game's `result` is `"*"`, never
+  `""`. Stockfish is AUR-only (chaotic-aur), not in Arch's repos. Inside a
+  `SoundEffect` (a QObject) `parent` is undefined: reach the Item through its id.
 - Plasma5Support `executable` DataSource: a connected source never runs again, so the same
   command a second time does nothing. Every one-shot source calls `disconnectSource(source)`
   in onNewData (23 did not: second Pause, re-launch, re-check all dead, QA 2026-12-06).

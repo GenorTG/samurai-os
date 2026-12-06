@@ -174,6 +174,10 @@ fn client(shared: Shared, stream: TcpStream, tok: String) {
                     let mut st = m.lock().unwrap();
                     st.next_client += 1;
                     my_id = st.next_client;
+                    if st.clients.is_empty() {
+                        // clocks were paused while no widget was open
+                        st.turn_started = Instant::now();
+                    }
                     st.clients.push((my_id, tx.clone()));
                     let snap = snapshot(&st);
                     drop(st);
@@ -203,6 +207,22 @@ fn client(shared: Shared, stream: TcpStream, tok: String) {
     let mut st = m.lock().unwrap();
     st.clients.retain(|(id, _)| *id != my_id);
     st.last_client = Instant::now();
+    if st.clients.is_empty() {
+        pause_clock(&mut st);
+    }
+}
+
+/// Nobody is watching (widget closed, shell restarting): bank the mover's time so far and
+/// stop the clock; the next client restarts it. Otherwise a closed widget loses on time.
+fn pause_clock(st: &mut State) {
+    if !st.game.timed() || st.game.over() || st.game.plies.is_empty() {
+        return;
+    }
+    let i = game::idx(st.game.position().turn());
+    let spent = st.turn_started.elapsed().as_millis() as u64;
+    st.game.clocks_ms[i] = st.game.clocks_ms[i].saturating_sub(spent);
+    st.turn_started = Instant::now();
+    let _ = game::save(&st.game);
 }
 
 fn broadcast(st: &mut State) {
@@ -343,6 +363,7 @@ fn command(shared: &Shared, v: &Value) -> Option<String> {
                 } else {
                     st.game.position().turn() == Color::White
                 };
+                pause_clock(&mut st); // charge the time spent on this move
                 st.game.finish(if loser_white { "0-1" } else { "1-0" }, "resignation");
                 changed(shared, &mut st);
                 Ok(())
@@ -352,6 +373,7 @@ fn command(shared: &Shared, v: &Value) -> Option<String> {
             if st.game.over() {
                 Err("game over".into())
             } else if st.game.settings.mode != "bot" {
+                pause_clock(&mut st);
                 st.game.finish("1/2-1/2", "agreement");
                 changed(shared, &mut st);
                 Ok(())
@@ -367,6 +389,7 @@ fn command(shared: &Shared, v: &Value) -> Option<String> {
                     bot_cp <= -150 || (st.game.plies.len() >= 60 && bot_cp.abs() <= 30)
                 });
                 if accept {
+                    pause_clock(&mut st);
                     st.game.finish("1/2-1/2", "agreement");
                     st.notice = "Draw accepted".into();
                     changed(shared, &mut st);
@@ -428,17 +451,6 @@ fn white_cp(fen: &str, stm_cp: i32) -> i32 {
 }
 
 // ---------------------------------------------------------------- snapshot
-
-fn piece_char(r: Role) -> char {
-    match r {
-        Role::Pawn => 'p',
-        Role::Knight => 'n',
-        Role::Bishop => 'b',
-        Role::Rook => 'r',
-        Role::Queen => 'q',
-        Role::King => 'k',
-    }
-}
 
 /// Evaluation of the position before ply `i` that can be used, or a terminal verdict.
 fn eval_at<'a>(st: &'a State, i: usize) -> Option<std::borrow::Cow<'a, PosEval>> {
@@ -564,7 +576,7 @@ fn snapshot(st: &State) -> String {
     let mat = game::material(&pos, Color::White) - game::material(&pos, Color::Black);
 
     // live eval: current position, white's view
-    let live = st.live.as_ref().filter(|(f, _)| *f == fen).map(|(_, e)| e.clone()).or_else(|| st.evals.get(&fen).cloned());
+    let live = st.live.as_ref().filter(|(f, _)| *f == fen).map(|(_, e)| e.clone()).or_else(|| eval_at(st, g.plies.len()).map(|e| e.into_owned()));
     let live_json = live.as_ref().map(|e| {
         json!({"cp": white_cp(&fen, e.best_cp), "mate": e.mate.map(|m| if fen.split(' ').nth(1) == Some("b") { -m } else { m }),
                "depth": e.depth, "best": e.best})
@@ -767,6 +779,18 @@ fn bot_worker(shared: Shared) {
                 }
             }
         }
+        // low-rated personas blunder: sometimes a random legal move instead
+        if choice.is_some() && bots::blunder_rate(bot.elo) > 0.0 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            if (seed % 10_000) as f64 / 10_000.0 < bots::blunder_rate(bot.elo) {
+                let legal: Vec<String> = m.lock().unwrap().game.position().legal_moves().iter().map(game::uci_of).collect();
+                if !legal.is_empty() {
+                    choice = Some(legal[(seed / 10_000) as usize % legal.len()].clone());
+                }
+            }
+        }
         // never answer instantly: it looks broken and premoves need a beat
         let min = Duration::from_millis(500);
         if started.elapsed() < min {
@@ -834,7 +858,7 @@ fn ticker(shared: Shared) {
     loop {
         std::thread::sleep(Duration::from_millis(200));
         let mut st = m.lock().unwrap();
-        if !st.game.timed() || st.game.over() || st.game.plies.is_empty() {
+        if !st.game.timed() || st.game.over() || st.game.plies.is_empty() || st.clients.is_empty() {
             continue;
         }
         let turn = st.game.position().turn();

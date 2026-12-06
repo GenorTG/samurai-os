@@ -64,3 +64,11 @@ path = ["LICENSE", "LICENSING.md", "REUSE.toml"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 GenorTG"
 SPDX-License-Identifier = "PolyForm-Noncommercial-1.0.0"
+
+# Chess pieces: cburnett set by Colin M.L. Burnett, as shipped by lichess (lila
+# public/piece/cburnett, COPYING.md lists it as GPLv2+). Unmodified.
+[[annotations]]
+path = "dashboard/plasmoid/contents/images/chess/cburnett/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Colin M.L. Burnett"
+SPDX-License-Identifier = "GPL-2.0-or-later"

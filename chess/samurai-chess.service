@@ -1,0 +1,26 @@
+[Unit]
+Description=Samurai Chess backend (rules, Stockfish, review) for the desktop's Chess widget
+Documentation=file:///usr/share/doc/samurai-chess/README.md
+PartOf=graphical-session.target
+
+[Service]
+# Started by the Chess widget (systemctl --user start); exits by itself five minutes
+# after the last widget disconnects, and kills Stockfish after two idle minutes.
+Type=simple
+ExecStart=/usr/bin/samurai-chess serve
+Restart=no
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%t/samurai-chess %S/samurai-chess
+RuntimeDirectory=samurai-chess
+RuntimeDirectoryPreserve=yes
+StateDirectory=samurai-chess
+PrivateTmp=yes
+# loopback WebSocket only
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+Nice=5

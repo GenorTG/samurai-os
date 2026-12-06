@@ -1,0 +1,49 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Backend of the desktop's Chess widget (chess/ in the repository). Staging for CI is
+# the same as samurai-desktopd: ci/build-packages.sh must copy /src/chess into "$pkg/chess"
+# (not wired yet: handed to the release owner, see HANDOFF.md).
+pkgname=samurai-chess
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Samurai desktop Chess backend: rules, Stockfish bots 400-3000, move classification, review"
+arch=(x86_64)
+url="https://github.com/GenorTG/samurai-os"
+license=('PolyForm-Noncommercial-1.0.0')
+# stockfish comes from chaotic-aur (it is AUR-only on Arch); qt6-websockets and
+# qt6-multimedia are what the QML pane imports
+depends=(gcc-libs glibc systemd stockfish qt6-websockets)
+optdepends=('qt6-multimedia: move sounds')
+makedepends=(rust)
+options=(!debug !lto)
+source=(LICENSE)
+sha256sums=('1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017')
+
+_src() {
+    if [ -d "$startdir/chess" ]; then echo "$startdir/chess"; else echo "$startdir/../../chess"; fi
+}
+
+prepare() {
+    cd "$(_src)"
+    export CARGO_HOME="$srcdir/cargo-home"
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd "$(_src)"
+    export CARGO_HOME="$srcdir/cargo-home"
+    CARGO_TARGET_DIR="$srcdir/target" cargo build --frozen --release
+}
+
+check() {
+    cd "$(_src)"
+    export CARGO_HOME="$srcdir/cargo-home"
+    CARGO_TARGET_DIR="$srcdir/target" cargo test --frozen --release
+}
+
+package() {
+    local d; d="$(_src)"
+    install -Dm755 "$srcdir/target/release/samurai-chess" "$pkgdir/usr/bin/samurai-chess"
+    install -Dm644 "$d/samurai-chess.service" "$pkgdir/usr/lib/systemd/user/samurai-chess.service"
+    install -Dm644 "$d/README.md" "$pkgdir/usr/share/doc/samurai-chess/README.md"
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

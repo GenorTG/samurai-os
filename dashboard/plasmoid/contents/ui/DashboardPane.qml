@@ -212,6 +212,7 @@ Rectangle {
                 case "media":     return mediaPane
                 case "clock":     return clockPane
                 case "ai":        return aiPane
+                case "chess":     return chessPane
                 default:          return null
                 }
             }
@@ -255,6 +256,7 @@ Rectangle {
         }
     }
     Component { id: gamingPane; GamingPane { } }
+    Component { id: chessPane; ChessPane { } }
     Component { id: messagingPane; MessagingPane { } }
     Component {
         id: sandboxPane
