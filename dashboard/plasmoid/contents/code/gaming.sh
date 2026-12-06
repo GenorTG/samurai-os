@@ -270,7 +270,13 @@ restart-steam)
         while pgrep -x steam >/dev/null && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
     fi
     start_steam ;;
+opts)
+    # per-game launch wrappers in Steam's own LaunchOptions (steam-launchopts.py)
+    shift
+    exec python3 -I "$(dirname "$0")/steam-launchopts.py" "$@" ;;
+friends) if pgrep -x steam >/dev/null; then app_bg steam steam steam://open/friends; else start_steam steam://open/friends; fi ;;
+downloads) if pgrep -x steam >/dev/null; then app_bg steam steam steam://open/downloads; else start_steam steam://open/downloads; fi ;;
 heroic) app_bg heroic heroic ;;
 protonup) app_bg protonup protonup-qt ;;
-*) echo "usage: gaming.sh status | games | stats | play <src> <id> | mode on|off | overlay on|off | steam | bigpicture | store | restart-steam | heroic | protonup" >&2; exit 2 ;;
+*) echo "usage: gaming.sh status | games | stats | play <src> <id> | mode on|off | overlay on|off | steam | bigpicture | store | friends | downloads | restart-steam | heroic | protonup" >&2; exit 2 ;;
 esac

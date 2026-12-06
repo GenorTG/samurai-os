@@ -73,7 +73,7 @@ Rectangle {
     P5Support.DataSource {
         id: runner
         engine: "executable"
-        onNewData: (source, data) => { }
+        onNewData: (source, data) => disconnectSource(source)  // one-shot: a source left connected never runs the same command again
     }
 
     DesktopState {

@@ -48,6 +48,7 @@ ColumnLayout {
         id: info
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             const f = (data["stdout"] || "").trim().split("|")
             if (f.length < 5)
                 return
@@ -62,7 +63,7 @@ ColumnLayout {
     P5Support.DataSource {
         id: runner
         engine: "executable"
-        onNewData: (source, data) => { }
+        onNewData: (source, data) => disconnectSource(source)  // one-shot: a source left connected never runs the same command again
     }
 
     Component.onCompleted: root.refresh()

@@ -56,6 +56,7 @@ ColumnLayout {
         id: io
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             if (source.indexOf("cat ~/" + root.store) >= 0)
                 root.load((data["stdout"] || "{}").trim())
             else if (source.indexOf("ssh.sh import") >= 0)
@@ -298,7 +299,7 @@ ColumnLayout {
             P5Support.DataSource {
                 id: clip
                 engine: "executable"
-                onNewData: (source, data) => { }
+                onNewData: (source, data) => disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             }
 
             RowLayout {

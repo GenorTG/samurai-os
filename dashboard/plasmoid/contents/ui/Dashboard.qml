@@ -67,7 +67,7 @@ Item {
     P5Support.DataSource {
         id: beat
         engine: "executable"
-        onNewData: (source, data) => { root.engineTicks++ }
+        onNewData: (source, data) => { disconnectSource(source); root.engineTicks++ }  // one-shot
     }
 
     // ---------------------------------------------------------------- mailbox
@@ -110,6 +110,7 @@ Item {
         id: aiList
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             const lines = (data["stdout"] || "").split("\n")
             const tools = []
             for (let i = 0; i < lines.length; i++) {
@@ -545,6 +546,7 @@ Item {
         id: io
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             if (source.indexOf("cat ~/" + root.store) >= 0)
                 root.load((data["stdout"] || "{}").trim())
         }
@@ -837,7 +839,7 @@ Item {
     P5Support.DataSource {
         id: runner
         engine: "executable"
-        onNewData: (source, data) => { }
+        onNewData: (source, data) => disconnectSource(source)  // one-shot: a source left connected never runs the same command again
     }
 
     function run(command) {

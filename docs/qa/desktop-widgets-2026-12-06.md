@@ -55,3 +55,36 @@ Result: ✅ works as clicked · 🔧 was broken, fixed, re-clicked · ⚠️ ope
 | + → Sandbox: Agent → project picker | ✅ | con-11-sandbox-pick | remembers the last project |
 | Sandbox jail in a home project | 🔧 | con-12 → con-14-jail-ok | **every project under $HOME failed** ("bwrap: Can't chdir"): the project was bound before the private home, which covered it. `sandbox.sh check` only used /tmp; it now uses a project under $HOME (8/8) |
 | Tabs after a shell restart | ⚠️ | con-05-tabs | not restored (their tmux sessions are removed, no leak); a design choice to revisit |
+
+## Sandbox widget
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Profiles listed | ✅ | grid-01 | agent, offline, review |
+| Run isolation check | ✅ | sbx-01-check | 8 PASS (project under $HOME since the fix) |
+| Open (no network) → picker | ✅ | sbx-02-open | |
+| Picker cancelled | ✅ | sbx-03-cancel | says nothing started; no unjailed shell |
+
+## Gaming
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Empty library | ✅ | g-01-full | Steam store / Heroic offered |
+| Populated (3 fixture manifests, real cover art) | ✅ | g-02-grid | fixtures removed again before Steam started |
+| Full screen | 🔧 | g-03 → g-04-full | covers took their width from the full height and covered everything; hero capped at 330 px, library wraps in a grid |
+| Launchers in a short cell | 🔧 | g-00 → g-01-full | pinned to the bottom, cut off; now under the live figures |
+| Per-game GameMode / MangoHud / Gamescope | 🔧 | g-05 → g-06-gamemode, g-07, g-08-mango | **missing** (asked for on 12-06). Now chips under Play and a right-click menu per cover, written to Steam's own LaunchOptions (localconfig.vdf, backup kept), so Steam's Properties shows the same; refused with a note while Steam runs (it rewrites the file on exit) |
+| Proton per game | 🔧 | — | **missing**; the cover menu shows Steam's CompatToolMapping or "Steam default" |
+| Friends / Downloads links | 🔧 | g-11-friends, g-12-downloads | **missing**; added, open Steam's pages |
+| Steam | ✅ | g-09 | own app scope |
+| Big Picture | ✅ | g-13, g-14 | |
+| Heroic | ✅ | g-15-heroic | |
+| Proton (ProtonUp-Qt) | ✅ | g-16-proton | |
+| Game mode on/off | ✅ | 55/56 (s1206) | balanced → performance → balanced |
+| Play | ⚠️ | — | no game installed on the laptop; Play with a fixture would make Steam download it |
+
+## All widgets: one-shot commands
+
+🔧 23 executable DataSources never disconnected, so the same command a second time did
+nothing (second Pause, launching the same app twice, re-running the isolation check, the
+Logs pane's refresh timer). All disconnect after their result now.

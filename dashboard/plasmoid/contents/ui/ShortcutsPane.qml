@@ -55,13 +55,14 @@ ColumnLayout {
     P5Support.DataSource {
         id: reader
         engine: "executable"
-        onNewData: (source, data) => root.load((data["stdout"] || "").trim())
+        onNewData: (source, data) => { disconnectSource(source); root.load((data["stdout"] || "").trim()) }
     }
 
     P5Support.DataSource {
         id: scanner
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             const lines = (data["stdout"] || "").split("\n").filter((l) => l.trim() !== "")
             root.available = lines.map((line) => {
                 const parts = line.split("|")
@@ -73,7 +74,7 @@ ColumnLayout {
     P5Support.DataSource {
         id: writer
         engine: "executable"
-        onNewData: (source, data) => { }
+        onNewData: (source, data) => disconnectSource(source)  // one-shot: a source left connected never runs the same command again
     }
 
     Component.onCompleted: reader.connectSource("sh " + JSON.stringify(root.statePath) + " read ~/" + root.store)

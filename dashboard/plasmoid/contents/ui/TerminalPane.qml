@@ -32,6 +32,7 @@ ColumnLayout {
         id: profilesIo
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             const lines = (data["stdout"] || "").split("\n")
             const found = []
             for (let i = 0; i < lines.length; i++) {

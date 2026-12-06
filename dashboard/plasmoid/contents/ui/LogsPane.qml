@@ -44,6 +44,7 @@ ColumnLayout {
         id: list
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             const lines = (data["stdout"] || "").split("\n")
             const found = []
             for (let i = 0; i < lines.length; i++) {
@@ -66,6 +67,7 @@ ColumnLayout {
         id: reader
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             const body = (data["stdout"] || "").replace(/\s+$/g, "")
             root.text = body === "" ? "" : body
         }

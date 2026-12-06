@@ -39,6 +39,70 @@ Item {
     readonly property var hero: games.length > 0 ? games[0] : null
     readonly property string sh: Qt.resolvedUrl("../code/gaming.sh").toString().replace(/^file:\/\//, "")
 
+    // ---- per-game launch wrappers, read from and written to Steam's LaunchOptions
+    property var opts: ({})          // appid -> { gamemode, mangohud, gamescope }
+    property string optsNote: ""
+    P5Support.DataSource {
+        id: optsIo
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const m = source.match(/ opts (get|set) (\d+)/)
+            const out = (data["stdout"] || "").trim()
+            if (m && out !== "") {
+                const o = {}
+                out.split(/\s+/).forEach((kv) => { const p = kv.split("="); o[p[0]] = p[0] === "proton" ? p[1] : p[1] === "1" })
+                const next = Object.assign({}, root.opts); next[m[2]] = o; root.opts = next
+            }
+            const code = data["exit code"]
+            root.optsNote = code === 4 ? "Close Steam to change launch options (Steam rewrites them on exit)"
+                          : code && code !== 0 ? ((data["stderr"] || "").trim() || "could not change launch options") : ""
+            if (root.optsNote !== "") noteTimer.restart()
+        }
+    }
+    function loadOpts(g) {
+        if (g && g.source === "steam" && root.opts[g.id] === undefined)
+            optsIo.connectSource("sh " + JSON.stringify(root.sh) + " opts get " + g.id)
+    }
+    function setOpt(g, key, on) {
+        optsIo.connectSource("sh " + JSON.stringify(root.sh) + " opts set " + g.id + " " + key + "=" + (on ? 1 : 0))
+    }
+    onHeroChanged: root.loadOpts(root.hero)
+
+    // right-click a cover: play, or its launch wrappers (Steam games)
+    property var menuGame: null
+    readonly property var menuOpts: root.menuGame && root.opts[root.menuGame.id] ? root.opts[root.menuGame.id] : ({})
+    Controls.Menu {
+        id: gameMenu
+        Controls.MenuItem { text: root.menuGame ? "Play " + root.menuGame.name : "Play"; onTriggered: root.play(root.menuGame) }
+        Controls.MenuItem {
+            visible: root.menuGame && root.menuGame.source === "steam"
+            height: visible ? implicitHeight : 0
+            enabled: false
+            text: "Proton: " + (root.menuOpts.proton === undefined ? "…"
+                  : root.menuOpts.proton === "default" ? "Steam default" : root.menuOpts.proton.replace(/_/g, " "))
+        }
+        Controls.MenuSeparator { visible: root.menuGame && root.menuGame.source === "steam" }
+        Controls.MenuItem {
+            visible: root.menuGame && root.menuGame.source === "steam" && root.tools.gamemoderun === "yes"
+            height: visible ? implicitHeight : 0
+            text: "GameMode"; checkable: true; checked: root.menuOpts.gamemode === true
+            onTriggered: root.setOpt(root.menuGame, "gamemode", checked)
+        }
+        Controls.MenuItem {
+            visible: root.menuGame && root.menuGame.source === "steam" && root.tools.mangohud === "yes"
+            height: visible ? implicitHeight : 0
+            text: "MangoHud (FPS overlay)"; checkable: true; checked: root.menuOpts.mangohud === true
+            onTriggered: root.setOpt(root.menuGame, "mangohud", checked)
+        }
+        Controls.MenuItem {
+            visible: root.menuGame && root.menuGame.source === "steam" && root.tools.gamescope === "yes"
+            height: visible ? implicitHeight : 0
+            text: "Gamescope"; checkable: true; checked: root.menuOpts.gamescope === true
+            onTriggered: root.setOpt(root.menuGame, "gamescope", checked)
+        }
+    }
+
     function run(args, after) {
         runner.connectSource("sh " + JSON.stringify(root.sh) + " " + args)
         if (after) settle.restart()
@@ -69,7 +133,7 @@ Item {
         onNewData: (source, data) => disconnectSource(source)
     }
     Timer { id: settle; interval: 900; onTriggered: { if (!daemon.live) statusIo.connectSource(statusIo.cmd) } }
-    Timer { id: noteTimer; interval: 4000; onTriggered: root.note = "" }
+    Timer { id: noteTimer; interval: 5000; onTriggered: { root.note = ""; root.optsNote = "" } }
 
     P5Support.DataSource {
         id: statusIo
@@ -205,7 +269,17 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: if (cv.game) root.play(cv.game)
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: (mouse) => {
+                if (!cv.game) return
+                if (mouse.button === Qt.RightButton) {
+                    root.loadOpts(cv.game)
+                    root.menuGame = cv.game
+                    gameMenu.popup()
+                } else {
+                    root.play(cv.game)
+                }
+            }
         }
         Controls.ToolTip.visible: coverMouse.containsMouse && !cv.big
         Controls.ToolTip.text: cv.game ? cv.game.name + " — " + root.ago(cv.game.played) : ""
@@ -289,17 +363,24 @@ Item {
         // ---- continue playing
         Item {
             Layout.fillHeight: true
-            Layout.preferredWidth: Math.min(root.width * 0.34, 340)
+            Layout.preferredWidth: Math.min(root.width * 0.34, heroCoverH * 2 / 3 + 200)
             Layout.minimumWidth: 200
+            // the cover keeps 2:3 and never grows past 330 px: at full screen it took its
+            // width from the full height and spread over the library (QA 2026-12-06)
+            readonly property real heroCoverH: Math.min(height, 330)
 
             RowLayout {
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: parent.heroCoverH
                 spacing: 10
                 visible: root.hero !== null
 
                 Cover {
                     Layout.fillHeight: true
                     Layout.preferredWidth: height * 2 / 3
+                    Layout.maximumWidth: height * 2 / 3
                     game: root.hero
                     big: true
                 }
@@ -333,9 +414,46 @@ Item {
                         }
                         MouseArea { id: playMouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.play(root.hero) }
                     }
+                    // launch wrappers for this game, remembered by Steam itself
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        visible: root.hero !== null && root.hero.source === "steam"
+                        Repeater {
+                            model: [ { k: "gamemode", t: "GameMode", a: root.tools.gamemoderun === "yes" },
+                                     { k: "mangohud", t: "MangoHud", a: root.tools.mangohud === "yes" },
+                                     { k: "gamescope", t: "Gamescope", a: root.tools.gamescope === "yes" } ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool on: root.hero && root.opts[root.hero.id] ? root.opts[root.hero.id][modelData.k] === true : false
+                                visible: modelData.a
+                                implicitHeight: 22
+                                implicitWidth: chipLabel.implicitWidth + 16
+                                radius: 6
+                                color: on ? pal.alpha(pal.accent, 0.2) : (chipMouse.containsMouse ? pal.surfaceHi : "transparent")
+                                border.width: 1
+                                border.color: on ? pal.accent : pal.line
+                                Controls.Label {
+                                    id: chipLabel
+                                    anchors.centerIn: parent
+                                    text: (parent.on ? "✓ " : "") + modelData.t
+                                    color: pal.text; font.pixelSize: 9
+                                }
+                                MouseArea {
+                                    id: chipMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: root.setOpt(root.hero, modelData.k, !parent.on)
+                                }
+                            }
+                        }
+                    }
                     Controls.Label {
-                        visible: root.note !== ""
-                        text: root.note; color: pal.accent; font.pixelSize: 10
+                        visible: root.note !== "" || root.optsNote !== ""
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: root.optsNote !== "" ? root.optsNote : root.note
+                        color: pal.accent; font.pixelSize: 10
                     }
                 }
             }
@@ -383,20 +501,22 @@ Item {
                 }
                 Item { Layout.fillWidth: true }
             }
-            ListView {
+            // wraps into rows and scrolls down; covers never taller than 260 px
+            GridView {
                 id: shelf
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                orientation: ListView.Horizontal
-                spacing: 8
                 clip: true
                 model: root.games.slice(1)
                 boundsBehavior: Flickable.StopAtBounds
-                Controls.ScrollBar.horizontal: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
+                readonly property real coverH: Math.max(110, Math.min(height - 10, 260))
+                cellHeight: coverH + 8
+                cellWidth: coverH * 2 / 3 + 8
+                Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
                 delegate: Cover {
                     required property var modelData
-                    height: shelf.height - 10
-                    width: height * 2 / 3
+                    height: shelf.coverH
+                    width: shelf.coverH * 2 / 3
                     game: modelData
                 }
                 Controls.Label {
@@ -407,9 +527,6 @@ Item {
                     color: pal.faint; font.pixelSize: 10
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                }
-                WheelHandler {
-                    onWheel: (event) => shelf.flick(event.angleDelta.y * 8, 0)
                 }
             }
         }
@@ -483,8 +600,10 @@ Item {
                     }
                 }
             }
-            Item { Layout.fillHeight: true; Layout.minimumHeight: 0 }
+            // launchers right under the live figures: pinned to the bottom they were cut
+            // off whenever the cell was short (QA 2026-12-06)
             GridLayout {
+                Layout.topMargin: 4
                 Layout.fillWidth: true
                 columns: 2
                 rowSpacing: 3
@@ -493,7 +612,10 @@ Item {
                 Pill { Layout.fillWidth: true; text: "Big Picture"; iconName: "input-gaming"; shown: root.tools.steam === "yes"; onClicked: root.run("bigpicture", true) }
                 Pill { Layout.fillWidth: true; text: "Heroic"; iconName: "com.heroicgameslauncher.hgl"; shown: root.tools.heroic === "yes"; onClicked: root.run("heroic") }
                 Pill { Layout.fillWidth: true; text: "Proton"; iconName: "system-software-update"; shown: root.tools["protonup-qt"] === "yes"; onClicked: root.run("protonup") }
+                Pill { Layout.fillWidth: true; text: "Friends"; iconName: "im-user"; shown: root.tools.steam === "yes"; onClicked: root.run("friends") }
+                Pill { Layout.fillWidth: true; text: "Downloads"; iconName: "download"; shown: root.tools.steam === "yes"; onClicked: root.run("downloads") }
             }
+            Item { Layout.fillHeight: true; Layout.minimumHeight: 0 }
         }
     }
 }

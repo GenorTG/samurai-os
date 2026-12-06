@@ -34,6 +34,7 @@ ColumnLayout {
         id: list
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             const lines = (data["stdout"] || "").split("\n")
             const found = []
             for (let i = 0; i < lines.length; i++) {
@@ -49,6 +50,7 @@ ColumnLayout {
         id: checker
         engine: "executable"
         onNewData: (source, data) => {
+            disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             root.checking = false
             const text = (data["stdout"] || "").trim()
             root.checkText = text !== "" ? text : ((data["stderr"] || "").trim() || "the check produced no output")
