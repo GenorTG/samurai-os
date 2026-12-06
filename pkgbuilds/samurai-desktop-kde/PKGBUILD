@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=5
+pkgrel=6
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -21,6 +21,8 @@ depends=(
     # (dashboard/plasmoid NativeTerminal.qml) inside a tmux session, playerctl feeds the
     # media pane
     qmltermwidget tmux playerctl
+    # console profiles for agentic tools: a real bubblewrap jail, not a wrapper script
+    bubblewrap
 )
 source=(LICENSE)
 sha256sums=(

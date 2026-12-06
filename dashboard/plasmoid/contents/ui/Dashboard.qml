@@ -83,6 +83,8 @@ Item {
         { type: "console",   name: "Console",    hint: "A real fish terminal, one tab per session" },
         { type: "ssh",       name: "SSH hosts",  hint: "Saved connections, one click to open a terminal" },
         { type: "services",  name: "Services",   hint: "User services, and system services behind your password" },
+        { type: "gaming",    name: "Gaming",     hint: "Recent Steam games, GameMode and MangoHud" },
+        { type: "sandbox",   name: "Sandbox",    hint: "Open a console with its own empty home, no SSH keys" },
         { type: "logs",      name: "Logs",       hint: "Journal categories: system, services, docker, python, AI" },
         { type: "media",     name: "Media",      hint: "What is playing, with transport controls" },
         { type: "clock",     name: "Clock",      hint: "Time, date and the month at a glance" },
@@ -267,6 +269,7 @@ Item {
         return ({ search: "Search", console: "Console", monitor: "Monitor",
                   logs: "Logs", services: "Services", ssh: "SSH hosts",
                   shortcuts: "Shortcuts", clock: "Clock", media: "Media",
+                  gaming: "Gaming", sandbox: "Sandbox",
                   ai: "AI tool" })[type] || type
     }
 
@@ -382,6 +385,8 @@ Item {
             return 3
         if (pane.type === "services")
             return 2
+        if (pane.type === "gaming")
+            return 2
         if (pane.settings && pane.settings.span !== undefined)
             return Math.min(3, Math.max(1, pane.settings.span))
         return pane.type === "console" ? 2 : 1
@@ -414,7 +419,7 @@ Item {
             for (let c = 0; c < rows[r].cells.length; c++) {
                 const type = root.panes[rows[r].cells[c].index].type
                 if (type === "search" || type === "console" || type === "services"
-                        || type === "clock" || type === "ai")
+                        || type === "clock" || type === "ai" || type === "gaming")
                     weight = 2
             }
             rows[r].weight = weight
@@ -577,6 +582,8 @@ Item {
                 Controls.MenuItem { text: "Monitor";   icon.name: "utilities-system-monitor"; onTriggered: root.addPane("monitor") }
         Controls.MenuItem { text: "Console";   icon.name: "utilities-terminal";       onTriggered: root.addPane("console") }
                 Controls.MenuItem { text: "Services";  icon.name: "system-run";               onTriggered: root.addPane("services") }
+                Controls.MenuItem { text: "Gaming";    icon.name: "applications-games";       onTriggered: root.addPane("gaming") }
+                Controls.MenuItem { text: "Sandbox";   icon.name: "security-high";            onTriggered: root.addPane("sandbox") }
         Controls.MenuItem { text: "Logs";      icon.name: "text-x-generic";           onTriggered: root.addPane("logs") }
         Controls.MenuItem { text: "SSH hosts"; icon.name: "network-server";           onTriggered: root.addPane("ssh") }
         Controls.MenuItem { text: "Clock";     icon.name: "clock";                    onTriggered: root.addPane("clock") }

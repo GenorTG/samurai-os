@@ -24,6 +24,26 @@ ColumnLayout {
     property var sessions: []          // [{id, label, command, kind}]
     property string activeId: ""
     property int fontPx: 12
+    property var profiles: []
+
+    readonly property string sandboxSh: Qt.resolvedUrl("../code/sandbox.sh").toString().replace(/^file:\/\//, "")
+
+    P5Support.DataSource {
+        id: profilesIo
+        engine: "executable"
+        onNewData: (source, data) => {
+            const lines = (data["stdout"] || "").split("\n")
+            const found = []
+            for (let i = 0; i < lines.length; i++) {
+                const f = lines[i].split("|")
+                if (f.length < 5 || f[0] === "") continue
+                found.push({ id: f[0], label: f[1], network: f[2] === "yes" })
+            }
+            root.profiles = found
+        }
+    }
+
+    Component.onCompleted: profilesIo.connectSource("sh " + JSON.stringify(root.sandboxSh) + " list")
 
     function select(id) {
         root.activeId = id
@@ -102,13 +122,34 @@ ColumnLayout {
             text: "+"
             font.pixelSize: 14
             ToolTip.visible: hovered
-            ToolTip.text: "New local console"
-            onClicked: root.newLocalRequested()
+            ToolTip.text: "New console: local, or in a sandbox"
+            onClicked: newMenu.popup()
+        }
+
+        Controls.Menu {
+            id: newMenu
+            Controls.MenuItem {
+                text: "Local console"
+                icon.name: "utilities-terminal"
+                onTriggered: root.newLocalRequested()
+            }
+            Controls.MenuSeparator { visible: root.profiles.length > 0 }
+            Repeater {
+                model: root.profiles
+                delegate: Controls.MenuItem {
+                    required property var modelData
+                    text: "Sandbox: " + modelData.label
+                    icon.name: modelData.network ? "security-high" : "security-medium"
+                    onTriggered: root.openRequested("Agent sandbox",
+                                                    JSON.stringify(root.sandboxSh) + " run " + modelData.id + " fish")
+                }
+            }
         }
     }
 
     signal closeRequested(string id)
     signal newLocalRequested()
+    signal openRequested(string label, string command)
 
     // ------------------------------------------------------------------- bodies
     Item {

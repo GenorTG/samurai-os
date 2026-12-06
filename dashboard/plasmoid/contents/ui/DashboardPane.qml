@@ -167,6 +167,8 @@ Rectangle {
                 case "monitor":   return monitorPane
                 case "logs":      return logsPane
                 case "services":  return servicesPane
+                case "gaming":    return gamingPane
+                case "sandbox":   return sandboxPane
                 case "ssh":       return sshPane
                 case "shortcuts": return shortcutsPane
                 case "media":     return mediaPane
@@ -186,6 +188,7 @@ Rectangle {
             fontPx: root.settings.fontPx !== undefined ? root.settings.fontPx : 12
             onCloseRequested: (id) => root.sessionClosed(id)
             onNewLocalRequested: root.newLocalSessionRequested()
+            onOpenRequested: (label, command) => root.sessionOpened(label, command, "sandbox")
         }
     }
     Component {
@@ -210,6 +213,13 @@ Rectangle {
         id: servicesPane
         ServicesPane {
             scope: root.settings.scope !== undefined ? root.settings.scope : "user"
+        }
+    }
+    Component { id: gamingPane; GamingPane { } }
+    Component {
+        id: sandboxPane
+        SandboxPane {
+            onRunRequested: (command, label) => root.sessionOpened(label, command, "sandbox")
         }
     }
     Component {

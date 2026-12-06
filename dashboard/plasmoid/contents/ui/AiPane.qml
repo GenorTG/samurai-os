@@ -32,6 +32,7 @@ ColumnLayout {
     signal runRequested(string command, string label)
 
     readonly property string aiSh: Qt.resolvedUrl("../code/ai.sh").toString().replace(/^file:\/\//, "")
+    readonly property string sandboxSh: Qt.resolvedUrl("../code/sandbox.sh").toString().replace(/^file:\/\//, "")
     readonly property bool present: root.toolState !== "" && root.toolState !== "missing"
     readonly property color stateColor: !root.present ? pal.negative
                                            : root.toolState === "running" ? pal.positive
@@ -167,6 +168,14 @@ ColumnLayout {
             icon.name: "utilities-terminal"
             enabled: root.present
             onClicked: root.runRequested(root.binary, root.pretty)
+        }
+        Controls.Button {
+            implicitHeight: 28
+            text: "Sandbox"
+            icon.name: "security-high"
+            enabled: root.present
+            onClicked: root.runRequested(JSON.stringify(root.sandboxSh) + " run agent " + root.binary,
+                                         root.pretty + " (sandbox)")
         }
         Controls.Button {
             implicitHeight: 28
