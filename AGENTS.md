@@ -19,6 +19,9 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 
 ## Rules
 - Never rebuild or shadow an Arch package; never add a package epoch (spec 02).
+- Performance-relevant code goes in Rust (`samurai-desktopd`, or the toolbox crates). Shell
+  and Python only for thin glue, or where a measurement shows Rust gains nothing; state that
+  number in the commit (Genor 2026-12-06). Widgets read daemon state, never poll scripts.
 - pacman is the only installer; tools wrap it (ADR-0002).
 - Every toolbox feature is a CLI command first; the GUI is a client (spec 01).
 - Every feature needs a VM test before it counts as done (spec 11).
