@@ -68,6 +68,17 @@ Rectangle {
 
     Behavior on border.color { ColorAnimation { duration: 120 } }
 
+    // A full-screen card keeps its clicks: one that no control took (a disabled button,
+    // empty space) fell through to the dim backdrop, which closes the zoom; Save in SSH
+    // hosts did that (QA 2026-12-06).
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        enabled: root.expanded
+        acceptedButtons: Qt.AllButtons
+        onWheel: (wheel) => wheel.accepted = false
+    }
+
     // a hairline of light along the top edge: what makes a flat rectangle read as a panel
     Rectangle {
         anchors.left: parent.left

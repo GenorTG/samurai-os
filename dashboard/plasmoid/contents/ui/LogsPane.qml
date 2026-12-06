@@ -68,8 +68,15 @@ ColumnLayout {
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source)  // one-shot: a source left connected never runs the same command again
-            const body = (data["stdout"] || "").replace(/\s+$/g, "")
-            root.text = body === "" ? "" : body
+            // journalctl's own "-- No entries --" is an empty result, not a line to show
+            const body = (data["stdout"] || "").split("\n").filter(l => l.trim() !== "-- No entries --")
+                                                 .join("\n").replace(/\s+$/g, "")
+            // newest lines are at the bottom: follow them unless the reader scrolled up
+            const bar = logScroll.Controls.ScrollBar.vertical
+            const follow = root.text === "" || bar.position + bar.size >= 0.98
+            root.text = body
+            if (follow)
+                Qt.callLater(() => { bar.position = Math.max(0, 1 - bar.size) })
         }
     }
 
@@ -131,9 +138,22 @@ ColumnLayout {
 
     // -------------------------------------------------------------------- body
     Controls.ScrollView {
+        id: logScroll
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
+
+        // one empty state for every category, centred in the body (some showed journalctl's
+        // "-- No entries --", others a blank box with a footer line)
+        Controls.Label {
+            parent: logScroll
+            anchors.centerIn: parent
+            z: 2
+            visible: root.text === ""
+            text: root.sources.length === 0 ? "Reading the journal…" : "Nothing in " + root.currentName.toLowerCase()
+            color: pal.dim
+            font.pixelSize: 11
+        }
 
         Controls.TextArea {
             text: root.text
@@ -150,12 +170,5 @@ ColumnLayout {
         }
     }
 
-    Controls.Label {
-        Layout.fillWidth: true
-        visible: root.text === ""
-        text: root.sources.length === 0 ? "Reading the journal…"
-                                        : "Nothing in " + root.currentName.toLowerCase()
-        color: pal.dim
-        font.pixelSize: 9
-    }
+
 }

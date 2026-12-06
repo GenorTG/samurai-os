@@ -32,6 +32,7 @@ ColumnLayout {
     readonly property string scriptPath: Qt.resolvedUrl("../code/ssh.sh").toString().replace(/^file:\/\//, "")
 
     signal connectRequested(string command, string label)
+    property int draftRev: 0
 
     readonly property var visibleConnections: {
         const needle = root.filter.toLowerCase()
@@ -59,7 +60,9 @@ ColumnLayout {
             disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             if (source.indexOf("cat ~/" + root.store) >= 0)
                 root.load((data["stdout"] || "{}").trim())
-            else if (source.indexOf("ssh.sh import") >= 0)
+            // the path is quoted (sh "/…/ssh.sh" import): matching "ssh.sh import" never
+            // hit, so import did nothing (QA 2026-12-06)
+            else if (/ssh\.sh"? import$/.test(source))
                 root.absorbImport((data["stdout"] || ""))
         }
     }
@@ -171,6 +174,13 @@ ColumnLayout {
         root.draft = Object.assign({}, c)
         root.editing = true
         Qt.callLater(() => nameField.forceActiveFocus())
+    }
+
+    // leaving the form always clears both: Cancel only nulled the draft and left the
+    // empty form's buttons over a half-hidden list (QA 2026-12-06)
+    function closeForm() {
+        root.draft = null
+        root.editing = false
     }
 
     function commitDraft() {
@@ -403,14 +413,14 @@ ColumnLayout {
                 Layout.fillWidth: true
                 placeholderText: "Name"
                 text: root.draft ? root.draft.name : ""
-                onTextChanged: if (root.draft) root.draft.name = text
+                onTextChanged: if (root.draft) { root.draft.name = text; root.draftRev++ }
                 onAccepted: root.commitDraft()
             }
             Controls.TextField {
                 Layout.fillWidth: true
                 placeholderText: "Host (hostname or IP)"
                 text: root.draft ? root.draft.host : ""
-                onTextChanged: if (root.draft) root.draft.host = text
+                onTextChanged: if (root.draft) { root.draft.host = text; root.draftRev++ }
                 onAccepted: root.commitDraft()
             }
             RowLayout {
@@ -420,7 +430,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     placeholderText: "User"
                     text: root.draft ? root.draft.user : ""
-                    onTextChanged: if (root.draft) root.draft.user = text
+                    onTextChanged: if (root.draft) { root.draft.user = text; root.draftRev++ }
                 onAccepted: root.commitDraft()
                 }
                 Controls.TextField {
@@ -428,7 +438,7 @@ ColumnLayout {
                     placeholderText: "Port"
                     inputMethodHints: Qt.ImhDigitsOnly
                     text: root.draft ? root.draft.port : "22"
-                    onTextChanged: if (root.draft) root.draft.port = text
+                    onTextChanged: if (root.draft) { root.draft.port = text; root.draftRev++ }
                 onAccepted: root.commitDraft()
                 }
             }
@@ -436,14 +446,14 @@ ColumnLayout {
                 Layout.fillWidth: true
                 placeholderText: "Key (~/.ssh/id_ed25519, optional)"
                 text: root.draft ? root.draft.identity : ""
-                onTextChanged: if (root.draft) root.draft.identity = text
+                onTextChanged: if (root.draft) { root.draft.identity = text; root.draftRev++ }
                 onAccepted: root.commitDraft()
             }
             Controls.TextField {
                 Layout.fillWidth: true
                 placeholderText: "Group (optional)"
                 text: root.draft ? root.draft.group : ""
-                onTextChanged: if (root.draft) root.draft.group = text
+                onTextChanged: if (root.draft) { root.draft.group = text; root.draftRev++ }
                 onAccepted: root.commitDraft()
             }
 
@@ -459,14 +469,23 @@ ColumnLayout {
         Controls.Button {
             text: "Cancel"
             font.pixelSize: 11
-            onClicked: root.draft = null
+            onClicked: root.closeForm()
+        }
+        // also in the row's right-click menu, which nothing on screen hints at
+        Controls.Button {
+            visible: root.draft !== null && root.connections.some((c) => c.id === root.draft.id)
+            text: "Delete"
+            font.pixelSize: 11
+            onClicked: { const id = root.draft.id; root.closeForm(); root.remove(id) }
         }
         Item { Layout.fillWidth: true }
         Controls.Button {
             text: "Save"
             font.pixelSize: 11
             highlighted: true
-            enabled: root.draft !== null && root.draft.host.trim() !== ""
+            // draftRev: editing a field of the draft object notifies nothing by itself, so Save
+            // stayed disabled after a host was typed (QA 2026-12-06)
+            enabled: root.draftRev >= 0 && root.draft !== null && root.draft.host.trim() !== ""
             onClicked: root.commitDraft()
         }
     }

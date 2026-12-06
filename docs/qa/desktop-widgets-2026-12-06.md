@@ -131,3 +131,27 @@ Logs pane's refresh timer). All disconnect after their result now.
 | ⋮ → Start / Stop | ✅ | svc-09-started, svc-10-stopped | dirmngr, list updates within 2.5 s (daemon refresh on action) |
 | System services | ✅ | svc-06-system | actions on system units not clicked (stopping sshd would cut the test link) |
 | samurai-desktopd shown "disabled" | 🔧 | svc-03-filter | a wants link in /usr/lib; now `systemctl --global enable` in the package |
+
+## Logs
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| All ten categories | ✅ | log-c1 … log-c10 | System, Everything, Services, Your session, Boot and kernel, Desktop, Security, Packages, Docker, Python, AI tools |
+| Refresh every 10 s | 🔧 | — | the reader never disconnected, so the timer re-ran nothing (one-shot bug) |
+| Newest lines visible | 🔧 | log-c1 → log-03-all | opened at the oldest of 200 lines; follows the bottom unless you scrolled up |
+| Empty category | 🔧 | log-c3/c8 vs c9/c10 → log-04-empty | two different empty states (journalctl's "-- No entries --" vs a blank box + footer); one centred message |
+| Cost | — | — | logs.sh read: 4–16 ms per 10 s: stays shell (Rust rule: gains nothing) |
+
+## SSH hosts
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Empty | ✅ | ssh-04-full | |
+| + → form | ✅ | ssh-05-plus | |
+| Save | 🔧 | ssh-07 → ssh-08-saved | stayed disabled after a host was typed (field edits on a `var` object notify nothing), and the click fell through the full-screen card to the backdrop, which closed the zoom |
+| Reachability dot | ✅ | ssh-08-saved, ssh-16-import | green for 127.0.0.1, red for 192.0.2.10 |
+| Connect | ✅ | ssh-09-connect | opens a console tab |
+| Tab after ssh exits | 🔧 | ssh-09 → ssh-10-ended | dropped into a **local** shell in a tab named after the host (after a failed login it looked like a remote session); now says it ended, Enter reconnects, s = local shell, Ctrl+D closes |
+| Edit | ✅ | ssh-11-edit | |
+| Delete | 🔧 | ssh-12 → ssh-18-clean | only in a hidden right-click menu; added to the form; Cancel/Delete left the form's buttons over a half-hidden list |
+| Import ~/.ssh/config | 🔧 | ssh-15 → ssh-16-import | did nothing: the quoted script path never matched "ssh.sh import" |

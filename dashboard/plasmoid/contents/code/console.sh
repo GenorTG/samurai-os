@@ -72,9 +72,18 @@ if [ "$#" -gt 0 ]; then
     state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/samurai/console
     mkdir -p "$state_dir"
     session_script=$state_dir/$id.sh
+    # When the command ends the tab says so and waits. It used to drop straight into a
+    # local shell in a tab still named after the remote host: after a failed ssh login
+    # that looked exactly like being logged in there (QA 2026-12-06).
     {
+        printf 'while :; do\n'
         printf '%s\n' "$*"
-        printf 'exec %s\n' "${SHELL:-/bin/sh}"
+        printf 'rc=$?\n'
+        printf "printf '\\n\\033[1;33m%%s\\033[0m\\n' \"The command ended (exit \$rc). This is NOT a session on the remote machine.\"\n"
+        printf "printf '%%s\\n' 'Enter: run it again   s + Enter: a local shell here   Ctrl+D: close this tab'\n"
+        printf 'IFS= read -r ans || exit 0\n'
+        printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
+        printf 'done\n'
     } > "$session_script"
     exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id" \
         "sh '$session_script'"
