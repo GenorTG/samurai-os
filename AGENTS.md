@@ -28,6 +28,16 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- samurai-desktopd (zbus): a D-Bus method handler must never make a blocking D-Bus call on
+  its own connection; the reply needs the executor the handler occupies (SetDnd froze the
+  daemon). Queue the work to the main thread (`Cmd`). Never hold the state mutex across a call.
+- Never launch apps from a hardened unit with `systemd-run --scope`: the app stays its
+  child and inherits ProtectSystem/MemoryDenyWriteExecute (Electron dies). Use a transient
+  service with `-p ExitType=cgroup`. On Wayland a single-instance "raise" is refused
+  without an activation token; raise through a KWin script (`org.kde.kwin.Scripting`).
+- QML: never name a property `state` on an Item (it is QtQuick's states property; the
+  value silently never arrives). Quote every argument passed through `sh` from QML:
+  `add *` globbed into a file name and created a blank pane (2026-12-06).
 - Panel applets: stock Qt controls render black-on-dark (palette is #000) and a QtQuick
   `Menu` is clipped to the 46px panel window, so it never shows. Draw controls with
   `DesktopPalette` colours; menus are `PlasmaExtras.Menu` + `openRelative()` (2026-12-06).
