@@ -31,6 +31,11 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Plasma5Support `executable` DataSource: a connected source never runs again, so the same
+  command a second time does nothing. Every one-shot source calls `disconnectSource(source)`
+  in onNewData (23 did not: second Pause, re-launch, re-check all dead, QA 2026-12-06).
+- One QML error (e.g. a duplicated `onNewData`) replaces the whole desktop with an error
+  page. Check `journalctl --user -u plasma-plasmashell` after every deploy, before clicking.
 - Encrypted root: the kernel cmdline must say `root=/dev/mapper/luks-<LUKS_UUID>`, never
   `root=UUID=<inner fs>`. systemd-cryptsetup-generator puts an infinite job timeout only on
   `dev-mapper-luks-*.device`; the by-uuid unit keeps the 90 s default, so a passphrase typed
