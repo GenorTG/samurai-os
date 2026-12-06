@@ -9,6 +9,7 @@ so this is not a hardcoded list of nouns: install an application and it is here.
 move, Return launches, Escape clears; the mouse does the same thing.
 */
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -205,6 +206,7 @@ ColumnLayout {
                 ToolTip.text: "Clear"
                 onClicked: {
                     field.text = ""
+                    if (field.Window.window) field.Window.window.requestActivate()
                     field.forceActiveFocus()
                 }
             }

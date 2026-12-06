@@ -28,6 +28,7 @@ Item {
     readonly property color cSurface: pal.surface
     readonly property color cSurfaceHi: pal.surfaceHi
     readonly property color cLine: pal.line
+    readonly property color cLineHot: pal.lineHot   // the chooser used it; it did not exist
     readonly property color cText: pal.text
     readonly property color cDim: pal.dim
     readonly property color cAccent: pal.accent
@@ -1004,8 +1005,13 @@ Item {
         id: chooser
         title: "Add a widget"
 
-        ColumnLayout {
+        // the list scrolls inside the dialog: it ran out of the frame with 15 widgets (QA)
+        Controls.ScrollView {
             anchors.fill: parent
+            clip: true
+            contentWidth: availableWidth
+        ColumnLayout {
+            width: parent.width
             spacing: 6
 
             Repeater {
@@ -1043,6 +1049,7 @@ Item {
                     }
                 }
             }
+        }
         }
     }
 }

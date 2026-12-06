@@ -155,3 +155,32 @@ Logs pane's refresh timer). All disconnect after their result now.
 | Edit | ✅ | ssh-11-edit | |
 | Delete | 🔧 | ssh-12 → ssh-18-clean | only in a hidden right-click menu; added to the form; Cancel/Delete left the form's buttons over a half-hidden list |
 | Import ~/.ssh/config | 🔧 | ssh-15 → ssh-16-import | did nothing: the quoted script path never matched "ssh.sh import" |
+
+## Shortcuts
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Populated | 🔧 | sc-01 → sc-04-full | Konsole tile had a blank icon (`konsole` is not in the theme; `utilities-terminal`) |
+| Full screen | 🔧 | sc-03 → sc-04-full | three thin strips with 26 px icons; columns and tile/icon size follow the room |
+| + → picker, filter | 🔧 | sc-05 … sc-09-autofocus | typed keys went to KRunner while the field showed a focus ring (desktop window not activated); now `requestActivate()` (also Search, SSH form, console). Picker lists desktopd's app index |
+| Pin | ✅ | sc-10-pinned | |
+| Launch tile | 🔧 | sc-11-launch | launched only from /usr/share/applications; now by desktop id via gtk-launch, own app scope |
+| Right-click unpin | ✅ | sc-12-unpin | |
+| Grid copy vs full-screen copy | 🔧 | ai-02 | two instances, the grid kept an unpinned app; both re-read the store file (no process) |
+
+## Add widget / AI tool widgets
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| All widgets… chooser | 🔧 | ai-01 → ai-02, ai-03 | list ran out of the dialog; scrolls inside. Hover border used an undefined colour (QML warning) |
+| Add Codex | ✅ | ai-05 | version from the machine |
+| Open | ✅ | ai-08-open | starts codex in a console tab |
+| Refresh | ✅ | ai-07 | |
+
+## Summary
+
+Every widget clicked through on the laptop: Search, Monitor, Console, Sandbox, Gaming, Clock,
+Messaging, Media, Services, Logs, SSH hosts, Shortcuts, AI tools, plus the frame (settings,
+resize, scroll, full screen enter/exit), the strip menus and the chooser. 41 broken things
+found and fixed (🔧), each re-clicked; open (⚠️): console tabs are not restored after a shell
+restart (queued: persistent terminals), Play with a real game (none installed).

@@ -11,6 +11,7 @@ a terminal tab on the desktop, so several hosts can be live at once and switched
 like tabs in a terminal emulator.
 */
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -82,6 +83,30 @@ ColumnLayout {
         io.connectSource("sh " + JSON.stringify(root.statePath) + " write " +
                          JSON.stringify("~/" + root.store) + " " +
                          JSON.stringify(JSON.stringify({ connections: root.connections })))
+    }
+
+    // The grid copy and the full-screen copy of this widget are two instances: re-read the
+    // store (a file read, no process) so a change made in one shows in the other (the grid
+    // still showed an unpinned app, QA 2026-12-06).
+    DesktopState { id: storeHome; interval: 600000 }
+    property string lastStore: ""
+    Timer {
+        interval: 3000
+        running: storeHome.homeDir !== ""
+        repeat: true
+        onTriggered: {
+            const xhr = new XMLHttpRequest()
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState !== XMLHttpRequest.DONE) return
+                const t = (xhr.responseText || "").trim()
+                if (t !== "" && t !== root.lastStore) {
+                    root.lastStore = t
+                    root.load(t)
+                }
+            }
+            xhr.open("GET", "file://" + storeHome.homeDir + "/" + root.store)
+            xhr.send()
+        }
     }
 
     Component.onCompleted: io.connectSource("sh -c 'cat ~/" + root.store + " 2>/dev/null || true'")
@@ -167,13 +192,13 @@ ColumnLayout {
                        identity: "", group: "", notes: "" }
         root.filter = ""
         root.editing = true
-        Qt.callLater(() => nameField.forceActiveFocus())
+        Qt.callLater(() => { if (nameField.Window.window) nameField.Window.window.requestActivate(); nameField.forceActiveFocus() })
     }
 
     function startEdit(c) {
         root.draft = Object.assign({}, c)
         root.editing = true
-        Qt.callLater(() => nameField.forceActiveFocus())
+        Qt.callLater(() => { if (nameField.Window.window) nameField.Window.window.requestActivate(); nameField.forceActiveFocus() })
     }
 
     // leaving the form always clears both: Cancel only nulled the draft and left the

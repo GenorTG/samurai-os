@@ -18,6 +18,7 @@ Item {
     property var snapshot: null
     property bool live: false
     property string runtimeDir: ""
+    property string homeDir: ""
     // set after the first read so the fallbacks never run alongside a live daemon
     property bool settled: false
 
@@ -27,9 +28,11 @@ Item {
     P5Support.DataSource {
         id: env
         engine: "executable"
-        connectedSources: ["sh -c 'printf %s \"$XDG_RUNTIME_DIR\"'"]
+        connectedSources: ["sh -c 'printf \"%s\\n%s\" \"$XDG_RUNTIME_DIR\" \"$HOME\"'"]
         onNewData: (source, data) => {
-            ds.runtimeDir = (data["stdout"] || "").trim()
+            const parts = (data["stdout"] || "").split("\n")
+            ds.runtimeDir = (parts[0] || "").trim()
+            ds.homeDir = (parts[1] || "").trim()
             disconnectSource(source)
             ds.read()
         }

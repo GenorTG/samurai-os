@@ -14,6 +14,7 @@ window, and this pane lives in the desktop window, which KWin keeps at the botto
 dialog would open behind it and the button would look dead.
 */
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -27,7 +28,7 @@ ColumnLayout {
     DesktopPalette { id: pal }
 
     readonly property var defaults: [
-        { name: "Konsole",  desktop: "org.kde.konsole.desktop",   icon: "konsole" },
+        { name: "Konsole",  desktop: "org.kde.konsole.desktop",   icon: "utilities-terminal" },
         { name: "Dolphin",  desktop: "org.kde.dolphin.desktop",   icon: "system-file-manager" },
         { name: "Kate",     desktop: "org.kde.kate.desktop",      icon: "kate" },
         { name: "Firefox",  desktop: "firefox.desktop",           icon: "firefox" },
@@ -77,6 +78,30 @@ ColumnLayout {
         onNewData: (source, data) => disconnectSource(source)  // one-shot: a source left connected never runs the same command again
     }
 
+    // The grid copy and the full-screen copy of this widget are two instances: re-read the
+    // store (a file read, no process) so a change made in one shows in the other (the grid
+    // still showed an unpinned app, QA 2026-12-06).
+    DesktopState { id: storeHome; interval: 600000 }
+    property string lastStore: ""
+    Timer {
+        interval: 3000
+        running: storeHome.homeDir !== ""
+        repeat: true
+        onTriggered: {
+            const xhr = new XMLHttpRequest()
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState !== XMLHttpRequest.DONE) return
+                const t = (xhr.responseText || "").trim()
+                if (t !== "" && t !== root.lastStore) {
+                    root.lastStore = t
+                    root.load(t)
+                }
+            }
+            xhr.open("GET", "file://" + storeHome.homeDir + "/" + root.store)
+            xhr.send()
+        }
+    }
+
     Component.onCompleted: reader.connectSource("sh " + JSON.stringify(root.statePath) + " read ~/" + root.store)
 
     function load(text) {
@@ -114,15 +139,34 @@ ColumnLayout {
         root.save()
     }
 
+    // by desktop id through search.sh (gtk-launch, own app scope): the old path was always
+    // /usr/share/applications/<file>, so apps from ~/.local or Flatpak never started
+    readonly property string searchSh: Qt.resolvedUrl("../code/search.sh").toString().replace(/^file:\/\//, "")
     function launch(desktopFile) {
-        writer.connectSource("sh -c " + JSON.stringify(
-            "setsid sh " + root.actionsPath + " launch /usr/share/applications/" + desktopFile +
-            " </dev/null >/dev/null 2>&1 &"))
+        writer.connectSource("sh " + JSON.stringify(root.searchSh) + " launch "
+                             + JSON.stringify(desktopFile.replace(/\.desktop$/, "")))
     }
 
+    // the picker lists samurai-desktopd's app index (apps.json, the same as Search):
+    // no shell scan; shortcuts.sh only without the daemon
+    DesktopState { id: daemon; interval: 10000 }
     function openPicker() {
         root.picking = true
         root.filter = ""
+        Qt.callLater(() => { if (filterField.Window.window) filterField.Window.window.requestActivate(); filterField.forceActiveFocus() })
+        if (daemon.live) {
+            const xhr = new XMLHttpRequest()
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState !== XMLHttpRequest.DONE) return
+                try {
+                    root.available = JSON.parse(xhr.responseText)
+                        .map((a) => ({ desktop: a.id + ".desktop", name: a.name, icon: a.icon }))
+                } catch (e) { }
+            }
+            xhr.open("GET", "file://" + daemon.runtimeDir + "/samurai-desktop/apps.json")
+            xhr.send()
+            return
+        }
         scanner.connectSource("sh " + JSON.stringify(root.scriptPath) + " list")
     }
 
@@ -160,7 +204,7 @@ ColumnLayout {
             font.pixelSize: 11
             text: root.filter
             onTextChanged: root.filter = text
-            Component.onCompleted: if (root.picking) forceActiveFocus()
+            Component.onCompleted: if (root.picking) { if (Window.window) Window.window.requestActivate(); forceActiveFocus() }
         }
 
         ListView {
@@ -207,9 +251,12 @@ ColumnLayout {
     }
 
     // -------------------------------------------------------------------- tiles
+    // more room (full screen, a tall cell) = more columns and bigger tiles: at full
+    // screen three thin strips with 26 px icons ran across the whole width (QA 2026-12-06)
+    readonly property bool roomy: root.height > 400
     GridLayout {
         Layout.fillWidth: true
-        columns: 3
+        columns: Math.max(3, Math.min(8, Math.floor(root.width / (root.roomy ? 190 : 120))))
         columnSpacing: 10
         rowSpacing: 10
         visible: !root.picking
@@ -220,8 +267,8 @@ ColumnLayout {
                 id: tile
                 required property var modelData
                 Layout.fillWidth: true
-                Layout.preferredHeight: 68
-                Layout.maximumHeight: 68
+                Layout.preferredHeight: root.roomy ? 130 : 68
+                Layout.maximumHeight: root.roomy ? 130 : 68
                 radius: 12
                 color: tileMouse.containsMouse ? pal.surfaceHi : pal.surface
                 border.width: 1
@@ -232,17 +279,17 @@ ColumnLayout {
                     spacing: 4
                     Kirigami.Icon {
                         Layout.alignment: Qt.AlignHCenter
-                        implicitWidth: 26
-                        implicitHeight: 26
+                        implicitWidth: root.roomy ? 56 : 26
+                        implicitHeight: implicitWidth
                         source: tile.modelData.icon || "application-x-executable"
                     }
                     Controls.Label {
                         Layout.alignment: Qt.AlignHCenter
                         text: tile.modelData.name
                         color: pal.text
-                        font.pixelSize: 9
+                        font.pixelSize: root.roomy ? 12 : 9
                         elide: Text.ElideRight
-                        Layout.maximumWidth: 78
+                        Layout.maximumWidth: tile.width - 12
                     }
                 }
 
@@ -268,8 +315,8 @@ ColumnLayout {
         Rectangle {
             id: addTile
             Layout.fillWidth: true
-            Layout.preferredHeight: 68
-            Layout.maximumHeight: 68
+            Layout.preferredHeight: root.roomy ? 130 : 68
+            Layout.maximumHeight: root.roomy ? 130 : 68
             radius: 12
             color: addMouse.containsMouse ? pal.surfaceHi : "transparent"
             border.width: 1

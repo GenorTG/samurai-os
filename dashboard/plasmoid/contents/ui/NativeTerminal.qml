@@ -21,6 +21,7 @@ This file imports QMLTermWidget, which is an optional package. Terminal.qml load
 through a Loader so a missing module costs one pane, never the whole desktop.
 */
 import QtQuick
+import QtQuick.Window
 import QMLTermWidget 2.0
 
 Item {
@@ -37,7 +38,7 @@ Item {
     onActiveChanged: {
         if (root.active) {
             root.start()
-            term.forceActiveFocus()
+            { if (term.Window.window) term.Window.window.requestActivate(); term.forceActiveFocus() }
         }
     }
     Component.onCompleted: if (root.active) root.start()
@@ -54,7 +55,7 @@ Item {
         termSession.shellProgram = root.consoleSh
         termSession.shellProgramArgs = args
         termSession.startShellProgram()
-        term.forceActiveFocus()
+        { if (term.Window.window) term.Window.window.requestActivate(); term.forceActiveFocus() }
     }
 
     QMLTermWidget {
@@ -79,7 +80,7 @@ Item {
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
         onPressed: (mouse) => {
-            term.forceActiveFocus()
+            { if (term.Window.window) term.Window.window.requestActivate(); term.forceActiveFocus() }
             mouse.accepted = false
         }
         onWheel: (wheel) => wheel.accepted = false
