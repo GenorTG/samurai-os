@@ -5,7 +5,13 @@ One sampler for the Samurai desktop instead of a shell script per widget per ref
 - Writes `$XDG_RUNTIME_DIR/samurai-desktop/state.json` once a second (atomic rename):
   CPU, memory, swap, load, uptime, CPU temperature, battery, network bytes, volume, GPU
   (amdgpu sysfs; NVIDIA via `nvidia-smi` every 3 s, and never while the card is
-  runtime-suspended), and messengers with unread counts.
+  runtime-suspended), messengers with unread counts, the gaming switches (tools present,
+  game mode unit, overlay, Steam running with MangoHud, power profile) and the MPRIS
+  player (title, artist, state, position).
+- GPU: NVML in-process, held while the card is busy and released after a minute idle (an
+  open handle keeps it from runtime suspend; nvmlInit forks nvidia-modprobe, so it is not
+  re-initialised every sample). `nvidia-smi` only when NVML is missing.
+- Measurement aid: `SAMURAI_DESKTOPD_SKIP=media,gaming,messaging`.
 - D-Bus `org.samurai.Desktop1` at `/org/samurai/Desktop`: `Snapshot() -> s` (JSON),
   `Activate(id) -> s`, `SetDnd(b) -> b`, signal `Changed(s topic)`.
 - CLI: `samurai-desktopd ctl snapshot | activate ID | dnd on|off`.

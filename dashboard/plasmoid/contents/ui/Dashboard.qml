@@ -243,7 +243,7 @@ Item {
         }
         // written only when something changed (and once a minute as a liveness mark):
         // every write is a process, and this ran every two seconds for nothing
-        const key = JSON.stringify(Object.assign({}, state, { at: 0 }))
+        const key = JSON.stringify(Object.assign({}, state, { at: 0, engineTicks: 0 }))
         const now = Date.now()
         if (key === root.lastBeat && now - root.lastBeatAt < 60000)
             return

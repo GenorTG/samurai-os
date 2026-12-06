@@ -11,7 +11,6 @@ use serde::Serialize;
 use std::path::Path;
 use zbus::blocking::{proxy::Builder, Connection, Proxy};
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::OwnedValue;
 
 pub struct Known {
     pub id: &'static str,
@@ -149,8 +148,11 @@ pub fn proxy<'a>(conn: &Connection, dest: String, path: String, iface: &'a str) 
         .ok()
 }
 
-fn prop(p: &Proxy, name: &str) -> Option<OwnedValue> {
-    p.get_property::<OwnedValue>(name).ok()
+/// Item identity (Id + first Title), cached per bus address: read once, not every scan.
+static IDS: std::sync::Mutex<Option<std::collections::HashMap<String, String>>> = std::sync::Mutex::new(None);
+
+fn known_key(key: &str) -> bool {
+    KNOWN.iter().any(|k| k.sni.iter().any(|s| key.contains(s)))
 }
 
 pub fn tray_items(conn: &Connection) -> Vec<TrayItem> {
@@ -158,6 +160,9 @@ pub fn tray_items(conn: &Connection) -> Vec<TrayItem> {
         return vec![];
     };
     let items: Vec<String> = w.get_property("RegisteredStatusNotifierItems").unwrap_or_default();
+    let mut ids = IDS.lock().unwrap();
+    let ids = ids.get_or_insert_with(Default::default);
+    ids.retain(|k, _| items.contains(k));
     let mut out = Vec::new();
     for it in items {
         let (service, path) = match it.find('/') {
@@ -165,19 +170,30 @@ pub fn tray_items(conn: &Connection) -> Vec<TrayItem> {
             None => (it.clone(), "/StatusNotifierItem".to_string()),
         };
         let Some(p) = proxy(conn, service.clone(), path.clone(), "org.kde.StatusNotifierItem") else { continue };
-        let s = |n: &str| prop(&p, n).and_then(|v| String::try_from(v).ok()).unwrap_or_default();
-        let id = s("Id");
-        let title = s("Title");
-        let status = s("Status");
+        let id = ids
+            .entry(it.clone())
+            // Electron apps register as "chrome_status_icon_N": their name is the Title
+            .or_insert_with(|| {
+                let id = p.get_property::<String>("Id").unwrap_or_default();
+                let title = p.get_property::<String>("Title").unwrap_or_default();
+                format!("{id} {title}")
+            })
+            .clone();
+        let key = format!("{} {}", id, path).to_lowercase();
+        // only messengers are read further; never the icon pixmaps (generic Values cost
+        // one allocation per byte: that was most of this daemon's CPU)
+        if !known_key(&key) {
+            continue;
+        }
+        let title = p.get_property::<String>("Title").unwrap_or_default();
+        let status = p.get_property::<String>("Status").unwrap_or_default();
         let mut texts = vec![title.clone()];
-        if let Some(v) = prop(&p, "ToolTip") {
-            if let Ok((_icon, _px, t, d)) = <(String, Vec<(i32, i32, Vec<u8>)>, String, String)>::try_from(v) {
-                texts.push(t);
-                texts.push(d);
-            }
+        if let Ok((_icon, _px, t, d)) = p.get_property::<(String, Vec<(i32, i32, Vec<u8>)>, String, String)>("ToolTip") {
+            texts.push(t);
+            texts.push(d);
         }
         out.push(TrayItem {
-            key: format!("{} {} {}", id, title, path).to_lowercase(),
+            key: format!("{key} {}", title.to_lowercase()),
             service,
             path,
             texts,

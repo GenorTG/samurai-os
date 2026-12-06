@@ -35,7 +35,8 @@ ColumnLayout {
         id: poll
         engine: "executable"
         interval: 3000
-        connectedSources: ["sh " + JSON.stringify(root.scriptPath) + " status"]
+        // only without samurai-desktopd (up to eight playerctl calls per refresh)
+        connectedSources: daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.scriptPath) + " status"] : []
         onNewData: (source, data) => {
             const lines = (data["stdout"] || "").trim().split("\n")
             let seen = {}
@@ -62,6 +63,24 @@ ColumnLayout {
         }
     }
 
+    DesktopState {
+        id: daemon
+        interval: 1000
+        onSnapshotChanged: {
+            const m = daemon.snapshot ? daemon.snapshot.media : null
+            if (!m || !daemon.live)
+                return
+            root.player = m.player
+            root.title = m.title
+            root.artist = m.artist
+            root.album = m.album
+            root.art = m.art
+            root.playState = m.state || "Stopped"
+            root.pos = m.pos || 0
+            root.len = m.len || 0
+        }
+    }
+
     P5Support.DataSource {
         id: ctl
         engine: "executable"
@@ -76,7 +95,8 @@ ColumnLayout {
 
     function send(action) {
         ctl.connectSource("sh " + JSON.stringify(root.scriptPath) + " " + action)
-        poll.connectSource("sh " + JSON.stringify(root.scriptPath) + " status")
+        if (!daemon.live)
+            poll.connectSource("sh " + JSON.stringify(root.scriptPath) + " status")
     }
 
     Item {

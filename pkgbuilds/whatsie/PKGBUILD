@@ -7,7 +7,7 @@
 # Dropped again when Chaotic-AUR or Arch ships it.
 pkgname=whatsie
 pkgver=6.2.0
-pkgrel=9
+pkgrel=10
 _commit=ddf84fe9bb30374712d71c11217b49eacb31f350    # tag v6.2.0
 pkgdesc="WhatsApp Web client based on Qt WebEngine"
 arch=(x86_64)

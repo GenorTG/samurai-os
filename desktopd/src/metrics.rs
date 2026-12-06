@@ -50,6 +50,7 @@ pub struct Sampler {
     gpu_at: Option<Instant>,
     vol: (Option<u32>, bool),
     vol_at: Option<Instant>,
+    nvml: NvmlHold,
 }
 
 fn read(p: impl AsRef<Path>) -> Option<String> {
@@ -153,7 +154,40 @@ fn gpus() -> Vec<(std::path::PathBuf, String)> {
     out
 }
 
-fn sample_gpu() -> Gpu {
+/// NVML, held while the GPU is busy. nvmlInit forks nvidia-modprobe up to five times, so
+/// it is not re-initialised every sample; but an open handle keeps the card from runtime
+/// suspend, so after a minute idle it is released and an idle card is looked at every 30 s.
+#[derive(Default)]
+pub struct NvmlHold {
+    nvml: Option<nvml_wrapper::Nvml>,
+    idle: u32,
+    last_cold: Option<Instant>,
+    /// NVML worked once: never fall back to forking nvidia-smi
+    ever: bool,
+}
+
+impl NvmlHold {
+    fn sample(&mut self) -> Option<Gpu> {
+        if self.nvml.is_none() {
+            if self.last_cold.is_some_and(|t| t.elapsed() < Duration::from_secs(30)) {
+                return None;
+            }
+            self.last_cold = Some(Instant::now());
+            self.nvml = nvml_wrapper::Nvml::init().ok();
+        }
+        let g = nvml_read(self.nvml.as_ref()?);
+        self.ever |= g.is_some();
+        let busy = g.as_ref().is_some_and(|g| g.util.unwrap_or(0) > 0);
+        self.idle = if busy { 0 } else { self.idle + 1 };
+        if g.is_none() || self.idle >= 20 {
+            self.nvml = None; // nvmlShutdown: the card may sleep again
+            self.idle = 0;
+        }
+        g
+    }
+}
+
+fn sample_gpu(hold: &mut NvmlHold, last: &Gpu) -> Gpu {
     let list = gpus();
     // A discrete card first: amdgpu or NVIDIA; Intel iGPU exposes no busy counter.
     for (p, vendor) in &list {
@@ -185,6 +219,15 @@ fn sample_gpu() -> Gpu {
             // battery the dashboard exists to show.
             return Gpu { name: "NVIDIA GPU".into(), state: "suspended".into(), ..Default::default() };
         }
+        // NVML in-process (libnvidia-ml, loaded at run time): no nvidia-smi and its five
+        // nvidia-modprobe children every 3 s. Initialised per sample and shut down again,
+        // so an open handle never keeps the card from runtime suspend.
+        match hold.sample() {
+            Some(g) => return g,
+            // released and waiting out the idle interval: keep the last reading
+            None if hold.ever => return Gpu { state: "active".into(), name: last.name.clone(), ..last.clone() },
+            None => {}
+        }
         let out = Command::new("nvidia-smi")
             .args([
                 "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
@@ -210,6 +253,19 @@ fn sample_gpu() -> Gpu {
     Gpu { state: "none".into(), ..Default::default() }
 }
 
+fn nvml_read(nvml: &nvml_wrapper::Nvml) -> Option<Gpu> {
+    let d = nvml.device_by_index(0).ok()?;
+    let mem = d.memory_info().ok();
+    Some(Gpu {
+        name: d.name().unwrap_or_else(|_| "NVIDIA GPU".into()),
+        state: "active".into(),
+        util: d.utilization_rates().ok().map(|u| u.gpu),
+        temp: d.temperature(nvml_wrapper::enum_wrappers::device::TemperatureSensor::Gpu).ok(),
+        vram_used: mem.as_ref().map(|m| m.used >> 20),
+        vram_total: mem.as_ref().map(|m| m.total >> 20),
+    })
+}
+
 fn sample_volume() -> (Option<u32>, bool) {
     let Ok(o) = Command::new("wpctl").args(["get-volume", "@DEFAULT_AUDIO_SINK@"]).output() else {
         return (None, false);
@@ -221,7 +277,7 @@ fn sample_volume() -> (Option<u32>, bool) {
 
 impl Sampler {
     pub fn new() -> Self {
-        Sampler { prev_cpu: cpu_times(), hwmon_cpu: find_cpu_hwmon(), gpu: Gpu::default(), gpu_at: None, vol: (None, false), vol_at: None }
+        Sampler { prev_cpu: cpu_times(), hwmon_cpu: find_cpu_hwmon(), gpu: Gpu::default(), gpu_at: None, vol: (None, false), vol_at: None, nvml: NvmlHold::default() }
     }
 
     pub fn sample(&mut self) -> Metrics {
@@ -250,7 +306,7 @@ impl Sampler {
         let (battery, battery_status) = battery();
         let (net_rx, net_tx) = net();
         if self.gpu_at.map(|t| t.elapsed() >= Duration::from_secs(3)).unwrap_or(true) {
-            self.gpu = sample_gpu();
+            self.gpu = sample_gpu(&mut self.nvml, &self.gpu);
             self.gpu_at = Some(Instant::now());
         }
         if self.vol_at.map(|t| t.elapsed() >= Duration::from_secs(2)).unwrap_or(true) {

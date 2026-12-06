@@ -68,7 +68,7 @@ Item {
         engine: "executable"
         onNewData: (source, data) => disconnectSource(source)
     }
-    Timer { id: settle; interval: 900; onTriggered: { statusIo.connectSource(statusIo.cmd); } }
+    Timer { id: settle; interval: 900; onTriggered: { if (!daemon.live) statusIo.connectSource(statusIo.cmd) } }
     Timer { id: noteTimer; interval: 4000; onTriggered: root.note = "" }
 
     P5Support.DataSource {
@@ -76,7 +76,7 @@ Item {
         readonly property string cmd: "sh " + JSON.stringify(root.sh) + " status"
         engine: "executable"
         interval: 5000
-        connectedSources: [cmd]
+        connectedSources: daemon.settled && !daemon.live ? [cmd] : []
         onNewData: (source, data) => {
             const kv = root.parseKv(data["stdout"])
             root.tools = kv
@@ -91,7 +91,7 @@ Item {
     // per widget, and a sleeping dGPU is reported as asleep instead of being woken)
     DesktopState {
         id: daemon
-        interval: 3000
+        interval: 1500
         onSnapshotChanged: {
             const m = daemon.metrics
             if (!m || !daemon.live)
@@ -107,6 +107,20 @@ Item {
             }
             if (m.cpu_temp !== null) st.cpu_temp = m.cpu_temp
             root.stats = st
+            const g = daemon.snapshot.gaming
+            if (g && g.tools) {
+                const kv = { mode: g.mode ? "on" : "off", overlay: g.overlay ? "on" : "off",
+                             overlay_live: g.overlay_live ? "yes" : "no",
+                             steam_running: g.steam_running ? "yes" : "no", power: g.power }
+                for (const t in g.tools)
+                    kv[t] = g.tools[t] ? "yes" : "no"
+                root.tools = kv
+                root.modeOn = g.mode
+                root.overlayOn = g.overlay
+                root.overlayLive = g.overlay_live
+                root.steamRunning = g.steam_running
+                root.power = g.power
+            }
         }
     }
 

@@ -30,7 +30,13 @@ ctl() {
     p=$(pick)
     [ -n "$p" ] || exit 0
     if command -v playerctl >/dev/null 2>&1; then
-        exec playerctl -p "$p" "$@"
+        # playerctl's verbs are play-pause / previous; ours are the MPRIS method names
+        verb=$1; shift
+        case "$verb" in
+        playpause) verb=play-pause ;;
+        prev)      verb=previous ;;
+        esac
+        exec playerctl -p "$p" "$verb" "$@"
     fi
     case "$1" in
     playpause) method=PlayPause ;;

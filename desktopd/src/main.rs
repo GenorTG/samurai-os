@@ -18,6 +18,7 @@
 
 mod messaging;
 mod metrics;
+mod session;
 
 use messaging::Messaging;
 use metrics::Metrics;
@@ -40,6 +41,8 @@ struct State {
     version: &'static str,
     metrics: Metrics,
     messaging: Messaging,
+    gaming: session::Gaming,
+    media: session::Media,
 }
 
 #[derive(Default)]
@@ -204,11 +207,13 @@ fn run() -> zbus::Result<()> {
     let mut installed_at = Instant::now();
     let mut last_msg: Option<Messaging> = None;
     let mut tick: u64 = 0;
+    // measurement aid: SAMURAI_DESKTOPD_SKIP=media,gaming,messaging
+    let skip = std::env::var("SAMURAI_DESKTOPD_SKIP").unwrap_or_default();
     loop {
         let m = sampler.sample();
-        // messengers every 2 s; the installed list every minute (a new app shows up
+        // messengers every 3 s; the installed list every minute (a new app shows up
         // without restarting anything)
-        let msg = if tick % 2 == 0 || last_msg.is_none() {
+        let msg = if !skip.contains("messaging") && (tick % 3 == 0 || last_msg.is_none()) {
             if installed_at.elapsed() >= Duration::from_secs(60) {
                 installed = messaging::installed();
                 installed_at = Instant::now();
@@ -218,8 +223,16 @@ fn run() -> zbus::Result<()> {
         } else {
             None
         };
+        // media every second (a progress bar), gaming every 3 s; the bus calls happen
+        // here, never with the state mutex held
+        let media = if skip.contains("media") { session::Media::default() } else { session::media(&conn) };
+        let gaming = (tick % 3 == 0 && !skip.contains("gaming")).then(|| session::gaming(&conn));
         let snapshot = {
             let mut g = shared.lock().unwrap();
+            g.state.media = media;
+            if let Some(gm) = gaming {
+                g.state.gaming = gm;
+            }
             g.state.at = now_ms();
             g.state.version = env!("CARGO_PKG_VERSION");
             g.state.metrics = m;
