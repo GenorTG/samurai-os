@@ -45,53 +45,38 @@ samurai-toolbox-gui 0.1.0-7, qmltermwidget 2.0.0.git1-1 from the repo -- the dev
 the package ships. Verified after the switch: the console opens and
 `echo packaged-ok` typed into it arrives intact.
 
-## Now (2026-12-04): the dashboard IS the desktop
+## Now (2026-12-06): widgets, a KDE-scheme palette, and an updater that runs
 
-- `dashboard/plasmoid` is a Plasma **containment** (`org.samurai.desktop`,
-  `X-Plasma-ContainmentType: Desktop`), shipped by `samurai-desktop-kde` to
-  `/usr/share/plasma/plasmoids/`. Enabling it points the desktop containment at the
-  plugin (`~/.config/plasma-org.kde.plasma.desktop-appletsrc` → `[Containments][1] plugin`).
-  Backup before switching: `~/appletsrc.before-samurai`.
-- Verified live on the test laptop via `~/.cache/samurai-desktop/status.json`:
-  `1920x1080`, 6 panes, engine ticks, CPU 41%, GTX 1050, net 380 B/s — i.e. the
-  containment instantiated, is full-screen, and its panes receive data.
-- Console is a real terminal, not a picture of one: `NativeTerminal.qml` embeds
-  **QMLTermWidget** (the emulator behind cool-retro-term), so the widget owns the pty and
-  a keystroke is a key event. `Terminal.qml` loads it through a Loader, so a missing
-  `qmltermwidget` package costs one pane, never the desktop. `code/console.sh <id>
-  [command]` is the program: it runs the session inside `tmux -L samurai-desktop`, which
-  keeps work alive across tab close / plasmashell restart, and gives ssh tabs their
-  command. Verified live: `echo native-ok` typed with ydotool arrives intact.
-  `term.sh`, `ansi.js` and `TerminalView.qml` are gone — the relay and the screen-dump
-  renderer were the hack.
-  - A Plasma desktop does not hand the keyboard to whatever was clicked: take the press in
-    a MouseArea, `forceActiveFocus()` the terminal, then set `mouse.accepted = false` so
-    the widget still gets selection and links.
-  - `shellProgramArgs` exists on `QMLTermSession` (QStringList) even though the upstream
-    example never shows it; without it the only way to pass a session id is a generated
-    launcher script.
-- Dialogs cannot be QtQuick Controls dialogs. They open their own window, and this item
-  lives in the desktop window -- the full-screen always-bottom layer KWin never raises, so
-  the dialog is placed *behind* the desktop and the menu item looks dead. `OverlayCard.qml`
-  draws the widget chooser and the widget settings inside the scene instead. Verified.
-- An ssh tab keeps its session when the connection ends: `console.sh` writes a session
-  script (`<command>` then `exec $SHELL`) and runs it with `sh`. The one-liner version
-  never worked -- tmux runs that string with the user's login shell, and fish rejects
-  POSIX-only `${SHELL:-/bin/sh}`, killing the session instantly. Closing a tab kills its
-  session (`console.sh close <id>`), so tabs stop leaking shells.
-- SSH pane is a connection manager (add/edit/delete/group/filter/import/probe) opening
-  terminal tabs; store `~/.config/samurai/connections.json`.
-- Hard-won rules (do not undo):
-  - `Qt.btoa(string)` is NOT standard base64 on Qt 6 → all state writes go through
-    `code/state.sh write <path> <json>` (JSON as one argument).
-  - Qt 6 blocks `file://` XHR without `QML_XHR_ALLOW_FILE_READ=1` →
-    `/usr/lib/environment.d/50-samurai-desktop.conf`.
-  - Mutating `tmux` calls must redirect all three streams, or the daemon holds the
-    Plasma executable engine's pipe and every pane goes silent.
-  - The engine is one shared process: never poll it at frame rate.
-- Next: `samurai desktop enable|disable|status` subcommand (parse + `updates/samurai-desktop`
-  executor, still missing); hide/absorb the panel; installer opt-in; screenshot pass once
-  the laptop is unlocked.
+- The desktop is a Plasma **containment** (`org.samurai.desktop`); `samurai desktop
+  enable|disable|status` works and status prints shell pid, surface size and the pane list.
+- New widgets: **Search** (`code/search.sh`: installed .desktop entries + desktop actions,
+  launched through gtk-launch), **Services** (`code/services.sh`: `systemctl --user`
+  directly; system units are listed unprivileged and changed through `pkexec`, so polkit
+  asks for the password and the desktop never sees it), **AI tool** (one widget per
+  installed CLI, list from `code/ai.sh`, so a toolbox install adds its widget), and Logs
+  categories (`code/logs.sh`: system, services, user, boot, desktop, security, packages,
+  docker, python, AI - each offered only when the machine can produce it).
+- Colours: `DesktopPalette.qml` + `code/theme.sh`. **Kirigami.Theme and Platform.Theme both
+  resolve to #000000 inside a containment** (verified in the live shell), so the palette
+  reads `kdeglobals` and refreshes every 30 s; a light-scheme change was captured. A
+  component named `Palette` is a trap: QtQuick already exports one.
+- Grid: three columns; a short row grows its last widget to fill, and rows get height by
+  weight (search/console/services/clock/AI = 2). A stale request file is primed away at
+  startup or the desktop enters arrange mode on login.
+- Console remains QMLTermWidget (real pty inside tmux). Focus rule: MouseArea takes the
+  press, `forceActiveFocus()`, then `mouse.accepted = false`. Dialogs stay in-scene
+  `OverlayCard`s (a Qt dialog opens behind the desktop). State writes go through
+  `code/state.sh`; `file://` XHR needs `QML_XHR_ALLOW_FILE_READ=1`; tmux calls redirect all
+  three streams; the executable engine is shared and must never be polled at frame rate.
+- Updater fixes in this release: the notifier unit no longer uses mount/user-namespace
+  hardening (pacman's alpm DownloadUser cannot be mapped there, so `checkupdates` failed
+  with EINVAL and the desktop said "up to date" with 65 updates pending); the demo
+  intervention is gone; update logs are 0644; `samurai snap list` exits 4 for non-root; the
+  unowned /usr/local/bin copies are migrated away only when disowned and digest/header match.
+- The toolbox rail is branded and follows the scheme (built and grabbed on the laptop).
+- Next: install this set on the laptop (`samurai update` needs the account password), then
+  rebuild the ISO so it ships 0.1.0-4. The panel applets only proved themselves after the
+  package install; the user-level test covered the desktop surface.
 
 ## Earlier releases (docs/releases/)
 - v0.0.1.169 (2026-12-03) published; v0.0.1.149 (12-01) installer integration; v0.0.1.113 (11-29)
