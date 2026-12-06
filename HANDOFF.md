@@ -10,33 +10,34 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## Now (2026-12-06 night): samurai-desktopd + Messaging widget
+## Now (2026-12-06 late): boot fix, desktopd 0.2.0, laptop on packages
 
-- **samurai-desktopd** (`desktopd/`, Rust + zbus, package `samurai-desktopd`): one sampler
-  for the desktop. Writes `$XDG_RUNTIME_DIR/samurai-desktop/state.json` every second (the
-  widgets read it via XHR = no process per refresh) and serves D-Bus
-  `org.samurai.Desktop1` (Snapshot, Activate, SetDnd, Changed). Hardened user unit, started
-  by `graphical-session.target.wants`. Strip, Monitor and Gaming read it; their shell
-  samplers run only when the daemon is down (`DesktopState.qml`).
-- Measured on the laptop (30 s windows): plasmashell+children 562 -> 226 ticks; daemon
-  10 ticks, 4 MB RSS. System forks 2071 -> 337, but most of that was an orphaned
-  `term.sh stream` loop left by an older build (killed). The rest is mostly
-  `nvidia-smi` (spawns nvidia-modprobe x5), `gaming.sh status` every 5 s, and console tmux polling.
-- **Messaging widget**: installed messengers, unread from the tray item (Whatsie writes
-  "N unread"; Caprine publishes nothing, so it shows "—"), click = start, or raise through a
-  KWin script, global DND = Plasma notification inhibition. Clicked on the laptop: DND
-  on/off (Plasma `Inhibited` true/false), raising a minimised Whatsie, starting Caprine cold.
-- Fixed: "All widgets…" created a blank pane (unquoted `*` globbed by sh).
-- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`; `.tmp/lshot.sh NAME 'cmd'` = click + screenshot.
-- Open: Whatsie is not logged in on the laptop, so no non-zero count has been seen live
-  (the parser is unit-tested on Whatsie's exact tooltip text). No Rust port of installer/update paths yet
-  (not measured). Gaming status, media and the console's tmux polling still spawn shells.
+- **Emergency-mode boot (fixed)**: encrypted installs had `root=UUID=<inner btrfs>`; only
+  `dev-mapper-luks-*.device` gets cryptsetup's infinite timeout, so a passphrase typed after
+  90 s ended in emergency mode. Installer writes `root=/dev/mapper/luks-UUID`
+  (`test_kernel_cmdline.py`); `samurai boot sync` (kernel hook) migrates existing Limine/
+  systemd-boot entries, backup + idempotent (Rust tests). Laptop limine.conf fixed by hand
+  (backup `limine.conf.pre-mapper-root-20261206`). **Controlled reboot to prove it: waiting
+  for Genor's OK** (someone must type the passphrase).
+- ESP `sda1` dirty bit: `fsck.fat -n` on an image copy = dirty bit + boot-sector backup
+  byte only, 16 files intact. Not repaired.
+- **samurai-desktopd 0.2.0** (`desktopd/`): metrics, messengers, gaming switches, MPRIS,
+  NVML held while busy. All widgets read `state.json`; scripts are fallbacks only.
+  Laptop per 60 s: forks 4142 -> 135, plasmashell+children 1124 -> 348 ticks, daemon 91
+  (incl. children). Profile with `SAMURAI_DESKTOPD_SKIP=media,gaming,messaging`.
+- **Messaging widget** (0.1.0-8): unread from tray items, raise via KWin script, DND via
+  Plasma inhibition; clicked. Non-zero count not seen live (Whatsie logged out).
+- Fixed by clicking: media play/pause/prev never worked (playerctl verbs); "All widgets…"
+  blank pane (unquoted `*`); Monitor 0 % (QML `state` name clash).
+- `samurai apps list/check` 2.16 -> 1.21 s (parallel pacman queries). Not ported to Rust:
+  the time is pacman re-reading sync DBs, not Python. `samurai health` 1.7 s, same cause.
+- Laptop: packages from the repo, `pacman -Qkk` 0 changed for all samurai packages;
+  dev overrides moved to `~/samurai-overrides-backup-*` (remove again after each dev loop).
+- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`; `.tmp/lshot.sh NAME 'cmd'` (laptop shell
+  is fish: no bash loops in the cmd). QA pointer: `sudo setsid -f python ~/qa/absd.py` after a
+  reboot (not a service).
 
-## Earlier tonight (0.1.0-7): power menu, gaming, resize/zoom, everything clicked
-Power menu (lock, sleep, switch user, log out, restart, shut down with kdialog confirm),
-strip contrast + PlasmaExtras menus, start menu, gaming widget for playing, clock fit,
-widget resize/scroll/zoom, app launches in their own scopes, no "Launched" bar, sandbox tty fix.
-Record: `docs/DESKTOP-REQUIREMENTS.md` "2026-12-06 audit".
+## Earlier tonight: 0.1.0-7 (power menu, gaming, resize/zoom, clicked) -> `docs/DESKTOP-REQUIREMENTS.md`.
 
 ## Earlier 2026-12-06
 - Desktop = Plasma containment `org.samurai.desktop`; strip + taskbar are panel applets.
@@ -49,8 +50,7 @@ Record: `docs/DESKTOP-REQUIREMENTS.md` "2026-12-06 audit".
   0.1.0-6 from `build/repo`.
 - **ISO release v0.0.1.225** (2026-12-06, 8 assets on GenorTG/samurai-os): offline ISO
   installed behind a dead mirror and booted in QEMU. online `e8c313e4…57fdc`, offline `e0a8c316…b34945`.
-- Next: panel/menu polish, SSH manager native tabs, installer UX (disk choices, progress,
-  saved defaults), Secure Boot and encrypted-path VM runs.
+- Next: reboot proof, ISO rebuild (installer cmdline fix), SSH tabs, installer UX.
 
 ## History
 - Releases v0.0.1.113 … v0.0.1.225, laptop tests 2026-12-03/05 and repo release notes:
