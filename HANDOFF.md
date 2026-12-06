@@ -75,7 +75,7 @@ the package ships. Verified after the switch: the console opens and
   unowned /usr/local/bin copies are migrated away only when disowned and digest/header match.
 - The toolbox rail is branded and follows the scheme (built and grabbed on the laptop).
 - Next: install this set on the laptop (`samurai update` needs the account password), then
-  rebuild the ISO so it ships 0.1.0-4. The panel applets only proved themselves after the
+  rebuild the ISO so it ships 0.1.0-5. The panel applets only proved themselves after the
   package install; the user-level test covered the desktop surface.
 
 ## Earlier releases (docs/releases/)
