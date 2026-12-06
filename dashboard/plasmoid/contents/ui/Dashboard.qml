@@ -36,6 +36,9 @@ Item {
     // ------------------------------------------------------------------- state
     property var panes: []
     property int expanded: -1
+    property int lastExpanded: -1
+    onExpandedChanged: if (expanded >= 0) lastExpanded = expanded
+    function zoomIndexSafe() { return lastExpanded }
     property bool editMode: false
 
     // terminal sessions live here so the SSH manager can open a tab in the console pane
@@ -381,15 +384,54 @@ Item {
     // How much width a widget asks for. Two columns for a terminal, one for a readout;
     // the setting can override it, and rows never exceed three columns.
     function spanOf(pane) {
-        if (pane.type === "search")
-            return 3
-        if (pane.type === "services")
-            return 2
-        if (pane.type === "gaming")
-            return 2
+        // the user's choice (settings or the resize grip) wins over the type's default
         if (pane.settings && pane.settings.span !== undefined)
             return Math.min(3, Math.max(1, pane.settings.span))
-        return pane.type === "console" ? 2 : 1
+        if (pane.type === "search")
+            return 3
+        if (pane.type === "services" || pane.type === "gaming" || pane.type === "console")
+            return 2
+        return 1
+    }
+
+    // Height in row units (1-4). A row is as tall as its tallest widget asks for.
+    function rowsOf(pane) {
+        if (pane.settings && pane.settings.rows !== undefined)
+            return Math.min(4, Math.max(1, pane.settings.rows))
+        const t = pane.type
+        return (t === "search" || t === "console" || t === "services" || t === "clock"
+                || t === "ai" || t === "gaming") ? 2 : 1
+    }
+
+    // Patch one widget's settings and persist (used by the resize grip).
+    function patchPane(index, patch) {
+        const next = root.panes.slice()
+        const pane = Object.assign({}, next[index])
+        pane.settings = Object.assign({}, pane.settings || {}, patch)
+        next[index] = pane
+        root.panes = next
+        root.save()
+    }
+
+    // ---- zoom: the widget grows from its own place on the desktop to the whole surface
+    property rect zoomFrom: Qt.rect(0, 0, 0, 0)
+    property bool zooming: false
+    function zoomIn(index, item) {
+        const p = item.mapToItem(zoomLayer, 0, 0)
+        root.zoomFrom = Qt.rect(p.x, p.y, item.width, item.height)
+        enlarged.x = p.x; enlarged.y = p.y; enlarged.width = item.width; enlarged.height = item.height
+        root.editMode = false
+        root.expanded = index
+        root.zooming = true
+        zoomOutAnim.stop()
+        zoomInAnim.start()
+    }
+    function zoomOut() {
+        if (root.expanded < 0)
+            return
+        zoomInAnim.stop()
+        root.zooming = true
+        zoomOutAnim.start()
     }
 
     function rowsFor(list) {
@@ -416,12 +458,8 @@ Item {
             if (left > 0 && rows[r].cells.length > 0)
                 rows[r].cells[rows[r].cells.length - 1].span += left
             let weight = 1
-            for (let c = 0; c < rows[r].cells.length; c++) {
-                const type = root.panes[rows[r].cells[c].index].type
-                if (type === "search" || type === "console" || type === "services"
-                        || type === "clock" || type === "ai" || type === "gaming")
-                    weight = 2
-            }
+            for (let c = 0; c < rows[r].cells.length; c++)
+                weight = Math.max(weight, root.rowsOf(root.panes[rows[r].cells[c].index]))
             rows[r].weight = weight
         }
         return rows
@@ -463,7 +501,7 @@ Item {
     Shortcut {
         sequences: ["Escape"]
         enabled: root.expanded >= 0
-        onActivated: root.expanded = -1
+        onActivated: root.zoomOut()
     }
 
     // ------------------------------------------------------------------ surfaces
@@ -478,12 +516,27 @@ Item {
 
             // ---- the grid
             // ---- widgets, laid out by span
+            // The grid scrolls when the widgets ask for more height than the screen has,
+            // instead of crushing every row to fit.
+            Flickable {
+                id: gridFlick
+                anchors.fill: parent
+                visible: root.expanded < 0 || root.zooming
+                clip: true
+                contentWidth: width
+                contentHeight: Math.max(height, gridArea.implicitHeight + 24)
+                interactive: contentHeight > height + 1
+                boundsBehavior: Flickable.StopAtBounds
+                Controls.ScrollBar.vertical: Controls.ScrollBar {
+                    policy: gridFlick.interactive ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
+                }
             ColumnLayout {
                 id: gridArea
-                anchors.fill: parent
-                anchors.margins: 12
+                x: 12
+                y: 12
+                width: gridFlick.width - 24
+                height: gridFlick.contentHeight - 24
                 spacing: 12
-                visible: root.expanded < 0
 
                 Repeater {
                     model: root.rowsFor(root.panes)
@@ -494,7 +547,7 @@ Item {
                         Layout.fillHeight: true
                         Layout.preferredHeight: widgetRow.modelData.weight * 110
                         Layout.verticalStretchFactor: widgetRow.modelData.weight
-                        Layout.minimumHeight: 120
+                        Layout.minimumHeight: Math.max(120, widgetRow.modelData.weight * 105)
                         spacing: 12
 
                         Repeater {
@@ -518,15 +571,81 @@ Item {
                                     sessions: root.sessions
                                     activeSessionId: root.activeSessionId
                                     onSettingsRequested: root.openSettings(cell.modelData.index)
-                                    onExpandRequested: {
-                                        root.expanded = cell.modelData.index
-                                        root.editMode = false
-                                    }
+                                    onExpandRequested: root.zoomIn(cell.modelData.index, cell)
                                     onCloseRequested: root.removePane(cell.modelData.index)
                                     onMoveRequested: (direction) => root.movePane(cell.modelData.index, cell.modelData.index + direction)
                                     onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                                     onSessionClosed: (id) => root.closeSession(id)
                                     onNewLocalSessionRequested: root.newLocalSession()
+                                }
+
+                                // ---- resize: drag the corner in arrange mode. Snaps to
+                                // grid columns (width) and row units (height); the ghost
+                                // shows where it will land before you let go.
+                                Rectangle {
+                                    id: ghost
+                                    visible: gripMouse.pressed
+                                    x: 0; y: 0
+                                    property int spanNow: cell.modelData.span
+                                    property int rowsNow: widgetRow.modelData.weight
+                                    readonly property real colW: (gridArea.width - 24) / 3
+                                    readonly property real rowU: cell.height / Math.max(1, widgetRow.modelData.weight)
+                                    width: spanNow * colW + (spanNow - 1) * 12
+                                    height: rowsNow * rowU
+                                    z: 20
+                                    radius: 14
+                                    color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.10)
+                                    border.width: 2
+                                    border.color: pal.accent
+                                    Controls.Label {
+                                        anchors.centerIn: parent
+                                        text: ghost.spanNow + " × " + ghost.rowsNow
+                                        color: pal.accent
+                                        font.pixelSize: 22
+                                        font.bold: true
+                                    }
+                                }
+                                Rectangle {
+                                    id: grip
+                                    visible: root.editMode
+                                    z: 21
+                                    width: 22; height: 22; radius: 6
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.margins: 4
+                                    color: gripMouse.containsMouse || gripMouse.pressed ? pal.accent : pal.surfaceHi
+                                    border.width: 1
+                                    border.color: pal.accent
+                                    Controls.Label {
+                                        anchors.centerIn: parent
+                                        text: "\u21F2"
+                                        color: gripMouse.containsMouse || gripMouse.pressed ? pal.textOnAccent : pal.text
+                                        font.pixelSize: 13
+                                    }
+                                    MouseArea {
+                                        id: gripMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.SizeFDiagCursor
+                                        preventStealing: true
+                                        property point start
+                                        onPressed: (mouse) => {
+                                            start = mapToItem(cell, mouse.x, mouse.y)
+                                            ghost.spanNow = cell.modelData.span
+                                            ghost.rowsNow = root.rowsOf(root.panes[cell.modelData.index])
+                                        }
+                                        onPositionChanged: (mouse) => {
+                                            if (!pressed) return
+                                            const p = mapToItem(cell, mouse.x, mouse.y)
+                                            const w = cell.width + (p.x - start.x)
+                                            const h = cell.height * root.rowsOf(root.panes[cell.modelData.index]) / Math.max(1, widgetRow.modelData.weight)
+                                                      + (p.y - start.y)
+                                            ghost.spanNow = Math.max(1, Math.min(3, Math.round((w + 12) / (ghost.colW + 12))))
+                                            ghost.rowsNow = Math.max(1, Math.min(4, Math.round(h / ghost.rowU)))
+                                        }
+                                        onReleased: root.patchPane(cell.modelData.index,
+                                                                   { span: ghost.spanNow, rows: ghost.rowsNow })
+                                    }
                                 }
                             }
                         }
@@ -535,10 +654,42 @@ Item {
             }
 
             // ---- one pane, enlarged
+            }
+
+            // dim the grid behind the zoom
+            Rectangle {
+                anchors.fill: parent
+                color: root.cBg
+                opacity: root.expanded >= 0 ? (zoomOutAnim.running ? 0 : 0.85) : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                MouseArea { anchors.fill: parent; onClicked: root.zoomOut() }
+            }
+
+            Item { id: zoomLayer; anchors.fill: parent; anchors.margins: 12 }
+
+            ParallelAnimation {
+                id: zoomInAnim
+                readonly property int ms: 280
+                NumberAnimation { target: enlarged; property: "x"; to: zoomLayer.x; duration: zoomInAnim.ms; easing.type: Easing.OutCubic }
+                NumberAnimation { target: enlarged; property: "y"; to: zoomLayer.y; duration: zoomInAnim.ms; easing.type: Easing.OutCubic }
+                NumberAnimation { target: enlarged; property: "width"; to: zoomLayer.width; duration: zoomInAnim.ms; easing.type: Easing.OutCubic }
+                NumberAnimation { target: enlarged; property: "height"; to: zoomLayer.height; duration: zoomInAnim.ms; easing.type: Easing.OutCubic }
+                onFinished: root.zooming = false
+            }
+            ParallelAnimation {
+                id: zoomOutAnim
+                readonly property int ms: 240
+                NumberAnimation { target: enlarged; property: "x"; to: zoomLayer.x + root.zoomFrom.x; duration: zoomOutAnim.ms; easing.type: Easing.InOutCubic }
+                NumberAnimation { target: enlarged; property: "y"; to: zoomLayer.y + root.zoomFrom.y; duration: zoomOutAnim.ms; easing.type: Easing.InOutCubic }
+                NumberAnimation { target: enlarged; property: "width"; to: root.zoomFrom.width; duration: zoomOutAnim.ms; easing.type: Easing.InOutCubic }
+                NumberAnimation { target: enlarged; property: "height"; to: root.zoomFrom.height; duration: zoomOutAnim.ms; easing.type: Easing.InOutCubic }
+                onFinished: { root.expanded = -1; root.zooming = false }
+            }
+
             DashboardPane {
                 id: enlarged
-                anchors.fill: parent
-                anchors.margins: Kirigami.Units.gridUnit
+                z: 5
                 visible: root.expanded >= 0 && root.expanded < root.panes.length
                 paneType: visible ? root.panes[root.expanded].type : ""
                 title: visible ? root.panes[root.expanded].title : ""
@@ -551,8 +702,8 @@ Item {
                 onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                 onSessionClosed: (id) => root.closeSession(id)
                 onNewLocalSessionRequested: root.newLocalSession()
-                onExpandRequested: root.expanded = -1
-                onCloseRequested: root.removePane(root.expanded)
+                onExpandRequested: root.zoomOut()
+                onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }
             }
 
             // ---- empty state, only when every pane was removed
@@ -660,6 +811,27 @@ Item {
                        : (root.settingsIndex >= 0 ? root.spanOf(root.panes[root.settingsIndex]) : 1)
                 onValueModified: root.settingsDraft.span = value
             }
+            Controls.Label {
+                Layout.fillWidth: true
+                text: "Height in the grid (rows)"
+                color: root.cDim
+                font.pixelSize: 11
+            }
+            Controls.SpinBox {
+                Layout.fillWidth: true
+                from: 1
+                to: 4
+                value: root.settingsDraft.rows !== undefined
+                       ? root.settingsDraft.rows
+                       : (root.settingsIndex >= 0 ? root.rowsOf(root.panes[root.settingsIndex]) : 1)
+                onValueModified: root.settingsDraft.rows = value
+            }
+            Controls.CheckBox {
+                Layout.fillWidth: true
+                text: "Scroll inside: lay the widget out at full size and scroll it"
+                checked: root.settingsDraft.scroll === true
+                onToggled: root.settingsDraft.scroll = checked
+            }
 
             Controls.Label {
                 Layout.fillWidth: true
@@ -728,10 +900,8 @@ Item {
 
             Controls.Label {
                 Layout.fillWidth: true
-                visible: parent.paneType !== "console" && parent.paneType !== "monitor"
-                         && parent.paneType !== "logs" && parent.paneType !== "clock"
-                         && parent.paneType !== "services"
-                text: "This widget has no options yet."
+                visible: false
+                text: ""
                 color: root.cDim
                 font.pixelSize: 11
                 wrapMode: Text.WordWrap

@@ -50,6 +50,10 @@ Rectangle {
     readonly property color cAccentWarm: pal.neutral
 
     readonly property bool active: hoverArea.hovered || root.editMode
+    readonly property bool scrollInside: root.settings.scroll === true && !root.expanded
+    // what "full size" means when scrolling: the widget's own height if it reports one,
+    // otherwise the height it gets on a full-screen zoom
+    readonly property real fullBodyHeight: Math.max(body.item && body.item.implicitHeight > 0 ? body.item.implicitHeight : 0, 460)
 
     radius: 14
     color: root.cSurface
@@ -156,10 +160,25 @@ Rectangle {
         }
 
         // --------------------------------------------------------------- body
-        Loader {
-            id: body
+        // Scroll inside (per-widget setting): the body is laid out at a comfortable
+        // full size and the card scrolls over it, instead of squeezing it into the cell.
+        Flickable {
+            id: scroller
             Layout.fillWidth: true
             Layout.fillHeight: true
+            clip: true
+            interactive: root.scrollInside && contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: width
+            contentHeight: root.scrollInside ? Math.max(height, root.fullBodyHeight) : height
+            Controls.ScrollBar.vertical: Controls.ScrollBar {
+                policy: scroller.interactive ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
+            }
+
+        Loader {
+            id: body
+            width: scroller.width - (scroller.interactive ? 8 : 0)
+            height: scroller.contentHeight
             sourceComponent: {
                 switch (root.paneType) {
                 case "search":    return searchPane
@@ -177,6 +196,7 @@ Rectangle {
                 default:          return null
                 }
             }
+        }
         }
     }
 
