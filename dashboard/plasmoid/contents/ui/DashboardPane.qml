@@ -53,6 +53,12 @@ Rectangle {
     readonly property bool scrollInside: root.settings.scroll === true && !root.expanded
     // what "full size" means when scrolling: the widget's own height if it reports one,
     // otherwise the height it gets on a full-screen zoom
+    // The smallest body each widget can be drawn at without losing controls. A cell
+    // smaller than this lays the widget out at this height and scrolls it, instead of
+    // clipping it (a 1-row Monitor hid its CPU and memory bars, QA 2026-12-06).
+    property int minBody: 150
+    readonly property bool autoScroll: !root.expanded && !root.scrollInside && scroller.height > 0
+                                       && scroller.height < root.minBody
     readonly property real fullBodyHeight: Math.max(body.item && body.item.implicitHeight > 0 ? body.item.implicitHeight : 0, 460)
 
     radius: 14
@@ -167,17 +173,18 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            interactive: root.scrollInside && contentHeight > height
+            interactive: (root.scrollInside || root.autoScroll) && contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
             contentWidth: width
-            contentHeight: root.scrollInside ? Math.max(height, root.fullBodyHeight) : height
+            contentHeight: root.scrollInside ? Math.max(height, root.fullBodyHeight)
+                         : root.autoScroll ? root.minBody : height
             Controls.ScrollBar.vertical: Controls.ScrollBar {
                 policy: scroller.interactive ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
             }
 
         Loader {
             id: body
-            width: scroller.width - (scroller.interactive ? 8 : 0)
+            width: scroller.width - (scroller.interactive ? 16 : 0)
             height: scroller.contentHeight
             sourceComponent: {
                 switch (root.paneType) {

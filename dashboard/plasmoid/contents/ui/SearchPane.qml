@@ -27,7 +27,64 @@ ColumnLayout {
 
     readonly property string searchSh: Qt.resolvedUrl("../code/search.sh").toString().replace(/^file:\/\//, "")
 
+    // ---- in-process search over samurai-desktopd's index (apps.json): typing starts no
+    // process. search.sh is the fallback when the daemon is not running (~800 ms/query).
+    DesktopState {
+        id: daemon
+        interval: 3000
+        onSnapshotChanged: {
+            if (daemon.live && daemon.snapshot.apps_rev !== root.appsRev)
+                root.loadApps(daemon.snapshot.apps_rev)
+        }
+    }
+    property var apps: []
+    property int appsRev: -1
+    readonly property var actions: [
+        { id: "@toolbox",  name: "Samurai Toolbox", icon: "applications-system", kind: "Action", comment: "Updates, health, apps and cleanup" },
+        { id: "@settings", name: "System Settings", icon: "preferences-system",  kind: "Action", comment: "Change how this machine behaves" },
+        { id: "@terminal", name: "Konsole",         icon: "utilities-terminal",  kind: "Action", comment: "A terminal window" },
+        { id: "@lock",     name: "Lock screen",     icon: "system-lock-screen",  kind: "Action", comment: "Step away for a moment" }
+    ]
+    function loadApps(rev) {
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            try {
+                root.apps = JSON.parse(xhr.responseText)
+                root.appsRev = rev
+                root.request(root.query)
+            } catch (e) { }
+        }
+        xhr.open("GET", "file://" + daemon.runtimeDir + "/samurai-desktop/apps.json")
+        xhr.send()
+    }
+    function filterLocal(text) {
+        const q = text.trim().toLowerCase()
+        const out = []
+        for (let i = 0; i < root.apps.length; i++) {
+            const a = root.apps[i]
+            if (q !== "" && a.hay.indexOf(q) < 0) continue
+            // name starts with it, then name contains it, then any other field: "calc"
+            // must find KCalc before a spreadsheet that only lists calc as a keyword
+            const at = q === "" ? 0 : a.name.toLowerCase().indexOf(q)
+            out.push({ rank: at === 0 ? 0 : at > 0 ? 1 : 2,
+                       id: a.id, name: a.name, icon: a.icon, kind: "Application", comment: a.comment })
+        }
+        for (let i = 0; i < root.actions.length; i++) {
+            const a = root.actions[i]
+            const hay = (a.id + " " + a.name + " " + a.icon + " " + a.comment).toLowerCase()
+            if (hay.indexOf(q) >= 0) out.push(Object.assign({ rank: 0 }, a))
+        }
+        out.sort((x, y) => (q !== "" ? x.rank - y.rank : 0) || x.name.localeCompare(y.name))
+        root.results = out.slice(0, q === "" ? 10 : 30)
+        root.current = root.results.length > 0 ? 0 : -1
+    }
+
     function request(text) {
+        if (root.appsRev >= 0) {
+            root.filterLocal(text)
+            return
+        }
         if (text.trim() === "") {
             backend.connectSource("sh " + JSON.stringify(root.searchSh) + " query ''")
             return
@@ -57,6 +114,9 @@ ColumnLayout {
         id: backend
         engine: "executable"
         onNewData: (source, data) => {
+            // an executable source that stays connected never runs again: clearing the
+            // field asked for "query ''" a second time and got nothing back (QA 2026-12-06)
+            disconnectSource(source)
             const lines = (data["stdout"] || "").split("\n")
             const found = []
             for (let i = 0; i < lines.length; i++) {
@@ -121,7 +181,8 @@ ColumnLayout {
                 selectByMouse: true
                 onTextChanged: {
                     root.query = text
-                    debounce.restart()
+                    // in-process: no debounce needed; the shell fallback keeps it
+                    if (root.appsRev >= 0) root.filterLocal(text); else debounce.restart()
                 }
                 onAccepted: root.launch(root.current)
                 Keys.onDownPressed: root.move(1)
@@ -233,17 +294,21 @@ ColumnLayout {
         Layout.fillHeight: true
         visible: root.results.length === 0
         spacing: 4
+        // centred across the whole widget (the labels sat in a narrow strip at the left)
+        Layout.alignment: Qt.AlignHCenter
 
         Item { Layout.fillHeight: true }
 
         Controls.Label {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
             text: root.query === "" ? "Nothing to launch" : "Nothing matches \u201c" + root.query + "\u201d"
             color: pal.dim
             font.pixelSize: 11
         }
         Controls.Label {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
             text: "Application names, descriptions and commands are searched."
             color: pal.faint
             font.pixelSize: 9

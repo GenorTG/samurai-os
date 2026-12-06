@@ -16,6 +16,7 @@
 //!   samurai-desktopd ctl activate ID raise or start a messenger
 //!   samurai-desktopd ctl dnd on|off  global Do Not Disturb
 
+mod apps;
 mod messaging;
 mod metrics;
 mod session;
@@ -43,6 +44,33 @@ struct State {
     messaging: Messaging,
     gaming: session::Gaming,
     media: session::Media,
+    /// last 120 one-second samples, percent: what a full-screen Monitor draws at once
+    history: History,
+    /// bumped whenever apps.json is rewritten: the Search widget re-reads it then
+    apps_rev: u64,
+}
+
+#[derive(Serialize, Default, Clone)]
+struct History {
+    cpu: std::collections::VecDeque<u8>,
+    mem: std::collections::VecDeque<u8>,
+    gpu: std::collections::VecDeque<u8>,
+}
+
+impl History {
+    fn push(&mut self, m: &Metrics) {
+        fn add(q: &mut std::collections::VecDeque<u8>, v: u64) {
+            if q.len() >= 120 {
+                q.pop_front();
+            }
+            q.push_back(v.min(100) as u8);
+        }
+        add(&mut self.cpu, m.cpu as u64);
+        add(&mut self.mem, if m.mem_total_mib > 0 { 100 * m.mem_used_mib / m.mem_total_mib } else { 0 });
+        if let Some(u) = m.gpu.util {
+            add(&mut self.gpu, u as u64);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -206,10 +234,27 @@ fn run() -> zbus::Result<()> {
     let mut installed = messaging::installed();
     let mut installed_at = Instant::now();
     let mut last_msg: Option<Messaging> = None;
+    let app_dirs = apps::dirs();
+    let mut app_stamp = Vec::new();
+    let mut apps_rev: u64 = 0;
     let mut tick: u64 = 0;
     // measurement aid: SAMURAI_DESKTOPD_SKIP=media,gaming,messaging
     let skip = std::env::var("SAMURAI_DESKTOPD_SKIP").unwrap_or_default();
     loop {
+        // the app index: rebuilt only when a directory changed (checked every 5 s)
+        if tick % 5 == 0 {
+            let st = apps::stamp(&app_dirs);
+            if st != app_stamp {
+                let list = apps::scan(&app_dirs);
+                if let Ok(json) = serde_json::to_vec(&list) {
+                    let tmp = dir.join(".apps.json.tmp");
+                    if std::fs::write(&tmp, json).is_ok() && std::fs::rename(&tmp, dir.join("apps.json")).is_ok() {
+                        apps_rev += 1;
+                        app_stamp = st;
+                    }
+                }
+            }
+        }
         let m = sampler.sample();
         // messengers every 3 s; the installed list every minute (a new app shows up
         // without restarting anything)
@@ -235,6 +280,8 @@ fn run() -> zbus::Result<()> {
             }
             g.state.at = now_ms();
             g.state.version = env!("CARGO_PKG_VERSION");
+            g.state.apps_rev = apps_rev;
+            g.state.history.push(&m);
             g.state.metrics = m;
             if let Some(msg) = &msg {
                 g.state.messaging = msg.clone();

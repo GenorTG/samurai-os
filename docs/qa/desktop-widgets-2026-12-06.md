@@ -1,0 +1,42 @@
+# Desktop widget QA matrix — 2026-12-06
+
+Laptop (1920x1080, Plasma 6.8 Wayland), packaged install of `samurai-desktop-kde` +
+`samurai-desktopd`, fixes deployed through `.tmp/dev-deploy.sh` and released afterwards.
+Every row is a real click with the QA pointer (`~/qa/click`, `~/qa/wheel`, `~/qa/type`)
+followed by a screenshot. Screenshots: `~/.openclaw/workspace/samurai-shots/qa/<id>.png`
+on genorbox1.
+
+Result: ✅ works as clicked · 🔧 was broken, fixed, re-clicked · ⚠️ open (reason given)
+
+## Frame (every widget)
+
+| Control | Result | Shot | Notes |
+|---|---|---|---|
+| Settings button | ✅ | mon-01-settings | dialog: columns, rows, scroll inside, per-widget options |
+| Settings → width 2 → Save | 🔧 | mon-02-width2 → mon-05-sb | a short row crushed the body (Monitor bars hidden). Rows now grow to each widget's minimum body; a user-chosen small height scrolls inside |
+| Inner scrollbar | 🔧 | mon-05-sb | bar covered the right-aligned numbers; 16 px reserved |
+| Wheel over widget / grid | ✅ | mon-06-wheel | grid scrolls when the widget body fits |
+| Fullscreen enter | ✅ | mon-08-zoomed | |
+| Fullscreen exit | ✅ | mon-09-unzoom | back to the same cell and scroll position |
+
+## Monitor
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Loading | 🔧 | mon-08-zoomed | a fresh widget showed "0 / 1 MiB", "swap none"; now "—" until a sample |
+| Populated | ✅ | mon-05-sb | CPU, memory, swap, GTX 1050 from samurai-desktopd |
+| Full screen | 🔧 | mon-10 → mon-11-graphs | was four bars on an empty screen; now 2-minute CPU/memory/GPU graphs, history kept by the daemon so they are full at once |
+
+## Search
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Populated (empty query) | ✅ | srch-05-clear | first ten apps |
+| Type → filtered | 🔧 | srch-01 → srch-04-rust | worked, but each keystroke ran search.sh: **~800 ms** of awk over 230 desktop files. Now samurai-desktopd keeps the index (`apps.json`, rebuilt when an applications dir changes) and the widget filters in-process: 0 processes per keystroke, same 70 entries as search.sh |
+| No matches | 🔧 | srch-02-empty | message sat in a narrow strip at the left; centred |
+| Clear (×) | 🔧 | srch-03 → srch-05-clear | showed "Nothing to launch": the executable source stayed connected, so the same query never ran again |
+| Ranking | 🔧 | srch-06 → srch-07-rank | "calc" opened a spreadsheet that only lists calc as a keyword; name prefix, then name contains, then other fields |
+| Down arrow | ✅ | srch-08-down | |
+| Escape | ✅ | srch-09-esc | clears the field |
+| Enter launches | ✅ | srch-06-enter | |
+| Click a result launches | ✅ | srch-10-mouse | KCalc in its own app scope |

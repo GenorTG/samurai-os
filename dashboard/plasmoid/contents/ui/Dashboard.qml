@@ -412,6 +412,15 @@ Item {
         return 1
     }
 
+    // The smallest body each widget can be drawn at without losing controls (QA
+    // 2026-12-06: a crushed 1-row Monitor hid its bars). Rows grow to fit these unless the
+    // user chose a smaller height; then the widget scrolls inside.
+    function minBodyOf(type) {
+        return ({ monitor: 210, clock: 230, gaming: 270, sandbox: 210, messaging: 170,
+                  media: 170, search: 140, console: 150, services: 200, logs: 200, ssh: 200,
+                  shortcuts: 120, ai: 190 })[type] || 150
+    }
+
     // Height in row units (1-4). A row is as tall as its tallest widget asks for.
     function rowsOf(pane) {
         if (pane.settings && pane.settings.rows !== undefined)
@@ -507,6 +516,14 @@ Item {
             for (let c = 0; c < rows[r].cells.length; c++)
                 weight = Math.max(weight, root.rowsOf(root.panes[rows[r].cells[c].index]))
             rows[r].weight = weight
+            // 56 px = card header and padding around the body
+            let need = 0
+            for (let c = 0; c < rows[r].cells.length; c++) {
+                const p = root.panes[rows[r].cells[c].index]
+                if (!(p.settings && p.settings.rows !== undefined))
+                    need = Math.max(need, root.minBodyOf(p.type) + 56)
+            }
+            rows[r].minPx = need
         }
         return rows
     }
@@ -593,7 +610,7 @@ Item {
                         Layout.fillHeight: true
                         Layout.preferredHeight: widgetRow.modelData.weight * 110
                         Layout.verticalStretchFactor: widgetRow.modelData.weight
-                        Layout.minimumHeight: Math.max(120, widgetRow.modelData.weight * 105)
+                        Layout.minimumHeight: Math.max(120, widgetRow.modelData.weight * 105, widgetRow.modelData.minPx)
                         spacing: 12
 
                         Repeater {
@@ -615,6 +632,7 @@ Item {
                                     editMode: root.editMode
                                     expanded: false
                                     settings: root.panes[cell.modelData.index].settings || ({})
+                                    minBody: root.minBodyOf(root.panes[cell.modelData.index].type)
                                     sessions: root.sessions
                                     activeSessionId: root.activeSessionId
                                     onSettingsRequested: root.openSettings(cell.modelData.index)

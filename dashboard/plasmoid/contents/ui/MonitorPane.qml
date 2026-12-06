@@ -28,6 +28,20 @@ ColumnLayout {
     property real load1: 0
     property string uptime: ""
     property int interval: 2000
+    // nothing is shown as a number until a real sample arrived (a fresh widget used to
+    // read "0 / 1 MiB" and "swap none")
+    property bool loaded: false
+    // last 120 samples (2 min at 1 s), drawn when the widget is tall enough (full screen)
+    property var cpuHist: []
+    property var memHist: []
+    property var gpuHist: []
+    function pushHist() {
+        const add = (a, v) => { const n = a.slice(-119); n.push(v); return n }
+        root.cpuHist = add(root.cpuHist, root.cpu)
+        root.memHist = add(root.memHist, root.memTotal > 0 ? 100 * root.memUsed / root.memTotal : 0)
+        if (root.gpuName !== "") root.gpuHist = add(root.gpuHist, Math.max(0, root.gpuUtil))
+        root.loaded = true
+    }
 
     readonly property string helperPath: Qt.resolvedUrl("../code/monitor.sh").toString().replace(/^file:\/\//, "")
 
@@ -56,6 +70,14 @@ ColumnLayout {
                 root.gpuTemp = m.gpu.temp === null ? -1 : m.gpu.temp
                 root.gpuName = m.gpu.name.replace(/^NVIDIA\s+(GeForce\s+)?/, "")
             }
+            // the daemon keeps two minutes of history: a full-screen Monitor draws it at once
+            const h = daemon.snapshot.history
+            if (h) {
+                root.cpuHist = h.cpu
+                root.memHist = h.mem
+                root.gpuHist = h.gpu
+            }
+            root.loaded = true
         }
     }
 
@@ -98,6 +120,7 @@ ColumnLayout {
                 }
                 }
             }
+            root.pushHist()
         }
     }
 
@@ -149,7 +172,7 @@ ColumnLayout {
         Layout.topMargin: 2
 
         Controls.Label {
-            text: Math.round(root.cpu) + "%"
+            text: root.loaded ? Math.round(root.cpu) + "%" : "—"
             color: root.cpu > 85 ? pal.negative : pal.text
             font.pixelSize: 34
             font.weight: Font.DemiBold
@@ -164,7 +187,7 @@ ColumnLayout {
                 font.capitalization: Font.AllUppercase
             }
             Controls.Label {
-                text: "load " + root.load1.toFixed(2) + "  ·  up " + root.uptime
+                text: root.loaded ? "load " + root.load1.toFixed(2) + "  ·  up " + root.uptime : "reading…"
                 color: pal.faint
                 font.pixelSize: 10
             }
@@ -175,17 +198,17 @@ ColumnLayout {
     Bar {
         label: "CPU"
         value: root.cpu / 100
-        detail: Math.round(root.cpu) + "%  ·  load " + root.load1.toFixed(2)
+        detail: root.loaded ? Math.round(root.cpu) + "%  ·  load " + root.load1.toFixed(2) : "—"
     }
     Bar {
         label: "Memory"
         value: root.memTotal > 0 ? root.memUsed / root.memTotal : 0
-        detail: Math.round(root.memUsed) + " / " + Math.round(root.memTotal) + " MiB"
+        detail: root.loaded ? Math.round(root.memUsed) + " / " + Math.round(root.memTotal) + " MiB" : "—"
     }
     Bar {
         label: "Swap"
         value: root.swapTotal > 0 ? root.swapUsed / root.swapTotal : 0
-        detail: root.swapTotal > 0 ? Math.round(root.swapUsed) + " / " + Math.round(root.swapTotal) + " MiB"
+        detail: !root.loaded ? "—" : root.swapTotal > 0 ? Math.round(root.swapUsed) + " / " + Math.round(root.swapTotal) + " MiB"
                                    : "none"
     }
     Bar {
@@ -195,6 +218,73 @@ ColumnLayout {
         detail: Math.round(root.gpuUtil) + "%" + (root.gpuTemp > 0 ? "  ·  " + root.gpuTemp + "°C" : "")
     }
 
-    Item { Layout.fillHeight: true }
+    // ---- history: only when there is room (full screen or a tall cell)
+    component Graph: ColumnLayout {
+        id: gr
+        property string label
+        property var values: []
+        property color tint: pal.accent
+        spacing: 4
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Controls.Label {
+            text: gr.label + "  ·  last 2 minutes"
+            color: pal.dim; font.pixelSize: 9; font.letterSpacing: 0.7
+            font.capitalization: Font.AllUppercase
+        }
+        Canvas {
+            id: cv
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 60
+            property var vals: gr.values
+            onValsChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                const c = getContext("2d")
+                c.reset()
+                c.fillStyle = pal.sunken
+                c.fillRect(0, 0, width, height)
+                c.strokeStyle = Qt.rgba(pal.text.r, pal.text.g, pal.text.b, 0.08)
+                for (let q = 1; q < 4; q++) {
+                    c.beginPath(); c.moveTo(0, height * q / 4); c.lineTo(width, height * q / 4); c.stroke()
+                }
+                const v = gr.values
+                if (v.length < 2) return
+                const step = width / 119
+                const x0 = width - (v.length - 1) * step
+                c.beginPath()
+                c.moveTo(x0, height)
+                for (let i = 0; i < v.length; i++)
+                    c.lineTo(x0 + i * step, height - height * Math.min(100, v[i]) / 100)
+                c.lineTo(width, height)
+                c.closePath()
+                c.fillStyle = Qt.rgba(gr.tint.r, gr.tint.g, gr.tint.b, 0.25)
+                c.fill()
+                c.beginPath()
+                for (let i = 0; i < v.length; i++) {
+                    const x = x0 + i * step, y = height - height * Math.min(100, v[i]) / 100
+                    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y)
+                }
+                c.strokeStyle = gr.tint
+                c.lineWidth = 1.5
+                c.stroke()
+            }
+        }
+    }
+
+    ColumnLayout {
+        visible: root.height > 420
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.topMargin: 8
+        spacing: 12
+        Graph { label: "CPU"; values: root.cpuHist; tint: pal.positive }
+        Graph { label: "Memory"; values: root.memHist; tint: pal.accent }
+        Graph { visible: root.gpuName !== ""; label: root.gpuName || "GPU"; values: root.gpuHist; tint: pal.neutral }
+    }
+
+    Item { Layout.fillHeight: true; visible: root.height <= 420 }
 
 }
