@@ -28,6 +28,10 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Encrypted root: the kernel cmdline must say `root=/dev/mapper/luks-<LUKS_UUID>`, never
+  `root=UUID=<inner fs>`. systemd-cryptsetup-generator puts an infinite job timeout only on
+  `dev-mapper-luks-*.device`; the by-uuid unit keeps the 90 s default, so a passphrase typed
+  after 90 s means emergency mode (laptop 2026-12-06, remote reboot nobody was at).
 - samurai-desktopd (zbus): a D-Bus method handler must never make a blocking D-Bus call on
   its own connection; the reply needs the executor the handler occupies (SetDnd froze the
   daemon). Queue the work to the main thread (`Cmd`). Never hold the state mutex across a call.

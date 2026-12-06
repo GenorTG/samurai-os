@@ -569,6 +569,11 @@ log "disk facts: root=$ROOT_UUID esp=$ESP_UUID luks=${LUKS_UUID:-none} encrypt=$
 # hide every boot message.
 kernel_cmdline() {
     local opts="root=UUID=$ROOT_UUID rw"
+    # Encrypted: name the root by its mapper device. systemd-cryptsetup-generator gives
+    # only dev-mapper-luks-*.device an infinite job timeout; root=UUID= of the inner
+    # filesystem keeps the 90 s device default, so a passphrase typed after 90 s ended
+    # in emergency mode (laptop, 2026-12-06).
+    [ "$ENCRYPT" -ne 1 ] || opts="root=/dev/mapper/luks-$LUKS_UUID rw"
     [ "$ROOT_FSTYPE" != btrfs ] || opts="$opts rootflags=subvol=@"
     if [ "$ENCRYPT" -eq 1 ]; then
         opts="$opts rd.luks.uuid=$LUKS_UUID rd.luks.options=$LUKS_UUID=discard"
