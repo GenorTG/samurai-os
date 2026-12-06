@@ -18,6 +18,7 @@
 //!   samurai-desktopd ctl refresh services   re-read the systemd unit lists now
 
 mod apps;
+mod controllers;
 mod messaging;
 mod metrics;
 mod services;
@@ -48,6 +49,7 @@ struct State {
     media: session::Media,
     /// last 120 one-second samples, percent: what a full-screen Monitor draws at once
     history: History,
+    controllers: controllers::Controllers,
     /// bumped whenever apps.json is rewritten: the Search widget re-reads it then
     apps_rev: u64,
 }
@@ -89,6 +91,67 @@ enum Cmd {
     Dnd(bool),
     Activate { desktop: String, id: String, running: bool },
     RefreshServices,
+}
+
+/// Input test for one pad: read its event device for `secs` seconds and keep
+/// pad_test.json current (pressed buttons, axis values). Joysticks carry the uaccess tag,
+/// so the seat user can read them.
+fn pad_test(dir: std::path::PathBuf, event: String, secs: u64) {
+    use std::io::Read;
+    if !event.starts_with("event") || !event[5..].chars().all(|c| c.is_ascii_digit()) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let Ok(mut f) = std::fs::File::open(format!("/dev/input/{event}")) else {
+            let _ = std::fs::write(dir.join("pad_test.json"), r#"{"error":"cannot read the device"}"#);
+            return;
+        };
+        let end = Instant::now() + Duration::from_secs(secs);
+        let mut buttons: std::collections::BTreeSet<u16> = Default::default();
+        let mut axes: std::collections::BTreeMap<u16, i32> = Default::default();
+        let mut buf = [0u8; 24];
+        let mut last = Instant::now();
+        // non-blocking read so the deadline is kept with an idle pad
+        unsafe_nonblock(&f);
+        while Instant::now() < end {
+            match f.read(&mut buf) {
+                Ok(24) => {
+                    let ty = u16::from_ne_bytes([buf[16], buf[17]]);
+                    let code = u16::from_ne_bytes([buf[18], buf[19]]);
+                    let val = i32::from_ne_bytes([buf[20], buf[21], buf[22], buf[23]]);
+                    match ty {
+                        1 => { if val != 0 { buttons.insert(code); } else { buttons.remove(&code); } }
+                        3 => { axes.insert(code, val); }
+                        _ => {}
+                    }
+                }
+                _ => std::thread::sleep(Duration::from_millis(15)),
+            }
+            if last.elapsed() >= Duration::from_millis(50) {
+                last = Instant::now();
+                let left = end.saturating_duration_since(Instant::now()).as_secs();
+                let j = serde_json::json!({ "event": event, "buttons": buttons, "axes": axes, "left": left });
+                let tmp = dir.join(".pad_test.tmp");
+                if std::fs::write(&tmp, j.to_string()).is_ok() {
+                    let _ = std::fs::rename(&tmp, dir.join("pad_test.json"));
+                }
+            }
+        }
+        let _ = std::fs::write(dir.join("pad_test.json"), format!(r#"{{"event":"{event}","done":true}}"#));
+    });
+}
+
+fn unsafe_nonblock(f: &std::fs::File) {
+    use std::os::fd::AsRawFd;
+    // O_NONBLOCK through fcntl (libc constants for Linux x86_64/aarch64)
+    extern "C" { fn fcntl(fd: i32, cmd: i32, ...) -> i32; }
+    unsafe {
+        let fd = f.as_raw_fd();
+        let fl = fcntl(fd, 3 /* F_GETFL */);
+        if fl >= 0 {
+            fcntl(fd, 4 /* F_SETFL */, fl | 0o4000 /* O_NONBLOCK */);
+        }
+    }
 }
 
 /// Bring a running app's window forward through a KWin script. On Wayland a window may
@@ -188,6 +251,12 @@ impl Desktop {
             .send(Cmd::Activate { desktop: desktop.clone(), id: id.to_string(), running })
             .map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
         Ok(desktop)
+    }
+
+    /// Show a pad's live input for 20 s in pad_test.json (event = "eventN").
+    fn pad_test(&self, event: &str) -> zbus::fdo::Result<()> {
+        pad_test(state_dir(), event.to_string(), 20);
+        Ok(())
     }
 
     /// Re-read something now instead of at its next interval ("services").
@@ -298,11 +367,15 @@ fn run() -> zbus::Result<()> {
         };
         // media every second (a progress bar), gaming every 3 s; the bus calls happen
         // here, never with the state mutex held
+        let pads = (tick % 2 == 0).then(controllers::scan);
         let media = if skip.contains("media") { session::Media::default() } else { session::media(&conn) };
         let gaming = (tick % 3 == 0 && !skip.contains("gaming")).then(|| session::gaming(&conn));
         let snapshot = {
             let mut g = shared.lock().unwrap();
             g.state.media = media;
+            if let Some(c) = pads {
+                g.state.controllers = c;
+            }
             if let Some(gm) = gaming {
                 g.state.gaming = gm;
             }
@@ -381,6 +454,7 @@ fn ctl(args: &[String]) -> i32 {
     let r: Result<String, zbus::Error> = match args.first().map(String::as_str) {
         Some("snapshot") => p.call("Snapshot", &()),
         Some("activate") if args.len() > 1 => p.call("Activate", &(args[1].as_str(),)),
+        Some("padtest") if args.len() > 1 => p.call::<_, _, ()>("PadTest", &(args[1].as_str(),)).map(|_| "ok".to_string()),
         Some("refresh") if args.len() > 1 => p.call::<_, _, ()>("Refresh", &(args[1].as_str(),)).map(|_| "ok".to_string()),
         Some("dnd") if args.len() > 1 => p.call::<_, _, bool>("SetDnd", &(args[1] == "on",)).map(|b| format!("dnd {}", if b { "on" } else { "off" })),
         _ => {

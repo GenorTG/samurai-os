@@ -1222,7 +1222,29 @@ def plan_repair(targets: list[Target], catalog: Catalog, idx: Index, force: bool
             if unit not in plan.services:
                 plan.services.append(unit)
         plan.apps.append(app)
+    plan.pacman += dkms_headers(plan.pacman, idx)
     return plan
+
+
+def installed_kernels(modules: str = "/usr/lib/modules") -> list[str]:
+    """pkgbase of every installed kernel (linux-cachyos, linux-zen, ...)."""
+    out = []
+    for f in sorted(pathlib.Path(modules).glob("*/pkgbase")):
+        name = f.read_text().strip()
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
+def dkms_headers(packages: list[str], idx: Index, modules: str = "/usr/lib/modules") -> list[str]:
+    """A -dkms package builds against every installed kernel: without <kernel>-headers it
+    installs and then builds nothing (v4l2loopback, virtualbox and the xone/xpadneo
+    gamepad drivers on our cachyos/zen kernels). The headers come with it."""
+    if not any(p.endswith("-dkms") for p in packages):
+        return []
+    want = [k + "-headers" for k in installed_kernels(modules)]
+    return [h for h in want if h not in packages and h not in idx.installed
+            and (h in idx.sync or idx.fake)]
 
 
 def repair_commands(plan: Plan, idx: Index, with_upgrade: bool, prefix: list[str]) -> list[list[str]]:

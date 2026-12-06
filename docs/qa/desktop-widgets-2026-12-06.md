@@ -184,3 +184,22 @@ Messaging, Media, Services, Logs, SSH hosts, Shortcuts, AI tools, plus the frame
 resize, scroll, full screen enter/exit), the strip menus and the chooser. 41 broken things
 found and fixed (🔧), each re-clicked; open (⚠️): console tabs are not restored after a shell
 restart (queued: persistent terminals), Play with a real game (none installed).
+
+## Gaming → Controllers (gamepad slice)
+
+Repo facts checked on the laptop's sync DBs (2026-12-06): in-kernel xpad, hid-playstation,
+hid-nintendo, uinput (7.3.7-cachyos); cachyos repo: xone-dkms 0.5.8, xone-dongle-firmware
+2.0.0 (a package: works offline), xpadneo-dkms 0.10.5; no prebuilt kernel modules for
+either; steam-devices (multilib, a steam dependency); game-devices-udev only in
+chaotic-aur and joycond in no enabled repo (both not shipped); bluez 5.88.
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| No pad | ✅ | — | "No controller connected…" |
+| QA pointer listed as a pad | 🔧 | — | the kernel gives any absolute-axis device a js node; pads need joystick/gamepad buttons in their key bitmap |
+| Virtual Xbox 360 pad (uinput, 045e:028e) | ✅ | pad-01 | "Microsoft X-Box 360 pad · USB", kind xbox |
+| Test → live input | ✅ | pad-02-test | A pressed → "buttons: A"; pad_test.json `{"axes":{"0":20000},"buttons":[304]}` |
+| Pair | ✅ | pad-03-pair | KDE Bluetooth wizard, scanning |
+| Dongle without xone → install offer; BT Xbox pad without xpadneo → offer | ⚠️ | — | logic unit-tested (desktopd + `samurai health hardware.gamepads`); no dongle or Bluetooth Xbox pad on hand |
+| `samurai apps install xbox-wireless/xbox-bluetooth` adds `<kernel>-headers` | ✅ unit | — | fixes every DKMS catalog app (v4l2loopback, VirtualBox built nothing on our kernels) |
+| Real pads: xpad rumble/LEDs, DualSense, Switch Pro, SDL / Gamescope | ⚠️ | — | **not tested on hardware**: no physical controller on the laptop |

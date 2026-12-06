@@ -55,6 +55,11 @@ GAMING_ITEMS = {
     "proton_ge": ["samurai-proton-ge"],
     "proton_cachyos": ["proton-cachyos-slr"],
     "wine": ["samurai-wine", "umu-launcher"],
+    # udev rules giving the seat user hidraw/uinput for DualSense, DualShock 4, Switch
+    # Pro, 8BitDo and Steam Controllers (steam pulls it too; Heroic-only installs not).
+    # Wired Xbox, PlayStation and Nintendo pads are in the kernel; the two DKMS drivers
+    # (xone, xpadneo) are catalog apps the gaming widget offers when a device needs them.
+    "controllers": ["steam-devices"],
 }
 PYTHON_VERSIONS = ("3.10", "3.11", "3.12", "3.13")
 CONDA = {"miniforge": ["samurai-miniforge"], "none": []}

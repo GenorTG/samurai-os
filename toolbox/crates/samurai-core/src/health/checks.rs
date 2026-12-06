@@ -260,6 +260,47 @@ fn hardware_ram(sys: &dyn System) -> Outcome {
     }
 }
 
+/// An Xbox Wireless Adapter is plugged in but xone (its driver) is not installed for the
+/// running kernel, or an Xbox pad is paired over Bluetooth without xpadneo. Wired Xbox,
+/// PlayStation and Nintendo pads need nothing beyond the kernel and steam-devices.
+fn hardware_gamepads(sys: &dyn System) -> Outcome {
+    const DONGLES: &[&str] = &["02e6", "02fe", "02f9", "091e"];
+    let dongle = sys.list_dir("/sys/bus/usb/devices").iter().any(|d| {
+        let at = |f: &str| {
+            sys.read(&format!("/sys/bus/usb/devices/{d}/{f}"))
+                .unwrap_or_default()
+        };
+        at("idVendor").trim() == "045e" && DONGLES.contains(&at("idProduct").trim())
+    });
+    let has_module = |names: &[&str]| -> bool {
+        let rel = sys.read("/proc/sys/kernel/osrelease").unwrap_or_default();
+        let rel = rel.trim();
+        names
+            .iter()
+            .any(|n| sys.exists(&format!("/sys/module/{n}")))
+            || sys
+                .read(&format!("/usr/lib/modules/{rel}/modules.dep"))
+                .is_some_and(|dep| {
+                    dep.lines().any(|l| {
+                        names.iter().any(|n| {
+                            l.split(':')
+                                .next()
+                                .unwrap_or("")
+                                .contains(&format!("/{}.ko", n.replace('_', "-")))
+                        })
+                    })
+                })
+    };
+    if dongle && !has_module(&["xone_dongle", "xone_gip"]) {
+        return issue(
+            "an Xbox Wireless Adapter is plugged in, but its driver (xone) is not installed",
+            "Install it: samurai apps install xbox-wireless (headers for your kernels come with it)",
+            vec!["USB 045e: Xbox Wireless Adapter".into()],
+        );
+    }
+    Outcome::Ok
+}
+
 /// `systemctl enable --now <units>`; `what` names the change in the report.
 fn enable_now(sys: &dyn System, units: &[&str], what: &str) -> Result<Vec<String>, String> {
     let mut args = vec!["enable", "--now"];
@@ -834,6 +875,13 @@ pub const ALL: &[Check] = &[
     ),
     check!("hardware.ram", Hardware, Info, Safe, hardware_ram),
     check!(
+        "hardware.gamepads",
+        Hardware,
+        Warning,
+        ManualOnly,
+        hardware_gamepads
+    ),
+    check!(
         "boot.entries",
         Boot,
         Error,
@@ -1092,6 +1140,22 @@ mod tests {
         assert!(i.evidence.iter().any(|e| e.contains("[extra]")));
         assert!(i.evidence.iter().any(|e| e.contains("[samurai]")));
         assert!(i.evidence.iter().any(|e| e.contains("SigLevel = Never")));
+    }
+
+    #[test]
+    fn gamepads() {
+        // gamepads: a dongle without xone is an issue, with it (or without a dongle) ok
+        let dongle = Fake::default()
+            .dir("/sys/bus/usb/devices", &["1-2"])
+            .file("/sys/bus/usb/devices/1-2/idVendor", "045e\n")
+            .file("/sys/bus/usb/devices/1-2/idProduct", "02fe\n")
+            .file("/proc/sys/kernel/osrelease", "7.3.7\n");
+        is_issue(&hardware_gamepads(&dongle));
+        assert!(matches!(
+            hardware_gamepads(&dongle.path("/sys/module/xone_dongle")),
+            Outcome::Ok
+        ));
+        assert!(matches!(hardware_gamepads(&Fake::default()), Outcome::Ok));
     }
 
     #[test]

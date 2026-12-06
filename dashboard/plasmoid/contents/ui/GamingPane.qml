@@ -33,6 +33,43 @@ Item {
     property bool steamRunning: false
     property string power: ""
     property var stats: ({})
+    // ---- controllers, from samurai-desktopd (sysfs; no polling scripts)
+    readonly property var ctrl: daemon.snapshot && daemon.snapshot.controllers ? daemon.snapshot.controllers : null
+    property string testing: ""          // eventN under test
+    property var testState: null
+    P5Support.DataSource {
+        id: padIo
+        engine: "executable"
+        onNewData: (source, data) => disconnectSource(source)
+    }
+    function padRun(args) {
+        padIo.connectSource("sh -c " + JSON.stringify("PATH=\"$PATH:$HOME/.local/bin\" exec " + args))
+    }
+    function startTest(pad) {
+        root.testing = pad.event
+        root.testState = null
+        root.padRun("samurai-desktopd ctl padtest " + pad.event)
+        testTimer.start()
+    }
+    Timer {
+        id: testTimer
+        interval: 100
+        repeat: true
+        onTriggered: {
+            const xhr = new XMLHttpRequest()
+            xhr.onreadystatechange = function () {
+                if (xhr.readyState !== XMLHttpRequest.DONE) return
+                try {
+                    const t = JSON.parse(xhr.responseText)
+                    if (t.event !== root.testing) return
+                    root.testState = t
+                    if (t.done || t.error) { testTimer.stop(); if (t.done) root.testing = "" }
+                } catch (e) { }
+            }
+            xhr.open("GET", "file://" + daemon.runtimeDir + "/samurai-desktop/pad_test.json")
+            xhr.send()
+        }
+    }
     property string note: ""
     property bool loaded: false
 
@@ -616,6 +653,96 @@ Item {
                 Pill { Layout.fillWidth: true; text: "Proton"; iconName: "system-software-update"; shown: root.tools["protonup-qt"] === "yes"; onClicked: root.run("protonup") }
                 Pill { Layout.fillWidth: true; text: "Friends"; iconName: "im-user"; shown: root.tools.steam === "yes"; onClicked: root.run("friends") }
                 Pill { Layout.fillWidth: true; text: "Downloads"; iconName: "download"; shown: root.tools.steam === "yes"; onClicked: root.run("downloads") }
+            }
+            // ---- controllers
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 3
+                visible: root.ctrl !== null
+                RowLayout {
+                    Layout.fillWidth: true
+                    Controls.Label { text: "CONTROLLERS"; color: pal.faint; font.pixelSize: 8; font.letterSpacing: 1 }
+                    Item { Layout.fillWidth: true }
+                    Pill {
+                        text: "Pair"
+                        iconName: "preferences-system-bluetooth"
+                        shown: root.ctrl !== null && root.ctrl.bluetooth
+                        onClicked: root.padRun("systemd-run --user --scope --collect --quiet bluedevil-wizard")
+                    }
+                }
+                Controls.Label {
+                    visible: root.ctrl !== null && root.ctrl.pads.length === 0
+                    Layout.fillWidth: true
+                    text: "No controller connected. Plug one in, or pair it over Bluetooth."
+                    color: pal.dim; font.pixelSize: 9; wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    model: root.ctrl ? root.ctrl.pads : []
+                    delegate: Rectangle {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: padCol.implicitHeight + 10
+                        radius: 7
+                        color: pal.alpha(pal.text, 0.04)
+                        border.width: 1
+                        border.color: root.testing === modelData.event ? pal.accent : pal.line
+                        ColumnLayout {
+                            id: padCol
+                            anchors.left: parent.left; anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 8; anchors.rightMargin: 8
+                            spacing: 2
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Kirigami.Icon { source: "input-gaming"; implicitWidth: 16; implicitHeight: 16 }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    Controls.Label { Layout.fillWidth: true; text: modelData.name; color: pal.text; font.pixelSize: 10; font.bold: true; elide: Text.ElideRight }
+                                    Controls.Label {
+                                        text: ({ usb: "USB", bluetooth: "Bluetooth", wireless: "Xbox Wireless Adapter", other: "connected" })[modelData.connection]
+                                              + (modelData.battery !== null ? "  ·  " + modelData.battery + "%" + (modelData.charging ? " charging" : "") : "")
+                                        color: pal.dim; font.pixelSize: 9
+                                    }
+                                }
+                                Pill { text: root.testing === modelData.event ? "Testing…" : "Test"; onClicked: root.startTest(modelData) }
+                            }
+                            // live input: pressed buttons and stick/trigger values
+                            Controls.Label {
+                                visible: root.testing === modelData.event && root.testState !== null
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                font.family: "monospace"; font.pixelSize: 9; color: pal.text
+                                text: {
+                                    const t = root.testState
+                                    if (!t) return ""
+                                    if (t.error) return t.error
+                                    const names = { 304: "A", 305: "B", 307: "X", 308: "Y", 310: "LB", 311: "RB", 314: "Back", 315: "Start", 316: "Guide", 317: "LS", 318: "RS" }
+                                    const b = (t.buttons || []).map(c => names[c] || ("btn" + c)).join(" ")
+                                    const ax = Object.keys(t.axes || {}).map(k => ({ 0: "LX", 1: "LY", 2: "LT", 3: "RX", 4: "RY", 5: "RT", 16: "DX", 17: "DY" })[k] + " " + t.axes[k]).join("  ")
+                                    return "buttons: " + (b || "—") + "\n" + ax + "\n" + t.left + " s left"
+                                }
+                            }
+                        }
+                    }
+                }
+                // the adapter is plugged in but its driver is not installed: one click
+                Pill {
+                    Layout.fillWidth: true
+                    shown: root.ctrl !== null && root.ctrl.dongle && !root.ctrl.xone
+                    text: "Xbox Wireless Adapter found: install its driver"
+                    iconName: "run-install"
+                    onClicked: root.padRun("konsole -e samurai apps install xbox-wireless")
+                }
+                Pill {
+                    Layout.fillWidth: true
+                    shown: root.ctrl !== null && root.ctrl.bluetooth && !root.ctrl.xpadneo
+                           && root.ctrl.pads.some(p => p.kind === "xbox" && p.connection === "bluetooth")
+                    text: "Xbox pad over Bluetooth: install xpadneo (rumble, battery)"
+                    iconName: "run-install"
+                    onClicked: root.padRun("konsole -e samurai apps install xbox-bluetooth")
+                }
             }
             Item { Layout.fillHeight: true; Layout.minimumHeight: 0 }
         }

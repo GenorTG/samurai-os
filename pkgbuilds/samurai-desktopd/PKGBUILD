@@ -3,7 +3,7 @@
 # ci/build-packages.sh). It replaces per-widget shell polling; the widgets fall back to
 # their scripts when it is not running.
 pkgname=samurai-desktopd
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="Samurai desktop state daemon: metrics, messenger unread counts, Do Not Disturb (D-Bus)"
 arch=(x86_64)

@@ -520,6 +520,25 @@ packages = ["cursor-bin"]         # the desktop editor; the terminal agent is "c
 source = "cachyos"
 description = "Desktop editor, renamed by its vendor on 2026-11-30. Proprietary. Terminal agent: cursor-cli."
 
+# Gamepads. Wired Xbox (xpad), PlayStation (hid-playstation) and Nintendo (hid-nintendo)
+# pads work with the kernel and steam-devices alone; these two drivers are the exceptions.
+# DKMS: samurai apps adds the headers for every installed kernel.
+[[app]]
+category = "gaming-tools"
+id = "xbox-wireless"
+name = "Xbox Wireless Adapter driver (xone)"
+packages = ["xone-dkms", "xone-dongle-firmware"]   # firmware is a repo package: no download step
+source = "cachyos"
+description = "For the USB Xbox Wireless Adapter (dongle). The gaming widget offers it when a dongle is plugged in."
+
+[[app]]
+category = "gaming-tools"
+id = "xbox-bluetooth"
+name = "Xbox controllers over Bluetooth (xpadneo)"
+packages = ["xpadneo-dkms"]
+source = "cachyos"
+description = "Rumble, battery level and correct button mapping for Xbox One/Series pads paired over Bluetooth."
+
 # ---------------------------------------------------------------- overrides of Garuda entries
 [[override]]
 id = "discord"
