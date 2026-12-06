@@ -28,6 +28,19 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Panel applets: stock Qt controls render black-on-dark (palette is #000) and a QtQuick
+  `Menu` is clipped to the 46px panel window, so it never shows. Draw controls with
+  `DesktopPalette` colours; menus are `PlasmaExtras.Menu` + `openRelative()` (2026-12-06).
+- Anything the desktop launches must go into its own `systemd-run --user --scope` (`app()`
+  in `code/*.sh`), detached with `setsid -f`: otherwise it lives in plasmashell's cgroup
+  and dies on every shell restart or crash.
+- bwrap `--new-session` removes the controlling tty: no interactive shell can run. Add it
+  only where `/proc/sys/dev/tty/legacy_tiocsti` != 0. A sandbox check must include an
+  interactive-tty case, and its "home hidden" proof must be a canary, not `~/.config`.
+- Plasma 6.8 ksmserver: `logout`/`logoutAndReboot`/`logoutAndShutdown`; `org.kde.LogoutPrompt`
+  returns success and draws nothing on this install.
+- Desktop QA: click with `~/qa/click` on the laptop (absolute uinput tablet); ydotool's
+  relative moves are accelerated 2x and its 0xC0 click does not register on Plasma.
 - genorbox1 is Debian: archiso, makepkg and pacman run only inside `archlinux` containers.
 - `lsblk -no NAME,PARTTYPENAME` prints TREE prefixes (`|-vda1`, `├─vda1`) — parsing it with awk
   yields a garbage device (`/dev/|-vda1`). Always use `lsblk -lno` for column parsing (2026-11-18:

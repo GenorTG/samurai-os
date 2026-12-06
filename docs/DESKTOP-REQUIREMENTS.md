@@ -68,6 +68,28 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 
 > "unlocked. keep going. and siable autolock yourself damnit!"
 
+**2026-12-06, after two days of unattended work by another model**
+
+> "a lot was done, but not a lot tested or screenshotted or actually polished or actually
+> tested. check it all, organize yourself, and get to work. current issues - clearly non
+> fully functional desktop experience, missing buttons or menu to even log
+> out/shutdown/restart/sleep pc, overflowing clock and calendar, clearly never tested or
+> clicked buttons or misunderstood user instructions to create something."
+
+> "entire gaming widget is not working / unclear/ not really "for gamers" and it should be
+> for gamers widgets should match their usage, and be created for that task, to actually
+> help and make it easier/quicjker to do than manually, not just /thrown haphazardly/"
+
+> "steam is actually logged in already i did that but the "open steam button" wasnt
+> working i had to search for steam to open it and also I hate he bar at the bottom of
+> "search" when you click an app to open it showing "app has been opened" its ugly and
+> stupid way to give feedback."
+
+> "widgets should be able to be resized also, width and height, and allow for scroll
+> inside them optionally too, and enabling fullscreen on them (with an animation of them
+> enalrgin themselves to fullscreen from their original widget placement on the desktop,
+> like it's zooming itself in to fuillscreen, then moving back when unfulscreened"
+
 ---
 
 ## 2. Checklist
@@ -88,7 +110,7 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 | S2 | Top-left is not several things mangled together | One widget: mark + name + host + the load figures, with real spacing, nothing overlapping | ✅ mark, name and host in one card; CPU and MEM are inside the same card, divided from the name (2026-12-05, awaiting a screenshot after the package update) |
 | S3 | Identity belongs with the loads | The mark and the name sit inside the same widget as CPU/MEM/GPU, not next to it | ✅ the strip parses cpu and mem_pct from status.sh and shows both inside the identity card |
 | S4 | The bar must not overlap the desktop | Panes start below the bar; the bar sits in its own strip of screen | ✅ containment insets itself by screen minus availableScreenRect; screenshots show panes starting under the 46px bar |
-| S5 | Readable: no black on black | Every label and button has contrast checked on the real screen | 🟡 |
+| S5 | Readable: no black on black | Every label and button has contrast checked on the real screen | 🟡 strip buttons fixed 2026-12-06; desktop right-click menu and widget header buttons still use stock controls |
 
 ### Bottom bar (the taskbar / tray)
 
@@ -97,7 +119,7 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 | B1 | Our taskbar, not KDE's | Window buttons drawn by us: icon, title, active marker | ✅ |
 | B2 | A tray of open apps | Every open window listed; click focuses, minimises, middle-click closes | ✅ verified 2026-12-05: click minimises the active window, middle-click closes it. The actions were dead before: TasksModel takes a QModelIndex and was being handed a row number |
 | B3 | The bar must not overlap the desktop | Panes end above the taskbar | ✅ same inset at the bottom; no pane is ever covered by the taskbar |
-| B4 | Show-desktop control | A visible control and a shortcut that brings every window down to the desktop | ✅ Meta+D verified on the live machine: org.kde.KWin.showingDesktop flipped false -> true -> false |
+| B4 | Show-desktop control | A visible control and a shortcut that brings every window down to the desktop | ✅ right corner of the taskbar, same toggle as Meta+D; measured false→true→false 2026-12-06 (the old 'show desktop' button activated a window) |
 
 ### Widgets (he calls them "widgets")
 
@@ -111,6 +133,22 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 | W6 | Widgets can be moved/reordered | Move left/right in arrange mode, layout persisted | ✅ |
 | W7 | No "barely-working no feature" panes | Each pane does its whole job | 🟡 media now has position, elapsed/total and click-to-seek; shortcuts are still a fixed list of six |
 
+### 2026-12-06 audit (every item clicked on the laptop with a real pointer)
+
+| # | Request | Done when | State |
+|---|---------|-----------|-------|
+| P1 | Log out / restart / shut down / sleep reachable | Power button in the strip + start menu; each item does its job | ✅ menus open and render; Log out shows a confirm and Cancel works; lock/sleep wired to loginctl/systemctl. Restart/shut down not executed on the laptop (would end the session) |
+| P2 | Strip buttons visible | +, arrange, settings, power readable on the bar | ✅ were black-on-dark ToolButtons; menus were QtQuick Menus clipped by the 46px panel |
+| P3 | Start menu | Bottom-left S opens apps/files/terminal/toolbox/settings/power | ✅ (it used to activate the first window while saying "show desktop") |
+| P4 | Clock + calendar fit | ISO week, six rows always visible, any pane size | ✅ "week ww" literal fixed; wide panes put clock beside the month |
+| G1 | Gaming widget made for playing | Continue playing + cover library + one game-mode switch + overlay + live temps + launchers | ✅ game mode verified balanced→performance→balanced from the desktop; library verified with a fixture (no games installed on the laptop) |
+| G2 | Open Steam works | Steam opens from the widget and survives a plasmashell restart | ✅ launches go into app-*.scope; the old ones died with plasmashell |
+| L1 | No "Launched X" footer in Search | Gone; the taskbar entry is the feedback | ✅ |
+| R1 | Resize width and height | Drag grip in arrange mode + settings (1-3 cols, 1-4 rows) | ✅ grip drag verified; grid scrolls instead of crushing rows |
+| R2 | Optional scroll inside a widget | Per-widget setting | ✅ a 1-row Clock keeps its full layout and scrolls; the wheel over the clock still changes month (drag the bar) |
+| R3 | Zoom to full screen from the widget's spot and back | Animated geometry from the cell rect | ✅ frames captured growing, full, shrinking, restored |
+| X1 | Sandbox console works | Folder picker, interactive jailed shell, never an unjailed fallback | ✅ `sandbox.sh check` 8/8 incl. interactive tty; the tab used to fall back to a plain shell |
+
 ### Working rules he set
 
 1. Look at the real screen, not a status file, before claiming something works.
@@ -120,6 +158,8 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 5. Autolock and display sleep stay off while the desktop is being built.
 6. Test on the laptop; the VM and the `qml` harness are not proof of the look.
 7. Record his words here, then work through the checklist in order.
+8. Click it before calling it done: a QA pointer (`~/qa/click`, absolute uinput tablet)
+   lives on the laptop; a checkmark needs a screenshot of the result.
 
 ---
 

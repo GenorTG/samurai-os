@@ -4,86 +4,46 @@
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
 
-### Releasing the repo (learned the hard way, 2026-12-05)
+### Releasing the repo
+- Bump `pkgrel` of every package whose sources changed; `ci/bump-compiled.sh` for compiled ones
+  (they never reproduce bytes). `SAMURAI_PUBLISHED_URL=https://repo.smart-samurai.pl/samurai/x86_64
+  ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
+- Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-`ci/build-repo.sh` builds everything in a container and refuses to publish a version whose
-bytes differ from the one already on the release. That is correct, but it fails at the END
-of a ten-minute build, one package per run. Before starting a release:
+## Now (2026-12-06 evening): audit of the unattended work, everything clicked
 
-- bump `pkgrel` for every package whose sources changed since the published set (the
-  release's asset list names the published versions);
-- bump it for **compiled** packages unconditionally (`whatsie`, `samurai-wine`,
-  `samurai-tools`, `samurai-chwd`): a rebuilt binary never matches the published bytes;
-- the container copies each `pkgbuilds/<pkg>` into `/build` and mounts the repo read-only
-  at `/src`, so a PKGBUILD cannot reach `$startdir/../../dashboard` — resolve the tree
-  (`[ -d "$startdir/../.." ] || /src`) or stage it in `ci/build-packages.sh`, and every
-  name in `samurai-tools`' `source=()` must be staged there too.
+Genor: two days of unattended work left much untested. Requests + honest state:
+`docs/DESKTOP-REQUIREMENTS.md` (section "2026-12-06 audit"). Fixed and clicked on the laptop:
+- **Strip**: buttons drew black-on-dark (Qt palette is black in panels) and its menus were
+  QtQuick Menus clipped by the 46px panel window, so nothing ever opened. Now own-colour
+  buttons + PlasmaExtras (QMenu) menus; new **power menu** (lock, sleep, hibernate when
+  logind allows, switch user, log out, restart, shut down).
+- **actions.sh**: Plasma 6 ksmserver has `logoutAndReboot`/`logoutAndShutdown` (no
+  `reboot`/`shutdown`); KDE's LogoutPrompt draws nothing on 6.8 -> kdialog confirm, then
+  ksmserver. New dependency `kdialog`.
+- **Taskbar**: S = start menu (it activated the first window); show-desktop = right corner.
+- **Every launch runs in its own `app-samurai-*.scope`**: apps started from the desktop
+  lived in plasmashell's cgroup and died with it (Steam "didn't open").
+- **Gaming** rebuilt for playing: continue-playing hero, cover library (Steam all drives
+  + Heroic), one game-mode switch (PowerDevil profile + held GameMode client + sleep/idle
+  inhibit, restores the old profile), MangoHud via Steam's env, live GPU/VRAM/CPU.
+- **Clock**: ISO week, six fixed rows sized from the space, wide layout, month nav.
+- **Widgets**: width/height (settings + drag grip), scroll inside, grid scrolls, zoom
+  from the cell to full screen and back; tmux `window-size latest` for the zoomed console.
+- **Sandbox**: `open` asks for the project (kdialog), never falls back to an unjailed
+  shell; `--new-session` only where `legacy_tiocsti != 0` (it killed every interactive
+  tab); check 8/8 with a canary + interactive-tty check.
+- QA tools on the laptop: `~/qa/click X Y [left|right|none]`, `~/qa/drag`, `~/qa/shot`
+  (absolute uinput tablet `~/qa/absd.py`, run as root). Dev loop: `.tmp/dev-deploy.sh`.
+- Open: restart/shut down not executed live; desktop right-click menu + widget header
+  buttons are still stock controls (contrast unchecked); Heroic launch unverified (no
+  games); wheel over a scrolled Clock changes month.
+- Idea logged (Genor asked): shell-script polling -> one Rust backend daemon; QML stays.
 
-### Releasing, continued (2026-12-05, second release)
-
-- Compiled packages never reproduce their bytes; `ci/bump-compiled.sh` moves their pkgrel
-  (samurai-tools, samurai-chwd, samurai-toolbox-gui, whatsie) and `--check` says whether a
-  release needs it. Every other collision this session was a package whose sources changed
-  without a bump.
-- GitHub's release assets stall on a big download (samurai-miniforge sat at 4 KB for 15
-  minutes). The mirror serves the same file instantly, so a release build can point
-  `SAMURAI_PUBLISHED_URL=https://repo.smart-samurai.pl/samurai/x86_64`.
-- Upgrading a machine that was ever deployed by hand needs
-  `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`: those copied files
-  are not owned by any package, and pacman refuses to overwrite unowned files.
-- Released set 2026-12-05b: samurai-tools 0.4.0-25, samurai-desktop-kde 0.1.0-3,
-  samurai-toolbox-gui 0.1.0-8, samurai-chwd 1.25.0-7, whatsie 6.2.0-4. The laptop runs it
-  and every plasmoid file is owned by the package.
-
-## Released (2026-12-05)
-
-`[samurai]` repo published to `GenorTG/samurai-repo` tag `x86_64`: 27 packages, db + files
-signed, all verified. The test laptop upgraded with `pacman -Su` and now runs
-samurai-tools 0.4.0-24, samurai-desktop-kde 0.1.0-2, samurai-desktop-base 0.1.0-2,
-samurai-toolbox-gui 0.1.0-7, qmltermwidget 2.0.0.git1-1 from the repo -- the dev copies in
-`~/.local/share/plasma/plasmoids` and `~/.local/lib/qt6/qml` are gone, so what runs is what
-the package ships. Verified after the switch: the console opens and
-`echo packaged-ok` typed into it arrives intact.
-
-## Now (2026-12-06): widgets, a KDE-scheme palette, and an updater that runs
-
-- The desktop is a Plasma **containment** (`org.samurai.desktop`); `samurai desktop
-  enable|disable|status` works and status prints shell pid, surface size and the pane list.
-- New widgets: **Search** (`code/search.sh`: installed .desktop entries + desktop actions,
-  launched through gtk-launch), **Services** (`code/services.sh`: `systemctl --user`
-  directly; system units are listed unprivileged and changed through `pkexec`, so polkit
-  asks for the password and the desktop never sees it), **AI tool** (one widget per
-  installed CLI, list from `code/ai.sh`, so a toolbox install adds its widget), and Logs
-  categories (`code/logs.sh`: system, services, user, boot, desktop, security, packages,
-  docker, python, AI - each offered only when the machine can produce it).
-- **Gaming** (`code/gaming.sh`): Steam libraries are parsed from libraryfolders.vdf
-  (second drives included), launch goes through gamemoderun/mangohud when the switches are
-  on, and the power chip is a real `powerprofilesctl` toggle. The laptop has Steam but no
-  library yet, so the empty state is what was seen live; parsing was verified with a
-  fixture (Portal 2 across a second library, redistributables skipped, appid validated).
-- **Sandbox** (`code/sandbox.sh` + `SandboxPane`, console `+` menu, AI "Sandbox" button):
-  bubblewrap jail with a private empty home, only the project mounted, no session bus and
-  no real `~/.ssh`/`~/.config`; the offline profile has no network; review is read-only.
-  `sandbox.sh check` is the proof and passed all six checks on the laptop (home hidden,
-  system readable, project writable, network on/off, project read-only).
-- Colours: `DesktopPalette.qml` + `code/theme.sh`. **Kirigami.Theme and Platform.Theme both
-  resolve to #000000 inside a containment** (verified in the live shell), so the palette
-  reads `kdeglobals` and refreshes every 30 s; a light-scheme change was captured. A
-  component named `Palette` is a trap: QtQuick already exports one.
-- Grid: three columns; a short row grows its last widget to fill, and rows get height by
-  weight (search/console/services/clock/AI = 2). A stale request file is primed away at
-  startup or the desktop enters arrange mode on login.
-- Console remains QMLTermWidget (real pty inside tmux). Focus rule: MouseArea takes the
-  press, `forceActiveFocus()`, then `mouse.accepted = false`. Dialogs stay in-scene
-  `OverlayCard`s (a Qt dialog opens behind the desktop). State writes go through
-  `code/state.sh`; `file://` XHR needs `QML_XHR_ALLOW_FILE_READ=1`; tmux calls redirect all
-  three streams; the executable engine is shared and must never be polled at frame rate.
-- Updater fixes in this release: the notifier unit no longer uses mount/user-namespace
-  hardening (pacman's alpm DownloadUser cannot be mapped there, so `checkupdates` failed
-  with EINVAL and the desktop said "up to date" with 65 updates pending); the demo
-  intervention is gone; update logs are 0644; `samurai snap list` exits 4 for non-root; the
-  unowned /usr/local/bin copies are migrated away only when disowned and digest/header match.
-- The toolbox rail is branded and follows the scheme (built and grabbed on the laptop).
+## Earlier 2026-12-06
+- Desktop = Plasma containment `org.samurai.desktop`; strip + taskbar are panel applets.
+  Palette from kdeglobals (`DesktopPalette.qml`, Kirigami.Theme is #000 in a containment).
+  Console = QMLTermWidget in tmux. State writes via `code/state.sh`.
 - Installed 2026-12-06 on the laptop: samurai-desktop-kde 0.1.0-6 (gaming + sandbox
   widgets), samurai-tools 0.4.0-28, toolbox-gui 0.1.0-11, whatsie 6.2.0-7, chwd 1.25.0-10;
   `pacman -Qkk` clean (71 files). The installed `sandbox.sh check` passes 7/7.
@@ -96,30 +56,10 @@ the package ships. Verified after the switch: the console opens and
 - Next: panel/menu polish, SSH manager native tabs, installer UX (disk choices, progress,
   saved defaults), Secure Boot and encrypted-path VM runs.
 
-## Earlier releases (docs/releases/)
-- v0.0.1.169 (2026-12-03) published; v0.0.1.149 (12-01) installer integration; v0.0.1.113 (11-29)
-  Secure Boot (ADR-0010) + optional gpu-unlock (ADR-0008). Secure Boot unlock after the graphical
-  prompt restart is still unverified.
-
-## Released (2026-11-29): `v0.0.1.113`
-- Secure Boot (ADR-0010, `docs/security/secure-boot.md`) and optional gpu-unlock (ADR-0008, off by
-  default). Tested / not tested: `docs/releases/2026-11-29-verified.md`.
-
-## Laptop test 2026-12-03 (v0.0.1.169): installed and in use. Fixes on `main`, installer ones in no ISO
-- Rule (Genor): errors found on the installed system are fixed AND shipped as package updates.
-- `settings-kde` 0.1.0-5: login theme actually applies (`zz-samurai.conf`; greeter stays on X11),
-  global theme + colour scheme + splash, one-time switch for existing users; 0.1.0-6 asks before
-  changing the wallpaper. Not run on real hardware/VM.
-- Published to stable: terminal greeting/prompt/colours (`settings-shell` 0.1.0-2, `settings-kde` 0.1.0-4).
-- Choice indicator centred; advanced swap (zram on/off, size, compression, swappiness; graphical and
-  profile only, not the terminal wizard); both installers preselect Genor's 12-02 picks (pl, Warsaw,
-  2 browsers, py 3.11-3.13, 3 AI CLIs, apps). Offline closure adds ungoogled-chromium, opencode, codex.
-- All indicators (choices, disk cards, notices, check and step badges) are vertically centred.
-- Install progress fixed against the 12-02 laptop log (stuck "0 of N", stage jumping on optional
-  dependency lines). Replay-tested only.
-- Samurai SDDM theme + desktop/lock wallpaper in `samurai-settings-kde` 0.1.0-3 (published to testing +
-  stable 2026-12-03 with `samurai-tools` 0.4.0-23, GUI 0.1.0-6, chwd 1.25.0-5, whatsie 6.2.0-2). Greeter test mode only; no real login, lock screen or first-login VM run.
-- Not run: VM GUI/attended tests, ISO build, GUI render of the new swap fields. More findings coming.
+## History
+- Releases v0.0.1.113 … v0.0.1.225, laptop tests 2026-12-03/05 and repo release notes:
+  `docs/releases/` and `git log`. Laptop rule: a bug found there is done when the fixed package
+  is published.
 
 ## Open / unverified
 - Secure Boot: `rescue rollback` with it on never run; no real firmware; Microsoft-signed media could
@@ -161,8 +101,6 @@ the package ships. Verified after the switch: the console opens and
 2. Installer: Expert mode, geo-IP, size estimate, chwd step, manual/dual-boot disks, translations,
    NVIDIA live entry. Branding: SDDM and Limine themes.
 
-2. Installer: Expert mode, geo-IP, size estimate, chwd step, translations,
-   NVIDIA live entry. Defaults: Plymouth/branding.
 3. CLI/GUI: more spec-05 checks, `fix audio|pacman|reinstall-all`, `queue`, D-Bus helper,
    `firewall watch`.
 4. Module signing + lockdown for Secure Boot; independent review of the boot chain.
