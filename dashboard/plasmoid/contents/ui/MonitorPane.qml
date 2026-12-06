@@ -15,6 +15,8 @@ ColumnLayout {
     id: root
     spacing: 16
 
+    DesktopPalette { id: pal }
+
     property real cpu: 0
     property real memUsed: 0
     property real memTotal: 1
@@ -84,7 +86,7 @@ ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
             Controls.Label {
                 text: bar.label
-                color: "#98a0b8"
+                color: pal.dim
                 font.pixelSize: 9
                 font.letterSpacing: 0.7
                 font.capitalization: Font.AllUppercase
@@ -92,7 +94,7 @@ ColumnLayout {
             Item { Layout.fillWidth: true }
             Controls.Label {
                 text: bar.detail
-                color: "#e9eaf0"
+                color: pal.text
                 font.pixelSize: 11
                 font.bold: true
             }
@@ -101,12 +103,12 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 8
             radius: 4
-            color: "#0b0d13"
+            color: pal.sunken
             Rectangle {
                 width: Math.max(3, parent.width * Math.max(0, Math.min(1, bar.value)))
                 height: parent.height
                 radius: 4
-                color: bar.value > 0.85 ? "#d9453c" : (bar.value > 0.65 ? "#f0b429" : "#3fbf7f")
+                color: bar.value > 0.85 ? pal.negative : (bar.value > 0.65 ? pal.neutral : pal.positive)
                 Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
                 Behavior on color { ColorAnimation { duration: 250 } }
             }
@@ -120,7 +122,7 @@ ColumnLayout {
 
         Controls.Label {
             text: Math.round(root.cpu) + "%"
-            color: root.cpu > 85 ? "#e04a3f" : "#eef0f6"
+            color: root.cpu > 85 ? pal.negative : pal.text
             font.pixelSize: 34
             font.weight: Font.DemiBold
         }
@@ -128,14 +130,14 @@ ColumnLayout {
             spacing: -2
             Controls.Label {
                 text: "processor"
-                color: "#9aa1b6"
+                color: pal.dim
                 font.pixelSize: 9
                 font.letterSpacing: 1.0
                 font.capitalization: Font.AllUppercase
             }
             Controls.Label {
                 text: "load " + root.load1.toFixed(2) + "  ·  up " + root.uptime
-                color: "#7d8496"
+                color: pal.faint
                 font.pixelSize: 10
             }
         }

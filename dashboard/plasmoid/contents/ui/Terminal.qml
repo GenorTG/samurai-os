@@ -15,6 +15,8 @@ import QtQuick.Controls
 Item {
     id: root
 
+    DesktopPalette { id: pal }
+
     property string session: ""
     property string command: "fish"
     property bool active: false
@@ -35,17 +37,17 @@ Item {
     Rectangle {
         anchors.fill: parent
         visible: loader.status === Loader.Error
-        color: "#0b0d12"
+        color: pal.sunken
         radius: 6
         border.width: 1
-        border.color: "#3a2b2b"
+        border.color: pal.negative
 
         Label {
             anchors.centerIn: parent
             width: parent.width - 24
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            color: "#c98b8b"
+            color: pal.negative
             font.pixelSize: 11
             text: "The console needs the qmltermwidget package (pacman -S qmltermwidget)."
         }

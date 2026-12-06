@@ -21,14 +21,17 @@ Item {
     id: root
 
     // ------------------------------------------------------------------ palette
-    readonly property color cBg: "#0a0b0f"
-    readonly property color cSurface: "#14161f"
-    readonly property color cSurfaceHi: "#1b1e2a"
-    readonly property color cLine: "#242838"
-    readonly property color cText: "#eef0f6"
-    readonly property color cDim: "#9aa1b6"
-    readonly property color cAccent: "#e04a3f"
-    readonly property color cAccentWarm: "#f0b429"
+    // Every colour comes from the active KDE colour scheme. See Palette.qml.
+    DesktopPalette { id: pal }
+
+    readonly property color cBg: pal.bg
+    readonly property color cSurface: pal.surface
+    readonly property color cSurfaceHi: pal.surfaceHi
+    readonly property color cLine: pal.line
+    readonly property color cText: pal.text
+    readonly property color cDim: pal.dim
+    readonly property color cAccent: pal.accent
+    readonly property color cAccentWarm: pal.neutral
 
     // ------------------------------------------------------------------- state
     property var panes: []
@@ -74,15 +77,54 @@ Item {
 
     // Every widget this desktop knows how to host, with what it is for. The chooser reads
     // this, so adding a widget is a described choice instead of a list of nouns.
-    readonly property var widgetCatalog: [
+    readonly property var baseCatalog: [
+        { type: "search",    name: "Search",     hint: "Find and launch anything, from the desk" },
         { type: "monitor",   name: "Monitor",    hint: "CPU, memory, swap and GPU load" },
         { type: "console",   name: "Console",    hint: "A real fish terminal, one tab per session" },
         { type: "ssh",       name: "SSH hosts",  hint: "Saved connections, one click to open a terminal" },
-        { type: "logs",      name: "Logs",       hint: "What the journal has complained about recently" },
+        { type: "services",  name: "Services",   hint: "User services, and system services behind your password" },
+        { type: "logs",      name: "Logs",       hint: "Journal categories: system, services, docker, python, AI" },
         { type: "media",     name: "Media",      hint: "What is playing, with transport controls" },
         { type: "clock",     name: "Clock",      hint: "Time, date and the month at a glance" },
         { type: "shortcuts", name: "Shortcuts",  hint: "The applications you launch all day" }
     ]
+
+    // Installed AI command-line tools become widgets of their own. The list is read from
+    // the machine (code/ai.sh), so installing one from the toolbox adds its widget without
+    // a new desktop release.
+    property var aiTools: []
+    readonly property var widgetCatalog: {
+        const entries = baseCatalog.slice()
+        for (let i = 0; i < aiTools.length; i++)
+            entries.push(aiTools[i])
+        return entries
+    }
+
+    P5Support.DataSource {
+        id: aiList
+        engine: "executable"
+        onNewData: (source, data) => {
+            const lines = (data["stdout"] || "").split("\n")
+            const tools = []
+            for (let i = 0; i < lines.length; i++) {
+                const f = lines[i].split("|")
+                if (f.length < 4 || f[0] === "") continue
+                tools.push({
+                    type: "ai",
+                    name: f[1],
+                    hint: f[3] + (f[2] ? " · " + f[2] : "") + " · " + f[4],
+                    settings: { tool: f[0], binary: f[2] }
+                })
+            }
+            root.aiTools = tools
+        }
+    }
+
+    readonly property string aiSh: Qt.resolvedUrl("../code/ai.sh").toString().replace(/^file:\/\//, "")
+
+    function refreshAiTools() {
+        aiList.connectSource("sh " + JSON.stringify(root.aiSh) + " list")
+    }
 
     function openSettings(index) {
         if (index < 0 || index >= root.panes.length)
@@ -124,6 +166,8 @@ Item {
     readonly property string requestFile: "/tmp/samurai-desktop-request.json"
 
     function pollRequests() {
+        if (root.priming)
+            return
         const xhr = new XMLHttpRequest()
         try {
             xhr.open("GET", "file://" + root.requestFile, false)
@@ -168,6 +212,16 @@ Item {
         onTriggered: root.pollRequests()
     }
 
+    // The first moments belong to loading the layout; a request file from the previous
+    // session is history, not a command.
+    property bool priming: true
+    Timer {
+        interval: 1600
+        running: true
+        repeat: false
+        onTriggered: root.priming = false
+    }
+
     function heartbeat() {
         const state = {
             at: new Date().toISOString(),
@@ -210,14 +264,30 @@ Item {
     }
 
     function titleFor(type) {
-        return ({ console: "Console", monitor: "Monitor", logs: "Logs",
-                  ssh: "SSH hosts", shortcuts: "Shortcuts", clock: "Clock",
-                  media: "Media" })[type] || type
+        return ({ search: "Search", console: "Console", monitor: "Monitor",
+                  logs: "Logs", services: "Services", ssh: "SSH hosts",
+                  shortcuts: "Shortcuts", clock: "Clock", media: "Media",
+                  ai: "AI tool" })[type] || type
     }
 
     function addPane(type) {
         const next = root.panes.slice()
         next.push({ type: type, title: root.titleFor(type) })
+        root.panes = next
+        root.editMode = true
+        root.save()
+    }
+
+    // A catalog entry carries its own title and settings, which is how one widget type
+    // (the AI pane) can appear once per installed tool with a different face each time.
+    function addWidget(entry) {
+        if (!entry || !entry.type)
+            return
+        const pane = { type: entry.type, title: entry.name || root.titleFor(entry.type) }
+        if (entry.settings)
+            pane.settings = Object.assign({}, entry.settings)
+        const next = root.panes.slice()
+        next.push(pane)
         root.panes = next
         root.editMode = true
         root.save()
@@ -308,19 +378,13 @@ Item {
     // How much width a widget asks for. Two columns for a terminal, one for a readout;
     // the setting can override it, and rows never exceed three columns.
     function spanOf(pane) {
+        if (pane.type === "search")
+            return 3
+        if (pane.type === "services")
+            return 2
         if (pane.settings && pane.settings.span !== undefined)
             return Math.min(3, Math.max(1, pane.settings.span))
         return pane.type === "console" ? 2 : 1
-    }
-
-    // A row's height weight. The terminal is the thing you actually work in, so a row
-    // that holds it gets twice the height of a row of readouts.
-    function rowWeight(row) {
-        for (let i = 0; i < row.length; i++) {
-            if (root.panes[row[i].index].type === "console")
-                return 2
-        }
-        return 1
     }
 
     function rowsFor(list) {
@@ -330,7 +394,7 @@ Item {
         for (let i = 0; i < list.length; i++) {
             const span = root.spanOf(list[i])
             if (used + span > 3 && row.length > 0) {
-                rows.push(row)
+                rows.push({ cells: row, used: used })
                 row = []
                 used = 0
             }
@@ -338,17 +402,35 @@ Item {
             used += span
         }
         if (row.length > 0)
-            rows.push(row)
+            rows.push({ cells: row, used: used })
+
+        // A short row used to leave a black column at the right edge. Grow its last
+        // widget into the leftover columns instead; a row is always three wide.
+        for (let r = 0; r < rows.length; r++) {
+            const left = 3 - rows[r].used
+            if (left > 0 && rows[r].cells.length > 0)
+                rows[r].cells[rows[r].cells.length - 1].span += left
+            let weight = 1
+            for (let c = 0; c < rows[r].cells.length; c++) {
+                const type = root.panes[rows[r].cells[c].index].type
+                if (type === "search" || type === "console" || type === "services"
+                        || type === "clock" || type === "ai")
+                    weight = 2
+            }
+            rows[r].weight = weight
+        }
         return rows
     }
 
     function defaultPanes() {
         return [
+            { type: "search", title: "Search" },
             { type: "monitor", title: "Monitor" },
             { type: "console", title: "Console" },
             { type: "logs", title: "Logs" },
-            { type: "media", title: "Media" },
+            { type: "services", title: "Services" },
             { type: "clock", title: "Clock" },
+            { type: "media", title: "Media" },
             { type: "shortcuts", title: "Shortcuts" }
         ]
     }
@@ -363,10 +445,14 @@ Item {
     }
 
     Component.onCompleted: {
+        // A request file left over from the previous session must not replay: it used to
+        // switch the desktop into arrange mode the moment plasmashell started.
+        root.writeState("/tmp/samurai-desktop-request.json", { at: 0 })
         root.panes = root.defaultPanes()
         root.sessions = [{ id: "local", label: "Local", command: "fish", kind: "local" }]
         root.activeSessionId = "local"
         io.connectSource("sh -c 'cat ~/" + root.store + " 2>/dev/null || true'")
+        root.refreshAiTools()
     }
 
     Shortcut {
@@ -379,16 +465,6 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: root.cBg
-
-        // a soft brand wash so the surface is not a flat void
-        Rectangle {
-            anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: "#101218" }
-                GradientStop { position: 0.55; color: root.cBg }
-                GradientStop { position: 1.0; color: "#0a0b0f" }
-            }
-        }
     }
 
     Item {
@@ -411,18 +487,20 @@ Item {
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.preferredHeight: root.rowWeight(modelData)
+                        Layout.preferredHeight: widgetRow.modelData.weight * 110
+                        Layout.verticalStretchFactor: widgetRow.modelData.weight
                         Layout.minimumHeight: 120
                         spacing: 12
 
                         Repeater {
-                            model: widgetRow.modelData
+                            model: widgetRow.modelData.cells
                             delegate: Item {
                                 id: cell
                                 required property var modelData
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                Layout.preferredWidth: cell.modelData.span
+                                Layout.preferredWidth: cell.modelData.span * 160
+                                Layout.horizontalStretchFactor: cell.modelData.span
                                 Layout.minimumWidth: 140
 
                                 DashboardPane {
@@ -495,8 +573,10 @@ Item {
     // ------------------------------------------------------------------- menus
     Controls.Menu {
         id: addMenu
-        Controls.MenuItem { text: "Monitor";   icon.name: "utilities-system-monitor"; onTriggered: root.addPane("monitor") }
+                Controls.MenuItem { text: "Search";    icon.name: "edit-find";                onTriggered: root.addPane("search") }
+                Controls.MenuItem { text: "Monitor";   icon.name: "utilities-system-monitor"; onTriggered: root.addPane("monitor") }
         Controls.MenuItem { text: "Console";   icon.name: "utilities-terminal";       onTriggered: root.addPane("console") }
+                Controls.MenuItem { text: "Services";  icon.name: "system-run";               onTriggered: root.addPane("services") }
         Controls.MenuItem { text: "Logs";      icon.name: "text-x-generic";           onTriggered: root.addPane("logs") }
         Controls.MenuItem { text: "SSH hosts"; icon.name: "network-server";           onTriggered: root.addPane("ssh") }
         Controls.MenuItem { text: "Clock";     icon.name: "clock";                    onTriggered: root.addPane("clock") }
@@ -518,7 +598,11 @@ Item {
             icon.name: "configure"
             onTriggered: root.editMode = !root.editMode
         }
-        Controls.MenuItem { text: "Add a widget…"; icon.name: "list-add"; onTriggered: chooser.open() }
+        Controls.MenuItem {
+            text: "Add a widget…"
+            icon.name: "list-add"
+            onTriggered: { root.refreshAiTools(); chooser.open() }
+        }
         Controls.MenuSeparator { }
         Controls.MenuItem { text: "Desktop settings"; icon.name: "preferences-desktop"; onTriggered: root.run("systemsettings6 kcm_plasmashell") }
         Controls.MenuSeparator { }
@@ -557,7 +641,7 @@ Item {
             Controls.Label {
                 Layout.fillWidth: true
                 text: "Width in the grid (columns)"
-                color: "#b3bacd"
+                color: root.cDim
                 font.pixelSize: 11
             }
             Controls.SpinBox {
@@ -573,7 +657,7 @@ Item {
             Controls.Label {
                 Layout.fillWidth: true
                 text: "Terminal font size"
-                color: "#b3bacd"
+                color: root.cDim
                 font.pixelSize: 11
                 visible: parent.paneType === "console"
             }
@@ -589,7 +673,7 @@ Item {
             Controls.Label {
                 Layout.fillWidth: true
                 text: "Refresh every (seconds)"
-                color: "#b3bacd"
+                color: root.cDim
                 font.pixelSize: 11
                 visible: parent.paneType === "monitor"
             }
@@ -606,7 +690,7 @@ Item {
             Controls.Label {
                 Layout.fillWidth: true
                 text: "How far back to look (minutes)"
-                color: "#b3bacd"
+                color: root.cDim
                 font.pixelSize: 11
                 visible: parent.paneType === "logs"
             }
@@ -621,10 +705,10 @@ Item {
             }
             Controls.CheckBox {
                 Layout.fillWidth: true
-                visible: parent.paneType === "logs"
-                text: "Show everything, not only warnings"
-                checked: root.settingsDraft.showAll === true
-                onToggled: root.settingsDraft.showAll = checked
+                visible: parent.paneType === "services"
+                text: "Show system services first"
+                checked: root.settingsDraft.scope === "system"
+                onToggled: root.settingsDraft.scope = checked ? "system" : "user"
             }
 
             Controls.CheckBox {
@@ -639,8 +723,9 @@ Item {
                 Layout.fillWidth: true
                 visible: parent.paneType !== "console" && parent.paneType !== "monitor"
                          && parent.paneType !== "logs" && parent.paneType !== "clock"
+                         && parent.paneType !== "services"
                 text: "This widget has no options yet."
-                color: "#8d95ad"
+                color: root.cDim
                 font.pixelSize: 11
                 wrapMode: Text.WordWrap
             }
@@ -684,26 +769,26 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: 48
                     onClicked: {
-                        root.addPane(entry.modelData.type)
+                        root.addWidget(entry.modelData)
                         chooser.close()
                     }
                     background: Rectangle {
                         radius: 8
-                        color: entry.hovered ? "#222838" : "#12141b"
+                        color: entry.hovered ? root.cSurfaceHi : root.cSurface
                         border.width: 1
-                        border.color: entry.hovered ? "#3d4560" : "#20242f"
+                        border.color: entry.hovered ? root.cLineHot : root.cLine
                     }
                     contentItem: ColumnLayout {
                         spacing: 1
                         Controls.Label {
                             text: entry.modelData.name
-                            color: "#e9eaf0"
+                            color: root.cText
                             font.pixelSize: 12
                             font.bold: true
                         }
                         Controls.Label {
                             text: entry.modelData.hint
-                            color: "#9aa2ba"
+                            color: root.cDim
                             font.pixelSize: 10
                             elide: Text.ElideRight
                             Layout.fillWidth: true

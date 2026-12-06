@@ -14,6 +14,8 @@ ColumnLayout {
     id: root
     spacing: Kirigami.Units.smallSpacing
 
+    DesktopPalette { id: pal }
+
     property var now: new Date()
     property bool clock24: true
     property var monthStart: new Date(now.getFullYear(), now.getMonth(), 1)
@@ -29,20 +31,20 @@ ColumnLayout {
 
     Controls.Label {
         text: Qt.formatTime(root.now, root.clock24 ? "HH:mm" : "hh:mm AP")
-        color: "#e9eaf0"
+        color: pal.text
         font.pixelSize: 42
         font.bold: true
         Layout.alignment: Qt.AlignHCenter
     }
     Controls.Label {
         text: Qt.formatDate(root.now, "dddd d MMMM")
-        color: "#b3bacd"
+        color: pal.dim
         font.pixelSize: 12
         Layout.alignment: Qt.AlignHCenter
     }
     Controls.Label {
         text: "week " + Qt.formatDate(root.now, "ww") + "  ·  " + root.now.getFullYear()
-        color: "#6b7286"
+        color: pal.faint
         font.pixelSize: 10
         Layout.alignment: Qt.AlignHCenter
     }
@@ -61,7 +63,7 @@ ColumnLayout {
             delegate: Controls.Label {
                 required property string modelData
                 text: modelData
-                color: "#6f778f"
+                color: pal.faint
                 font.pixelSize: 9
                 width: 22
                 height: 16
@@ -79,11 +81,11 @@ ColumnLayout {
                 width: 22
                 height: 18
                 radius: 5
-                color: isToday ? "#d9453c" : "transparent"
+                color: isToday ? pal.accent : "transparent"
                 Controls.Label {
                     anchors.centerIn: parent
                     text: dayNumber > 0 ? dayNumber : ""
-                    color: isToday ? "#ffffff" : "#c3c8d8"
+                    color: isToday ? pal.textOnAccent : pal.text
                     font.pixelSize: 10
                     font.bold: isToday
                 }

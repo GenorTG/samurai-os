@@ -1,0 +1,312 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+Service control: your own services, and the system's behind a password.
+
+The user side is a direct systemctl --user. The system side lists without privileges and
+changes through pkexec, so the Plasma polkit dialog asks for the password; the desktop
+never sees or stores it. Nothing here accepts a typed unit name: the list comes from
+systemd and the action names are fixed.
+*/
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
+
+ColumnLayout {
+    id: root
+    spacing: 8
+
+    DesktopPalette { id: pal }
+
+    property string scope: "user"
+    property var units: []
+    property string filter: ""
+    property string note: ""
+    property bool busy: false
+
+    readonly property string servicesSh: Qt.resolvedUrl("../code/services.sh").toString().replace(/^file:\/\//, "")
+    readonly property var shown: {
+        const q = root.filter.trim().toLowerCase()
+        if (q === "")
+            return root.units
+        return root.units.filter(u => u.name.toLowerCase().indexOf(q) >= 0
+                                  || u.desc.toLowerCase().indexOf(q) >= 0)
+    }
+
+    function refresh() {
+        if (root.busy)
+            return
+        list.connectSource("sh " + JSON.stringify(root.servicesSh) + " list " + root.scope)
+    }
+
+    function act(unit, verb) {
+        root.busy = true
+        root.note = root.scope === "system"
+                    ? "Waiting for authorization to " + verb + " " + unit + "…"
+                    : verb + " " + unit + "…"
+        action.connectSource("sh " + JSON.stringify(root.servicesSh) + " action "
+                             + root.scope + " " + verb + " " + unit)
+    }
+
+    P5Support.DataSource {
+        id: list
+        engine: "executable"
+        onNewData: (source, data) => {
+            const lines = (data["stdout"] || "").split("\n")
+            const found = []
+            for (let i = 0; i < lines.length; i++) {
+                const f = lines[i].split("|")
+                if (f.length < 4 || f[0] === "") continue
+                found.push({ name: f[0], active: f[1], enabled: f[2], desc: f[3] })
+            }
+            root.units = found
+        }
+    }
+
+    P5Support.DataSource {
+        id: action
+        engine: "executable"
+        onNewData: (source, data) => {
+            const err = (data["stderr"] || "").trim()
+            const code = data["exit code"] === undefined ? 0 : Number(data["exit code"])
+            root.busy = false
+            root.note = code === 0 ? "" : (err !== "" ? err.split("\n")[0] : "The action did not run")
+            root.refresh()
+        }
+    }
+
+    Timer {
+        interval: 15000
+        running: true
+        repeat: true
+        onTriggered: if (!root.busy) root.refresh()
+    }
+
+    Component.onCompleted: root.refresh()
+    onScopeChanged: root.refresh()
+
+    // --------------------------------------------------------------- controls
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 4
+
+        Repeater {
+            model: [
+                { id: "user", label: "Your services" },
+                { id: "system", label: "System services" }
+            ]
+            delegate: Rectangle {
+                id: tab
+                required property var modelData
+                implicitHeight: 26
+                implicitWidth: label.implicitWidth + 22
+                radius: 7
+                color: root.scope === tab.modelData.id ? pal.accent : (tabMouse.containsMouse ? pal.surfaceHi : "transparent")
+                border.width: 1
+                border.color: root.scope === tab.modelData.id ? pal.accent : pal.line
+
+                Controls.Label {
+                    id: label
+                    anchors.centerIn: parent
+                    text: tab.modelData.label
+                    color: root.scope === tab.modelData.id ? pal.textOnAccent : pal.dim
+                    font.pixelSize: 10
+                    font.weight: Font.DemiBold
+                }
+                MouseArea {
+                    id: tabMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: {
+                        root.scope = tab.modelData.id
+                        root.note = ""
+                    }
+                }
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        Controls.BusyIndicator {
+            visible: root.busy
+            running: root.busy
+            implicitWidth: 16
+            implicitHeight: 16
+        }
+        Controls.ToolButton {
+            implicitWidth: 24
+            implicitHeight: 24
+            icon.name: "view-refresh"
+            icon.width: 12
+            icon.height: 12
+            ToolTip.visible: hovered
+            ToolTip.text: "Read the service list again"
+            onClicked: root.refresh()
+        }
+    }
+
+    Controls.TextField {
+        Layout.fillWidth: true
+        implicitHeight: 28
+        placeholderText: "Filter services"
+        text: root.filter
+        color: pal.text
+        placeholderTextColor: pal.dim
+        font.pixelSize: 10
+        leftPadding: 8
+        onTextChanged: root.filter = text
+        background: Rectangle {
+            radius: 7
+            color: pal.sunken
+            border.width: 1
+            border.color: parent.activeFocus ? pal.accent : pal.line
+        }
+    }
+
+    Controls.Label {
+        Layout.fillWidth: true
+        visible: root.note !== ""
+        text: root.note
+        color: root.note.indexOf("Waiting") === 0 ? pal.neutral : pal.dim
+        font.pixelSize: 9
+        wrapMode: Text.WordWrap
+    }
+
+    // ------------------------------------------------------------------- list
+    Controls.ScrollView {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+
+        ListView {
+            id: view
+            model: root.shown
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            spacing: 2
+
+            delegate: Rectangle {
+                id: row
+                required property var modelData
+                width: ListView.view.width
+                height: 44
+                radius: 8
+                color: hover.containsMouse ? pal.surfaceHi : "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 6
+                    spacing: 9
+
+                    Rectangle {
+                        width: 7
+                        height: 7
+                        radius: 4
+                        color: row.modelData.active === "active" ? pal.positive
+                               : row.modelData.active === "failed" ? pal.negative
+                               : pal.faint
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: row.modelData.name.replace(/\.service$/, "")
+                            color: pal.text
+                            font.pixelSize: 10
+                            font.family: "monospace"
+                            elide: Text.ElideMiddle
+                        }
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: row.modelData.desc
+                            color: pal.dim
+                            font.pixelSize: 9
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Controls.Label {
+                        text: row.modelData.active + " · " + row.modelData.enabled
+                        color: row.modelData.active === "active" ? pal.positive : pal.faint
+                        font.pixelSize: 8
+                    }
+
+                    Controls.ToolButton {
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        text: "\u22ee"
+                        font.pixelSize: 11
+                        onClicked: menu.popup()
+                    }
+                }
+
+                MouseArea {
+                    id: hover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.NoButton
+                }
+
+                Controls.Menu {
+                    id: menu
+
+                    Controls.MenuItem {
+                        text: "Start"
+                        icon.name: "media-playback-start"
+                        enabled: row.modelData.active !== "active"
+                        onTriggered: root.act(row.modelData.name, "start")
+                    }
+                    Controls.MenuItem {
+                        text: "Restart"
+                        icon.name: "view-refresh"
+                        enabled: row.modelData.active === "active"
+                        onTriggered: root.act(row.modelData.name, "restart")
+                    }
+                    Controls.MenuItem {
+                        text: "Stop"
+                        icon.name: "media-playback-stop"
+                        enabled: row.modelData.active === "active"
+                        onTriggered: root.act(row.modelData.name, "stop")
+                    }
+                    Controls.MenuSeparator { }
+                    Controls.MenuItem {
+                        text: "Start at login"
+                        icon.name: "emblem-default"
+                        enabled: row.modelData.enabled !== "enabled"
+                        onTriggered: root.act(row.modelData.name, "enable")
+                    }
+                    Controls.MenuItem {
+                        text: "Do not start at login"
+                        icon.name: "emblem-unreadable"
+                        enabled: row.modelData.enabled === "enabled"
+                        onTriggered: root.act(row.modelData.name, "disable")
+                    }
+                }
+            }
+        }
+    }
+
+    Controls.Label {
+        Layout.fillWidth: true
+        visible: root.shown.length === 0
+        text: root.busy ? "Reading services…" : "No service matches that filter"
+        color: pal.dim
+        font.pixelSize: 10
+    }
+
+    Controls.Label {
+        Layout.fillWidth: true
+        visible: root.scope === "system"
+        text: "System services ask for your password when you change one."
+        color: pal.faint
+        font.pixelSize: 8
+        wrapMode: Text.WordWrap
+    }
+}

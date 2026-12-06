@@ -24,6 +24,8 @@ ColumnLayout {
     id: root
     spacing: Kirigami.Units.smallSpacing
 
+    DesktopPalette { id: pal }
+
     readonly property var defaults: [
         { name: "Konsole",  desktop: "org.kde.konsole.desktop",   icon: "konsole" },
         { name: "Dolphin",  desktop: "org.kde.dolphin.desktop",   icon: "system-file-manager" },
@@ -135,7 +137,7 @@ ColumnLayout {
             spacing: 6
             Controls.Label {
                 text: "Pin an application"
-                color: "#e9eaf0"
+                color: pal.text
                 font.pixelSize: 12
                 font.bold: true
             }
@@ -174,7 +176,7 @@ ColumnLayout {
                 onClicked: root.pin(modelData)
                 background: Rectangle {
                     radius: 7
-                    color: parent.hovered ? "#222838" : "transparent"
+                    color: parent.hovered ? pal.surfaceHi : "transparent"
                 }
                 contentItem: RowLayout {
                     spacing: 8
@@ -186,7 +188,7 @@ ColumnLayout {
                     Controls.Label {
                         Layout.fillWidth: true
                         text: modelData.name
-                        color: "#d7dbe8"
+                        color: pal.text
                         font.pixelSize: 11
                         elide: Text.ElideRight
                     }
@@ -198,7 +200,7 @@ ColumnLayout {
             Layout.fillWidth: true
             visible: root.shown.length === 0
             text: root.available.length === 0 ? "Reading installed applications…" : "Nothing matches"
-            color: "#8d95ad"
+            color: pal.dim
             font.pixelSize: 10
         }
     }
@@ -220,9 +222,9 @@ ColumnLayout {
                 Layout.preferredHeight: 68
                 Layout.maximumHeight: 68
                 radius: 12
-                color: tileMouse.containsMouse ? "#1d2130" : "#12151d"
+                color: tileMouse.containsMouse ? pal.surfaceHi : pal.surface
                 border.width: 1
-                border.color: tileMouse.containsMouse ? "#39405a" : "#1d2130"
+                border.color: tileMouse.containsMouse ? pal.lineHot : pal.line
 
                 ColumnLayout {
                     anchors.centerIn: parent
@@ -236,7 +238,7 @@ ColumnLayout {
                     Controls.Label {
                         Layout.alignment: Qt.AlignHCenter
                         text: tile.modelData.name
-                        color: "#c6ccdd"
+                        color: pal.text
                         font.pixelSize: 9
                         elide: Text.ElideRight
                         Layout.maximumWidth: 78
@@ -268,14 +270,14 @@ ColumnLayout {
             Layout.preferredHeight: 68
             Layout.maximumHeight: 68
             radius: 12
-            color: addMouse.containsMouse ? "#1d2130" : "transparent"
+            color: addMouse.containsMouse ? pal.surfaceHi : "transparent"
             border.width: 1
-            border.color: addMouse.containsMouse ? "#39405a" : "#232838"
+            border.color: addMouse.containsMouse ? pal.lineHot : pal.line
 
             Controls.Label {
                 anchors.centerIn: parent
                 text: "+"
-                color: addMouse.containsMouse ? "#e9eaf0" : "#6d7693"
+                color: addMouse.containsMouse ? pal.text : pal.faint
                 font.pixelSize: 22
             }
 

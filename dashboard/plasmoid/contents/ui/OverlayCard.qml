@@ -18,6 +18,8 @@ import QtQuick.Layouts
 Item {
     id: root
 
+    DesktopPalette { id: pal }
+
     property bool shown: false
     property string title: ""
     property string subtitle: ""
@@ -47,7 +49,7 @@ Item {
     // dimmed workspace, and a click outside the card closes
     Rectangle {
         anchors.fill: parent
-        color: "#05060a"
+        color: pal.bg
         opacity: 0.62
         MouseArea {
             anchors.fill: parent
@@ -61,9 +63,9 @@ Item {
         width: Math.min(460, root.width - 40)
         height: Math.min(440, root.height - 60)
         radius: 12
-        color: "#171a24"
+        color: pal.surface
         border.width: 1
-        border.color: "#3d4560"
+        border.color: pal.lineHot
 
         ColumnLayout {
             anchors.fill: parent
@@ -73,7 +75,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 44
-                color: "#1d2230"
+                color: pal.surfaceHi
                 radius: 12
 
                 // square off the bottom so the header reads as part of the card
@@ -90,7 +92,7 @@ Item {
                     anchors.leftMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.title
-                    color: "#eef0f6"
+                    color: pal.text
                     font.pixelSize: 13
                     font.bold: true
                 }
@@ -102,7 +104,7 @@ Item {
                     anchors.topMargin: 26
                     visible: root.subtitle !== ""
                     text: root.subtitle
-                    color: "#9aa2ba"
+                    color: pal.dim
                     font.pixelSize: 10
                 }
 

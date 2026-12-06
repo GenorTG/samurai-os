@@ -56,6 +56,11 @@ Kirigami.ApplicationWindow {
     function severityKind(severity) {
         return severity === "info" ? "info" : severity === "warning" ? "warning" : "negative"
     }
+    function mix(a, b, t) {
+        return Qt.rgba(a.r + (b.r - a.r) * t,
+                       a.g + (b.g - a.g) * t,
+                       a.b + (b.b - a.b) * t, 1.0)
+    }
     // health findings that are issues, worst first
     function healthIssues(report) {
         return report ? report.results.filter(r => r.status === "issue")
@@ -143,28 +148,163 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    // The toolbox is its own application, not a KCM list: a branded rail with a mark, the
+    // tool's name, and navigation that reads as cards rather than as a settings sidebar.
+    // Colours come from the active colour scheme; only the mark uses the accent.
     globalDrawer: Kirigami.OverlayDrawer {
+        id: drawer
+
         edge: Qt.LeftEdge
         modal: false
         drawerOpen: true
         handleVisible: false
         interactive: false
-        width: Kirigami.Units.gridUnit * 12
+        width: Kirigami.Units.gridUnit * 13
         leftPadding: 0
         rightPadding: 0
 
-        contentItem: ListView {
-            model: app.pages
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
+        contentItem: ColumnLayout {
+            id: drawerContent
 
-            delegate: QQC2.ItemDelegate {
-                required property var modelData
-                width: ListView.view.width
-                text: modelData.title
-                icon.name: modelData.icon
-                highlighted: app.currentPage === modelData.id
-                onClicked: app.currentPage = modelData.id
+            Kirigami.Theme.inherit: false
+            Kirigami.Theme.colorSet: Kirigami.Theme.Window
+
+            readonly property color cBg: Kirigami.Theme.backgroundColor
+            readonly property color cText: Kirigami.Theme.textColor
+            readonly property color cAccent: Kirigami.Theme.highlightColor
+            readonly property color cLine: app.mix(cBg, cText, 0.14)
+            readonly property color cDim: app.mix(cText, cBg, 0.46)
+            readonly property color cHot: app.mix(cBg, cText, 0.08)
+
+            spacing: 0
+
+            // ------------------------------------------------------------ brand
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 88
+                color: "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 14
+                    spacing: 11
+
+                    Rectangle {
+                        implicitWidth: 36
+                        implicitHeight: 36
+                        radius: 10
+                        color: drawerContent.cAccent
+
+                        QQC2.Label {
+                            anchors.centerIn: parent
+                            text: "S"
+                            color: Kirigami.Theme.highlightedTextColor
+                            font.pixelSize: 20
+                            font.weight: Font.Bold
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        QQC2.Label {
+                            text: "SAMURAI"
+                            color: drawerContent.cText
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                            font.letterSpacing: 2.4
+                        }
+                        QQC2.Label {
+                            text: "Toolbox"
+                            color: drawerContent.cDim
+                            font.pixelSize: 10
+                            font.letterSpacing: 0.6
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: 14
+                Layout.rightMargin: 14
+                implicitHeight: 1
+                color: drawerContent.cLine
+            }
+
+            // --------------------------------------------------------------- nav
+            ListView {
+                id: nav
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.topMargin: 10
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                spacing: 2
+                model: app.pages
+
+                delegate: QQC2.ItemDelegate {
+                    id: entry
+                    required property var modelData
+                    width: nav.width
+                    implicitHeight: 38
+                    highlighted: app.currentPage === entry.modelData.id
+                    onClicked: app.currentPage = entry.modelData.id
+
+                    background: Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        radius: 8
+                        color: entry.highlighted ? app.mix(drawerContent.cBg, drawerContent.cAccent, 0.20)
+                             : entry.hovered ? drawerContent.cHot : "transparent"
+                    }
+
+                    contentItem: RowLayout {
+                        spacing: 9
+                        anchors.leftMargin: 6
+
+                        Rectangle {
+                            implicitWidth: 3
+                            implicitHeight: 16
+                            radius: 2
+                            color: entry.highlighted ? drawerContent.cAccent : "transparent"
+                        }
+                        Kirigami.Icon {
+                            implicitWidth: 16
+                            implicitHeight: 16
+                            source: entry.modelData.icon
+                        }
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: entry.modelData.title
+                            color: entry.highlighted ? drawerContent.cText : drawerContent.cDim
+                            font.pixelSize: 11
+                            font.weight: entry.highlighted ? Font.DemiBold : Font.Normal
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------------------- footer
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: 14
+                Layout.rightMargin: 14
+                implicitHeight: 1
+                color: drawerContent.cLine
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: 18
+                Layout.rightMargin: 18
+                Layout.topMargin: 8
+                Layout.bottomMargin: 10
+                text: "Arch Linux · signed Samurai repo"
+                color: drawerContent.cDim
+                font.pixelSize: 8
+                elide: Text.ElideRight
             }
         }
     }

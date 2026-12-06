@@ -21,6 +21,8 @@ ColumnLayout {
     id: root
     spacing: Kirigami.Units.smallSpacing
 
+    DesktopPalette { id: pal }
+
     property var connections: []
     property string filter: ""
     property bool loading: true
@@ -220,7 +222,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.status !== ""
         text: root.status
-        color: "#9aa2ba"
+        color: pal.dim
         font.pixelSize: 9
         elide: Text.ElideRight
         Timer {
@@ -246,9 +248,9 @@ ColumnLayout {
             width: list.width
             height: 44
             radius: 8
-            color: rowMouse.containsMouse ? "#1b1f2b" : "#12141b"
+            color: rowMouse.containsMouse ? pal.surfaceHi : pal.surface
             border.width: 1
-            border.color: rowMouse.containsMouse ? "#333850" : "#20242f"
+            border.color: rowMouse.containsMouse ? pal.lineHot : pal.line
 
             MouseArea {
                 id: rowMouse
@@ -309,7 +311,7 @@ ColumnLayout {
                     width: 7
                     height: 7
                     radius: 4
-                    color: row.modelData.group === "imported" ? "#4aa5f0" : "#3fbf7f"
+                    color: row.modelData.group === "imported" ? pal.accent : pal.positive
                 }
 
                 ColumnLayout {
@@ -318,7 +320,7 @@ ColumnLayout {
                     Controls.Label {
                         Layout.fillWidth: true
                         text: row.modelData.name
-                        color: "#e9eaf0"
+                        color: pal.text
                         font.pixelSize: 12
                         font.bold: true
                         elide: Text.ElideRight
@@ -329,7 +331,7 @@ ColumnLayout {
                               + row.modelData.host
                               + (row.modelData.port && String(row.modelData.port) !== "22"
                                  ? ":" + row.modelData.port : "")
-                        color: "#9aa2ba"
+                        color: pal.dim
                         font.pixelSize: 9
                         font.family: "monospace"
                         elide: Text.ElideRight
@@ -363,7 +365,7 @@ ColumnLayout {
             text: root.filter === ""
                   ? "No connections yet — press + or import ~/.ssh/config"
                   : "Nothing matches “" + root.filter + "”"
-            color: "#8d95ad"
+            color: pal.dim
             font.pixelSize: 11
             width: parent.width - 20
             horizontalAlignment: Text.AlignHCenter
@@ -390,7 +392,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: root.draft && root.connections.some((c) => c.id === root.draft.id)
                       ? "Edit connection" : "New connection"
-                color: "#e9eaf0"
+                color: pal.text
                 font.pixelSize: 12
                 font.bold: true
             }

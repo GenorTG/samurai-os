@@ -1,4 +1,14 @@
-/* Logs pane: recent journal warnings, and a toggle for the whole journal. */
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+Logs, by category.
+
+The categories come from the machine (code/logs.sh): the system journal, your session,
+failed services, the boot, the desktop, security, packages, and — only when they are
+installed — Docker, Python and the AI tools. A category that would read nothing is not
+offered, so the row always matches what this system actually runs.
+*/
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls as Controls
@@ -8,59 +18,142 @@ import org.kde.plasma.plasma5support as P5Support
 
 ColumnLayout {
     id: root
-    spacing: Kirigami.Units.smallSpacing
+    spacing: 6
 
-    property bool showAll: false
+    DesktopPalette { id: pal }
+
+    property string category: "system"
     property int windowMinutes: 10
-    property string text: "reading the journal…"
+    property var sources: []
+    property string text: ""
+
+    readonly property string logsSh: Qt.resolvedUrl("../code/logs.sh").toString().replace(/^file:\/\//, "")
+    readonly property string currentName: {
+        for (let i = 0; i < root.sources.length; i++)
+            if (root.sources[i].id === root.category)
+                return root.sources[i].name
+        return root.category
+    }
+
+    function readCategory() {
+        reader.connectSource("sh " + JSON.stringify(root.logsSh) + " read "
+                             + root.category + " " + root.windowMinutes)
+    }
 
     P5Support.DataSource {
-        id: journal
+        id: list
         engine: "executable"
-        interval: 10000
-        connectedSources: ["sh -c " + JSON.stringify(
-            (root.showAll
-                ? "journalctl -n 120 --no-pager -o short-iso"
-                : "journalctl -p warning -n 60 --no-pager -o short-iso")
-            + " --since \"-" + root.windowMinutes + " min\" 2>/dev/null")]
         onNewData: (source, data) => {
-            // Plasmoid deprecation chatter and the lock screen's own debug lines are noise
-            // on a desktop pane: they repeat every few seconds and hide real warnings.
-            const noise = /Qt\.btoa\(|PlasmaQuick::Dialog|QML Connections: Detected function|PamAuthenticators|kscreenlocker|kde-fingerprint|ksplash|KSplash|QProcess: Destroyed|kdeconnect|wl-clipboard|org\.kde\.Klipper|variable-width font|Both point size and pixel size/
-            const lines = (data["stdout"] || "").split("\n").filter((line) => line.trim() !== "" && !noise.test(line))
-            root.text = lines.length === 0 ? (root.showAll ? "the journal is empty" : "no warnings") : lines.join("\n")
+            const lines = (data["stdout"] || "").split("\n")
+            const found = []
+            for (let i = 0; i < lines.length; i++) {
+                const f = lines[i].split("|")
+                if (f.length < 3 || f[0] === "") continue
+                found.push({ id: f[0], name: f[1], hint: f[2] })
+            }
+            root.sources = found
+            let known = false
+            for (let i = 0; i < found.length; i++)
+                if (found[i].id === root.category)
+                    known = true
+            if (!known && found.length > 0)
+                root.category = found[0].id
+            root.readCategory()
         }
     }
 
-    RowLayout {
+    P5Support.DataSource {
+        id: reader
+        engine: "executable"
+        onNewData: (source, data) => {
+            const body = (data["stdout"] || "").replace(/\s+$/g, "")
+            root.text = body === "" ? "" : body
+        }
+    }
+
+    Timer {
+        interval: 10000
+        running: true
+        repeat: true
+        onTriggered: root.readCategory()
+    }
+
+    Component.onCompleted: list.connectSource("sh " + JSON.stringify(root.logsSh) + " sources")
+
+    // --------------------------------------------------------------- categories
+    ListView {
         Layout.fillWidth: true
-        spacing: Kirigami.Units.smallSpacing
-        Controls.Label {
-            text: root.showAll ? "Everything" : "Warnings and up"
-            color: "#98a0b8"
-            font.pixelSize: 10
-        }
-        Item { Layout.fillWidth: true }
-        Controls.Button {
-            text: root.showAll ? "Warnings" : "All"
-            font.pixelSize: 10
-            implicitHeight: 24
-            onClicked: root.showAll = !root.showAll
+        Layout.preferredHeight: 24
+        orientation: ListView.Horizontal
+        clip: true
+        spacing: 4
+        model: root.sources
+        boundsBehavior: Flickable.StopAtBounds
+
+        delegate: Rectangle {
+            id: chip
+            required property var modelData
+            height: 24
+            width: chipLabel.implicitWidth + 18
+            radius: 12
+            color: root.category === chip.modelData.id
+                   ? pal.accent
+                   : (chipMouse.containsMouse ? pal.surfaceHi : "transparent")
+            border.width: 1
+            border.color: root.category === chip.modelData.id ? pal.accent : pal.line
+
+            Controls.Label {
+                id: chipLabel
+                anchors.centerIn: parent
+                text: chip.modelData.name
+                color: root.category === chip.modelData.id ? pal.textOnAccent : pal.dim
+                font.pixelSize: 9
+                font.weight: Font.DemiBold
+            }
+
+            MouseArea {
+                id: chipMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: {
+                    root.category = chip.modelData.id
+                    root.text = ""
+                    root.readCategory()
+                }
+            }
+
+            Controls.ToolTip.visible: chipMouse.containsMouse
+            Controls.ToolTip.text: chip.modelData.hint
         }
     }
 
+    // -------------------------------------------------------------------- body
     Controls.ScrollView {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
+
         Controls.TextArea {
             text: root.text
             readOnly: true
-            wrapMode: TextArea.Wrap
-            color: "#cfd3e0"
+            wrapMode: Controls.TextArea.Wrap
+            color: pal.text
+            selectionColor: pal.accent
+            selectedTextColor: pal.textOnAccent
             font.family: "monospace"
-            font.pixelSize: 10
-            background: Rectangle { color: "#0e1016"; radius: 6 }
+            font.pixelSize: 9
+            leftPadding: 8
+            topPadding: 6
+            background: Rectangle { color: pal.sunken; radius: 6 }
         }
+    }
+
+    Controls.Label {
+        Layout.fillWidth: true
+        visible: root.text === ""
+        text: root.sources.length === 0 ? "Reading the journal…"
+                                        : "Nothing in " + root.currentName.toLowerCase()
+        color: pal.dim
+        font.pixelSize: 9
     }
 }

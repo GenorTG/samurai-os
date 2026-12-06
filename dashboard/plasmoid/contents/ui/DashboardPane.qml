@@ -37,15 +37,17 @@ Rectangle {
     signal closeRequested()
     signal moveRequested(int direction)
 
-    // palette, shared with the rest of the desktop
-    readonly property color cSurface: "#14161f"
-    readonly property color cSurfaceTop: "#191c27"
-    readonly property color cLine: "#242838"
-    readonly property color cLineHot: "#39405a"
-    readonly property color cText: "#eef0f6"
-    readonly property color cDim: "#9aa1b6"
-    readonly property color cAccent: "#e04a3f"
-    readonly property color cAccentWarm: "#f2b134"
+    // palette, shared with the rest of the desktop and taken from the colour scheme
+    DesktopPalette { id: pal }
+
+    readonly property color cSurface: pal.surface
+    readonly property color cSurfaceTop: pal.surfaceHi
+    readonly property color cLine: pal.line
+    readonly property color cLineHot: pal.lineHot
+    readonly property color cText: pal.text
+    readonly property color cDim: pal.dim
+    readonly property color cAccent: pal.accent
+    readonly property color cAccentWarm: pal.neutral
 
     readonly property bool active: hoverArea.hovered || root.editMode
 
@@ -160,13 +162,16 @@ Rectangle {
             Layout.fillHeight: true
             sourceComponent: {
                 switch (root.paneType) {
+                case "search":    return searchPane
                 case "console":   return consolePane
                 case "monitor":   return monitorPane
                 case "logs":      return logsPane
+                case "services":  return servicesPane
                 case "ssh":       return sshPane
                 case "shortcuts": return shortcutsPane
                 case "media":     return mediaPane
                 case "clock":     return clockPane
+                case "ai":        return aiPane
                 default:          return null
                 }
             }
@@ -193,11 +198,26 @@ Rectangle {
     Component {
         id: logsPane
         LogsPane {
-            showAll: root.settings.showAll === true
             windowMinutes: root.settings.windowMinutes !== undefined ? root.settings.windowMinutes : 10
+            category: root.settings.category !== undefined ? root.settings.category : "system"
         }
     }
     Component { id: clockPane;     ClockPane { clock24: root.settings.clock24 !== false } }
     Component { id: mediaPane;     MediaPane { } }
     Component { id: shortcutsPane; ShortcutsPane { } }
+    Component { id: searchPane;    SearchPane { } }
+    Component {
+        id: servicesPane
+        ServicesPane {
+            scope: root.settings.scope !== undefined ? root.settings.scope : "user"
+        }
+    }
+    Component {
+        id: aiPane
+        AiPane {
+            tool: root.settings.tool !== undefined ? root.settings.tool : ""
+            binary: root.settings.binary !== undefined ? root.settings.binary : ""
+            onRunRequested: (command, label) => root.sessionOpened(label, command, "ai")
+        }
+    }
 }

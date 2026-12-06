@@ -16,16 +16,18 @@ ColumnLayout {
     id: root
     spacing: Kirigami.Units.smallSpacing
 
+    DesktopPalette { id: pal }
+
     property string player: ""
     property string title: ""
     property string artist: ""
     property string album: ""
     property string art: ""
-    property string state: "Stopped"
+    property string playState: "Stopped"
     property int pos: 0
     property int len: 0
-    readonly property bool playing: state === "Playing"
-    readonly property bool hasSession: player !== "" && state !== "Stopped"
+    readonly property bool playing: root.playState === "Playing"
+    readonly property bool hasSession: root.player !== "" && root.playState !== "Stopped"
 
     readonly property string scriptPath: Qt.resolvedUrl("../code/media.sh").toString().replace(/^file:\/\//, "")
 
@@ -51,12 +53,12 @@ ColumnLayout {
                 case "artist": root.artist = val; break
                 case "album":  root.album = val; break
                 case "art":    root.art = val; break
-                case "state":  root.state = val; break
+                case "state":  root.playState = val; break
                 case "pos":    root.pos = parseInt(val) || 0; break
                 case "len":    root.len = parseInt(val) || 0; break
                 }
             }
-            if (!seen["state"]) { root.state = "Stopped"; root.player = ""; root.pos = 0; root.len = 0 }
+            if (!seen["state"]) { root.playState = "Stopped"; root.player = ""; root.pos = 0; root.len = 0 }
         }
     }
 
@@ -90,9 +92,9 @@ ColumnLayout {
                 Layout.preferredWidth: 96
                 Layout.preferredHeight: 96
                 radius: 8
-                color: "#0e1016"
+                color: pal.sunken
                 border.width: 1
-                border.color: "#242836"
+                border.color: pal.line
                 clip: true
 
                 Image {
@@ -116,7 +118,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     visible: cover.status !== Image.Ready
                     text: "\u266A"
-                    color: "#5b6279"
+                    color: pal.faint
                     font.pixelSize: 34
                 }
             }
@@ -131,7 +133,7 @@ ColumnLayout {
                     text: root.title !== "" ? root.title
                           : root.hasSession ? root.player
                           : "Nothing playing"
-                    color: "#e9eaf0"
+                    color: pal.text
                     font.pixelSize: 13
                     font.bold: true
                     elide: Text.ElideRight
@@ -139,7 +141,7 @@ ColumnLayout {
                 Controls.Label {
                     Layout.fillWidth: true
                     text: root.artist
-                    color: "#b9bfd0"
+                    color: pal.dim
                     font.pixelSize: 11
                     elide: Text.ElideRight
                     visible: text !== ""
@@ -147,7 +149,7 @@ ColumnLayout {
                 Controls.Label {
                     Layout.fillWidth: true
                     text: root.album
-                    color: "#9aa2ba"
+                    color: pal.dim
                     font.pixelSize: 10
                     elide: Text.ElideRight
                     visible: text !== ""
@@ -165,13 +167,13 @@ ColumnLayout {
                         Layout.fillWidth: true
                         implicitHeight: 4
                         radius: 2
-                        color: "#242836"
+                        color: pal.line
 
                         Rectangle {
                             width: parent.width * Math.min(1, root.len > 0 ? root.pos / root.len : 0)
                             height: parent.height
                             radius: 2
-                            color: "#e04a3f"
+                            color: pal.accent
                         }
 
                         MouseArea {
@@ -190,13 +192,13 @@ ColumnLayout {
                         Layout.fillWidth: true
                         Controls.Label {
                             text: root.fmt(root.pos)
-                            color: "#8d95ad"
+                            color: pal.faint
                             font.pixelSize: 9
                         }
                         Item { Layout.fillWidth: true }
                         Controls.Label {
                             text: root.fmt(root.len)
-                            color: "#8d95ad"
+                            color: pal.faint
                             font.pixelSize: 9
                         }
                     }
@@ -234,7 +236,7 @@ ColumnLayout {
                     Item { Layout.fillWidth: true }
                     Controls.Label {
                         text: root.player
-                        color: "#7d859c"
+                        color: pal.faint
                         font.pixelSize: 9
                         elide: Text.ElideRight
                     }
@@ -252,27 +254,27 @@ ColumnLayout {
                 width: 66
                 height: 66
                 radius: 33
-                color: "#111419"
+                color: pal.sunken
                 border.width: 1
-                border.color: "#242838"
+                border.color: pal.line
                 Controls.Label {
                     anchors.centerIn: parent
                     text: "\u266A"
-                    color: "#3f4658"
+                    color: pal.faint
                     font.pixelSize: 26
                 }
             }
             Controls.Label {
                 Layout.alignment: Qt.AlignHCenter
                 text: "Nothing playing"
-                color: "#eef0f6"
+                color: pal.text
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
             }
             Controls.Label {
                 Layout.alignment: Qt.AlignHCenter
                 text: "Start something in any player and it appears here"
-                color: "#7d8496"
+                color: pal.dim
                 font.pixelSize: 10
             }
         }

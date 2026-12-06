@@ -19,6 +19,8 @@ ColumnLayout {
     id: root
     spacing: Kirigami.Units.smallSpacing
 
+    DesktopPalette { id: pal }
+
     property var sessions: []          // [{id, label, command, kind}]
     property string activeId: ""
     property int fontPx: 12
@@ -50,10 +52,10 @@ ColumnLayout {
                 width: tabRow.implicitWidth + 22
                 height: 26
                 radius: 7
-                color: tab.current ? "#232838"
-                     : tabMouse.containsMouse ? "#1b1f2b" : "transparent"
+                color: tab.current ? pal.surfaceHi
+                     : tabMouse.containsMouse ? pal.surface : "transparent"
                 border.width: 1
-                border.color: tab.current ? "#3a4056" : "transparent"
+                border.color: tab.current ? pal.lineHot : "transparent"
 
                 RowLayout {
                     id: tabRow
@@ -63,19 +65,19 @@ ColumnLayout {
                         width: 6
                         height: 6
                         radius: 3
-                        color: tab.modelData.kind === "ssh" ? "#4aa5f0"
-                             : tab.modelData.kind === "media" ? "#c162de" : "#3fbf7f"
+                        color: tab.modelData.kind === "ssh" ? pal.accent
+                             : tab.modelData.kind === "media" ? pal.neutral : pal.positive
                     }
                     Controls.Label {
                         text: tab.modelData.label
-                        color: tab.current ? "#e9eaf0" : "#98a0b8"
+                        color: tab.current ? pal.text : pal.dim
                         font.pixelSize: 11
                         font.bold: tab.current
                     }
                     Controls.Label {
                         visible: tab.current && root.sessions.length > 1
                         text: "\u2715"
-                        color: tabMouse.containsMouse ? "#e9eaf0" : "#8d95ad"
+                        color: tabMouse.containsMouse ? pal.text : pal.faint
                         font.pixelSize: 10
                         MouseArea {
                             anchors.fill: parent
@@ -132,7 +134,7 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: root.sessions.length === 0
             text: "No terminal session — press + for a local console"
-            color: "#8d95ad"
+            color: pal.dim
             font.pixelSize: 11
         }
     }

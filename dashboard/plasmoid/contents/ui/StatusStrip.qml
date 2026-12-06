@@ -21,6 +21,8 @@ import org.kde.plasma.plasma5support as P5Support
 Rectangle {
     id: root
 
+    DesktopPalette { id: pal }
+
     property string hostName: "samurai"
     property int vol: -1
     property int cpuPct: -1
@@ -35,13 +37,13 @@ Rectangle {
     signal disableRequested()
     signal clockRequested()
 
-    readonly property color cSurfaceHi: "#1d2130"
-    readonly property color cLine: "#2c3142"
-    readonly property color cText: "#eef0f6"
-    readonly property color cDim: "#9aa1b6"
-    readonly property color cAccent: "#e04a3f"
+    readonly property color cSurfaceHi: pal.surfaceHi
+    readonly property color cLine: pal.line
+    readonly property color cText: pal.text
+    readonly property color cDim: pal.dim
+    readonly property color cAccent: pal.accent
 
-    color: "#12141b"
+    color: pal.surface
 
     // A panel sizes an applet to its content unless the applet claims the bar. Claiming
     // the screen width is what makes the strip run edge to edge with its blocks at the
@@ -53,14 +55,14 @@ Rectangle {
         anchors.right: parent.right
         anchors.top: parent.top
         height: 1
-        color: Qt.rgba(1, 1, 1, 0.05)
+        color: pal.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
     }
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        color: "#05060a"
+        color: pal.line
     }
 
     readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
@@ -127,9 +129,9 @@ Rectangle {
         width: identityRow.implicitWidth + 20
         height: 34
         radius: 9
-        color: identityMouse.containsMouse ? root.cSurfaceHi : Qt.rgba(1, 1, 1, 0.05)
+        color: identityMouse.containsMouse ? root.cSurfaceHi : "transparent"
         border.width: 1
-        border.color: identityMouse.containsMouse ? root.cLine : "#262b3a"
+        border.color: identityMouse.containsMouse ? root.cLine : pal.line
 
         RowLayout {
             id: identityRow
@@ -144,7 +146,7 @@ Rectangle {
                 Controls.Label {
                     anchors.centerIn: parent
                     text: "S"
-                    color: "#ffffff"
+                    color: pal.textOnAccent
                     font.pixelSize: 13
                     font.bold: true
                 }
@@ -170,7 +172,7 @@ Rectangle {
             Rectangle {
                 implicitWidth: 1
                 implicitHeight: 20
-                color: "#2c3142"
+                color: pal.line
             }
 
             RowLayout {
@@ -231,9 +233,9 @@ Rectangle {
             implicitWidth: soundRow.implicitWidth + 20
             implicitHeight: 34
             radius: 9
-            color: soundMouse.containsMouse ? root.cSurfaceHi : Qt.rgba(1, 1, 1, 0.05)
+            color: soundMouse.containsMouse ? root.cSurfaceHi : "transparent"
             border.width: 1
-            border.color: "#262b3a"
+            border.color: pal.line
 
             RowLayout {
                 id: soundRow
@@ -274,10 +276,10 @@ Rectangle {
             implicitHeight: 34
             radius: 9
             color: root.battery <= 15 && root.batteryState !== "Charging"
-                   ? Qt.rgba(0.85, 0.27, 0.24, 0.18) : Qt.rgba(1, 1, 1, 0.05)
+                   ? pal.alpha(pal.negative, 0.18) : "transparent"
             border.width: 1
             border.color: root.battery <= 15 && root.batteryState !== "Charging"
-                          ? Qt.rgba(0.85, 0.27, 0.24, 0.5) : "#262b3a"
+                          ? pal.alpha(pal.negative, 0.5) : pal.line
 
             RowLayout {
                 id: batteryRow
@@ -304,9 +306,9 @@ Rectangle {
             implicitWidth: clockCol.implicitWidth + 20
             implicitHeight: 34
             radius: 9
-            color: clockMouse.containsMouse ? root.cSurfaceHi : Qt.rgba(1, 1, 1, 0.05)
+            color: clockMouse.containsMouse ? root.cSurfaceHi : "transparent"
             border.width: 1
-            border.color: "#262b3a"
+            border.color: pal.line
 
             ColumnLayout {
                 id: clockCol
@@ -372,7 +374,7 @@ Rectangle {
             onClicked: root.editToggled()
             background: Rectangle {
                 radius: 9
-                color: arrangeButton.checked ? Qt.rgba(0.85, 0.27, 0.24, 0.22)
+                color: arrangeButton.checked ? pal.alpha(pal.accent, 0.22)
                      : arrangeButton.hovered ? root.cSurfaceHi : "transparent"
                 border.width: 1
                 border.color: arrangeButton.checked ? root.cAccent
@@ -400,8 +402,10 @@ Rectangle {
 
     Controls.Menu {
         id: addMenu
+        Controls.MenuItem { text: "Search";    icon.name: "edit-find";                onTriggered: root.addRequested("search") }
         Controls.MenuItem { text: "Monitor";   icon.name: "utilities-system-monitor"; onTriggered: root.addRequested("monitor") }
         Controls.MenuItem { text: "Console";   icon.name: "utilities-terminal";       onTriggered: root.addRequested("console") }
+        Controls.MenuItem { text: "Services";  icon.name: "system-run";               onTriggered: root.addRequested("services") }
         Controls.MenuItem { text: "Logs";      icon.name: "text-x-generic";           onTriggered: root.addRequested("logs") }
         Controls.MenuItem { text: "SSH hosts"; icon.name: "network-server";           onTriggered: root.addRequested("ssh") }
         Controls.MenuItem { text: "Media";     icon.name: "multimedia-player";        onTriggered: root.addRequested("media") }

@@ -23,17 +23,19 @@ import org.kde.taskmanager as TaskManager
 PlasmoidItem {
     id: root
 
+    DesktopPalette { id: pal }
+
     Layout.fillWidth: true
     Layout.preferredWidth: 0
     Layout.minimumWidth: 0
 
     preferredRepresentation: fullRepresentation
 
-    readonly property color cSurfaceHi: "#1d2030"
-    readonly property color cLine: "#2a2e3d"
-    readonly property color cText: "#e9eaf0"
-    readonly property color cDim: "#98a0b8"
-    readonly property color cAccent: "#d9453c"
+    readonly property color cSurfaceHi: pal.surfaceHi
+    readonly property color cLine: pal.line
+    readonly property color cText: pal.text
+    readonly property color cDim: pal.dim
+    readonly property color cAccent: pal.accent
 
     // This Plasma's TasksModel has per-attribute filters rather than a single `filter`
     // flag, so ask for every window on every desktop and screen and let the panel decide
@@ -68,7 +70,7 @@ PlasmoidItem {
                 Controls.Label {
                     anchors.centerIn: parent
                     text: "S"
-                    color: "#ffffff"
+                    color: pal.onAccent
                     font.pixelSize: 14
                     font.bold: true
                 }
@@ -110,10 +112,10 @@ PlasmoidItem {
                     height: list.height - 8
                     y: 4
                     radius: 8
-                    color: button.activeWindow ? Qt.rgba(0.85, 0.27, 0.24, 0.20)
-                         : button.hot ? root.cSurfaceHi : "#14161e"
+                    color: button.activeWindow ? pal.alpha(pal.accent, 0.20)
+                         : button.hot ? root.cSurfaceHi : pal.surface
                     border.width: 1
-                    border.color: button.activeWindow ? root.cAccent : (button.hot ? root.cLine : "#20242f")
+                    border.color: button.activeWindow ? root.cAccent : (button.hot ? root.cLine : pal.line)
 
                     RowLayout {
                         anchors.fill: parent
@@ -185,7 +187,7 @@ PlasmoidItem {
                 visible: list.count === 0
                 Layout.fillWidth: true
                 text: "no windows open"
-                color: "#4a5064"
+                color: pal.faint
                 font.pixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
             }

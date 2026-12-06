@@ -52,6 +52,11 @@ package() {
     install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code"
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/StatusStrip.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/StatusStrip.qml"
+    # both custom applets read the same colour-scheme palette
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/DesktopPalette.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/DesktopPalette.qml"
+    install -m755 "$repo_root/dashboard/plasmoid/contents/code/theme.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/theme.sh"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/status.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/status.sh"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
@@ -60,6 +65,10 @@ package() {
     install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar"
     cp -r "$repo_root/dashboard/plasmoids/org.samurai.taskbar/." \
           "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/DesktopPalette.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/DesktopPalette.qml"
+    install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/theme.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/theme.sh"
 
     # Qt 6 refuses XMLHttpRequest against file:// without this; the desktop reads its
     # terminal screen and status snapshot that way.
