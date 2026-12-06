@@ -1,7 +1,6 @@
 # Maintainer: Samurai OS <build@smart-samurai.pl>
 # Backend of the desktop's Chess widget (chess/ in the repository). Staging for CI is
-# the same as samurai-desktopd: ci/build-packages.sh must copy /src/chess into "$pkg/chess"
-# (not wired yet: handed to the release owner, see HANDOFF.md).
+# the same as samurai-desktopd: ci/build-packages.sh copies /src/chess into "$pkg/chess".
 pkgname=samurai-chess
 pkgver=0.1.0
 pkgrel=1
@@ -9,9 +8,9 @@ pkgdesc="Samurai desktop Chess backend: rules, Stockfish bots 400-3000, move cla
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
 license=('PolyForm-Noncommercial-1.0.0')
-# stockfish comes from chaotic-aur (it is AUR-only on Arch); qt6-websockets and
-# qt6-multimedia are what the QML pane imports
-depends=(gcc-libs glibc systemd stockfish qt6-websockets)
+# Stockfish is AUR-only on Arch and chaotic-aur is an opt-out choice: our own build
+# (samurai-stockfish, /usr/lib/samurai/stockfish). qt6-websockets/qt6-multimedia: the pane
+depends=(gcc-libs glibc systemd samurai-stockfish qt6-websockets)
 optdepends=('qt6-multimedia: move sounds')
 makedepends=(rust)
 options=(!debug !lto)

@@ -1,0 +1,8 @@
+#!/bin/sh
+# AVX2 build where the CPU has avx2 and bmi2 (both are needed by Stockfish's avx2 target),
+# the generic x86-64 build everywhere else.
+d=/usr/lib/samurai/stockfish
+if grep -q -m1 -w avx2 /proc/cpuinfo && grep -q -m1 -w bmi2 /proc/cpuinfo; then
+    exec "$d/stockfish-avx2" "$@"
+fi
+exec "$d/stockfish-x86-64" "$@"

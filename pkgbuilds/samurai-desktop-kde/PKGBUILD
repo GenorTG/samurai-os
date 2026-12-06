@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=10
+pkgrel=11
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -28,6 +28,8 @@ depends=(
     # one sampler for every widget (metrics, messengers, Do Not Disturb) instead of a
     # shell script per refresh; widgets fall back to their scripts without it
     samurai-desktopd
+    # the Chess widget: its backend (with Stockfish) and the WebSocket module it talks over
+    samurai-chess qt6-websockets
 )
 source=(LICENSE)
 sha256sums=(

@@ -24,7 +24,7 @@ cd "$repo_root"
 # whose bits still shift).
 # (samurai-wine and samurai-caprine are repacks of upstream artefacts and do reproduce;
 # they are not listed here)
-COMPILED=(samurai-tools samurai-chwd samurai-toolbox-gui whatsie samurai-desktopd)
+COMPILED=(samurai-tools samurai-chwd samurai-toolbox-gui whatsie samurai-desktopd samurai-chess samurai-stockfish)
 
 check=0
 [ "${1:-}" = "--check" ] && check=1

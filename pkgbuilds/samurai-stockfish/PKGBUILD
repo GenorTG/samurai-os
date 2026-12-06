@@ -1,0 +1,45 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Stockfish for the desktop's Chess widget. Arch ships it only through the AUR (stockfish,
+# packaged with an epoch, which our repo never uses) and chaotic-aur is an opt-out install
+# choice, so the widget's engine comes from [samurai]. Installed under /usr/lib/samurai so it
+# never collides with an AUR/chaotic /usr/bin/stockfish. Two builds (generic x86-64 and AVX2)
+# and a wrapper that picks by CPU: Stockfish's Makefile would otherwise build for the build
+# machine (ARCH=native).
+pkgname=samurai-stockfish
+pkgver=19
+pkgrel=1
+pkgdesc="Stockfish chess engine for the Samurai desktop (generic and AVX2 builds)"
+arch=(x86_64)
+url="https://stockfishchess.org/"
+license=('GPL-3.0-or-later')
+depends=(glibc gcc-libs)
+options=(!debug !lto)
+_net_name="nn-1a298aa575a0.nnue"   # EvalFileDefaultName in src/evaluate.h of sf_19
+source=("stockfish-$pkgver.zip::https://github.com/official-stockfish/Stockfish/archive/sf_$pkgver.zip"
+        "https://tests.stockfishchess.org/api/nn/${_net_name}"
+        stockfish-wrapper)
+sha512sums=('49e073b15cf56d1aab7e2e23d883e5d1737b3176441051ca42c2214f8b606b919b95c7a7ca47051e133c02a49d77f68ebb072398a1ed18b8f7a27fcb1773a2d0'
+            '136a0f9725da7b692894a080d03d61bbfc67dcabf2f869b008891dbf042dfacb74c75df12a48bb9a9c736ce3accd670a55afae5ee40f090a0b86558e459c70bb'
+            '1ca82c3e5f139935aea070464b6f81d7b634597cf0dbe9f6ee9b62cbff9ad84866c09001da27bea5455e4622134b22c1b430ad2716ec8102881ae7f2685f5895')
+noextract=("${_net_name}")
+
+prepare() {
+    for a in x86-64 x86-64-avx2; do
+        rm -rf "build-$a"
+        cp -a "Stockfish-sf_${pkgver}" "build-$a"
+        cp "${srcdir}/${_net_name}" "build-$a/src/"
+    done
+}
+
+build() {
+    for a in x86-64 x86-64-avx2; do
+        make -C "build-$a/src" -j"$(nproc)" profile-build ARCH="$a" COMP=gcc
+    done
+}
+
+package() {
+    install -Dm755 "build-x86-64/src/stockfish" "$pkgdir/usr/lib/samurai/stockfish/stockfish-x86-64"
+    install -Dm755 "build-x86-64-avx2/src/stockfish" "$pkgdir/usr/lib/samurai/stockfish/stockfish-avx2"
+    install -Dm755 stockfish-wrapper "$pkgdir/usr/lib/samurai/stockfish/stockfish"
+    install -Dm644 "Stockfish-sf_${pkgver}/Copying.txt" "$pkgdir/usr/share/licenses/$pkgname/Copying.txt"
+}

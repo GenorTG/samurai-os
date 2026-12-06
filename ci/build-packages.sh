@@ -52,6 +52,14 @@ for src in /src/pkgbuilds/*/; do
         mkdir -p "$pkg/desktopd"
         tar -C /src/desktopd --exclude=target -cf - . | tar -C "$pkg/desktopd" -xf -
     fi
+    if [ "$pkg" = samurai-chess ]; then
+        pacman -S --noconfirm --needed rust >/dev/null
+        mkdir -p "$pkg/chess"
+        tar -C /src/chess --exclude=target -cf - . | tar -C "$pkg/chess" -xf -
+    fi
+    if [ "$pkg" = samurai-stockfish ]; then
+        pacman -S --noconfirm --needed unzip >/dev/null
+    fi
     if [ "$pkg" = samurai-chwd ]; then
         pacman -S --noconfirm --needed rust clang git lua pciutils libusb >/dev/null
     fi

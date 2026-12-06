@@ -234,7 +234,8 @@ pub fn find_stockfish() -> Option<String> {
     let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin".into());
     path.split(':')
         .map(String::from)
-        .chain(["/usr/bin".into(), "/usr/games".into(), format!("{home}/.local/bin")])
+        // [samurai]'s samurai-stockfish first: Arch has Stockfish only in the AUR
+        .chain(["/usr/lib/samurai/stockfish".into(), "/usr/bin".into(), "/usr/games".into(), format!("{home}/.local/bin")])
         .map(|d| format!("{d}/stockfish"))
         .find(|p| std::path::Path::new(p).is_file())
 }
