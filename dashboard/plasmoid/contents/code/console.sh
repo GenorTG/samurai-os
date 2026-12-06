@@ -49,10 +49,13 @@ fi
 
 # The grid widget and its full-screen zoom attach to the same session at the same time.
 # tmux sizes a window to its smallest client by default, so the zoomed console used only
-# the grid widget's corner. Size to the client that was used last instead.
+# the grid widget's corner. "latest" was not enough either: the hidden grid copy resizes
+# after the zoomed one, so a new tab opened zoomed got 6 rows and a screen of dots (QA
+# 2026-12-06). Size to the largest client: the hidden copy shows a cropped view nobody
+# sees, and when the zoom closes its client detaches and the window shrinks back.
 # A window carrying its own `window-size manual` (any earlier resize-window does that) stays
 # pinned at that size forever, so per-window overrides are cleared too.
-"$tmux_bin" -L samurai-desktop start-server \; set -gw window-size latest \; set -gw aggressive-resize on >/dev/null 2>&1
+"$tmux_bin" -L samurai-desktop start-server \; set -gw window-size largest \; set -gw aggressive-resize on >/dev/null 2>&1
 for w in $("$tmux_bin" -L samurai-desktop list-windows -a -F '#{window_id}' 2>/dev/null); do
     "$tmux_bin" -L samurai-desktop set -wu -t "$w" window-size >/dev/null 2>&1
 done

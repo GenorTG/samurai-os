@@ -40,3 +40,18 @@ Result: ✅ works as clicked · 🔧 was broken, fixed, re-clicked · ⚠️ ope
 | Escape | ✅ | srch-09-esc | clears the field |
 | Enter launches | ✅ | srch-06-enter | |
 | Click a result launches | ✅ | srch-10-mouse | KCalc in its own app scope |
+
+## Console
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Populated (local fish in tmux) | ✅ | con-05-tabs | |
+| + → menu | ✅ | con-01-plus, con-10-menu | local console or one of three sandbox profiles |
+| + → Local console | ✅ | con-02-newtab | opens and zooms to full screen |
+| New tab size while zoomed | 🔧 | con-08 → con-09-size | 6 rows + a screen of dots: the hidden grid copy is a second tmux client and `window-size latest` followed it; now `largest` |
+| Type a command | ✅ | con-02-newtab | |
+| Switch tab | ✅ | con-03-switch | |
+| Close tab (✕) | 🔧 | con-04 → con-07-close | the tab's own MouseArea lay on top of ✕ and swallowed the click; tmux session is removed with the tab |
+| + → Sandbox: Agent → project picker | ✅ | con-11-sandbox-pick | remembers the last project |
+| Sandbox jail in a home project | 🔧 | con-12 → con-14-jail-ok | **every project under $HOME failed** ("bwrap: Can't chdir"): the project was bound before the private home, which covered it. `sandbox.sh check` only used /tmp; it now uses a project under $HOME (8/8) |
+| Tabs after a shell restart | ⚠️ | con-05-tabs | not restored (their tmux sessions are removed, no leak); a design choice to revisit |

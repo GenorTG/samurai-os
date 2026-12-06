@@ -107,8 +107,11 @@ ColumnLayout {
                     }
                 }
 
+                // under the close mark: declared last it sat on top and swallowed every
+                // click on ✕ (QA 2026-12-06, tabs could not be closed)
                 MouseArea {
                     id: tabMouse
+                    z: -1
                     anchors.fill: parent
                     hoverEnabled: true
                     onClicked: root.select(tab.modelData.id)

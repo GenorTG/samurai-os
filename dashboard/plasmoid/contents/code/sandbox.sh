@@ -66,6 +66,14 @@ jail() {
     # "$@" is the command to run. Every flag is PREPENDED so the command stays last;
     # appending after building the flags would have to re-quote the whole command.
     set -- --chdir "$proj" "$@"
+    # The project is bound AFTER the private home (flags are prepended, so this one,
+    # added first, lands last). Bound before it, the home mount hid every project under
+    # $HOME and bwrap could not chdir into it; the check only used /tmp (QA 2026-12-06).
+    if [ "$mode" = "ro" ]; then
+        set -- --ro-bind "$proj" "$proj" "$@"
+    else
+        set -- --bind "$proj" "$proj" "$@"
+    fi
     # --share-net must come AFTER --unshare-all: bwrap applies options in order, and
     # prepending means the one added later ends up earlier in the argv.
     [ "$net" = "no" ] || set -- --share-net "$@"
@@ -92,13 +100,8 @@ jail() {
         set -- --new-session "$@"
     fi
     [ -d /opt ] && set -- --ro-bind /opt /opt "$@"
-    if [ "$mode" = "ro" ]; then
-        set -- --ro-bind "$proj" "$proj" "$@"
-    else
-        set -- --bind "$proj" "$proj" "$@"
-    fi
-    # /tmp must be a tmpfs BEFORE a project that lives under /tmp is bound, or the
-    # tmpfs shadows the bind and bwrap cannot chdir into the project.
+    # /tmp is a tmpfs mounted first (prepended last), so a project under /tmp, bound
+    # later, still shows through.
     set -- --tmpfs /tmp "$@"
     set -- bwrap "$@"
     exec "$@"
@@ -125,7 +128,10 @@ check() {
         fi
     }
 
-    project=$(mktemp -d)
+    # a project under $HOME, where real projects live (one under /tmp hid the bind-order
+    # bug that made every home project fail to open)
+    mkdir -p "$HOME/.cache/samurai"
+    project=$(mktemp -d "$HOME/.cache/samurai/sandbox-check.XXXXXX")
     trap 'rm -rf "$project"' EXIT
 
     real_home=$HOME
