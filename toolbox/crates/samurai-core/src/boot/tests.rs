@@ -354,3 +354,54 @@ fn systemd_boot_default_is_written_to_loader_conf() {
         )]
     );
 }
+
+const LUKS_CONF: &str = "timeout: 3
+
+/Samurai OS (linux)
+    protocol: linux
+    path: boot():/vmlinuz-linux
+    cmdline: root=UUID=inner rw rootflags=subvol=@ rd.luks.uuid=L1 rd.luks.uuid=L2 quiet
+    module_path: boot():/initramfs-linux.img
+
+/Snapshot 3
+    protocol: linux
+    path: boot():/vmlinuz-linux
+    cmdline: root=UUID=inner rootflags=subvol=@/.snapshots/3/snapshot rd.luks.uuid=L1
+    module_path: boot():/initramfs-linux.img
+";
+
+#[test]
+fn mapper_root_only_for_encrypted_uuid_roots() {
+    assert_eq!(
+        mapper_root("root=UUID=a rw rd.luks.uuid=L1 rd.luks.uuid=L2").as_deref(),
+        Some("root=/dev/mapper/luks-L1 rw rd.luks.uuid=L1 rd.luks.uuid=L2")
+    );
+    assert_eq!(mapper_root("root=UUID=a rw quiet"), None);
+    assert_eq!(
+        mapper_root("root=/dev/mapper/luks-L1 rw rd.luks.uuid=L1"),
+        None
+    );
+    assert_eq!(
+        mapper_root("root=UUID=a rd.luks.uuid=luks-L1").as_deref(),
+        Some("root=/dev/mapper/luks-L1 rd.luks.uuid=luks-L1")
+    );
+}
+
+#[test]
+fn sync_moves_an_encrypted_root_to_its_mapper_name_once() {
+    let sys = machine(&["linux"]).file(LIMINE_CONF, LUKS_CONF);
+    let Outcome::Changed(lines) = sync(&sys, true).unwrap() else {
+        panic!()
+    };
+    assert_eq!(lines, vec!["root by mapper name: Samurai OS (linux)"]);
+    let w = sys.writes();
+    assert_eq!(w[0], (format!("{LIMINE_CONF}.bak"), LUKS_CONF.to_string()));
+    assert!(w[1].1.contains("cmdline: root=/dev/mapper/luks-L1 rw rootflags=subvol=@ rd.luks.uuid=L1 rd.luks.uuid=L2 quiet"));
+    // snapshot entries belong to the snapshot sync, not to us
+    assert!(w[1]
+        .1
+        .contains("cmdline: root=UUID=inner rootflags=subvol=@/.snapshots/3/snapshot"));
+    // idempotent: the rewritten menu is in sync
+    let again = machine(&["linux"]).file(LIMINE_CONF, &w[1].1);
+    assert_eq!(sync(&again, true).unwrap(), Outcome::InSync);
+}

@@ -62,18 +62,50 @@ pub fn bootable_kernels(sys: &dyn System) -> Vec<Kernel> {
 pub struct Changes {
     pub added: Vec<String>,
     pub removed: Vec<String>,
+    /// entries whose encrypted root moved to its mapper name (see `mapper_root`)
+    pub fixed: Vec<String>,
 }
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.removed.is_empty()
+        self.added.is_empty() && self.removed.is_empty() && self.fixed.is_empty()
     }
 
     pub fn lines(&self) -> Vec<String> {
         let add = self.added.iter().map(|e| format!("add entry: {e}"));
         add.chain(self.removed.iter().map(|e| format!("remove entry: {e}")))
+            .chain(
+                self.fixed
+                    .iter()
+                    .map(|e| format!("root by mapper name: {e}")),
+            )
             .collect()
     }
+}
+
+/// An encrypted root named `root=UUID=<inner fs>` becomes `root=/dev/mapper/luks-<uuid>`.
+/// systemd-cryptsetup-generator gives only the mapper device an infinite job timeout; the
+/// by-uuid device keeps the 90 s default, so a passphrase typed late meant emergency mode
+/// (laptop, 2026-12-06). The root volume is the first `rd.luks.uuid=` (the installer
+/// writes it before the resume swap). None when nothing needs changing.
+pub fn mapper_root(cmdline: &str) -> Option<String> {
+    let words: Vec<&str> = cmdline.split_whitespace().collect();
+    let luks = words.iter().find_map(|w| w.strip_prefix("rd.luks.uuid="))?;
+    let luks = luks.strip_prefix("luks-").unwrap_or(luks);
+    if luks.is_empty() || !words.iter().any(|w| w.starts_with("root=UUID=")) {
+        return None;
+    }
+    let out: Vec<String> = words
+        .iter()
+        .map(|w| {
+            if w.starts_with("root=UUID=") {
+                format!("root=/dev/mapper/luks-{luks}")
+            } else {
+                (*w).to_string()
+            }
+        })
+        .collect();
+    Some(out.join(" "))
 }
 
 fn label(k: &str, fallback: bool) -> String {
@@ -211,6 +243,18 @@ pub fn plan_limine(conf: &str, kernels: &[Kernel]) -> Result<(String, Changes), 
             kept.insert(0, block);
         }
     }
+    for b in kept.iter_mut() {
+        let Some((k, f)) = ours(b) else { continue };
+        for l in b.iter_mut() {
+            let Some(cmd) = l.trim_start().strip_prefix("cmdline:") else {
+                continue;
+            };
+            if let Some(fixed) = mapper_root(cmd.trim()) {
+                *l = format!("    cmdline: {fixed}");
+                changes.fixed.push(label(&k, f));
+            }
+        }
+    }
     if changes.is_empty() {
         return Ok((conf.to_string(), changes));
     }
@@ -269,6 +313,32 @@ pub fn plan_systemd_boot(sys: &dyn System, kernels: &[Kernel]) -> Result<SdPlan,
         );
         write.push((format!("{SD_ENTRIES}/{file}"), body));
         changes.added.push(label(k, *f));
+    }
+    for file in ours.iter().filter(|f| want.iter().any(|w| &w.0 == *f)) {
+        let path = format!("{SD_ENTRIES}/{file}");
+        let Some(text) = sys.read(&path) else {
+            continue;
+        };
+        let mut hit = false;
+        let body: Vec<String> = text
+            .lines()
+            .map(|l| {
+                match l
+                    .strip_prefix("options ")
+                    .and_then(|o| mapper_root(o.trim()))
+                {
+                    Some(fixed) => {
+                        hit = true;
+                        format!("options {fixed}")
+                    }
+                    None => l.to_string(),
+                }
+            })
+            .collect();
+        if hit {
+            write.push((path, format!("{}\n", body.join("\n"))));
+            changes.fixed.push(file.clone());
+        }
     }
     let mut delete = Vec::new();
     for file in ours.iter().filter(|f| !want.iter().any(|w| &w.0 == *f)) {
@@ -346,6 +416,12 @@ pub fn sync(sys: &dyn System, apply: bool) -> Result<Outcome, String> {
         if apply {
             // new entries first: an interruption must never leave fewer ways to boot
             for (path, body) in &write {
+                // an entry we rewrite in place keeps its previous text
+                if path.starts_with(SD_ENTRIES) {
+                    if let Some(old) = sys.read(path) {
+                        sys.write(&format!("{path}.bak"), &old)?;
+                    }
+                }
                 sys.write(path, body)?;
             }
             for path in &delete {
