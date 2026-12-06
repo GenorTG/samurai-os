@@ -147,6 +147,8 @@ Status: ✅ done and seen · 🟡 partly · ⬜ not started · ❌ wrong, redo
 | R1 | Resize width and height | Drag grip in arrange mode + settings (1-3 cols, 1-4 rows) | ✅ grip drag verified; grid scrolls instead of crushing rows |
 | R2 | Optional scroll inside a widget | Per-widget setting | ✅ a 1-row Clock keeps its full layout and scrolls; the wheel over the clock still changes month (drag the bar) |
 | R3 | Zoom to full screen from the widget's spot and back | Animated geometry from the cell rect | ✅ frames captured growing, full, shrinking, restored |
+| M1 | Messaging widget | Installed messengers, real unread counts, click raises or starts, global DND | ✅ DND on/off checked against Plasma's `Inhibited`; raising a minimised Whatsie and starting Caprine cold, both by clicking. Non-zero count not seen live (Whatsie logged out) |
+| D1 | Rust state daemon instead of per-widget shell polling | Measured before/after | ✅ plasmashell+children 562 -> 226 ticks/30 s; daemon 10 ticks/30 s, 4 MB |
 | X1 | Sandbox console works | Folder picker, interactive jailed shell, never an unjailed fallback | ✅ `sandbox.sh check` 8/8 incl. interactive tty; the tab used to fall back to a plain shell |
 
 ### Working rules he set
