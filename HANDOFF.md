@@ -10,32 +10,27 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## Now (2026-12-06 late): boot fix, desktopd 0.2.0, laptop on packages
+## Now (2026-12-06 night): QA pass done, gamepads, laptop on packages
 
-- **Emergency-mode boot (fixed)**: encrypted installs had `root=UUID=<inner btrfs>`; only
-  `dev-mapper-luks-*.device` gets cryptsetup's infinite timeout, so a passphrase typed after
-  90 s ended in emergency mode. Installer writes `root=/dev/mapper/luks-UUID`
-  (`test_kernel_cmdline.py`); `samurai boot sync` (kernel hook) migrates existing Limine/
-  systemd-boot entries, backup + idempotent (Rust tests). Laptop limine.conf fixed by hand
-  (backup `limine.conf.pre-mapper-root-20261206`). **Controlled reboot to prove it: waiting
-  for Genor's OK** (someone must type the passphrase).
-- ESP `sda1` dirty bit: `fsck.fat -n` on an image copy = dirty bit + boot-sector backup
-  byte only, 16 files intact. Not repaired.
-- **samurai-desktopd 0.2.0** (`desktopd/`): metrics, messengers, gaming switches, MPRIS,
-  NVML held while busy. All widgets read `state.json`; scripts are fallbacks only.
-  Laptop per 60 s: forks 4142 -> 135, plasmashell+children 1124 -> 348 ticks, daemon 91
-  (incl. children). Profile with `SAMURAI_DESKTOPD_SKIP=media,gaming,messaging`.
-- **Messaging widget** (0.1.0-8): unread from tray items, raise via KWin script, DND via
-  Plasma inhibition; clicked. Non-zero count not seen live (Whatsie logged out).
-- Fixed by clicking: media play/pause/prev never worked (playerctl verbs); "All widgets…"
-  blank pane (unquoted `*`); Monitor 0 % (QML `state` name clash).
-- `samurai apps list/check` 2.16 -> 1.21 s (parallel pacman queries). Not ported to Rust:
-  the time is pacman re-reading sync DBs, not Python. `samurai health` 1.7 s, same cause.
-- Laptop: packages from the repo, `pacman -Qkk` 0 changed for all samurai packages;
-  dev overrides moved to `~/samurai-overrides-backup-*` (remove again after each dev loop).
-- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`; `.tmp/lshot.sh NAME 'cmd'` (laptop shell
-  is fish: no bash loops in the cmd). QA pointer: `sudo setsid -f python ~/qa/absd.py` after a
-  reboot (not a service).
+- **Widget QA matrix**: `docs/qa/desktop-widgets-2026-12-06.md`: every widget clicked on the
+  laptop, 41 fixes, each re-clicked. Open: console tabs not restored after a shell restart.
+- **Released and installed** (laptop, `pacman -Qkk` clean, overrides in
+  `~/samurai-overrides-backup-20261206-2351`): samurai-desktop-kde 0.1.0-10,
+  samurai-desktopd 0.4.0 (metrics, messengers, gaming, MPRIS, app index for Search,
+  systemd units for Services, 2-min history, controllers), samurai-tools 0.4.0-32.
+- **Gamepads**: Controllers section in Gaming (sysfs via desktopd, live input test, Pair →
+  bluedevil-wizard); xone/xpadneo are catalog apps (`xbox-wireless`, `xbox-bluetooth`),
+  offered when a dongle / BT Xbox pad needs them; `samurai apps` now adds `<kernel>-headers`
+  for any -dkms package; `samurai health hardware.gamepads`. Verified with a uinput Xbox
+  360 pad only: **no physical controller tested**.
+- **Boot fix** (encrypted root by mapper name): installer + `samurai boot sync` migration;
+  laptop entries fixed. **Controlled reboot still waiting for Genor's go.**
+- **Queue**: persistent terminals + record→script/service + AI CLI session lists + pop-out
+  windows (one Rust state store in desktopd) → ISO rebuild.
+- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh` (ddeploy = drop-in over the packaged unit,
+  `--undo`), `.tmp/lshot.sh NAME 'cmd'` with `QA_DIR=qa`; laptop shell is fish. QA tools on
+  the laptop: `~/qa/{click,drag,wheel,type,minall,shot}`, `fakepad.py` (root, uinput pad);
+  `sudo setsid -f python ~/qa/absd.py` after a reboot.
 
 ## Earlier tonight: 0.1.0-7 (power menu, gaming, resize/zoom, clicked) -> `docs/DESKTOP-REQUIREMENTS.md`.
 
