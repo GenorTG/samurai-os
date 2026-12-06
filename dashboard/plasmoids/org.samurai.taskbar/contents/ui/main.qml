@@ -70,7 +70,7 @@ PlasmoidItem {
                 Controls.Label {
                     anchors.centerIn: parent
                     text: "S"
-                    color: pal.onAccent
+                    color: pal.textOnAccent
                     font.pixelSize: 14
                     font.bold: true
                 }
