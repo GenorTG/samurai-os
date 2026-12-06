@@ -14,6 +14,7 @@ cost a process per click and polling latency for the bot's reply and the eval ba
 When no server answers, the pane runs `systemctl --user start samurai-chess` once.
 */
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import QtWebSockets
@@ -80,7 +81,7 @@ Item {
             let m
             try { m = JSON.parse(msg) } catch (e) { return }
             if (m.type === "state") root.applyState(m)
-            else if (m.type === "pgn") { root.pgnText = m.pgn; root.dialog = "pgn" }
+            else if (m.type === "pgn") { root.pgnText = m.pgn; pgnEdit.text = m.pgn; root.dialog = "pgn" }
             else if (m.type === "error") { root.notice = m.message; root.sound("illegal") }
         }
     }
@@ -543,7 +544,7 @@ Item {
                 Btn { objectName: "btnReview"; label: "Review"; on: root.showReview; onClicked: root.showReview = !root.showReview }
                 Btn { objectName: "btnNew"; label: "New game"; onClicked: root.dialog = "new" }
                 Btn { label: "PGN"; tip: "Export PGN"; onClicked: root.send({ cmd: "pgn" }) }
-                Btn { label: "Import"; tip: "Paste a PGN or FEN"; onClicked: { root.pgnText = ""; root.dialog = "import" } }
+                Btn { label: "Import"; tip: "Paste a PGN or FEN"; onClicked: { root.pgnText = ""; pgnEdit.text = ""; root.dialog = "import"; Qt.callLater(() => { if (pgnEdit.Window.window) pgnEdit.Window.window.requestActivate(); pgnEdit.forceActiveFocus() }) } }
                 Btn { label: root.sounds ? "♪" : "✕♪"; tip: "Sounds"; on: root.sounds; onClicked: root.sounds = !root.sounds }
             }
 
@@ -644,6 +645,9 @@ Item {
                             color: pal.text; font.pixelSize: 11; clip: true
                             selectByMouse: true
                             text: root.st ? root.st.fen : ""
+                            // a click must activate the desktop window, or typing goes to
+                            // KRunner while the field looks focused (QA 2026-12-07)
+                            TapHandler { onTapped: { if (fenInput.Window.window) fenInput.Window.window.requestActivate(); fenInput.forceActiveFocus() } }
                         }
                     }
                     RowLayout {
@@ -675,11 +679,16 @@ Item {
                             TextEdit {
                                 id: pgnEdit
                                 width: parent.width
+                                // the whole box is the editor: empty, it was one line tall and a
+                                // click lower in the box focused nothing (typing went to KRunner)
+                                height: Math.max(contentHeight, parent.height)
                                 wrapMode: TextEdit.Wrap
                                 color: pal.text; font.pixelSize: 11; font.family: "monospace"
                                 selectByMouse: true
                                 readOnly: root.dialog === "pgn"
                                 text: root.pgnText
+                                TapHandler { onTapped: { if (pgnEdit.Window.window) pgnEdit.Window.window.requestActivate(); pgnEdit.forceActiveFocus() } }
+                                Component.onCompleted: if (root.dialog === "import") Qt.callLater(() => { if (pgnEdit.Window.window) pgnEdit.Window.window.requestActivate(); pgnEdit.forceActiveFocus() })
                             }
                         }
                     }

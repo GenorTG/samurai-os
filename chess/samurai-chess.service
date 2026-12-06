@@ -17,10 +17,9 @@ RuntimeDirectory=samurai-chess
 RuntimeDirectoryPreserve=yes
 StateDirectory=samurai-chess
 PrivateTmp=yes
-# loopback WebSocket only
+# loopback WebSocket only (the server binds 127.0.0.1; IPAddressDeny needs a root
+# manager and only logged a warning in this user unit)
 RestrictAddressFamilies=AF_UNIX AF_INET
-IPAddressDeny=any
-IPAddressAllow=localhost
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 Nice=5

@@ -414,7 +414,9 @@ fn command(shared: &Shared, v: &Value) -> Option<String> {
             let text = s("text");
             let t = text.trim();
             let settings = Settings { mode: "human".into(), ..st.game.settings.clone() };
-            let r = if t.contains('[') || t.contains("1.") {
+            let r = if t.is_empty() {
+                Err("nothing to import: paste a PGN or a FEN".to_string())
+            } else if t.contains('[') || t.contains("1.") {
                 Game::from_pgn(t, settings)
             } else {
                 Game::new(Settings { base_min: 0.0, ..settings }, Some(t))
