@@ -15,10 +15,12 @@
 //!   samurai-desktopd ctl snapshot    print the current state
 //!   samurai-desktopd ctl activate ID raise or start a messenger
 //!   samurai-desktopd ctl dnd on|off  global Do Not Disturb
+//!   samurai-desktopd ctl refresh services   re-read the systemd unit lists now
 
 mod apps;
 mod messaging;
 mod metrics;
+mod services;
 mod session;
 
 use messaging::Messaging;
@@ -86,6 +88,7 @@ struct Shared {
 enum Cmd {
     Dnd(bool),
     Activate { desktop: String, id: String, running: bool },
+    RefreshServices,
 }
 
 /// Bring a running app's window forward through a KWin script. On Wayland a window may
@@ -187,6 +190,14 @@ impl Desktop {
         Ok(desktop)
     }
 
+    /// Re-read something now instead of at its next interval ("services").
+    fn refresh(&self, topic: &str) -> zbus::fdo::Result<()> {
+        match topic {
+            "services" => self.cmds.lock().unwrap().send(Cmd::RefreshServices).map_err(|e| zbus::fdo::Error::Failed(e.to_string())),
+            _ => Err(zbus::fdo::Error::InvalidArgs(format!("unknown topic {topic}"))),
+        }
+    }
+
     /// Queued for the main thread; returns the requested state.
     fn set_dnd(&self, on: bool) -> zbus::fdo::Result<bool> {
         self.cmds.lock().unwrap().send(Cmd::Dnd(on)).map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
@@ -234,6 +245,8 @@ fn run() -> zbus::Result<()> {
     let mut installed = messaging::installed();
     let mut installed_at = Instant::now();
     let mut last_msg: Option<Messaging> = None;
+    let system_bus = Connection::system().ok();
+    let mut services_due = true;
     let app_dirs = apps::dirs();
     let mut app_stamp = Vec::new();
     let mut apps_rev: u64 = 0;
@@ -252,6 +265,21 @@ fn run() -> zbus::Result<()> {
                         apps_rev += 1;
                         app_stamp = st;
                     }
+                }
+            }
+        }
+        // systemd unit lists for the Services widget: every 15 s, or right after an action
+        if services_due || tick % 15 == 0 {
+            services_due = false;
+            let lists = services::Lists {
+                user: services::list(&conn),
+                system: system_bus.as_ref().map(services::list).unwrap_or_default(),
+                at: now_ms(),
+            };
+            if let Ok(json) = serde_json::to_vec(&lists) {
+                let tmp = dir.join(".services.json.tmp");
+                if std::fs::write(&tmp, json).is_ok() {
+                    let _ = std::fs::rename(&tmp, dir.join("services.json"));
                 }
             }
         }
@@ -307,6 +335,10 @@ fn run() -> zbus::Result<()> {
                     }
                     last_msg = None; // republish with the new state
                 }
+                Ok(Cmd::RefreshServices) => {
+                    services_due = true;
+                    break;
+                }
                 Ok(Cmd::Activate { desktop, id, running }) => {
                     // started again, a single-instance app shows its window (also from
                     // the tray); then KWin hands it the focus
@@ -349,6 +381,7 @@ fn ctl(args: &[String]) -> i32 {
     let r: Result<String, zbus::Error> = match args.first().map(String::as_str) {
         Some("snapshot") => p.call("Snapshot", &()),
         Some("activate") if args.len() > 1 => p.call("Activate", &(args[1].as_str(),)),
+        Some("refresh") if args.len() > 1 => p.call::<_, _, ()>("Refresh", &(args[1].as_str(),)).map(|_| "ok".to_string()),
         Some("dnd") if args.len() > 1 => p.call::<_, _, bool>("SetDnd", &(args[1] == "on",)).map(|b| format!("dnd {}", if b { "on" } else { "off" })),
         _ => {
             eprintln!("usage: samurai-desktopd ctl snapshot | activate ID | dnd on|off");

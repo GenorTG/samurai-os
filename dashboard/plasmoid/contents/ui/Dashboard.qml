@@ -610,7 +610,9 @@ Item {
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.preferredHeight: widgetRow.modelData.weight * 110
+                        // never below the minimum: the grid's scroll range is the sum of
+                        // preferred heights, so a smaller preferred hid the last row (QA)
+                        Layout.preferredHeight: Math.max(widgetRow.modelData.weight * 110, widgetRow.modelData.minPx)
                         Layout.verticalStretchFactor: widgetRow.modelData.weight
                         Layout.minimumHeight: Math.max(120, widgetRow.modelData.weight * 105, widgetRow.modelData.minPx)
                         spacing: 12

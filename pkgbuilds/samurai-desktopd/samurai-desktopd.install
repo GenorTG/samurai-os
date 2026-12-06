@@ -1,0 +1,11 @@
+# Enabled for every user with `systemctl --global` (a wants link shipped in /usr/lib
+# started it too, but systemctl and the Services widget then called it "disabled").
+post_install() {
+    systemctl --global enable samurai-desktopd.service >/dev/null 2>&1 || true
+}
+post_upgrade() {
+    post_install
+}
+pre_remove() {
+    systemctl --global disable samurai-desktopd.service >/dev/null 2>&1 || true
+}

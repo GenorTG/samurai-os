@@ -88,3 +88,46 @@ Result: ✅ works as clicked · 🔧 was broken, fixed, re-clicked · ⚠️ ope
 🔧 23 executable DataSources never disconnected, so the same command a second time did
 nothing (second Pause, launching the same app twice, re-running the isolation check, the
 Logs pane's refresh timer). All disconnect after their result now.
+
+## Grid
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Reach the last row | 🔧 | bot-01 → bot-03 | the scroll range summed preferred row heights below the new minimums: Clock/Messaging/Media were unreachable |
+| Wheel over a widget that has nothing to scroll | 🔧 | bot-02 | the Gaming library and the whole Clock took the wheel; now only an overflowing list does, and the Clock changes month only over the month |
+
+## Clock
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Next / previous month | ✅ | clk-01-next, clk-02-prev2 | ISO week 53 for Jan 2027 is right |
+| Title → today | ✅ | clk-03-today | |
+| Full screen | ✅ | clk-04-full | |
+
+## Messaging
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Populated | ✅ | bot-03 | WhatsApp 0, Vesktop, Messenger "—", Thunderbird |
+| DND on/off, raise, cold start | ✅ | s1206 20/21/25/27 | earlier tonight |
+| Full screen | ✅ | msg-10-full | |
+
+## Media
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Empty | ✅ | bot-03 | |
+| Playing (Haruna) | ✅ | med-01 | from samurai-desktopd |
+| Pause → play → pause (same button 3×) | 🔧 | med-02-paused | playerctl verbs fixed; the 2nd identical command used to do nothing |
+| Full screen / grid size | 🔧 | med-03 → med-04, med-05-full | 96 px cover in a corner, controls in the other; one centred composition that scales (cover 72–320 px) |
+
+## Services
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Your services list | 🔧 | svc-02 → svc-07-rust | worked, but services.sh cost 91 ms (user) / 129 ms (system) every 15 s and its refresh never re-ran (one-shot bug). Now samurai-desktopd lists units over D-Bus (same fields, 0 diffs) and also shows loaded inactive units, so Start is useful |
+| Filter | ✅ | svc-03-filter | |
+| ⋮ → Restart | ✅ | svc-05-restarted | samurai-desktopd PID 74880 → 94015 |
+| ⋮ → Start / Stop | ✅ | svc-09-started, svc-10-stopped | dirmngr, list updates within 2.5 s (daemon refresh on action) |
+| System services | ✅ | svc-06-system | actions on system units not clicked (stopping sshd would cut the test link) |
+| samurai-desktopd shown "disabled" | 🔧 | svc-03-filter | a wants link in /usr/lib; now `systemctl --global enable` in the package |

@@ -3,7 +3,7 @@
 # ci/build-packages.sh). It replaces per-widget shell polling; the widgets fall back to
 # their scripts when it is not running.
 pkgname=samurai-desktopd
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Samurai desktop state daemon: metrics, messenger unread counts, Do Not Disturb (D-Bus)"
 arch=(x86_64)
@@ -14,6 +14,7 @@ optdepends=('wireplumber: volume (wpctl)'
             'nvidia-utils: NVIDIA load and temperature'
             'gtk3: gtk-launch, used to start messengers')
 makedepends=(rust)
+install=samurai-desktopd.install
 options=(!debug !lto)
 source=(LICENSE)
 sha256sums=('1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017')
@@ -46,9 +47,6 @@ package() {
     install -Dm755 "$srcdir/target/release/samurai-desktopd" "$pkgdir/usr/bin/samurai-desktopd"
     install -Dm644 "$d/samurai-desktopd.service" "$pkgdir/usr/lib/systemd/user/samurai-desktopd.service"
     install -Dm644 "$d/org.samurai.Desktop1.service" "$pkgdir/usr/share/dbus-1/services/org.samurai.Desktop1.service"
-    # started with every graphical session, for every user (no per-user enable step)
-    install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
-    ln -s ../samurai-desktopd.service "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/samurai-desktopd.service"
     install -Dm644 "$d/README.md" "$pkgdir/usr/share/doc/samurai-desktopd/README.md"
     install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

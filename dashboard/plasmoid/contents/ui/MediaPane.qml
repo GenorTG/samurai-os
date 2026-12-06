@@ -100,17 +100,24 @@ ColumnLayout {
     }
 
     Item {
+        id: stage
         Layout.fillWidth: true
         Layout.fillHeight: true
+        // one composition that scales with the room: at full screen the cover stayed 96 px
+        // at the left with the controls pinned to the corners (QA 2026-12-06)
+        readonly property real artSize: Math.max(72, Math.min(320, Math.min(height - 8, width * 0.35)))
+        readonly property real k: artSize / 96
 
         RowLayout {
-            anchors.fill: parent
-            spacing: Kirigami.Units.largeSpacing
+            anchors.centerIn: parent
+            width: Math.min(parent.width, stage.artSize * 3.4)
+            height: stage.artSize
+            spacing: Kirigami.Units.largeSpacing * Math.max(1, stage.k)
             visible: root.hasSession
 
             Rectangle {
-                Layout.preferredWidth: 96
-                Layout.preferredHeight: 96
+                Layout.preferredWidth: stage.artSize
+                Layout.preferredHeight: stage.artSize
                 radius: 8
                 color: pal.sunken
                 border.width: 1
@@ -139,7 +146,7 @@ ColumnLayout {
                     visible: cover.status !== Image.Ready
                     text: "\u266A"
                     color: pal.faint
-                    font.pixelSize: 34
+                    font.pixelSize: 34 * stage.k
                 }
             }
 
@@ -154,7 +161,7 @@ ColumnLayout {
                           : root.hasSession ? root.player
                           : "Nothing playing"
                     color: pal.text
-                    font.pixelSize: 13
+                    font.pixelSize: Math.round(13 * Math.max(1, stage.k * 0.8))
                     font.bold: true
                     elide: Text.ElideRight
                 }
@@ -162,7 +169,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: root.artist
                     color: pal.dim
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * Math.max(1, stage.k * 0.75))
                     elide: Text.ElideRight
                     visible: text !== ""
                 }
@@ -227,28 +234,28 @@ ColumnLayout {
                 RowLayout {
                     spacing: Kirigami.Units.smallSpacing
                     Controls.ToolButton {
-                        implicitWidth: 30
-                        implicitHeight: 30
+                        implicitWidth: 30 * Math.max(1, stage.k * 0.6)
+                        implicitHeight: implicitWidth
                         text: "\u23EE"
-                        font.pixelSize: 13
+                        font.pixelSize: 13 * Math.max(1, stage.k * 0.6)
                         ToolTip.visible: hovered
                         ToolTip.text: "Previous"
                         onClicked: root.send("prev")
                     }
                     Controls.ToolButton {
-                        implicitWidth: 36
-                        implicitHeight: 36
+                        implicitWidth: 36 * Math.max(1, stage.k * 0.6)
+                        implicitHeight: implicitWidth
                         text: root.playing ? "\u23F8" : "\u25B6"
-                        font.pixelSize: 15
+                        font.pixelSize: 15 * Math.max(1, stage.k * 0.6)
                         ToolTip.visible: hovered
                         ToolTip.text: root.playing ? "Pause" : "Play"
                         onClicked: root.send("playpause")
                     }
                     Controls.ToolButton {
-                        implicitWidth: 30
-                        implicitHeight: 30
+                        implicitWidth: 30 * Math.max(1, stage.k * 0.6)
+                        implicitHeight: implicitWidth
                         text: "\u23ED"
-                        font.pixelSize: 13
+                        font.pixelSize: 13 * Math.max(1, stage.k * 0.6)
                         ToolTip.visible: hovered
                         ToolTip.text: "Next"
                         onClicked: root.send("next")

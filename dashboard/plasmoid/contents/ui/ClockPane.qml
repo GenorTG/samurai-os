@@ -171,7 +171,11 @@ Item {
         }
     }
 
+    // the wheel changes month only over the month itself; elsewhere it scrolls the
+    // desktop (over the whole widget it trapped desktop scrolling, QA 2026-12-06)
     WheelHandler {
+        target: null
+        parent: month
         onWheel: (event) => root.monthOffset += event.angleDelta.y > 0 ? -1 : 1
     }
 }

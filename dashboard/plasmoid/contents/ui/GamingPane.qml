@@ -510,6 +510,8 @@ Item {
                 model: root.games.slice(1)
                 boundsBehavior: Flickable.StopAtBounds
                 readonly property real coverH: Math.max(110, Math.min(height - 10, 260))
+                // only a grid that overflows takes the wheel; otherwise the desktop scrolls
+                interactive: contentHeight > height + 1
                 cellHeight: coverH + 8
                 cellWidth: coverH * 2 / 3 + 8
                 Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }

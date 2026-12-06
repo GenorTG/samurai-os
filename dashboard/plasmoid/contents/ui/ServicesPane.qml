@@ -37,9 +37,29 @@ ColumnLayout {
                                   || u.desc.toLowerCase().indexOf(q) >= 0)
     }
 
+    // samurai-desktopd keeps both unit lists in services.json (systemd over D-Bus, every
+    // 15 s and right after an action); reading it costs no process. services.sh is the
+    // fallback without the daemon (91/129 ms of systemctl + awk per refresh).
+    DesktopState { id: daemon; interval: 5000 }
+    function readDaemon() {
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            try {
+                const d = JSON.parse(xhr.responseText)
+                root.units = (d[root.scope] || []).map(u => ({ name: u.name, active: u.active, enabled: u.enabled, desc: u.desc }))
+            } catch (e) { }
+        }
+        xhr.open("GET", "file://" + daemon.runtimeDir + "/samurai-desktop/services.json")
+        xhr.send()
+    }
     function refresh() {
         if (root.busy)
             return
+        if (daemon.live) {
+            root.readDaemon()
+            return
+        }
         list.connectSource("sh " + JSON.stringify(root.servicesSh) + " list " + root.scope)
     }
 
@@ -77,18 +97,33 @@ ColumnLayout {
             const code = data["exit code"] === undefined ? 0 : Number(data["exit code"])
             root.busy = false
             root.note = code === 0 ? "" : (err !== "" ? err.split("\n")[0] : "The action did not run")
-            root.refresh()
+            if (daemon.live) {
+                // ask the daemon to re-read now, then pick the new list up shortly after
+                refresher.connectSource("sh -c " + JSON.stringify("PATH=\"$PATH:$HOME/.local/bin\" exec samurai-desktopd ctl refresh services"))
+                reread.restart()
+            } else {
+                root.refresh()
+            }
         }
     }
 
+    P5Support.DataSource {
+        id: refresher
+        engine: "executable"
+        onNewData: (source, data) => disconnectSource(source)
+    }
+    Timer { id: reread; interval: 700; onTriggered: root.refresh() }
+
     Timer {
-        interval: 15000
+        // the daemon file is re-read often (no process); the shell fallback every 15 s
+        interval: daemon.live ? 3000 : 15000
         running: true
         repeat: true
         onTriggered: if (!root.busy) root.refresh()
     }
 
     Component.onCompleted: root.refresh()
+    Connections { target: daemon; function onLiveChanged() { root.refresh() } }
     onScopeChanged: root.refresh()
 
     // --------------------------------------------------------------- controls
