@@ -46,6 +46,15 @@ jail() {
     command -v bwrap >/dev/null 2>&1 || { echo "sandbox: bubblewrap (bwrap) is not installed" >&2; exit 3; }
 
     proj=$(pwd -P)
+    # Binding the project directory is what makes the jail useful -- but if that
+    # directory is (or contains) the real home, the whole home would be mounted and the
+    # promise above becomes false. Refuse instead of silently widening the jail.
+    case "$HOME" in
+    "$proj"|"$proj"/*)
+        echo "sandbox: refusing: $proj is your home or above it; run this from a project directory" >&2
+        exit 4
+        ;;
+    esac
     home_dir="$data/$id/home"
     mkdir -p "$home_dir" || exit 1
     chmod 0700 "$home_dir"
@@ -131,6 +140,10 @@ check() {
 
     ( cd "$project" && "$self" run review sh -c "test ! -w '$project'" )
     say $? "the review profile makes the project read-only"
+
+    ( cd "$real_home" && "$self" run agent true ) >/dev/null 2>&1
+    [ $? -ne 0 ]
+    say $? "running from the real home is refused"
 
     [ "$fails" -eq 0 ] && echo "sandbox OK" || echo "sandbox: $fails check(s) failed"
     [ "$fails" -eq 0 ]
