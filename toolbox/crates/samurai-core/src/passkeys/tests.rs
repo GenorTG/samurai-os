@@ -43,13 +43,16 @@ fn laptop() -> Fake {
 fn probe_reads_the_machine() {
     let r = probe(&laptop(), "genor");
     assert!(r.tpm2 && r.installed && r.active && r.bluetooth);
-    assert_eq!(r.security_keys, vec!["linux-passkey"]);
+    // our own virtual key is the TPM passkey (`active`), not a plugged-in security key
+    assert!(r.security_keys.is_empty(), "{:?}", r.security_keys);
     assert!(!r.fingerprint_reader && !r.fprintd && !r.pam_u2f);
     assert_eq!(r.password_managers, vec!["KeePassXC"]);
     let t = render(&r);
     assert!(t.contains("on for genor"), "{t}");
     assert!(t.contains("none plugged in"), "{t}"); // our own virtual key is not a security key
-    assert!(render_json(&r).starts_with("{\"tpm2\":true,\"installed\":true,\"user\":\"genor\""));
+    let j = render_json(&r);
+    assert!(j.starts_with("{\"tpm2\":true,\"installed\":true,\"user\":\"genor\""));
+    assert!(j.contains("\"security_keys\":[]"), "{j}");
 }
 
 #[test]
@@ -120,4 +123,23 @@ fn args() {
     assert!(parse_args(&s(&["setup", "--user", "a b"])).is_err());
     assert!(parse_args(&s(&["nope"])).is_err());
     assert_eq!(parse_args(&s(&[])), Ok(Cmd::Help));
+}
+
+#[test]
+fn a_real_key_is_listed_beside_the_virtual_one() {
+    let sys = laptop()
+        .dir("/sys/class/hidraw", &["hidraw0", "hidraw2"])
+        .cmd(
+            "udevadm info --query=property /dev/hidraw2",
+            0,
+            "ID_SECURITY_TOKEN=1\n",
+        )
+        .file(
+            "/sys/class/hidraw/hidraw2/device/uevent",
+            "HID_NAME=Yubico YubiKey OTP+FIDO+CCID\n",
+        );
+    let r = probe(&sys, "genor");
+    assert_eq!(r.security_keys, vec!["Yubico YubiKey OTP+FIDO+CCID"]);
+    assert!(render_json(&r).contains("\"security_keys\":[\"Yubico YubiKey OTP+FIDO+CCID\"]"));
+    assert!(render(&r).contains("Yubico YubiKey"));
 }

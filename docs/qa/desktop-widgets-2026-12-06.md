@@ -339,6 +339,10 @@ published repo; replaced an unowned dev copy, `pacman -Qkk` clean). Shots: `samu
 | wrong password at the prompt | refused, "try again" (`pk-cr5-wrongpw.png`) |
 | security keys: `60-fido-id.rules` present; catalog: keepassXc, bitwarden, pam-u2f | present |
 | Toolbox → Web & sign-in | browser picker + passkeys status + Turn off (`pk-toolbox-web.png`) |
-Gaps: no physical security key or phone scanned; installer passkeys/browser step not run on
-hardware (unit tests only); `passkeys status --json` lists the virtual key under `security_keys`
-while the GUI says none plugged in (filter it out of the JSON).
+| webauthn.io retry 16:01/16:07 (laptop + genorbox1) | still down: DNS 54.184.242.104, TCP timeout (20 s) |
+| `passkeys status --json` listed the TPM virtual key under `security_keys` | fixed in the probe (`VIRTUAL_KEY_HID_NAME`), unit test `a_real_key_is_listed_beside_the_virtual_one`; **pending laptop re-test** |
+
+Pending laptop re-test (laptop offline from 2026-12-07 16:10, Genor travelling):
+- `samurai passkeys status --json` shows `"security_keys":[]` with the TPM key on (samurai-tools fix).
+- webauthn.io register + sign in, Firefox and Chromium, once the site answers.
+- physical security key, phone QR scan; installer browser/passkeys step on hardware (unit tests only).

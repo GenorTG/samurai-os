@@ -117,7 +117,7 @@ Kirigami.ScrollablePage {
                 QQC2.Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: !page.passkeys ? "" : (page.passkeys.security_keys.filter(k => k.toLowerCase().indexOf("passkey") < 0).join(", ")
+                    text: !page.passkeys ? "" : (page.passkeys.security_keys.join(", ")
                           || "None plugged in (they work as soon as they are)")
                 }
                 QQC2.Label { text: "Phone (QR + Bluetooth)" }

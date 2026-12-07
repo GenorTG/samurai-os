@@ -26,6 +26,8 @@ Every registration and sign-in then asks for your account password in a KDE dial
 
 pub const PACKAGE: &str = "samurai-passkeys";
 pub const DAEMON: &str = "/usr/lib/samurai/passkeys/linux-passkey";
+/// HID name of our own virtual key (the TPM passkey): reported as `active`, never as a security key.
+pub const VIRTUAL_KEY_HID_NAME: &str = "linux-passkey";
 pub const STORE: &str = "/var/lib/samurai-passkeys";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,7 +98,7 @@ pub struct Report {
     pub user: String,
     /// samurai-passkeys@<user> is running
     pub active: bool,
-    /// FIDO devices the browsers can see (hidraw with ID_SECURITY_TOKEN): name per device
+    /// Plugged-in FIDO devices (hidraw with ID_SECURITY_TOKEN), without our TPM virtual key
     pub security_keys: Vec<String>,
     pub bluetooth: bool,
     pub fingerprint_reader: bool,
@@ -138,7 +140,9 @@ pub fn probe(sys: &dyn System, user: &str) -> Report {
                         .find_map(|l| l.strip_prefix("HID_NAME=").map(str::to_string))
                 })
                 .unwrap_or_else(|| h.clone());
-            security_keys.push(name);
+            if name != VIRTUAL_KEY_HID_NAME {
+                security_keys.push(name);
+            }
         }
     }
     let fingerprint_reader = sys.run("lsusb", &[]).is_some_and(|o| {
@@ -200,11 +204,7 @@ pub fn render(r: &Report) -> String {
         (true, false, false) => "available, not set up: sudo samurai passkeys setup".to_string(),
     };
     s.push_str(&format!("Passkeys on this computer (TPM)   {built_in}\n"));
-    let own: Vec<&String> = r
-        .security_keys
-        .iter()
-        .filter(|k| !k.to_lowercase().contains("passkey"))
-        .collect();
+    let own = &r.security_keys;
     s.push_str(&format!(
         "Security keys (YubiKey, ...)       {}\n",
         if own.is_empty() {
