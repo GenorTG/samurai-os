@@ -475,9 +475,14 @@ pub fn vdf_add_libraries(vdf: &str, libs: &[String]) -> (String, usize) {
 
 // ---------------------------------------------------------------- the import
 
-/// Order matters: users before files they own, packages before enabling their units.
+/// Order matters: users before files they own, packages before enabling their units, and
+/// packages before any file is copied into /etc: a copied file a package owns (openssh's
+/// `sshd_config.d/99-archlinux.conf`) made pacman refuse the whole transaction ("exists in
+/// filesystem", Garuda chain VM 2026-12-07). The old files then replace the package defaults.
 pub const ORDER: &[&str] = &[
     "config.users",
+    "packages.explicit",
+    "packages.flatpak",
     "config.locale",
     "config.fstab",
     "config.etc-modified",
@@ -487,8 +492,6 @@ pub const ORDER: &[&str] = &[
     "identity.tailscale",
     "identity.machine-id",
     "identity.",
-    "packages.explicit",
-    "packages.flatpak",
     "services.system-custom",
     "services.user-custom",
     "services.libvirt",

@@ -456,9 +456,10 @@ fn import_order_and_etc_policy() {
         import::ordered(&ids),
         vec![
             "config.users",
+            // before any /etc copy: a copied package-owned file fails the transaction
+            "packages.explicit",
             "identity.tailscale",
             "identity.user-ssh",
-            "packages.explicit",
             "services.system-enabled",
             "apps.steam"
         ]
