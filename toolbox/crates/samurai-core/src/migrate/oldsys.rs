@@ -392,7 +392,10 @@ pub fn rollback(yes: bool) -> Result<String, String> {
         let old_etc = top.join("@/etc");
         let orig = old_etc.join("fstab.pre-migrate");
         if orig.is_file() {
-            fs::copy(&orig, old_etc.join("fstab")).map_err(|e| e.to_string())?;
+            // the original names are back, but a device the migration consumed (the swap
+            // partition that became the ESP) stays gone: keep it commented out
+            let text = fs::read_to_string(&orig).map_err(|e| e.to_string())?;
+            write_atomic(&old_etc.join("fstab"), &drop_missing(&text, &spec_present))?;
         }
         let conf = Path::new(super::super::boot::LIMINE_CONF);
         let c = fs::read_to_string(conf).map_err(|e| format!("{}: {e}", conf.display()))?;

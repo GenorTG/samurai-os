@@ -21,7 +21,7 @@ import subprocess
 import migrate_source
 from vm import VM, WORK
 
-VERSION = "2"
+VERSION = "3"
 USER = "g"
 SAMPLE = f"/home/{USER}/sample"
 
@@ -47,7 +47,9 @@ mount -o subvol=@log,$O ${D}2 /mnt/var/log; mount -o subvol=@tmp,$O ${D}2 /mnt/v
 mount ${D}1 /mnt/boot/efi
 pacstrap -K /mnt base linux mkinitcpio btrfs-progs grub efibootmgr openssh tailscale \
     networkmanager opensnitch firefox sqlite python qemu-guest-agent sudo nftables mtools dosfstools
-genfstab -U /mnt | sed 's/subvolid=[0-9]*,//' > /mnt/etc/fstab
+# genfstab also lists the builder's own active swaps (/proc/swaps: the cloud image's
+# /swap/swapfile), which the old system then fails to activate: keep only /mnt's mounts
+genfstab -U /mnt | sed 's/subvolid=[0-9]*,//' | awk '$3 != "swap"' > /mnt/etc/fstab
 echo "UUID=$(blkid -s UUID -o value ${D}3) none swap defaults 0 0" >> /mnt/etc/fstab
 cp /root/inside.sh /mnt/root/inside.sh
 arch-chroot /mnt bash /root/inside.sh

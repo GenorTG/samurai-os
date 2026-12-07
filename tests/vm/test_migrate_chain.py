@@ -89,6 +89,13 @@ def sh(ga, cmd: str, timeout: float = 600) -> str:
     return out
 
 
+def assert_clean_boot(ga, what: str) -> None:
+    """Boot finished with no failed unit (a stale fstab line = 90 s wait + `degraded`)."""
+    out = sh(ga, "timeout 240 systemctl is-system-running --wait; systemctl --failed --no-legend --plain")
+    lines = [l for l in out.splitlines() if l.strip()]
+    assert lines and lines[0] == "running" and len(lines) == 1, f"{what}: {out}"
+
+
 def login(ga, session: str) -> str:
     """SDDM autologin of the user into `session`; returns the session plasmashell started in
     and the look-and-feel its kdeglobals names, then logs out again."""
@@ -282,12 +289,14 @@ def test_migrate_chain(mirror):
                      f"cd {migrate_garuda.SAMPLE} && sha256sum -c --quiet /home/{U}/sample.sha256 && echo OLD-DATA-OK; "
                      "systemctl is-system-running; systemctl --failed --no-legend")
         assert "ID=garuda" in old and "subvol=/@old-garuda" in old and "OLD-DATA-OK" in old, old
+        assert_clean_boot(ga, "old system")
         # back to Samurai (its ESP is not mounted by the old system)
         sh(ga, "mkdir -p /run/e && mount $(blkid -t PARTLABEL=EFI -o device | head -1 || true) /run/e 2>/dev/null; "
                "mountpoint -q /run/e || mount $(lsblk -lnpo NAME,PARTTYPE | awk '$2==\"c12a7328-f81f-11d2-ba4b-00a0c93ec93b\"{print $1}' | tail -1) /run/e; "
                "sed -i '/^default_entry:/d' /run/e/limine/limine.conf; umount /run/e")
         ga = reboot(vm, ga)
         assert "samurai" in sh(ga, "grep ^ID= /etc/os-release").lower()
+        assert_clean_boot(ga, "Samurai after the old system")
 
         # ------------------------------------------------ 5. rollback: original names back
         # the branch binary: the installed samurai-tools is the published one until this releases
@@ -299,6 +308,7 @@ def test_migrate_chain(mirror):
                       f"sha256sum -c --quiet /home/{U}/sample.sha256 && echo BACK-DATA-OK")
         assert "ID=garuda" in back and "BACK-DATA-OK" in back, back
         assert any(o.endswith("subvol=/@") or "subvol=/@," in o for o in back.splitlines()), back
+        assert_clean_boot(ga, "rolled-back system")
         print("ROLLBACK-OK", flush=True)
         ga.close()
     finally:
