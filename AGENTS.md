@@ -64,6 +64,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   interactive-tty case, and its "home hidden" proof must be a canary, not `~/.config`.
 - Plasma 6.8 ksmserver: `logout`/`logoutAndReboot`/`logoutAndShutdown`; `org.kde.LogoutPrompt`
   returns success and draws nothing on this install.
+- Desktop QA scrolling: `~/qa/wheel X Y N` works; park the pointer where no terminal or inner list will pass under it (e.g. 1500,900), or the terminal eats the wheel and the page looks stuck.
 - Desktop QA: click with `~/qa/click` on the laptop (absolute uinput tablet); ydotool's
   relative moves are accelerated 2x and its 0xC0 click does not register on Plasma.
 - genorbox1 is Debian: archiso, makepkg and pacman run only inside `archlinux` containers.
