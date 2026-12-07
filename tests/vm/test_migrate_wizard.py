@@ -112,7 +112,8 @@ def test_prep_wizard_click_through(mirror):
                      3600)
         d.vm.move(1, 799)
         reach(d, "Write the stick")
-        d.wait_text(".iso", 60)     # the page shows the verified image path
+        d.wait_text("Download Samurai OS", 60)   # the task header ends in "Finished"
+        assert d.find("Finished"), "download task did not finish"
         d.shot("wizard-4-downloaded")
         iso = run(ga, f"ls {DIR}/*.iso").split()[0]
 
