@@ -170,6 +170,8 @@ def test_migrate_chain(mirror):
     late: list[str] = []
     disk = overlay(migrate_garuda.build(), "migrate-chain-disk")
     stick = WORK / "migrate-chain-stick.img"
+    # a blank stick: truncate alone keeps the last run's bootable image, which boots first
+    stick.unlink(missing_ok=True)
     subprocess.run(["truncate", "-s", "4G", str(stick)], check=True)
     (mirror.dir / iso.name).unlink(missing_ok=True)
     try:  # a root-owned ISO (ci/build-iso.sh) cannot be hard-linked: fs.protected_hardlinks
