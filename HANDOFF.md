@@ -10,34 +10,31 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## Now (2026-12-07): console persistence, record, pop-out, AI sessions; ISO next
+## Now (2026-12-07): ISO v0.0.1.272 (Secure Boot splash fix), console gaps closed
 
-- **samurai-desktopd 0.5.0** adds: AI CLI session index (`aisessions.rs`: Claude Code
-  jsonl, Codex rollouts, OpenCode sqlite, formats from the installed versions), console
-  persistence (`terminals.rs`: cwd, scrollback + history scrubbed of secrets), recorder
-  (`rec.rs`, `samurai rec`), `popin`. Unit: StateDirectory=samurai (0.5.0-2).
-- **Console**: tabs persist (tabs.json; restore prints old output dimmed, runs nothing;
-  ssh/command tabs wait for Enter); tmux server in its own scope (tabs survive plasmashell
-  restarts); Record → script/service/timer (fish `fish_postexec` hook in vendor_conf.d,
-  editable steps, `{{param}}` → args, systemd-analyze verify); Pop out = Konsole on the same
-  tmux session (KDE re-scopes Konsole: closed via `samurai-desktopd popin`).
-- **AI widgets**: sessions per project, click resumes in the project dir. Fixture-tested;
-  **live test pending Genor's login** (no CLI logged in on the laptop).
-- **Chess** packaged (samurai-chess, samurai-stockfish in [samurai]); captures fixed for FEN.
-- **Gamepads**: Controllers in Gaming; xone/xpadneo catalog apps; no physical pad tested.
-- **Boot fix** (mapper root) in installer + `samurai boot sync`; VM test extended
-  (`test_boot_installed`: mapper root + passphrase after 100 s). **Controlled reboot waits
-  for Genor's go**; it also proves tab restore and popped-window reopen after reboot.
-- QA matrix: `docs/qa/desktop-widgets-2026-12-06.md`, `docs/qa/chess-2026-12-06.md`.
-- VM `test_boot_installed` on online ISO 2026-12-07: install, mapper root, late passphrase
-  (100 s), Esc, Polish, serial all pass; Secure Boot step fails: signed UKIs show the text
-  prompt, no splash (same on 2026-12-03 rel20s3, pre-existing; open).
-- Open: pinned sessions + quick switcher, remote cwd via OSC 7, bash/zsh recording,
-  shellcheck not on the laptop. ISO **v0.0.1.269 released** (online + offline; offline VM install passes):
-  <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.269>.
-- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`, `.tmp/lshot.sh` (`QA_DIR=qa`; screenshot
-  coords ×1.6 = screen). Laptop QA tools `~/qa/{click,drag,rdrag,wheel,type,minall,shot}`,
-  `fakepad.py`; after a reboot: `sudo setsid -f python ~/qa/absd.py`.
+- **Secure Boot splash** root cause: systemd-stub 262 appends `console=uart,io,0x3f8
+  console=hvc0 console=tty0` to a UKI with no `console=` when a serial/VirtIO console exists;
+  Plymouth then forces "details". `secureboot::signed_cmdline` adds
+  `plymouth.ignore-serial-consoles` when `splash` is set (samurai-tools 0.4.0-38); old installs
+  get it at the next kernel/initramfs re-sign. `test_boot_installed` now passes every step
+  incl. Secure Boot (asserts the parameter). Plymouth debug: `samurai boot set param add
+  plymouth.debug` → `/var/log/plymouth-debug.log`.
+- **samurai-desktopd 0.6.0**: ssh tabs' remote folder from the remote OSC 7 (tmux
+  `pane_path`; host ≠ this host) → `<id>.rcwd`; console.sh reconnects with
+  `ssh -t … "cd -- '<dir>'; exec $SHELL -l"` (plain `ssh [opts] host` tabs only).
+  `/usr/lib/samurai/console/{bashrc,zsh/,remote-hook.sh}`: bash/zsh tabs record + OSC 7/133;
+  remote hook install/remove/status is opt-in from the tab's folder menu (BatchMode ssh).
+- **Console UI**: "Local console: bash/zsh" in +, right-click tab → Pin/Unpin (pinned first,
+  no ✕), switcher ⌕ / Ctrl+Shift+K (name, command, folder). QA rows: docs/qa/desktop-widgets
+  section 2026-12-07; tests: `tests/unit/test_console_shells.py`, terminals.rs unit test.
+- Laptop: desktopd 0.6.0-2, desktop-kde 0.1.0-14, tools 0.4.0-38, -Qkk clean; dev copies
+  moved to `~/samurai-overrides-backup-20261207`. **Controlled reboot still waits for Genor.**
+- Earlier today: v0.0.1.269 (mapper-root boot fix, chess, gamepads, AI sessions, persistent
+  tabs, record, pop-out). AI live sessions need Genor's CLI logins; no physical gamepad tested.
+- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`, `.tmp/lshot.sh` (`QA_DIR=s1207`; the png
+  is 1920×1080 = screen coords; a downscaled view needs ×1.6). Laptop `~/qa/{click,type,...}`
+  (`type key 29:1 42:1 37:1 ...` for chords). toolbox: `.tmp/cargo.sh` (fmt/clippy/test);
+  desktopd is not rustfmt-clean (pre-existing).
 
 ## Earlier tonight: 0.1.0-7 (power menu, gaming, resize/zoom, clicked) -> `docs/DESKTOP-REQUIREMENTS.md`.
 
