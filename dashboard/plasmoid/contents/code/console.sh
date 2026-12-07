@@ -16,6 +16,27 @@
 # leaves work in progress alive.
 set -eu
 
+# `ssh [options] destination` with no remote command: only then can a reconnect add one
+# (the tab's command arrives as one string: split on blanks, and anything with quotes or
+# shell syntax is left alone)
+ssh_plain() {
+    case "$*" in *[\'\"\`\$\;\&\|\<\>\(\)\\]*) return 1 ;; esac
+    set -f
+    # shellcheck disable=SC2048,SC2086
+    set -- $*
+    set +f
+    [ "$#" -ge 2 ] && [ "$1" = ssh ] || return 1
+    shift
+    while [ "$#" -gt 0 ]; do
+        case $1 in
+        --) shift; break ;;
+        -[bcDEeFIiJLlmOoPpQRSWw]) shift 2 ;;
+        -*) shift ;;
+        *) break ;;
+        esac
+    done
+    [ "$#" -eq 1 ]
+}
 command=${1:?session or command}
 if [ "$#" -gt 0 ]; then
     shift
@@ -29,8 +50,25 @@ if [ "$command" = "close" ]; then
     [ -n "$tmux_bin" ] || tmux_bin=$HOME/.local/tmux/usr/bin/tmux
     [ -x "$tmux_bin" ] || exit 0
     st=${XDG_STATE_HOME:-$HOME/.local/state}/samurai/console
-    case $id in *[!A-Za-z0-9]*) ;; *) rm -f "$st/$id.scrollback" "$st/$id.cwd" "$st/$id.sh" "$st/$id.bash_history" ;; esac
+    case $id in *[!A-Za-z0-9]*) ;; *) rm -f "$st/$id.scrollback" "$st/$id.cwd" "$st/$id.sh" "$st/$id.bash_history" "$st/$id.zsh_history" "$st/$id.rcwd" "$st/$id.rec" "$st/$id.recording" ;; esac
     exec "$tmux_bin" -L samurai-desktop kill-session -t "samurai-$id" 2>/dev/null
+fi
+
+# Opt-in, from the tab menu: make the remote shell report its folder (OSC 7) so the tab
+# reconnects into it. BatchMode: a key, agent or open master connection is needed; nothing
+# here can answer a password prompt.
+#   console.sh remote-hook install|remove|status ssh [options] destination
+if [ "$command" = "remote-hook" ]; then
+    action=${1:?install, remove or status}
+    shift
+    case $action in install | remove | status) ;; *) echo "unknown action" >&2; exit 2 ;; esac
+    ssh_plain "$@" || { echo "only a plain 'ssh [options] host' tab can do this"; exit 2; }
+    set -f
+    # shellcheck disable=SC2048,SC2086
+    set -- $*
+    set +f
+    shift
+    exec ssh -o BatchMode=yes -o ConnectTimeout=8 "$@" sh -s -- "$action" < /usr/lib/samurai/console/remote-hook.sh
 fi
 
 id=$command
@@ -85,6 +123,23 @@ restore=0
 if ! "$tmux_bin" -L samurai-desktop has-session -t "samurai-$id" 2>/dev/null && [ -s "$state_dir/$id.scrollback" ]; then
     restore=1
 fi
+# A plain shell tab: the login shell, or bash / zsh / fish when the tab asked for one. bash
+# and zsh get the console integration (recording, OSC 7 directory, OSC 133 prompt marks)
+# that fish gets from vendor_conf.d; it loads after the user's own startup files.
+shell=${SHELL:-/bin/sh}
+if [ "$#" -eq 1 ]; then
+    case $1 in bash | zsh | fish) shell=$(command -v "$1" 2>/dev/null || echo "$shell"); set -- ;; esac
+fi
+integration=/usr/lib/samurai/console
+shell_line() {
+    case ${shell##*/} in
+    bash) [ -r "$integration/bashrc" ] && { printf 'exec %s --rcfile %s -i\n' "$shell" "$integration/bashrc"; return; } ;;
+    zsh) [ -r "$integration/zsh/.zshrc" ] && {
+        printf 'SAMURAI_USER_ZDOTDIR=${ZDOTDIR:-$HOME} ZDOTDIR=%s exec %s -i\n' "$integration/zsh" "$shell"; return; } ;;
+    esac
+    printf 'exec %s\n' "$shell"
+}
+case ${shell##*/} in zsh) histfile=$state_dir/$id.zsh_history ;; *) histfile=$state_dir/$id.bash_history ;; esac
 session_script=$state_dir/$id.sh
 {
     if [ "$restore" -eq 1 ]; then
@@ -102,7 +157,20 @@ session_script=$state_dir/$id.sh
             printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
         fi
         printf 'while :; do\n'
-        printf '%s\n' "$*"
+        if ssh_plain "$@"; then
+            # an ssh tab with no remote command of its own reconnects into the directory the
+            # remote shell last reported (OSC 7, kept by samurai-desktopd in <id>.rcwd). The
+            # path is remote text: it reaches the remote shell single-quoted, never evaluated
+            # here, and the quoting is the same in sh, bash, zsh and fish.
+            printf 'rdir=$(cat %s 2>/dev/null || true)\n' "'$state_dir/$id.rcwd'"
+            printf 'if [ -n "$rdir" ]; then\n'
+            printf "  q=\$(printf '%%s' \"\$rdir\" | sed \"s/'/'\\\\\"'\\\\\"'/g\")\n"
+            rest=${*#ssh }
+            printf '  ssh -t %s "cd -- '"'"'$q'"'"' 2>/dev/null; exec \\$SHELL -l"\n' "$rest"
+            printf 'else\n  ssh %s\nfi\n' "$rest"
+        else
+            printf '%s\n' "$*"
+        fi
         printf 'rc=$?\n'
         case "$*" in
         ssh\ * | *" ssh "* | *"/ssh "*) remote=" This is NOT a session on the remote machine." ;;
@@ -114,11 +182,11 @@ session_script=$state_dir/$id.sh
         printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
         printf 'done\n'
     else
-        printf 'exec %s\n' "${SHELL:-/bin/sh}"
+        shell_line
     fi
 } > "$session_script"
 # per-tab shell history; fish never saves a command typed with a leading space, and the
 # daemon drops history lines that look like secrets
 exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id" -c "$cwd" \
-    -e "fish_history=samurai_$id" -e "HISTFILE=$state_dir/$id.bash_history" \
+    -e "fish_history=samurai_$id" -e "HISTFILE=$histfile" -e "SAMURAI_TAB=$id" \
     "sh '$session_script'"

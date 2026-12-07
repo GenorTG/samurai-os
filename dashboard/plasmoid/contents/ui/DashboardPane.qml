@@ -32,6 +32,7 @@ Rectangle {
     signal sessionOpened(string label, string command, string kind)
     signal sessionClosed(string id)
     signal sessionPopped(string id, bool out)
+    signal sessionPinned(string id, bool on)
     signal newLocalSessionRequested()
 
     signal expandRequested()
@@ -229,7 +230,9 @@ Rectangle {
             fontPx: root.settings.fontPx !== undefined ? root.settings.fontPx : 12
             onCloseRequested: (id) => root.sessionClosed(id)
             onPopRequested: (id, out) => root.sessionPopped(id, out)
+            onPinRequested: (id, on) => root.sessionPinned(id, on)
             onNewLocalRequested: root.newLocalSessionRequested()
+            onNewShellRequested: (label, shell) => root.sessionOpened(label, shell, "local")
             onOpenRequested: (label, command) => root.sessionOpened(label, command, "sandbox")
         }
     }

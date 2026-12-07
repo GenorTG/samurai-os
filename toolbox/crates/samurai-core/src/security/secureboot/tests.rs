@@ -433,3 +433,21 @@ fn setup_cut_before_the_command_line_was_saved_reads_the_limine_menu() {
         assert_eq!(plan(&sys).unwrap().cmdline, "root=UUID=a rw quiet");
     }
 }
+
+#[test]
+fn splash_survives_the_stubs_serial_console() {
+    // systemd-stub adds console=ttyS/hvc0 to a command line without console=: the splash
+    // would turn itself off
+    assert_eq!(
+        signed_cmdline("root=/dev/mapper/luks-x rw quiet splash"),
+        "root=/dev/mapper/luks-x rw quiet splash systemd.import_credentials=no systemd.credentials_boot_policy=strict plymouth.ignore-serial-consoles\n"
+    );
+    // once only, and never without the splash
+    assert_eq!(
+        signed_cmdline("splash plymouth.ignore-serial-consoles")
+            .matches("ignore-serial")
+            .count(),
+        1
+    );
+    assert!(!signed_cmdline("root=UUID=a rw").contains("plymouth"));
+}

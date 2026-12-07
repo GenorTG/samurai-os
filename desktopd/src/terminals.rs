@@ -25,6 +25,15 @@ pub struct TabState {
     pub cwd: String,
     /// ms since epoch of the last scrollback snapshot
     pub saved: u64,
+    /// ssh tabs: the remote host and directory, from the remote shell's OSC 7
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteCwd>,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+pub struct RemoteCwd {
+    pub host: String,
+    pub path: String,
 }
 
 pub fn dir(home: &str) -> PathBuf {
@@ -94,20 +103,79 @@ fn tmux() -> Command {
     c
 }
 
-/// session id -> current path, for every pane on the desktop's tmux server
-pub fn pane_paths() -> BTreeMap<String, String> {
+/// What tmux knows about a tab's pane.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Pane {
+    /// the local directory (`pane_current_path`, follows `cd` without any hook)
+    pub cwd: String,
+    /// the directory the program in the pane last announced with OSC 7 (`pane_path`)
+    pub osc7: String,
+    /// the program tmux names for the pane (`pane_current_command`; for an ssh tab that is
+    /// the login shell, not ssh)
+    pub command: String,
+}
+
+/// session id -> pane, for every pane on the desktop's tmux server
+pub fn panes() -> BTreeMap<String, Pane> {
     let mut out = BTreeMap::new();
-    let Ok(o) = tmux().args(["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}"]).output() else {
+    let Ok(o) = tmux()
+        .args(["list-panes", "-a", "-F", "#{session_name}\t#{pane_current_path}\t#{pane_path}\t#{pane_current_command}"])
+        .output()
+    else {
         return out;
     };
     for l in String::from_utf8_lossy(&o.stdout).lines() {
-        if let Some((s, p)) = l.split_once('\t') {
-            if let Some(id) = s.strip_prefix("samurai-").filter(|i| *i != "keeper") {
-                out.entry(id.to_string()).or_insert_with(|| p.to_string());
-            }
+        let f: Vec<&str> = l.splitn(4, '\t').collect();
+        if f.len() < 2 {
+            continue;
+        }
+        if let Some(id) = f[0].strip_prefix("samurai-").filter(|i| *i != "keeper") {
+            out.entry(id.to_string()).or_insert_with(|| Pane {
+                cwd: f[1].to_string(),
+                osc7: f.get(2).unwrap_or(&"").to_string(),
+                command: f.get(3).unwrap_or(&"").to_string(),
+            });
         }
     }
     out
+}
+
+fn unpercent(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The remote directory of an ssh tab: the OSC 7 URL the remote shell sent
+/// (`file://<host>/<path>`), when it names another host. `pane_current_command` cannot tell
+/// (ssh shares the login shell's process group, tmux reports the shell), and after ssh ends
+/// the last remote folder is exactly what a reconnect wants. Remote text is untrusted: only
+/// an absolute path without control characters is taken.
+pub fn remote_cwd(p: &Pane, local_host: &str) -> Option<(String, String)> {
+    let short = |h: &str| h.split('.').next().unwrap_or("").to_ascii_lowercase();
+    let rest = p.osc7.strip_prefix("file://")?;
+    let (host, path) = rest.split_at(rest.find('/')?);
+    let path = unpercent(path);
+    if host.is_empty() || short(host) == short(local_host) || host == "localhost" || path.chars().any(char::is_control) || path.len() > 4096 {
+        return None;
+    }
+    Some((host.to_string(), path))
+}
+
+fn local_host() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname").map(|h| h.trim().to_string()).unwrap_or_default()
 }
 
 pub fn capture(id: &str) -> Option<String> {
@@ -152,13 +220,18 @@ pub fn update(home: &str, snapshot: bool, now: u64) {
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
     state.retain(|k, _| ids.contains(k));
-    let paths = pane_paths();
+    let paths = panes();
+    let host = local_host();
     for id in &ids {
         let e = state.entry(id.clone()).or_default();
         if let Some(p) = paths.get(id) {
-            e.cwd = p.clone();
-            // console.sh reads this plain file when it recreates the tab
-            write_atomic(&d.join(format!("{id}.cwd")), p);
+            e.cwd = p.cwd.clone();
+            // console.sh reads these plain files when it recreates (or reconnects) the tab
+            write_atomic(&d.join(format!("{id}.cwd")), &p.cwd);
+            if let Some((h, path)) = remote_cwd(p, &host) {
+                write_atomic(&d.join(format!("{id}.rcwd")), &path);
+                e.remote = Some(RemoteCwd { host: h, path });
+            }
         }
         if snapshot && paths.contains_key(id) {
             if let Some(text) = capture(id) {
@@ -174,7 +247,7 @@ pub fn update(home: &str, snapshot: bool, now: u64) {
     if let Ok(rd) = std::fs::read_dir(&d) {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if let Some(id) = n.strip_suffix(".scrollback").or_else(|| n.strip_suffix(".cwd")).or_else(|| n.strip_suffix(".sh")) {
+            if let Some(id) = n.strip_suffix(".scrollback").or_else(|| n.strip_suffix(".cwd")).or_else(|| n.strip_suffix(".rcwd")).or_else(|| n.strip_suffix(".sh")) {
                 if !ids.iter().any(|i| i == id) {
                     let _ = std::fs::remove_file(e.path());
                 }
@@ -204,6 +277,19 @@ fn scrub_histories(home: &str, ids: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remote_cwd_only_from_ssh_and_other_hosts() {
+        let p = |c: &str, o: &str| Pane { cwd: "/home/me".into(), osc7: o.into(), command: c.into() };
+        assert_eq!(remote_cwd(&p("ssh", "file://srv/var/log/my%20dir"), "box"), Some(("srv".into(), "/var/log/my dir".into())));
+        // tmux names the login shell while ssh runs in it
+        assert_eq!(remote_cwd(&p("fish", "file://srv/var"), "box"), Some(("srv".into(), "/var".into())));
+        assert_eq!(remote_cwd(&p("ssh", "file://box/home/me"), "box"), None);
+        assert_eq!(remote_cwd(&p("fish", "file://Box.lan/home/me"), "box"), None);
+        assert_eq!(remote_cwd(&p("ssh", "file://srv/a%0Ab"), "box"), None);
+        assert_eq!(remote_cwd(&p("ssh", ""), "box"), None);
+        assert_eq!(remote_cwd(&p("ssh", "file://srv/x%2"), "box"), Some(("srv".into(), "/x%2".into())));
+    }
+
     #[test]
     fn secrets_are_recognised() {
         for s in ["export API_KEY=abc", "mysql -u root --password=hunter2", "curl -H 'Authorization: Bearer x'",

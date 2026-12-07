@@ -21,3 +21,11 @@ Messenger counts come from each app's StatusNotifierItem title/tooltip (Whatsie 
 `attention`, never a made-up 0. Activate starts the desktop entry again (the known
 messengers are single-instance) and then raises the window through a KWin script, since
 Wayland refuses an app focusing itself without an activation token.
+
+Console tabs (`terminals.rs`, `rec.rs`, `shell/`, `fish/`): per tab the folder (tmux
+`pane_current_path`), for ssh tabs the remote folder (the remote shell's OSC 7 in tmux
+`pane_path`, when it names another host: `<id>.rcwd`, used by console.sh to reconnect into
+it), scrollback and history scrubbed of secrets. Recording, OSC 7 and OSC 133 come from the
+fish hook (`vendor_conf.d`) and, for bash and zsh tabs, from `/usr/lib/samurai/console/`
+(`bashrc` via `--rcfile`, `zsh/` via `ZDOTDIR`; the user's own startup files load first).
+`remote-hook.sh` is piped to a remote host over ssh only from the tab menu (opt-in).

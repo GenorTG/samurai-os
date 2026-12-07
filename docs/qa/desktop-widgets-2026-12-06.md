@@ -235,13 +235,13 @@ the db it created). Gemini CLI: not installed. Only an 80-char title snippet lea
 | Command/ssh tab restore | ✅ unit | — | waits for Enter before reconnecting (stub-tmux test); never re-runs by itself |
 | Closed tab leaves nothing | ✅ | — | scrollback, cwd, launcher and history removed |
 | Real reboot | ⚠️ | — | pending the controlled reboot (Genor's go) |
-| Pinned sessions + quick switcher, remote cwd via OSC 7 | ⚠️ | — | not built yet |
+| Pinned sessions + quick switcher, remote cwd via OSC 7 | ✅ | — | built 2026-12-07, see the section below |
 
 ## Console → Record → script / service / timer (desktopd `rec`, fish `fish_postexec` hook)
 
 tmux does not keep OSC 133 marks, so commands come from a fish hook (vendor_conf.d) that is
 active only in desktop tabs: command, cwd, exit status; leading-space commands and
-secret-looking lines are never recorded. bash/zsh tabs: not recorded yet.
+secret-looking lines are never recorded. bash and zsh tabs record too since 2026-12-07 (below).
 
 | Control / state | Result | Shot | Notes |
 |---|---|---|---|
@@ -271,3 +271,27 @@ secret-looking lines are never recorded. bash/zsh tabs: not recorded yet.
 |---|---|---|---|
 | Running command across a shell restart | 🔧 | pt-06-live | the tmux server lived in plasmashell's cgroup: every shell restart killed every tab. Now its own systemd scope + keeper session: `sleep 999` PID 232675 survived, tab reattached live |
 | Stacked restore banners | 🔧 | po-05 | a restore of a restore repeated the banner; the snapshot drops our own banner lines |
+
+## Console → bash / zsh tabs, ssh remote folder, pins, switcher (2026-12-07)
+
+Shots: `~/.openclaw/workspace/samurai-shots/s1207/`. bash and zsh tabs start with
+`/usr/lib/samurai/console/{bashrc,zsh/}` after the user's own startup files: recording,
+OSC 7 (folder) and OSC 133 (prompt marks), as the fish hook does. ssh tabs keep the remote
+folder the remote shell reports (OSC 7 → tmux `pane_path` → desktopd `<id>.rcwd`).
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| + → "Local console: bash" / "zsh" (only shells that are installed) | ✅ | a1c, a8 | |
+| bash tab: user prompt (starship), cd, `$0` | ✅ | a6c | `/usr/bin/bash /etc` |
+| bash tab: Record → Stop | ✅ | a7 | steps with exit status and folder; the leading-space command absent. The first step lost "mk": ydotool dropped keys right after the click, not the hook |
+| zsh tab: user ZDOTDIR restored, cd | ✅ | a9 | `zsh /usr/share /home/samurai` |
+| zsh tab: recording, quotes, exit 1, private command | ✅ | — | tmux send-keys: 3 JSON lines, `printf 'a"b\n'` escaped right; OSC 7 in `pane_path` |
+| ssh tab: "Remote folder" button + menu status over ssh | ✅ | b0, b1c | "Remote: not installed" (BatchMode, key login) |
+| Report the folder from this host (install hook) | ✅ | b2c | "installed for: bash zsh fish"; idempotent (one block after two installs) |
+| Remote folder shown, reconnect lands in it | 🔧 → ✅ | b4c | was never stored: tmux names the login shell, not ssh, as the pane's program. Now the OSC 7 host decides. `qa-remote:/home/qa/proj/my dir`, Enter → `pwd` = `/home/qa/proj/my dir` (space in the path) |
+| Remove the hook | ✅ | b6c, b7c | "Remote: removed"; 0 lines left in .bashrc/.zshrc, fish file gone |
+| ssh tab with its own remote command / shell syntax | ✅ unit | — | left alone (no reconnect folder) |
+| Right-click tab → Pin | ✅ | c0c, c1c | moved first, 📌, no ✕, `pinned: true` in tabs.json |
+| Unpin | ✅ | c5c, c6c | ✕ back |
+| ⌕ → type → Enter | ✅ | c2, c3 | filter on name, command, folder; Enter switched to "Local zsh" |
+| Ctrl+Shift+K with the terminal focused | ✅ | c4c | opens the switcher; shows the pinned tab's remote folder |

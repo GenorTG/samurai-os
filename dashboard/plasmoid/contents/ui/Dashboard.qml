@@ -357,7 +357,7 @@ Item {
             const ok = (t) => t && /^[A-Za-z0-9]+$/.test(t.id) && typeof t.label === "string"
             const tabs = Array.isArray(d.tabs) ? d.tabs.filter(ok) : []
             if (tabs.length > 0) {
-                root.sessions = tabs.map(t => ({ id: t.id, label: t.label, command: t.command || "fish", kind: t.kind || "local", popped: t.popped === true }))
+                root.sessions = tabs.map(t => ({ id: t.id, label: t.label, command: t.command || "fish", kind: t.kind || "local", popped: t.popped === true, pinned: t.pinned === true }))
                 root.reopenPopped = tabs.filter(t => t.popped === true).map(t => t.id)
                 root.activeSessionId = tabs.some(t => t.id === d.active) ? d.active : tabs[0].id
             }
@@ -380,6 +380,12 @@ Item {
         root.sessions = next
         root.activeSessionId = id
         root.focusTerminal()
+    }
+
+    // pinned tabs stay at the front and cannot be closed by accident (unpin first)
+    function setPinned(id, on) {
+        const next = root.sessions.map(t => t.id === id ? Object.assign({}, t, { pinned: on }) : t)
+        root.sessions = next.filter(t => t.pinned).concat(next.filter(t => !t.pinned))
     }
 
     function closeSession(id) {
@@ -709,6 +715,7 @@ Item {
                                     onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                                     onSessionClosed: (id) => root.closeSession(id)
                                     onSessionPopped: (id, out) => root.setPopped(id, out)
+                                    onSessionPinned: (id, on) => root.setPinned(id, on)
                                     onNewLocalSessionRequested: root.newLocalSession()
                                 }
 
@@ -835,6 +842,7 @@ Item {
                 onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                 onSessionClosed: (id) => root.closeSession(id)
                 onSessionPopped: (id, out) => root.setPopped(id, out)
+                onSessionPinned: (id, on) => root.setPinned(id, on)
                 onNewLocalSessionRequested: root.newLocalSession()
                 onExpandRequested: root.zoomOut()
                 onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }

@@ -263,12 +263,25 @@ fn sign(sys: &dyn System, from: &str, to: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The command line an image carries: the system's, then [`HARDENING`] (the last value wins).
+/// systemd-stub (262) adds `console=uart,io,0x3f8 console=hvc0 console=tty0` to an image
+/// whose command line has no `console=` when it finds a serial or VirtIO console (VMs, and
+/// PCs with a legacy UART). Plymouth turns its splash off for any serial console, so the
+/// passphrase prompt came up as text under Secure Boot (VM 2026-12-07). The splash keeps
+/// the serial console's output and still draws.
+pub const SPLASH_WITH_SERIAL: &str = "plymouth.ignore-serial-consoles";
+
+/// The command line an image carries: the system's, then [`HARDENING`] (the last value wins),
+/// and [`SPLASH_WITH_SERIAL`] when the system asks for the splash.
 fn signed_cmdline(cmdline: &str) -> String {
-    let own = cmdline
+    let own: Vec<&str> = cmdline
         .split_whitespace()
-        .filter(|w| !HARDENING.contains(w));
-    let words: Vec<&str> = own.chain(HARDENING).collect();
+        .filter(|w| !HARDENING.contains(w) && *w != SPLASH_WITH_SERIAL)
+        .collect();
+    let splash = own.contains(&"splash");
+    let mut words: Vec<&str> = own.into_iter().chain(HARDENING).collect();
+    if splash {
+        words.push(SPLASH_WITH_SERIAL);
+    }
     format!("{}\n", words.join(" "))
 }
 

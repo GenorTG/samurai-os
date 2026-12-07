@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Samurai console tabs, bash: run as `bash --rcfile` by console.sh. Loads the user's own
+# startup files first, then adds what samurai-console.fish gives fish tabs: recording
+# (Record button / samurai rec), the current directory (OSC 7) and prompt marks (OSC 133).
+[ -r /etc/bash.bashrc ] && . /etc/bash.bashrc
+[ -r "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+[ -n "$SAMURAI_TAB" ] && [ -z "${SAMURAI_TAB//[A-Za-z0-9]/}" ] || return 0
+__samurai_state=${XDG_STATE_HOME:-$HOME/.local/state}/samurai/console
+# a leading space keeps a command private: bash then leaves it out of history, and the
+# recorder only takes commands that reached history
+case ":$HISTCONTROL:" in *:ignorespace:* | *:ignoreboth:*) ;; *) HISTCONTROL=${HISTCONTROL:+$HISTCONTROL:}ignorespace ;; esac
+
+__samurai_json() {
+    local s=$1 out="" c i
+    s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\t'/\\t}; s=${s//$'\n'/\\n}; s=${s//$'\r'/\\r}
+    for ((i = 0; i < ${#s}; i++)); do
+        c=${s:i:1}
+        case $c in [[:cntrl:]]) printf -v c '\\u%04x' "'$c" ;; esac
+        out+=$c
+    done
+    printf '"%s"' "$out"
+}
+
+__samurai_last=$(HISTTIMEFORMAT= history 1 | sed -E 's/^ *([0-9]+).*/\1/')
+__samurai_precmd() {
+    local st=$? num cmd
+    printf '\033]133;D;%s\007' "$st"
+    printf '\033]7;file://%s%s\007' "${HOSTNAME:-localhost}" "$PWD"
+    if [ -e "$__samurai_state/$SAMURAI_TAB.recording" ]; then
+        num=$(HISTTIMEFORMAT= history 1 | sed -E 's/^ *([0-9]+).*/\1/')
+        if [ -n "$num" ] && [ "$num" != "$__samurai_last" ]; then
+            cmd=$(HISTTIMEFORMAT= history 1 | sed -E 's/^ *[0-9]+\*? *//')
+            [ -n "$cmd" ] && printf '{"cmd":%s,"cwd":%s,"status":%d}\n' \
+                "$(__samurai_json "$cmd")" "$(__samurai_json "$PWD")" "$st" >>"$__samurai_state/$SAMURAI_TAB.rec"
+        fi
+    fi
+    __samurai_last=$(HISTTIMEFORMAT= history 1 | sed -E 's/^ *([0-9]+).*/\1/')
+    printf '\033]133;A\007'
+    return "$st"
+}
+# PROMPT_COMMAND may be a string or (bash 5.1+) an array: run first in either form
+if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+    PROMPT_COMMAND=(__samurai_precmd "${PROMPT_COMMAND[@]}")
+else
+    PROMPT_COMMAND="__samurai_precmd${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+fi
+PS0=${PS0}$'\033]133;C\007'

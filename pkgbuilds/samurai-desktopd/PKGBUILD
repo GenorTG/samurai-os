@@ -3,8 +3,8 @@
 # ci/build-packages.sh). It replaces per-widget shell polling; the widgets fall back to
 # their scripts when it is not running.
 pkgname=samurai-desktopd
-pkgver=0.5.0
-pkgrel=2
+pkgver=0.6.0
+pkgrel=1
 pkgdesc="Samurai desktop state daemon: metrics, messenger unread counts, Do Not Disturb (D-Bus)"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
@@ -49,8 +49,14 @@ package() {
     install -Dm755 "$srcdir/target/release/samurai-desktopd" "$pkgdir/usr/bin/samurai-desktopd"
     install -Dm644 "$d/samurai-desktopd.service" "$pkgdir/usr/lib/systemd/user/samurai-desktopd.service"
     install -Dm644 "$d/org.samurai.Desktop1.service" "$pkgdir/usr/share/dbus-1/services/org.samurai.Desktop1.service"
-    # records a console tab's commands (Record button, samurai rec): fish only, desktop tabs only
+    # console tab integration (recording, OSC 7 folder, OSC 133 prompt marks), desktop tabs
+    # only: fish loads it from vendor_conf.d, console.sh starts bash and zsh with these files;
+    # remote-hook.sh is piped to a remote host only when the user asks (opt-in)
     install -Dm644 "$d/fish/samurai-console.fish" "$pkgdir/usr/share/fish/vendor_conf.d/samurai-console.fish"
+    install -Dm644 "$d/shell/bashrc" "$pkgdir/usr/lib/samurai/console/bashrc"
+    install -Dm644 "$d/shell/zsh/.zshenv" "$pkgdir/usr/lib/samurai/console/zsh/.zshenv"
+    install -Dm644 "$d/shell/zsh/.zshrc" "$pkgdir/usr/lib/samurai/console/zsh/.zshrc"
+    install -Dm644 "$d/shell/remote-hook.sh" "$pkgdir/usr/lib/samurai/console/remote-hook.sh"
     install -Dm644 "$d/README.md" "$pkgdir/usr/share/doc/samurai-desktopd/README.md"
     install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

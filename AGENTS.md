@@ -241,6 +241,11 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   never `KEYMAP` (without it: US keys); simpledrm is ignored for `DeviceTimeout` unless
   `plymouth.use-simpledrm`. Never add the plymouth hook to an existing install without writing the
   XKB lines (that is why `samurai adopt` does not select the boot screen).
+- systemd-stub (262) appends `console=uart,io,0x3f8 console=hvc0 console=tty0` to a UKI whose
+  command line has no `console=` when it finds a serial/VirtIO console (VMs, PCs with a UART);
+  Plymouth then forces the text "details" splash. Signed images carry
+  `plymouth.ignore-serial-consoles` (`secureboot::signed_cmdline`). The packaged `samurai` is
+  `/usr/local/bin/samurai`: a test binary dropped in `/usr/bin` is never run.
 - archiso's failure paths call `launch_interactive_shell` without the emergency hooks: the live
   hook `samurai-loading` replaces that function so a splash never covers the shell.
 - Boot-screen and installer-network checks: `tests/unit/test_boot_splash.py`,

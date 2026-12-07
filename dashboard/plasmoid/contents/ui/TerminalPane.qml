@@ -90,13 +90,18 @@ ColumnLayout {
                              : tab.modelData.kind === "media" ? pal.neutral : pal.positive
                     }
                     Controls.Label {
+                        visible: tab.modelData.pinned === true
+                        text: "\uD83D\uDCCC"
+                        font.pixelSize: 9
+                    }
+                    Controls.Label {
                         text: tab.modelData.label
                         color: tab.current ? pal.text : pal.dim
                         font.pixelSize: 11
                         font.bold: tab.current
                     }
                     Controls.Label {
-                        visible: tab.current && root.sessions.length > 1
+                        visible: tab.current && root.sessions.length > 1 && tab.modelData.pinned !== true
                         text: "\u2715"
                         color: tabMouse.containsMouse ? pal.text : pal.faint
                         font.pixelSize: 10
@@ -115,11 +120,27 @@ ColumnLayout {
                     z: -1
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.select(tab.modelData.id)
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: (mouse) => {
+                        root.select(tab.modelData.id)
+                        if (mouse.button === Qt.RightButton) { tabMenu.tabId = tab.modelData.id; tabMenu.pinned = tab.modelData.pinned === true; tabMenu.popup() }
+                    }
+                    ToolTip.visible: containsMouse && tab.modelData.pinned !== true && !tab.current
+                    ToolTip.delay: 900
+                    ToolTip.text: "Right-click: pin this tab"
                 }
             }
         }
 
+        Controls.ToolButton {
+            Layout.preferredWidth: 26
+            Layout.preferredHeight: 26
+            text: "\u2315"
+            font.pixelSize: 13
+            ToolTip.visible: hovered
+            ToolTip.text: "Switch tab (Ctrl+Shift+K)"
+            onClicked: switcher.open()
+        }
         Controls.ToolButton {
             Layout.preferredHeight: 26
             text: "\u2197 Pop out"
@@ -163,6 +184,38 @@ ColumnLayout {
             }
         }
 
+        // ssh tabs: the remote folder (OSC 7 from the remote shell, kept by samurai-desktopd);
+        // the tab reconnects into it. The hook that reports it is opt-in, per host.
+        Controls.ToolButton {
+            id: remoteButton
+            Layout.preferredHeight: 26
+            Layout.maximumWidth: 260
+            visible: root.activeTab !== null && root.activeTab.kind === "ssh"
+            readonly property var remote: root.activeTab ? (root.terminalState[root.activeTab.id] || {}).remote : undefined
+            text: remote ? "\uD83D\uDCC1 " + remote.host + ":" + remote.path : "\uD83D\uDCC1 Remote folder"
+            font.pixelSize: 10
+            ToolTip.visible: hovered
+            ToolTip.text: remote ? "The folder the remote shell is in; reconnecting opens it again"
+                                 : "The remote shell does not report its folder yet"
+            onClicked: { root.hookResult = ""; root.remoteHook("status"); remoteMenu.popup() }
+        }
+        Controls.Menu {
+            id: remoteMenu
+            Controls.MenuItem {
+                enabled: false
+                text: root.hookResult === "" ? "Checking the remote machine..." : root.hookResult
+            }
+            Controls.MenuSeparator {}
+            Controls.MenuItem {
+                text: "Report the folder from this host (adds a hook to its shell startup files)"
+                onTriggered: root.remoteHook("install")
+            }
+            Controls.MenuItem {
+                text: "Remove the hook from this host"
+                onTriggered: root.remoteHook("remove")
+            }
+        }
+
         Controls.ToolButton {
             Layout.preferredWidth: 26
             Layout.preferredHeight: 26
@@ -179,6 +232,15 @@ ColumnLayout {
                 text: "Local console"
                 icon.name: "utilities-terminal"
                 onTriggered: root.newLocalRequested()
+            }
+            Repeater {
+                model: root.shells
+                delegate: Controls.MenuItem {
+                    required property var modelData
+                    text: "Local console: " + modelData
+                    icon.name: "utilities-terminal"
+                    onTriggered: root.newShellRequested("Local " + modelData, modelData)
+                }
             }
             Controls.MenuSeparator { visible: root.profiles.length > 0 }
             Repeater {
@@ -253,6 +315,160 @@ ColumnLayout {
         root.pendingSave = "save " + root.recording + " " + JSON.stringify(name) + " " + kind + " " + JSON.stringify(schedule || "-") + " - --file " + f
         recRun.connectSource("sh " + JSON.stringify(root.statePath) + " write " + JSON.stringify(f) + " " + JSON.stringify(JSON.stringify(steps)))
     }
+    // ---- shells besides the login shell, and the remote folder of ssh tabs
+    signal newShellRequested(string label, string shell)
+    property var shells: []
+    property var terminalState: ({})
+    property string hookResult: ""
+    readonly property string consoleSh: Qt.resolvedUrl("../code/console.sh").toString().replace(/^file:\/\//, "")
+    DesktopState { id: dstate }
+    function remoteHook(action) {
+        if (!root.activeTab) return
+        hookIo.connectSource("sh " + JSON.stringify(root.consoleSh) + " remote-hook " + action + " "
+                             + JSON.stringify(root.activeTab.command) + " 2>&1 #" + Date.now())
+    }
+    P5Support.DataSource {
+        id: hookIo
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const out = ((data["stdout"] || "") + (data["stderr"] || "")).trim()
+            const line = out.split("\n").pop() || ""
+            if (/Permission denied|BatchMode|password|publickey/i.test(out))
+                root.hookResult = "Needs key login (ssh-copy-id) for this host: " + line
+            else root.hookResult = line === "" ? "No answer (exit " + data["exit code"] + ")" : "Remote: " + line
+            if (/ remote-hook (install|remove) /.test(source)) remoteMenu.popup()
+        }
+    }
+    P5Support.DataSource {
+        id: shellProbe
+        engine: "executable"
+        connectedSources: ["sh -c 'for s in bash zsh; do [ \"${SHELL##*/}\" = $s ] || command -v $s >/dev/null && echo $s; done'"]
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            root.shells = (data["stdout"] || "").split("\n").filter(x => x !== "")
+        }
+    }
+    Timer {
+        interval: 3000
+        repeat: true
+        triggeredOnStart: true
+        running: root.visible && dstate.homeDir !== "" && root.sessions.some(t => t.kind === "ssh")
+        onTriggered: root.refreshTerminalState()
+    }
+    function refreshTerminalState() {
+        if (dstate.homeDir === "") return
+        const x = new XMLHttpRequest()
+        x.onreadystatechange = () => {
+            if (x.readyState === XMLHttpRequest.DONE && x.responseText !== "")
+                try { root.terminalState = JSON.parse(x.responseText) } catch (e) { }
+        }
+        x.open("GET", "file://" + dstate.homeDir + "/.local/state/samurai/console/terminals.json")
+        x.send()
+    }
+    // ---- pinned tabs and the quick switcher
+    signal pinRequested(string id, bool on)
+    Controls.Menu {
+        id: tabMenu
+        property string tabId: ""
+        property bool pinned: false
+        Controls.MenuItem {
+            text: tabMenu.pinned ? "Unpin" : "Pin (keeps it first; it cannot be closed until unpinned)"
+            onTriggered: root.pinRequested(tabMenu.tabId, !tabMenu.pinned)
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+K"
+        enabled: root.visible && root.sessions.length > 0
+        onActivated: switcher.open()
+    }
+    function tabMatches(t, q) {
+        if (q === "") return true
+        const rs = (root.terminalState[t.id] || {})
+        const hay = (t.label + " " + (t.command || "") + " " + (rs.cwd || "") + " " + (rs.remote ? rs.remote.host + ":" + rs.remote.path : "")).toLowerCase()
+        // every typed word somewhere, in any order
+        return q.toLowerCase().split(/\s+/).every(w => hay.indexOf(w) >= 0)
+    }
+    Controls.Popup {
+        id: switcher
+        parent: Controls.Overlay.overlay
+        x: Math.round((parent ? parent.width : 600) / 2 - width / 2)
+        y: 60
+        width: 460
+        height: Math.min(380, 64 + switchList.contentHeight)
+        modal: true
+        focus: true
+        padding: 8
+        background: Rectangle { color: pal.surfaceHi; radius: 10; border.width: 1; border.color: pal.lineHot }
+        property var hits: root.sessions.filter(t => root.tabMatches(t, switchField.text))
+        onOpened: { switchField.text = ""; switchList.currentIndex = 0; switchField.forceActiveFocus(); root.refreshTerminalState() }
+        onClosed: root.focusActive()
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 6
+            Controls.TextField {
+                id: switchField
+                Layout.fillWidth: true
+                placeholderText: "Tab name, command or folder..."
+                color: pal.text
+                background: Rectangle { color: pal.surface; radius: 6; border.width: 1; border.color: pal.line }
+                onTextChanged: switchList.currentIndex = 0
+                Keys.onDownPressed: switchList.currentIndex = Math.min(switchList.count - 1, switchList.currentIndex + 1)
+                Keys.onUpPressed: switchList.currentIndex = Math.max(0, switchList.currentIndex - 1)
+                Keys.onReturnPressed: root.pickSwitch(switchList.currentIndex)
+                Keys.onEnterPressed: root.pickSwitch(switchList.currentIndex)
+                Keys.onEscapePressed: switcher.close()
+            }
+            ListView {
+                id: switchList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 3
+                model: switcher.hits
+                delegate: Rectangle {
+                    required property var modelData
+                    required property int index
+                    width: switchList.width
+                    height: 36
+                    radius: 6
+                    color: index === switchList.currentIndex ? pal.surface : "transparent"
+                    border.width: index === switchList.currentIndex ? 1 : 0
+                    border.color: pal.line
+                    readonly property var rs: root.terminalState[modelData.id] || {}
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 10
+                        Controls.Label {
+                            text: (modelData.pinned ? "\uD83D\uDCCC " : "") + modelData.label + (modelData.id === root.activeId ? "  (open)" : "")
+                            color: pal.text
+                            font.pixelSize: 12
+                        }
+                        Controls.Label {
+                            text: rs.remote ? rs.remote.host + ":" + rs.remote.path : (rs.cwd || modelData.command || "")
+                            color: pal.faint
+                            font.pixelSize: 10
+                            elide: Text.ElideMiddle
+                            width: switchList.width - 20
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onEntered: switchList.currentIndex = index
+                        onClicked: root.pickSwitch(index)
+                    }
+                }
+            }
+        }
+    }
+    function pickSwitch(i) {
+        const t = switcher.hits[i]
+        if (!t) return
+        switcher.close()
+        root.select(t.id)
+    }
+    function focusActive() { }
     signal closeRequested(string id)
     signal popRequested(string id, bool out)
     readonly property var activeTab: root.sessions.find(t => t.id === root.activeId) || null
@@ -313,7 +529,7 @@ ColumnLayout {
                 Controls.Label { text: "Save the recording"; color: pal.text; font.bold: true; font.pixelSize: 13 }
                 Controls.Label {
                     Layout.fillWidth: true; wrapMode: Text.WordWrap; color: pal.dim; font.pixelSize: 9
-                    text: root.recSteps.length === 0 ? "Nothing was recorded (only fish tabs record; a command with a leading space is private)."
+                    text: root.recSteps.length === 0 ? "Nothing was recorded (a command typed with a leading space is private and never recorded)."
                         : "Untick what should not run; edit a command and write {{name}} where a value should be an argument."
                 }
                 ListView {

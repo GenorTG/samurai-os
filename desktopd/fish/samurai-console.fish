@@ -21,3 +21,9 @@ function __samurai_rec --on-event fish_postexec
     string length -q -- "$argv[1]"; or return
     printf '{"cmd":%s,"cwd":%s,"status":%d}\n' (__samurai_json $argv[1]) (__samurai_json $PWD) $st >> $__samurai_state/$__samurai_tab.rec
 end
+
+# the directory for tmux (pane_path) and terminals that read OSC 7; fish 4 sends the OSC 133
+# prompt marks itself
+function __samurai_osc7 --on-event fish_prompt
+    printf '\e]7;file://%s%s\a' (prompt_hostname) (string escape --style=url -- $PWD | string replace -a '%2F' /)
+end

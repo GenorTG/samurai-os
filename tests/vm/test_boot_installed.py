@@ -296,6 +296,8 @@ def test_installed_boot_screen(mirror):
         print(state, flush=True)
         assert state.split()[0] == "1", "Secure Boot is not enforced"
         assert " splash" in state and "RC=0" in state and "samurai-linux.efi" in state, state
+        # systemd-stub adds serial console= to an image without one; Plymouth would drop the splash
+        assert "plymouth.ignore-serial-consoles" in state, state
     except BaseException:
         vm.screendump("bootinst-sb-failed")
         raise
