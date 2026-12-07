@@ -81,6 +81,38 @@ autostart) — independent options; the VM rehearsal must prove they coexist on 
 is finished and the whole chain is VM-proven (prep app on a Garuda-like VM → custom USB
 image → boot it → migrated Samurai, everything checked); then Genor picks a window.
 
+## Data-safety audit: stealth-dragon (from the sudo scan, 2026-12-07)
+
+Genor's first requirement: lose nothing, copy no bulk data. Every partition and subvolume, and
+what the migration does with it (apparent sizes from `du -sxb`; btrfs "used" is compressed):
+
+| Where | Size | Migration | Lost? |
+|---|---|---|---|
+| nvme1n1p1 ESP vfat (GRUB) | 300 MiB, <1 MiB used | **kept untouched** (too small for Samurai's kernels, GRUB stays) | no |
+| nvme1n1p2 btrfs | 1.75 TiB, 1.26 TiB used | **kept, never formatted** | no |
+| ├ `@` (Garuda root) | rest of the used space (incl. Docker 5.4 GiB, libvirt, snapper snapshots) | snapshot `@migrate-safety`, then **renamed** `@old-garuda`; bootable from Limine | no |
+| ├ `@home` | 1.49 TiB (Steam 256 GiB, ComfyUI 326 GiB, Firefox 7.5 GiB, Thunderbird 5.7 GiB, dotfiles 62 GiB) | snapshot `@migrate-safety_home`, **kept** and mounted at /home | no |
+| ├ `@root` | 1.4 GiB | snapshot, **kept** at /root | no |
+| ├ `@srv` | 0 | snapshot, **kept** at /srv | no |
+| ├ `@cache` | 19.8 GiB (pacman cache) | **renamed** `@old-garuda_cache` (Samurai gets a new `@cache`) | no |
+| ├ `@log` | 142 MiB | **renamed** `@old-garuda_log` | no |
+| ├ `@tmp` | 0 | **renamed** `@old-garuda_tmp` | no |
+| nvme1n1p3 swap | 68.8 GiB | **deleted → new 2 GiB ESP** (zram replaces disk swap) | swap contents only |
+| nvme0n1p1 ext4 (unmounted) | 232 GiB | **not touched** (Genor: ignore) | no |
+| nvme0n1p5 swap, p2 extended | 1 GiB | not touched | no |
+| sdd1 exfat (USB stick, 31 GiB) | — | not touched; unplug it before installing | no |
+
+Guards in code, not only in this table:
+- `disk.may_destroy` in the profile lists the partitions whose contents may go (here: the swap
+  partition). The planner refuses any plan that would lose a partition not in that list, or
+  format an existing partition (`plan.py`, tested in `tests/unit/test_disk_migrate.py`).
+- Before the first write the engine takes read-only snapshots `@migrate-safety*` of `@` and of
+  every kept subvolume (btrfs snapshots share extents: no space used until files change).
+  It refuses to run if they already exist.
+- The installer shows the plan and requires typing the computer's name.
+- After the install `samurai migrate rollback` gives the old names back; the snapshots stay
+  until the user deletes them.
+
 ## The bundle (`samurai migrate export`)
 
 - A checklist of items (`samurai migrate scan`). Every item has an id, a size, a secret flag

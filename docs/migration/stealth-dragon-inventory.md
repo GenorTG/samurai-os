@@ -105,7 +105,18 @@ grub-btrfs, libvirt network.conf, pacman.conf, mirrorlist, faillock, paru, updat
 retroarch, sddm PAM, snapper, tpm2-tss profiles, tuned (active_profile, bootcmdline,
 profile_mode), ufw rules, login PAM, wireless-regdom.
 
-## What the scan cannot see without sudo
+## Sudo scan (Genor, 2026-12-07)
+
+Static scanner (`samurai` musl build) run as root; report read and the scratch dir deleted.
+- Partition UUIDs: ESP `92f7f073-…`, btrfs `461c401b-…` (fs UUID 5ad44895-…), swap
+  `4b5411d6-…`; a 31 GiB exFAT USB stick (sdd1) was plugged in.
+- Tailscale state is **plain** (not TPM-sealed): copying it keeps the node, IP and name.
+- Docker: 5.4 GiB in `@` (20 containers; Genor: keep none).
+- `/etc` changed vs packages: 71 files (also crypttab with no active entries, CUPS printers,
+  libvirt nwfilters, OpenSnitch `system-fw.json`). 146 OpenSnitch rule files.
+- Subvolume sizes: see MIGRATION.md "Data-safety audit".
+
+## What the scan could not see without sudo (now covered)
 
 Tailscale state encryption, Docker/libvirt sizes, NM secrets, sshd_config contents, full
 `btrfs subvolume list` (snapper snapshots), the ESP contents.
