@@ -27,6 +27,57 @@ clean state as a new install, the old system stays one boot entry away, and it c
 than A does. **A** is for when even a reboot into the installer is unwanted, e.g. headless
 nodes. **B2** is for everything else.
 
+## Decided flow (Genor 2026-12-07): migration prep app → prepared USB → installer migration mode
+
+1. **`samurai-migrate-prep`** runs on the old system (any Arch distro: a package in [samurai]
+   and a static binary download). It is a Rust CLI first (`samurai migrate prep …`), plus a
+   small Kirigami GUI (the toolbox-gui stack). The wizard:
+   scan → choose per item (packages grouped native / Chaotic / AUR / Flatpak with keep/drop
+   defaults and suggested swaps such as AUR `python3xx` → `/opt/samurai/python`; Docker
+   containers, volumes and VMs one by one; browsers; identity; Steam/ComfyUI) → choose the
+   disk plan (same-disk btrfs: new root subvolume, keep `@home`; or another disk) and
+   encryption → choose the desktop (Samurai, "Your KDE", which one is the default) → download
+   the ISO and check its signature and checksum → write the USB.
+2. **The USB** holds the unmodified ISO image plus an extra partition labelled
+   `SAMURAI-MIGRATE` with `answers.toml` (all choices, no secrets) and, only when the target is
+   another disk or machine, the age-encrypted bundle.
+3. **The installer** finds `SAMURAI-MIGRATE` and starts migration mode with those answers. On
+   a same-disk btrfs migration it mounts the OLD root subvolume read-only and reads the live
+   state from it at install time (`samurai migrate import --from-root <old @>`), so nothing
+   goes stale between preparing the stick and installing. The bundle is used only for
+   cross-disk and cross-machine moves.
+4. **The desktop**: the user's KDE config is kept as a "Your KDE" session/profile next to the
+   Samurai desktop. Both can be picked at login; the wizard sets which one is the default.
+
+### Encryption during a migration (question 9)
+
+- **"Shrink btrfs → new LUKS partition → btrfs send/receive → delete the old one → grow"** is
+  not sound on a single-partition disk. A partition grows only into free space *after* it.
+  The new LUKS partition sits after the shrunk btrfs, so once the old one is deleted the free
+  space lies *before* the LUKS partition and it cannot grow into it. Moving it means a
+  second full copy (or a slow, risky partition move). Both copies need ≥ used space free, so
+  with 1.2 TiB used on 1.8 TiB it does not fit at all.
+- **`cryptsetup reencrypt --encrypt --reduce-device-size 32M`** (LUKS2, in place) encrypts the
+  existing partition where it is. It needs 32 MiB at the end of the partition: btrfs is shrunk
+  by that first. It runs offline from the installer (the file system must not be mounted),
+  is resumable after a power cut (LUKS2 keeps a checkpoint in its header), and takes roughly
+  as long as reading and writing the used blocks once. It remains a whole-disk rewrite, so
+  the wizard requires a confirmed backup of anything irreplaceable first. **This is the
+  supported option.**
+- **"New root only on LUKS"** cannot work on one shared btrfs partition: `@home` and the new
+  root are on the same partition.
+- Choices offered: keep the layout unencrypted (default), or encrypt the whole btrfs
+  partition in place (reencrypt, backup confirmation required). stealth-dragon: no encryption.
+
+### Per-machine answers (stealth-dragon)
+
+Same-disk btrfs, new root subvolume, keep `@home`. nvme0n1 ignored. Absent Steam libraries
+and the stale `qweqwe*` mounts dropped. No Docker containers or VMs. Chromium, Firefox and
+Thunderbird kept. machine-id kept. Limine + Samurai snapshots + linux-cachyos. No
+encryption. Packages kept with per-package choice; Chaotic-AUR on. OpenSnitch kept, firewalld
+not enabled. Desktop: "Your KDE" + Samurai. Nothing is done on the real machine until the VM
+rehearsal passes and Genor picks a time.
+
 ## The bundle (`samurai migrate export`)
 
 - A checklist of items (`samurai migrate scan`). Every item has an id, a size, a secret flag
@@ -73,8 +124,20 @@ and reads only `models/` (sizes) and `custom_nodes/` (names).
 
 - [x] `samurai migrate scan` (Rust, `samurai-core::migrate`), package mapping, unit tests
 - [x] sample run on stealth-dragon: `docs/migration/stealth-dragon-inventory.md`
-- [ ] `export` / `import` / `--dry-run`
+- [x] `export --out F [--recipient K|--passphrase] [--keep PATH] [--only/--skip] [--dry-run]`:
+      age-encrypted tar (`--numeric-owner --xattrs --acls`), created 0600, tailscaled stopped
+      while it is read; only ids and counts are printed
+- [x] `import BUNDLE [--identity F] [--root DIR] [--only/--skip] [--aur] [--dry-run]`: stage in
+      `<root>/var/lib/samurai/migrate` (0700, removed after), ordered items, `applied/already/
+      skipped/FAILED` per item, log `last-import.txt`. Merges: users (same uid + hash, groups
+      by name), fstab (data mounts whose device is present), Steam `libraryfolders.vdf`; /etc
+      takeover skips the old distro's boot/repo/PAM files; system files keep `.pre-migrate`
+- [x] `tests/migrate/container_roundtrip.sh <bin>`: two fresh Arch containers, export → dry run
+      changes nothing → import → second import all `already`; host key, tailscale state, NM
+      mode, user, Firefox, dotfiles verified
+- [x] VM source fixture `tests/vm/migrate_source.py` (Arch cloud image + cloud-init)
+- [ ] `tests/vm/test_migrate.py` run (B2: new root disk + kept data disk) — written, not yet green
 - [ ] installer: "Migrate from an existing system" (disk planner: btrfs new-root-subvolume
-      layout + keep subvolumes; bundle picker)
-- [ ] `migrate adopt` (path A)
-- [ ] VM: plain-Arch source VM → export → B1 install → import → assertions; path A on a snapshot
+      layout + keep subvolumes; bundle picker; import with `--root /mnt`)
+- [ ] `migrate adopt` (path A) + VM test on a source snapshot
+- [ ] packaging: samurai-tools depends on `age` (parent)
