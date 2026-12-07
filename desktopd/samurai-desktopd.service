@@ -16,7 +16,10 @@ RestartSec=2
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=%t/samurai-desktop %h/.local/state/samurai %h/.local/share/fish
+# StateDirectory creates ~/.local/state/samurai for a new user (a missing ReadWritePaths
+# directory stops the unit from starting); fish's dir may not exist yet: optional
+StateDirectory=samurai
+ReadWritePaths=%t/samurai-desktop -%h/.local/share/fish
 RuntimeDirectory=samurai-desktop
 RuntimeDirectoryPreserve=yes
 # no PrivateTmp: the console's tmux socket lives in /tmp/tmux-<uid>
