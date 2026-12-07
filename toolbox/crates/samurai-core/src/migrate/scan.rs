@@ -414,7 +414,28 @@ fn config(ctx: &Ctx, inv: &mut Inventory) {
             .collect();
         inv.items.push(it);
     }
-    let fw: Vec<String> = ["firewalld", "ufw", "nftables", "iptables", "opensnitchd"]
+    // OpenSnitch is its own item: it runs beside firewalld (both use nftables), never instead
+    if exists(Path::new("/etc/opensnitchd")) {
+        let mut it = Item::new(
+            "config.opensnitch",
+            "system config",
+            "OpenSnitch application firewall: rules, config, UI autostart (runs beside firewalld)",
+            How::Copy,
+        );
+        it.paths = ["/etc/opensnitchd".to_string()]
+            .into_iter()
+            .chain(
+                [".config/autostart/opensnitch_ui.desktop", ".config/opensnitch"]
+                    .iter()
+                    .map(|r| ctx.home.join(r).display().to_string()),
+            )
+            .filter(|p| exists(Path::new(p)))
+            .collect();
+        let rules = files_in(Path::new("/etc/opensnitchd/rules")).len();
+        it.detail.push(format!("{rules} rule file(s)"));
+        inv.items.push(it);
+    }
+    let fw: Vec<String> = ["firewalld", "ufw", "nftables", "iptables"]
         .iter()
         .filter(|u| {
             run(&["systemctl", "is-enabled", &format!("{u}.service")])

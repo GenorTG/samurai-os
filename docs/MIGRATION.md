@@ -74,9 +74,12 @@ nodes. **B2** is for everything else.
 Same-disk btrfs, new root subvolume, keep `@home`. nvme0n1 ignored. Absent Steam libraries
 and the stale `qweqwe*` mounts dropped. No Docker containers or VMs. Chromium, Firefox and
 Thunderbird kept. machine-id kept. Limine + Samurai snapshots + linux-cachyos. No
-encryption. Packages kept with per-package choice; Chaotic-AUR on. OpenSnitch kept, firewalld
-not enabled. Desktop: "Your KDE" + Samurai. Nothing is done on the real machine until the VM
-rehearsal passes and Genor picks a time.
+encryption. Packages kept with per-package choice; Chaotic-AUR on. Firewall: firewalld (Samurai's
+default) AND OpenSnitch (`config.opensnitch`: package, `/etc/opensnitchd` rules/config, UI
+autostart) — independent options; the VM rehearsal must prove they coexist on nftables
+(OpenSnitch's own table/queue rules + firewalld zones, priorities, UI prompts still firing). Desktop: "Your KDE" + Samurai. No downtime now: the real run starts only when the prep app
+is finished and the whole chain is VM-proven (prep app on a Garuda-like VM → custom USB
+image → boot it → migrated Samurai, everything checked); then Genor picks a window.
 
 ## The bundle (`samurai migrate export`)
 
