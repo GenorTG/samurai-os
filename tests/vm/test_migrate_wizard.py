@@ -88,8 +88,19 @@ def test_prep_wizard_click_through(mirror):
 
         # 5. save the answers (runs `samurai migrate answers` as the user)
         reach(d, "Save answers")
-        d.click("Save answers", index=-1)
-        d.wait_guest(f"grep -q 'desktop = \"your-kde\"' {DIR}/answers.toml", 60)
+        saved = f"grep -q 'desktop = \"your-kde\"' {DIR}/answers.toml"
+        for attempt in range(2):   # the first click after scrolling can be spent on focus
+            d.click("Save answers", index=-1)
+            time.sleep(3)
+            d.shot(f"wizard-3a-save-click{attempt}")
+            try:
+                d.wait_guest(saved, 240)   # `migrate answers` scans the system again
+                break
+            except AssertionError:
+                print(d.toolbox_log()[-3000:])
+                print(run(ga, f"ls -la {DIR}; pgrep -af 'samurai migrate'", check=False))
+        else:
+            raise AssertionError("answers were never written")
         d.wait_text("Saved:", 30)
         d.shot("wizard-3-saved")
         print(run(ga, f"cat {DIR}/answers.toml"))
