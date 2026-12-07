@@ -10,6 +10,14 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-07 21:xx: laptop sleep masks = our QA helper, not the installer
+- Laptop journal 12-04 11:46:22: `sudo bash /tmp/nosleep.sh` from genorbox1 over ssh (install was
+  12-03 12:55). Current ISO airootfs has no masks; installer never masks. Laptop: targets unmasked
+  (Genor), powerdevilrc overrides removed (backup `~/.config/powerdevilrc.bak-nosleep-20261207`).
+- Guard: `tests/vm/test_suspend.py` (no sleep target masked after install + real S3 suspend/wake,
+  `-global ICH9-LPC.disable_s3=0`): passes. No unmask-on-upgrade hook on purpose (would undo a
+  user's own mask).
+
 ## Now (2026-12-07 16:00): default browser + passkeys released
 - Installer default-browser choice + `samurai browser`; `samurai-passkeys` (TPM virtual FIDO2 key),
   `samurai passkeys status/setup`, toolbox Web & sign-in. Repo: tools 0.4.0-41, toolbox-gui 0.1.0-22,

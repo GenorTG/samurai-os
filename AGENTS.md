@@ -31,6 +31,10 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Keep a test machine awake with `systemd-inhibit --what=sleep:idle` held for the session, never
+  `systemctl mask sleep.target` or kwriteconfig edits to powerdevilrc: a QA helper (`/tmp/nosleep.sh`,
+  2026-12-04) left the laptop's sleep targets masked and idle-suspend off for days, read as an
+  installer bug. Masks in `/etc/systemd/system` dated after `install-info.json` are not the installer.
 - Fake-system test fixtures for hardware (hidraw, uevent, udev) must copy the real device's values
   verbatim from the target: the TPM key is `HID_NAME=linux-passkey FIDO2`, and a guessed
   `linux-passkey` let a broken filter pass its test and ship (0.4.0-42, 2026-12-07).
