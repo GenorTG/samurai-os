@@ -10,32 +10,30 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## Now (2026-12-06 night): QA pass done, gamepads, laptop on packages
+## Now (2026-12-07): console persistence, record, pop-out, AI sessions; ISO next
 
-- **Widget QA matrix**: `docs/qa/desktop-widgets-2026-12-06.md`: every widget clicked on the
-  laptop, 41 fixes, each re-clicked. Open: console tabs not restored after a shell restart.
-- **Released and installed** (laptop, `pacman -Qkk` clean, overrides in
-  `~/samurai-overrides-backup-20261206-2351`): samurai-desktop-kde 0.1.0-12,
-  samurai-desktopd 0.4.0 (metrics, messengers, gaming, MPRIS, app index for Search,
-  systemd units for Services, 2-min history, controllers), samurai-tools 0.4.0-32.
-- **Gamepads**: Controllers section in Gaming (sysfs via desktopd, live input test, Pair →
-  bluedevil-wizard); xone/xpadneo are catalog apps (`xbox-wireless`, `xbox-bluetooth`),
-  offered when a dongle / BT Xbox pad needs them; `samurai apps` now adds `<kernel>-headers`
-  for any -dkms package; `samurai health hardware.gamepads`. Verified with a uinput Xbox
-  360 pad only: **no physical controller tested**.
-- **Chess** (merged from `chess-widget`, rebased on main): samurai-chess 0.1.0-3 (Rust
-  backend, `chess/`), **samurai-stockfish 19** in [samurai] (Stockfish is AUR-only; chaotic-aur
-  is opt-out; generic + AVX2 builds, wrapper picks, /usr/lib/samurai/stockfish), desktop-kde
-  depends on samurai-chess + qt6-websockets. QA: `docs/qa/chess-2026-12-06.md` (arrows,
-  premove, import PGN/FEN, sound clicked on the packaged build). Laptop has no dev overrides.
-- **Boot fix** (encrypted root by mapper name): installer + `samurai boot sync` migration;
-  laptop entries fixed. **Controlled reboot still waiting for Genor's go.**
-- **Queue**: persistent terminals + record→script/service + AI CLI session lists + pop-out
-  windows (one Rust state store in desktopd) → ISO rebuild.
-- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh` (ddeploy = drop-in over the packaged unit,
-  `--undo`), `.tmp/lshot.sh NAME 'cmd'` with `QA_DIR=qa`; laptop shell is fish. QA tools on
-  the laptop: `~/qa/{click,drag,wheel,type,minall,shot}`, `fakepad.py` (root, uinput pad);
-  `sudo setsid -f python ~/qa/absd.py` after a reboot.
+- **samurai-desktopd 0.5.0** adds: AI CLI session index (`aisessions.rs`: Claude Code
+  jsonl, Codex rollouts, OpenCode sqlite, formats from the installed versions), console
+  persistence (`terminals.rs`: cwd, scrollback + history scrubbed of secrets), recorder
+  (`rec.rs`, `samurai rec`), `popin`. Unit: StateDirectory=samurai (0.5.0-2).
+- **Console**: tabs persist (tabs.json; restore prints old output dimmed, runs nothing;
+  ssh/command tabs wait for Enter); tmux server in its own scope (tabs survive plasmashell
+  restarts); Record → script/service/timer (fish `fish_postexec` hook in vendor_conf.d,
+  editable steps, `{{param}}` → args, systemd-analyze verify); Pop out = Konsole on the same
+  tmux session (KDE re-scopes Konsole: closed via `samurai-desktopd popin`).
+- **AI widgets**: sessions per project, click resumes in the project dir. Fixture-tested;
+  **live test pending Genor's login** (no CLI logged in on the laptop).
+- **Chess** packaged (samurai-chess, samurai-stockfish in [samurai]); captures fixed for FEN.
+- **Gamepads**: Controllers in Gaming; xone/xpadneo catalog apps; no physical pad tested.
+- **Boot fix** (mapper root) in installer + `samurai boot sync`; VM test extended
+  (`test_boot_installed`: mapper root + passphrase after 100 s). **Controlled reboot waits
+  for Genor's go**; it also proves tab restore and popped-window reopen after reboot.
+- QA matrix: `docs/qa/desktop-widgets-2026-12-06.md`, `docs/qa/chess-2026-12-06.md`.
+- Open: pinned sessions + quick switcher, remote cwd via OSC 7, bash/zsh recording,
+  shellcheck not on the laptop. Next: ISO v0.0.1.26x (online + offline) + VM install test.
+- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`, `.tmp/lshot.sh` (`QA_DIR=qa`; screenshot
+  coords ×1.6 = screen). Laptop QA tools `~/qa/{click,drag,rdrag,wheel,type,minall,shot}`,
+  `fakepad.py`; after a reboot: `sudo setsid -f python ~/qa/absd.py`.
 
 ## Earlier tonight: 0.1.0-7 (power menu, gaming, resize/zoom, clicked) -> `docs/DESKTOP-REQUIREMENTS.md`.
 
