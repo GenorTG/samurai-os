@@ -263,3 +263,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   success: a SIGKILLed build skips Python cleanup and left a half-installed disk every later run
   reused (UEFI shell, 2026-12-07). A headless Firefox in a build chroot leaves processes no `kill -9` removes and
   `places.sqlite` stays locked (3 builds): fixtures write the profile with sqlite3 instead.
+- VM fixtures built with `genfstab` inside a cloud-image builder: genfstab also lists the
+  builder's own active swaps (`/proc/swaps`), so the fixture inherits a `/swap/swapfile` line
+  (old system came up `degraded`, 2026-12-07). Filter swap lines. Test sticks/disks reused by
+  name must be recreated, not `truncate`d: the last run's bootable image boots first.

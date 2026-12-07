@@ -12,9 +12,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 
 ## Now (2026-12-07, branch `migrate`, not pushed): migration chain, prep wizard, Your KDE
 
-- **Garuda chain VM** `tests/vm/test_migrate_chain.py` (fixture `migrate_garuda.py` v2, ISO
-  `build/iso-mig2-online`, static bin `.tmp/samurai-static6`, KDE pkg `.tmp/pkgs-kde`; runner
-  `.tmp/chain16/run.sh` under `systemd-run --user`). Fixed on the way: half-built cached fixture,
+- **Garuda chain VM** `tests/vm/test_migrate_chain.py` (fixture `migrate_garuda.py` v3, ISO
+  `build/iso-mig2-online`, static bin `.tmp/samurai-static8`, KDE pkg `.tmp/pkgs-kde`; runner
+  `.tmp/chain19/run.sh` under `systemd-run --user`). chain19 PASSED with clean-boot asserts
+  (`is-system-running` = running, no failed units) on old, Samurai and rolled-back systems.
+  2026-12-07 evening: fixture swapfile came from genfstab listing the builder's own swap;
+  **rollback now keeps consumed devices commented** (old swap UUID = new ESP); blank stick per run. Fixed on the way: half-built cached fixture,
   Firefox in the chroot (unkillable, locked places.sqlite: profile now written), busy /mnt,
   OVMF ignoring the disk next to the stick's bootindex, serial drain eating the live login,
   **import order** (packages before any /etc copy: openssh file conflict) and **installer binds
@@ -23,11 +26,15 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - **Prep wizard**: toolbox page "Move to Samurai" (`MigratePage.qml`) over `migrate scan --json`,
   `answers --desktop/--encryption/--skip/--add/--exclude/...`, `prep fetch`, `prep disks --json`,
   helper verbs `migrate-scan`, `migrate-usb` (fixed fields). Offscreen GUI test `ci/test-gui.sh`
-  (page `migrate`); the VM chain drives the same CLI calls. No GUI click-through in a VM yet.
+  (page `migrate`); the VM chain drives the same CLI calls. VM click-through `tests/vm/test_migrate_wizard.py`
+  (scan, Your KDE, save, real release download+verify, erase confirm, polkit, stick checked;
+  shots `~/.openclaw/workspace/samurai-shots/toolbox/wizard*-wizard-*.png`). Found: default
+  install lacked mkfs.fat → stick erased without answers; fixed (tools checked first, deps).
 - **Your KDE**: `samurai-session` (samurai-settings-kde 0.1.0-7) swaps per-session desktop files;
   login entries Samurai / Your KDE; installer migration captures + preselects (runs only once
   the package is published). Chain test logs in via SDDM autologin to both sessions.
-- Release still needed: samurai-tools (migrate import order, answers/disks; `ci/bump-compiled.sh`),
+- Release still needed: samurai-tools 0.4.0-41 (import order, answers/disks, rollback fstab,
+  prep usb tool check, deps dosfstools+mtools; `ci/bump-compiled.sh`),
   samurai-toolbox-gui (page + verbs), samurai-settings-kde 0.1.0-7, then an ISO (installer binds).
 - Risk found: with NVRAM entries lost, the fallback `EFI/BOOT/BOOTX64.EFI` of a migrated
   Garuda disk is still Garuda's GRUB looking for `/@` → `grub rescue` (Samurai's ESP is new).
