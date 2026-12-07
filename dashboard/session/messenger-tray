@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Login autostart of a messenger, hidden in the tray (never a window on screen).
+#   messenger-tray whatsie | caprine
+# Turn it off per app in System Settings > Autostart.
+set -eu
+case ${1:-} in
+whatsie)
+    pgrep -x whatsie >/dev/null && exit 0
+    exec whatsie --minimized ;;
+caprine)
+    pgrep -f '^/usr/lib/caprine/caprine$' >/dev/null && exit 0
+    # Caprine has no command-line flag, only its "Launch Minimized" setting. Set it for this
+    # start and put the user's own value back once Caprine has read it (it reads the setting
+    # when its window is created; later launches from the menu open normally).
+    conf=${XDG_CONFIG_HOME:-$HOME/.config}/Caprine/config.json
+    was=$(python3 -c 'import json,sys
+try: print(str(json.load(open(sys.argv[1])).get("launchMinimized", False)).lower())
+except Exception: print("absent")' "$conf")
+    set_flag() {
+        python3 - "$conf" "$1" <<'P'
+import json, os, sys
+p, v = sys.argv[1], sys.argv[2]
+try: d = json.load(open(p))
+except Exception: d = {}
+if v == "absent": d.pop("launchMinimized", None)
+else: d["launchMinimized"] = (v == "true")
+os.makedirs(os.path.dirname(p), exist_ok=True)
+tmp = p + ".samurai"
+json.dump(d, open(tmp, "w"), indent="\t"); os.replace(tmp, p)
+P
+    }
+    [ "$was" = true ] || set_flag true
+    caprine &
+    pid=$!
+    if [ "$was" != true ]; then
+        sleep 25
+        set_flag "$was"
+    fi
+    wait "$pid" ;;
+*) echo "usage: messenger-tray whatsie|caprine" >&2; exit 2 ;;
+esac

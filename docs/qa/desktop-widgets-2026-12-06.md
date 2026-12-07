@@ -295,3 +295,27 @@ folder the remote shell reports (OSC 7 → tmux `pane_path` → desktopd `<id>.r
 | Unpin | ✅ | c5c, c6c | ✕ back |
 | ⌕ → type → Enter | ✅ | c2, c3 | filter on name, command, folder; Enter switched to "Local zsh" |
 | Ctrl+Shift+K with the terminal focused | ✅ | c4c | opens the switcher; shows the pinned tab's remote folder |
+
+## Controlled reboot on the laptop (2026-12-07 08:33, Genor typed the passphrase)
+
+State before: tabs Pinned (📌) / Local / qa-stamp (popped out) / qa-remote (ssh, remote folder
+`/home/qa/proj/my dir`), recording `reboot-proof` saved, chess game 1.d4 d5 unfinished
+(`r3-before-reboot`).
+
+| Check | Result | Shot | Notes |
+|---|---|---|---|
+| Kernel command line | ✅ | — | `root=/dev/mapper/luks-3ce1cc81-…`, `splash` (the boot before still had `root=UUID=`) |
+| Journal: "Timed out waiting for device", emergency | ✅ | — | none; LUKS unlocked at 15 s |
+| Boot splash at the prompt | ⚠️ | — | needs Genor's eyes (asked) |
+| samurai-desktopd | ✅ | — | active |
+| Tabs, order, pin | ✅ | r5-after-min | Pinned first with 📌, all four tabs, cwd `/tmp` kept |
+| Popped tab | ✅ | r4-after | Konsole "qa-stamp" reopened by itself |
+| ssh tab | ✅ | r6c, r7c | waited for Enter ("nothing was run again"), Enter → `pwd` = `/home/qa/proj/my dir` |
+| Recordings | ✅ | r5-after-min | "Recordings" button, `reboot-proof` listed |
+| Chess | ✅ | r10-chess | 1.d4 d5, White to move, vs Kenji (800) |
+
+## Messengers on login (2026-12-07)
+
+| Check | Result | Shot | Notes |
+|---|---|---|---|
+| Caprine + Whatsie windows on screen after every login | 🔧 | r4-after | Plasma session restore. Wayland's `plasma-fallback-session-save` stores `com.ktechpit.whatsie.desktop` (excludeApps needs the `.desktop` storage id); ksmserver restored Caprine on X11-style program name. Fix: `/etc/xdg/ksmserverrc` excludeApps + `/etc/xdg/autostart/{caprine,com.ktechpit.whatsie}.desktop` → `/usr/lib/samurai/messenger-tray` (`whatsie --minimized`; Caprine's "Launch minimized" set for that start only, then the user's value restored) |

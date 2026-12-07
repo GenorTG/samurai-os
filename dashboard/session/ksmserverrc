@@ -1,0 +1,7 @@
+# Samurai OS: Plasma's session restore must not bring messenger windows back on login.
+# Wayland (plasma-fallback-session-save) matches the storage id with ".desktop"; X11
+# (ksmserver) the program name. The messengers start from /etc/xdg/autostart instead, hidden
+# in the tray; those files carry the apps' own desktop ids, which the Wayland restore also
+# skips ("already started by autostart") for sessions saved before this file existed.
+[General]
+excludeApps=caprine,whatsie,caprine.desktop,com.ktechpit.whatsie.desktop

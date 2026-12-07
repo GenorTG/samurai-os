@@ -4,7 +4,8 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=14
+pkgrel=15
+backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -44,6 +45,14 @@ package() {
     [ -d "$repo_root/dashboard" ] || repo_root="/src"
 
     install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    # messengers never come back as windows on login: excluded from Plasma's session restore
+    # (Wayland matches the desktop-file id, X11 the program name) and started from autostart
+    # hidden in the tray (each can be turned off in System Settings > Autostart)
+    install -Dm644 "$repo_root/dashboard/session/ksmserverrc" "$pkgdir/etc/xdg/ksmserverrc"
+    install -Dm755 "$repo_root/dashboard/session/messenger-tray" "$pkgdir/usr/lib/samurai/messenger-tray"
+    install -Dm644 "$repo_root/dashboard/session/caprine.desktop" "$pkgdir/etc/xdg/autostart/caprine.desktop"
+    install -Dm644 "$repo_root/dashboard/session/com.ktechpit.whatsie.desktop" \
+        "$pkgdir/etc/xdg/autostart/com.ktechpit.whatsie.desktop"
 
     # The Samurai desktop containment: this is what makes the dashboard the desktop
     # itself rather than a window (spec 14b).

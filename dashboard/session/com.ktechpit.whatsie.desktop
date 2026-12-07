@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Whatsie (in the tray)
+Comment=Start Whatsie at login, hidden in the system tray
+Icon=whatsie
+TryExec=whatsie
+Exec=/usr/lib/samurai/messenger-tray whatsie
+X-KDE-autostart-phase=2
+NoDisplay=true

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Caprine (in the tray)
+Comment=Start Caprine at login, hidden in the system tray
+Icon=caprine
+TryExec=caprine
+Exec=/usr/lib/samurai/messenger-tray caprine
+X-KDE-autostart-phase=2
+NoDisplay=true
