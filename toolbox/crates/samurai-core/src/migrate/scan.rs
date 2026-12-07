@@ -425,9 +425,12 @@ fn config(ctx: &Ctx, inv: &mut Inventory) {
         it.paths = ["/etc/opensnitchd".to_string()]
             .into_iter()
             .chain(
-                [".config/autostart/opensnitch_ui.desktop", ".config/opensnitch"]
-                    .iter()
-                    .map(|r| ctx.home.join(r).display().to_string()),
+                [
+                    ".config/autostart/opensnitch_ui.desktop",
+                    ".config/opensnitch",
+                ]
+                .iter()
+                .map(|r| ctx.home.join(r).display().to_string()),
             )
             .filter(|p| exists(Path::new(p)))
             .collect();
