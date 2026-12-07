@@ -1269,6 +1269,7 @@ fn main() -> ExitCode {
         Action::Security => run_security(&rest),
         Action::Firewall => run_firewall(&rest),
         Action::Welcome => run_welcome(&rest),
+        Action::Migrate => ExitCode::from(samurai_core::migrate::main(&rest) as u8),
         Action::Version => {
             let v = read_version_file(Path::new(TOOLS_VERSION_FILE)).or_else(pacman_version);
             println!("{}", version_line(v.as_deref()));

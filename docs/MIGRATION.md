@@ -1,0 +1,80 @@
+# Moving an Arch-based machine to Samurai OS
+
+Goal: nothing is lost and nothing is downloaded again. This means no bulk data is copied, ever.
+
+## Assessment of what exists
+
+`samurai adopt` (`updates/samurai-adopt`) brings an install made by an older Samurai release up to
+the current defaults. Its preflight **refuses any system without `samurai-release`**, it reads
+the stored install profile `/var/lib/samurai/install-profile.toml`, and it only adds packages.
+So it is the right engine for the last step (planner, preview, snapshot, one `pacman -Syu`), but
+on its own it cannot convert a Garuda/EndeavourOS/CachyOS/Arch system: that system has no
+profile, the wrong repositories, the wrong boot loader and distro packages that Samurai has
+to replace. The disk planner (`installer/disk/samurai_disk`) already has per-partition
+`action = "keep"` with a mount point (manual mode). It cannot yet create a new btrfs root
+subvolume beside an existing one.
+
+## Three paths, chosen per machine
+
+| Path | What happens | Copies | Way back | When |
+|---|---|---|---|---|
+| **A. Adopt in place** | `samurai migrate adopt`: preflight → snapshot → add Samurai repos and keyrings → install `samurai-release` + a synthesized install profile → map packages (pkgmap) → `samurai adopt` → switch boot loader and kernel last | nothing | snapshot rollback (btrfs/snapper; rsync fallback for ext4) | the source is Arch-based (not Manjaro or Artix), on btrfs, and its /etc is in good shape |
+| **B1. Reinstall beside the old root (btrfs)** | the installer keeps the btrfs partition and creates `@samurai` next to `@`; it keeps `@home` and the user's data subvolumes and mounts them at the same paths; `migrate import` applies the small bundle | the bundle only (MBs) | the old `@` stays bootable until it is deleted | a clean system is wanted, or adopt preflight fails; btrfs root |
+| **B2. Reinstall, format root only** | the installer formats only the root partition; the data partitions are kept and mounted at the same paths; bundle import | the bundle only | none on the root (the bundle is the backup) | ext4/xfs root, or a separate /home partition |
+
+Recommendation: **B1 for btrfs machines** (that covers all of Genor's): it ends in the same
+clean state as a new install, the old system stays one boot entry away, and it copies no more
+than A does. **A** is for when even a reboot into the installer is unwanted, e.g. headless
+nodes. **B2** is for everything else.
+
+## The bundle (`samurai migrate export`)
+
+- A checklist of items (`samurai migrate scan`). Every item has an id, a size, a secret flag
+  and a "how": `copy` (small state goes into the bundle), `keep-in-place` (bulk data that only
+  gets registered again: Steam libraries, ComfyUI, Docker, VM disks) or `info`.
+- `bundle.tar` = `manifest.json` + the files under `files/<absolute path>`, keeping owner, mode,
+  xattrs and ACLs. It is encrypted with `age` (passphrase, or `-r` recipient), written 0600, and
+  its contents are never logged. Files on a partition that is kept are listed, not copied.
+- Before export: tailscaled is stopped (so the state file is consistent) and the browsers must
+  be closed (the scan reports which are running).
+
+## Import (`samurai migrate import <bundle> [--dry-run]`)
+
+It is idempotent and reports item by item (`applied`, `already`, `skipped: why`). In order:
+users/groups (same uids) → hostname/locale → fstab entries of kept drives (by UUID) → /etc
+files → NetworkManager → identity (host keys, Tailscale, machine-id when chosen) → packages
+(pkgmap: repos, Chaotic if needed, AUR through yay as the user) → units (re-enable) →
+apps (Steam `libraryfolders.vdf`, ComfyUI venv check/rebuild, Docker/libvirt re-register).
+
+## Identity notes (checked against vendor docs)
+
+- **Tailscale**: the node keys are in `/var/lib/tailscale/tailscaled.state`. Tailscale's own
+  docs on secure node state storage
+  (<https://tailscale.com/docs/features/secure-node-state-storage>) describe copying that file
+  as cloning the node, so a copied state is the same node: same IP, same name. Since 1.86,
+  `--encrypt-state` seals the file to the TPM. It is on by default in 1.90.2–1.92.4 and opt-in
+  from 1.92.5. A sealed state opens only on the same TPM. On the same PC after a reinstall it
+  survives unless the TPM was cleared; on another PC the node has to log in again. The scan
+  reports which case applies (it needs sudo for that). The old system must never run again
+  with the same state: two nodes with one key fight over it.
+- **Chromium family**: cookies and passwords are encrypted with a key held in the OS keyring
+  (KWallet or GNOME keyring). Carry `identity.kwallet`/`identity.keyring` along with the
+  profile, and keep the same login password, or the keyring will not unlock.
+- **sshd host keys**: copied with their modes (0600 for private keys). The test asserts the
+  fingerprints are identical.
+
+## Scanner rules
+
+The scanner is read-only. Secrets are listed by path, size and public fingerprint only.
+ComfyUI's `user/ input/ output/ temp/` are never opened: the walker stops at the checkout root
+and reads only `models/` (sizes) and `custom_nodes/` (names).
+
+## Status
+
+- [x] `samurai migrate scan` (Rust, `samurai-core::migrate`), package mapping, unit tests
+- [x] sample run on stealth-dragon: `docs/migration/stealth-dragon-inventory.md`
+- [ ] `export` / `import` / `--dry-run`
+- [ ] installer: "Migrate from an existing system" (disk planner: btrfs new-root-subvolume
+      layout + keep subvolumes; bundle picker)
+- [ ] `migrate adopt` (path A)
+- [ ] VM: plain-Arch source VM → export → B1 install → import → assertions; path A on a snapshot

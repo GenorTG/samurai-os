@@ -11,6 +11,7 @@ pub mod fix;
 pub mod health;
 pub mod hw;
 pub mod kernel;
+pub mod migrate;
 pub mod mirrors;
 pub mod security;
 pub mod status;
@@ -36,6 +37,7 @@ commands
   diag        diagnostics and the redacted support bundle: samurai diag --help
   clean       free disk space (preview first): samurai clean --help
   fix         targeted repairs: lock, keyring, dkms (samurai fix --help)
+  migrate     move an Arch-based system to Samurai: samurai migrate scan
   mirrors     show or refresh the Arch mirrorlist (samurai mirrors --help)
   boot        boot entries, menu timeout, kernel parameters (samurai boot --help)
   kernel      list, install, remove, choose the default (samurai kernel --help)
@@ -84,6 +86,8 @@ pub enum Action {
     Firewall,
     /// `samurai welcome`: first steps on a new system.
     Welcome,
+    /// `samurai migrate`: scan/export/import for moving a system to Samurai.
+    Migrate,
     Version,
     Help,
     Unknown(String),
@@ -140,6 +144,7 @@ pub fn parse(cmd: &str) -> Action {
         "security" => Action::Security,
         "firewall" => Action::Firewall,
         "welcome" => Action::Welcome,
+        "migrate" => Action::Migrate,
         "version" | "--version" | "-V" => Action::Version,
         "help" | "--help" | "-h" => Action::Help,
         other => Action::Unknown(other.to_string()),
