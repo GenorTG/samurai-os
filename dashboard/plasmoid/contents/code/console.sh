@@ -62,6 +62,15 @@ for w in $("$tmux_bin" -L samurai-desktop list-windows -a -F '#{window_id}' 2>/d
     "$tmux_bin" -L samurai-desktop set -wu -t "$w" window-size >/dev/null 2>&1
 done
 
+# The tmux server gets its own systemd scope (and a keeper session so it never exits
+# empty). Started from plasmashell it lived in plasmashell's cgroup, so every shell restart
+# or crash killed every console tab.
+if ! "$tmux_bin" -L samurai-desktop has-session -t samurai-keeper 2>/dev/null; then
+    systemd-run --user --scope --collect --quiet --unit="samurai-console-$(date +%s%N)" \
+        "$tmux_bin" -L samurai-desktop new-session -d -s samurai-keeper -n keeper "sleep infinity" \
+        >/dev/null 2>&1 || true
+fi
+
 # ---- persistence (samurai-desktopd keeps <id>.cwd and <id>.scrollback, secrets scrubbed)
 # A tab whose tmux session still exists is attached as it is. A tab recreated after a
 # logout or reboot gets its old output printed read-only above a fresh prompt, in its old

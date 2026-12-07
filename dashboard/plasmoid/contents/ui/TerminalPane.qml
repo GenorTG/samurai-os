@@ -122,6 +122,15 @@ ColumnLayout {
 
         Controls.ToolButton {
             Layout.preferredHeight: 26
+            text: "\u2197 Pop out"
+            font.pixelSize: 10
+            visible: root.activeTab !== null && !root.activeTab.popped
+            ToolTip.visible: hovered
+            ToolTip.text: "Open this tab in its own window (same session, nothing restarts)"
+            onClicked: root.popOut(root.activeTab)
+        }
+        Controls.ToolButton {
+            Layout.preferredHeight: 26
             text: root.recording === "" ? "\u23FA Record" : "\u25A0 Stop recording"
             font.pixelSize: 10
             palette.buttonText: root.recording === "" ? pal.text : pal.negative
@@ -245,6 +254,13 @@ ColumnLayout {
         recRun.connectSource("sh " + JSON.stringify(root.statePath) + " write " + JSON.stringify(f) + " " + JSON.stringify(JSON.stringify(steps)))
     }
     signal closeRequested(string id)
+    signal popRequested(string id, bool out)
+    readonly property var activeTab: root.sessions.find(t => t.id === root.activeId) || null
+    // a popped-out tab is a real Konsole window attached to the same tmux session: its own
+    // taskbar entry and KWin rules, the same process (nothing restarts)
+    function popOut(t) { root.popRequested(t.id, true) }
+    function dockBack(t) { root.popRequested(t.id, false) }
+    function q(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }
     signal newLocalRequested()
     signal openRequested(string label, string command)
 
@@ -260,11 +276,25 @@ ColumnLayout {
                 required property var modelData
                 readonly property bool current: modelData.id === root.activeId
                 anchors.fill: parent
-                visible: term.current
-                active: term.current
+                visible: term.current && !modelData.popped
+                active: term.current && !modelData.popped
                 session: modelData.id
                 command: modelData.command
                 fontPx: root.fontPx
+            }
+        }
+
+        // ---- a popped-out tab: where it went and the way back
+        ColumnLayout {
+            anchors.centerIn: parent
+            visible: root.activeTab !== null && root.activeTab.popped === true
+            spacing: 8
+            Controls.Label { Layout.alignment: Qt.AlignHCenter; text: "This tab is open in its own window"; color: pal.text; font.pixelSize: 13; font.bold: true }
+            Controls.Label { Layout.alignment: Qt.AlignHCenter; text: "Same session: what runs there keeps running."; color: pal.dim; font.pixelSize: 10 }
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                Controls.Button { text: "Bring it back here"; highlighted: true; onClicked: root.dockBack(root.activeTab) }
+                Controls.Button { text: "Show the window again"; onClicked: root.popOut(root.activeTab) }
             }
         }
 

@@ -346,6 +346,7 @@ Item {
     // console.sh restores them without running anything again (see console.sh).
     readonly property string tabsStore: ".local/state/samurai/console/tabs.json"
     property bool tabsLoaded: false
+    property var reopenPopped: []
     function saveTabs() {
         if (!root.tabsLoaded) return
         root.writeState("~/" + root.tabsStore, { tabs: root.sessions, active: root.activeSessionId })
@@ -356,12 +357,18 @@ Item {
             const ok = (t) => t && /^[A-Za-z0-9]+$/.test(t.id) && typeof t.label === "string"
             const tabs = Array.isArray(d.tabs) ? d.tabs.filter(ok) : []
             if (tabs.length > 0) {
-                root.sessions = tabs.map(t => ({ id: t.id, label: t.label, command: t.command || "fish", kind: t.kind || "local" }))
+                root.sessions = tabs.map(t => ({ id: t.id, label: t.label, command: t.command || "fish", kind: t.kind || "local", popped: t.popped === true }))
+                root.reopenPopped = tabs.filter(t => t.popped === true).map(t => t.id)
                 root.activeSessionId = tabs.some(t => t.id === d.active) ? d.active : tabs[0].id
             }
         } catch (e) { }
         root.tabsLoaded = true
         root.saveTabs()
+        // popped tabs come back in their own windows
+        for (const id of root.reopenPopped) {
+            const t = root.sessions.find(x => x.id === id)
+            if (t) root.launchPopout(t, true)
+        }
     }
     onSessionsChanged: root.saveTabs()
     onActiveSessionIdChanged: root.saveTabs()
@@ -386,6 +393,32 @@ Item {
             root.activeSessionId = next.length > 0 ? next[Math.max(0, index - 1)].id : ""
         // take the session with it: a closed tab must not leave a shell running
         root.run("sh " + JSON.stringify(root.consoleSh) + " close " + JSON.stringify(id))
+    }
+
+    // popped is persisted with the tab list: a restored popped tab reopens its window
+    // The window runs console.sh itself: it attaches to the tab's tmux session, or creates
+    // and restores it (a popped tab after a reboot). Own app scope: it outlives plasmashell.
+    function shq(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }
+    function launchPopout(t, keepOpen) {
+        const unit = "app-samurai-popout-" + t.id
+        let cmd = "setsid -f systemd-run --user --scope --collect --quiet --unit=" + unit
+            + " konsole --separate --hide-menubar --hide-tabbar -p tabtitle=" + root.shq(t.label)
+            + " -e sh " + root.shq(root.consoleSh) + " " + t.id
+        if (t.command && t.command !== "fish")
+            cmd += " " + root.shq(t.command)
+        // restoring keeps a window that is still open (only the shell restarted)
+        // KDE re-scopes Konsole, so the window is found by its command line (desktopd popin)
+        const open = "pgrep -f -- 'konsole.*console[.]sh " + t.id + "( |$)' >/dev/null"   // [.] never matches this line itself
+        const first = keepOpen ? open + " || "
+                               : "PATH=\"$PATH:$HOME/.local/bin\" samurai-desktopd popin " + t.id + " >/dev/null; "
+        root.run("sh -c " + JSON.stringify(first + cmd + " </dev/null >/dev/null 2>&1"))
+    }
+    function setPopped(id, out) {
+        const t = root.sessions.find(x => x.id === id)
+        if (!t) return
+        if (out) root.launchPopout(t)
+        else root.run("sh -c " + JSON.stringify("PATH=\"$PATH:$HOME/.local/bin\" exec samurai-desktopd popin " + id))
+        root.sessions = root.sessions.map(x => x.id === id ? Object.assign({}, x, { popped: out }) : x)
     }
 
     function newLocalSession() {
@@ -675,6 +708,7 @@ Item {
                                     onMoveRequested: (direction) => root.movePane(cell.modelData.index, cell.modelData.index + direction)
                                     onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                                     onSessionClosed: (id) => root.closeSession(id)
+                                    onSessionPopped: (id, out) => root.setPopped(id, out)
                                     onNewLocalSessionRequested: root.newLocalSession()
                                 }
 
@@ -800,6 +834,7 @@ Item {
                 onSettingsRequested: root.openSettings(root.expanded)
                 onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                 onSessionClosed: (id) => root.closeSession(id)
+                onSessionPopped: (id, out) => root.setPopped(id, out)
                 onNewLocalSessionRequested: root.newLocalSession()
                 onExpandRequested: root.zoomOut()
                 onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }

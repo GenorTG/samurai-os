@@ -54,7 +54,10 @@ pub fn secret(line: &str) -> bool {
 }
 
 pub fn scrub(text: &str) -> String {
+    // our own restore banners and prompts: a restore of a restore must not stack them
+    const OURS: &[&str] = &["-- restored: earlier output above", "Enter: start it again", "Enter: run it again"];
     text.lines()
+        .filter(|l| !OURS.iter().any(|o| l.trim_start().starts_with(o)))
         .map(|l| if secret(l) { "[line hidden: looked like a secret]" } else { l })
         .collect::<Vec<_>>()
         .join("\n")
@@ -99,7 +102,7 @@ pub fn pane_paths() -> BTreeMap<String, String> {
     };
     for l in String::from_utf8_lossy(&o.stdout).lines() {
         if let Some((s, p)) = l.split_once('\t') {
-            if let Some(id) = s.strip_prefix("samurai-") {
+            if let Some(id) = s.strip_prefix("samurai-").filter(|i| *i != "keeper") {
                 out.entry(id.to_string()).or_insert_with(|| p.to_string());
             }
         }

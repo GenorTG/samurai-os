@@ -510,6 +510,32 @@ fn ctl(args: &[String]) -> i32 {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // close a console tab's pop-out window: KDE moves Konsole into its own
+    // app-org.kde.konsole-<pid>.scope, so it is found by its command line
+    if args.first().map(String::as_str) == Some("popin") {
+        let id = args.get(1).cloned().unwrap_or_default();
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            std::process::exit(2);
+        }
+        let me = std::process::id();
+        let mut n = 0;
+        for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Ok(pid) = e.file_name().to_string_lossy().parse::<u32>() else { continue };
+            if pid == me {
+                continue;
+            }
+            let Ok(cmd) = std::fs::read(format!("/proc/{pid}/cmdline")) else { continue };
+            let argv: Vec<String> = cmd.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).to_string()).collect();
+            let is_konsole = argv.first().is_some_and(|a| a.ends_with("/konsole") || a == "konsole");
+            let ours = argv.iter().any(|a| a.ends_with("/console.sh")) && argv.iter().any(|a| *a == id);
+            if is_konsole && ours {
+                let _ = Command::new("kill").arg(pid.to_string()).status();
+                n += 1;
+            }
+        }
+        println!("closed {n}");
+        std::process::exit(0);
+    }
     if args.first().map(String::as_str) == Some("rec") {
         std::process::exit(rec::cli(&args[1..]));
     }

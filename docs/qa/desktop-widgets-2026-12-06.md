@@ -254,3 +254,20 @@ secret-looking lines are never recorded. bash/zsh tabs: not recorded yet.
 | Recordings menu → run service | ✅ | rec-08-menu, rec-09-timer-run | service started, journal shown, report written |
 | "NOT a session on the remote machine" on every ended command | 🔧 | rec-09 | now only for ssh commands |
 | `samurai rec` | ✅ unit | — | dispatcher → samurai-desktopd rec (resolved in /usr/bin) |
+
+## Console → pop-out windows
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Pop out | ✅ | po-01 → po-02-out | a real Konsole window ("Local — Konsola", own taskbar entry, alt-tab), attached to the same tmux session: `top` PID 228526 kept running |
+| Placeholder in the widget | ✅ | po-03-placeholder | "Bring it back here" / "Show the window again" |
+| Bring it back | 🔧 | po-04-back | same process back in the widget; the window stayed open: KDE moves Konsole into its own `app-org.kde.konsole-<pid>.scope`, so it is now closed by command line (`samurai-desktopd popin`) |
+| Popped state over a shell restart | ✅ | — | 1 window before, 1 after (no duplicate), 0 after bring-back |
+| Popped tab after reboot | ⚠️ | — | reopens its window through console.sh (create + restore); pending the controlled reboot |
+
+## Console → tabs survive a plasmashell restart
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Running command across a shell restart | 🔧 | pt-06-live | the tmux server lived in plasmashell's cgroup: every shell restart killed every tab. Now its own systemd scope + keeper session: `sleep 999` PID 232675 survived, tab reattached live |
+| Stacked restore banners | 🔧 | po-05 | a restore of a restore repeated the banner; the snapshot drops our own banner lines |
