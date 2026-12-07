@@ -88,7 +88,7 @@ def test_prep_wizard_click_through(mirror):
 
         # 5. save the answers (runs `samurai migrate answers` as the user)
         reach(d, "Save answers")
-        saved = f"grep -q 'desktop = \"your-kde\"' {DIR}/answers.toml"
+        saved = f"grep -qx 'default = \"your-kde\"' {DIR}/answers.toml"
         for attempt in range(2):   # the first click after scrolling can be spent on focus
             d.click("Save answers", index=-1)
             time.sleep(3)
@@ -134,7 +134,7 @@ def test_prep_wizard_click_through(mirror):
         out = run(ga, f"partprobe {dev} 2>/dev/null; sleep 2; lsblk -lno NAME,LABEL {dev}; "
                       f"cmp -n 1048576 {iso} {dev} && echo ISO-HEAD-OK; "
                       f"mkdir -p /run/mig && mount -L SAMURAI-MIG /run/mig && cat /run/mig/answers.toml; umount /run/mig")
-        assert "SAMURAI-MIG" in out and "ISO-HEAD-OK" in out and 'desktop = "your-kde"' in out, out
+        assert "SAMURAI-MIG" in out and "ISO-HEAD-OK" in out and 'default = "your-kde"' in out, out
         log = d.toolbox_log()
         bad = [l for l in log.splitlines() if "qrc:" in l or "TypeError" in l or "ReferenceError" in l]
         assert not bad, bad
