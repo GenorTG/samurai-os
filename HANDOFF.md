@@ -10,46 +10,33 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## Now (2026-12-07): ISO v0.0.1.272 (Secure Boot splash fix), console gaps closed
+## Now (2026-12-07, branch `migrate`, not pushed): migration chain, prep wizard, Your KDE
 
-- **Secure Boot splash** root cause: systemd-stub 262 appends `console=uart,io,0x3f8
-  console=hvc0 console=tty0` to a UKI with no `console=` when a serial/VirtIO console exists;
-  Plymouth then forces "details". `secureboot::signed_cmdline` adds
-  `plymouth.ignore-serial-consoles` when `splash` is set (samurai-tools 0.4.0-38); old installs
-  get it at the next kernel/initramfs re-sign. `test_boot_installed` now passes every step
-  incl. Secure Boot (asserts the parameter). Plymouth debug: `samurai boot set param add
-  plymouth.debug` → `/var/log/plymouth-debug.log`.
-- **samurai-desktopd 0.6.0**: ssh tabs' remote folder from the remote OSC 7 (tmux
-  `pane_path`; host ≠ this host) → `<id>.rcwd`; console.sh reconnects with
-  `ssh -t … "cd -- '<dir>'; exec $SHELL -l"` (plain `ssh [opts] host` tabs only).
-  `/usr/lib/samurai/console/{bashrc,zsh/,remote-hook.sh}`: bash/zsh tabs record + OSC 7/133;
-  remote hook install/remove/status is opt-in from the tab's folder menu (BatchMode ssh).
-- **Console UI**: "Local console: bash/zsh" in +, right-click tab → Pin/Unpin (pinned first,
-  no ✕), switcher ⌕ / Ctrl+Shift+K (name, command, folder). QA rows: docs/qa/desktop-widgets
-  section 2026-12-07; tests: `tests/unit/test_console_shells.py`, terminals.rs unit test.
-- Laptop: desktopd 0.6.0-2, desktop-kde 0.1.0-14, tools 0.4.0-38, -Qkk clean; dev copies
-  moved to `~/samurai-overrides-backup-20261207`. **Controlled reboot still waits for Genor.**
-- Earlier today: v0.0.1.269 (mapper-root boot fix, chess, gamepads, AI sessions, persistent
-  tabs, record, pop-out). AI live sessions need Genor's CLI logins; no physical gamepad tested.
-- Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`, `.tmp/lshot.sh` (`QA_DIR=s1207`; the png
-  is 1920×1080 = screen coords; a downscaled view needs ×1.6). Laptop `~/qa/{click,type,...}`
-  (`type key 29:1 42:1 37:1 ...` for chords). toolbox: `.tmp/cargo.sh` (fmt/clippy/test);
-  desktopd is not rustfmt-clean (pre-existing).
+- **Garuda chain VM** `tests/vm/test_migrate_chain.py` (fixture `migrate_garuda.py` v2, ISO
+  `build/iso-mig2-online`, static bin `.tmp/samurai-static6`, KDE pkg `.tmp/pkgs-kde`; runner
+  `.tmp/chain16/run.sh` under `systemd-run --user`). Fixed on the way: half-built cached fixture,
+  Firefox in the chroot (unkillable, locked places.sqlite: profile now written), busy /mnt,
+  OVMF ignoring the disk next to the stick's bootindex, serial drain eating the live login,
+  **import order** (packages before any /etc copy: openssh file conflict) and **installer binds
+  /dev /proc /sys /run around the import** (snap-pac hook died) — both product bugs.
+  OpenSnitch + firewalld coexist (tables survive restarts of either; `.tmp/coexist-peek.log`).
+- **Prep wizard**: toolbox page "Move to Samurai" (`MigratePage.qml`) over `migrate scan --json`,
+  `answers --desktop/--encryption/--skip/--add/--exclude/...`, `prep fetch`, `prep disks --json`,
+  helper verbs `migrate-scan`, `migrate-usb` (fixed fields). Offscreen GUI test `ci/test-gui.sh`
+  (page `migrate`); the VM chain drives the same CLI calls. No GUI click-through in a VM yet.
+- **Your KDE**: `samurai-session` (samurai-settings-kde 0.1.0-7) swaps per-session desktop files;
+  login entries Samurai / Your KDE; installer migration captures + preselects (runs only once
+  the package is published). Chain test logs in via SDDM autologin to both sessions.
+- Release still needed: samurai-tools (migrate import order, answers/disks; `ci/bump-compiled.sh`),
+  samurai-toolbox-gui (page + verbs), samurai-settings-kde 0.1.0-7, then an ISO (installer binds).
+- Risk found: with NVRAM entries lost, the fallback `EFI/BOOT/BOOTX64.EFI` of a migrated
+  Garuda disk is still Garuda's GRUB looking for `/@` → `grub rescue` (Samurai's ESP is new).
+- Push of branch `migrate` pending Genor's OK.
 
-## Earlier tonight: 0.1.0-7 (power menu, gaming, resize/zoom, clicked) -> `docs/DESKTOP-REQUIREMENTS.md`.
-
-## Earlier 2026-12-06
-- Desktop = Plasma containment `org.samurai.desktop`; strip + taskbar are panel applets.
-  Palette from kdeglobals (`DesktopPalette.qml`, Kirigami.Theme is #000 in a containment).
-  Console = QMLTermWidget in tmux. State writes via `code/state.sh`.
-- Installed 2026-12-06 on the laptop: samurai-desktop-kde 0.1.0-6 (gaming + sandbox
-  widgets), samurai-tools 0.4.0-28, toolbox-gui 0.1.0-11, whatsie 6.2.0-7, chwd 1.25.0-10;
-  `pacman -Qkk` clean (71 files). The installed `sandbox.sh check` passes 7/7.
-- The ISO v0.0.1.225 predates the gaming/sandbox widgets; the next ISO build picks up
-  0.1.0-6 from `build/repo`.
-- **ISO release v0.0.1.225** (2026-12-06, 8 assets on GenorTG/samurai-os): offline ISO
-  installed behind a dead mirror and booted in QEMU. online `e8c313e4…57fdc`, offline `e0a8c316…b34945`.
-- Next: reboot proof, ISO rebuild (installer cmdline fix), SSH tabs, installer UX.
+## Earlier (2026-12-06/07, main)
+- ISO v0.0.1.272 (Secure Boot splash fix), desktopd 0.6.0 (ssh tab folders, local shells,
+  pin, switcher); laptop packages current, controlled reboot waits for Genor. Details:
+  `git log`, `docs/qa/desktop-widgets`, `docs/DESKTOP-REQUIREMENTS.md`.
 
 ## History
 - Releases v0.0.1.113 … v0.0.1.225, laptop tests 2026-12-03/05 and repo release notes:

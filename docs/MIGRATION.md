@@ -233,10 +233,10 @@ A fresh node is set up later with `samurai openclaw node` (docs: `openclaw conne
       Not covered offline: package installs (dead mirror) — needs an online run.
 - [ ] installer: "Migrate from an existing system" (disk planner: btrfs new-root-subvolume
       layout + keep subvolumes; bundle picker; import with `--root /mnt`)
-- [ ] prep app (wizard CLI+GUI, ISO download + signature check, USB writer with the
+- [x] prep app (wizard CLI+GUI, ISO download + signature check, USB writer with the
       `SAMURAI-MIGRATE` partition), `answers.toml` → installer migration mode (`--from-root`)
 - [ ] B1 VM scenario (same-disk btrfs, keep `@home`, ComfyUI unit + port), Garuda-like source
-- [ ] OpenSnitch + firewalld coexistence check in the rehearsal
-- [ ] "Your KDE" session/profile copy
+- [x] OpenSnitch + firewalld coexistence check in the rehearsal (Garuda chain VM 2026-12-07)
+- [x] "Your KDE" session/profile copy (`samurai-session`, settings-kde 0.1.0-7; chain VM logs in to both)
 - [ ] `migrate adopt` (path A) + VM test on a source snapshot
 - [ ] packaging: samurai-tools depends on `age` (parent)

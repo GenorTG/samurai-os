@@ -96,9 +96,14 @@ def login(ga, session: str) -> str:
            "> /etc/sddm.conf.d/zz-test-autologin.conf && systemctl restart sddm")
     out = sh(ga, f"for i in $(seq 120); do p=$(pgrep -u {U} -x plasmashell | head -1); [ -n \"$p\" ] && break; sleep 2; done; "
                  "echo PLASMASHELL=$p; sleep 15; tr '\\0' '\\n' < /proc/$p/environ | grep '^SAMURAI_SESSION='; "
-                 f"grep '^LookAndFeelPackage=' /home/{U}/.config/kdeglobals || echo LNF-NONE", 400)
+                 f"grep '^LookAndFeelPackage=' /home/{U}/.config/kdeglobals || echo LNF-NONE; "
+                 # why a session did not start, when it did not
+                 f"[ -n \"$p\" ] || {{ journalctl -b -u sddm --no-pager | tail -25; "
+                 f"tail -25 /home/{U}/.local/share/sddm/wayland-session.log; loginctl list-sessions; }}", 400)
     sh(ga, f"systemctl stop sddm; loginctl terminate-user {U}; for i in $(seq 60); do "
            f"pgrep -u {U} -x plasmashell >/dev/null || pgrep -u {U} kwin_wayland >/dev/null || break; sleep 2; done; "
+           # logind must have let the user go, or the next autologin's session fails to open
+           f"for i in $(seq 60); do loginctl show-user {U} >/dev/null 2>&1 || break; sleep 2; done; loginctl list-users; "
            "rm -f /etc/sddm.conf.d/zz-test-autologin.conf; echo LOGGED-OUT", 200)
     return out
 
@@ -292,7 +297,8 @@ def test_migrate_chain(mirror):
         ga = reboot(vm, ga)
         back = sh(ga, f"grep ^ID= /etc/os-release; findmnt -no OPTIONS /; cd {migrate_garuda.SAMPLE} && "
                       f"sha256sum -c --quiet /home/{U}/sample.sha256 && echo BACK-DATA-OK")
-        assert "ID=garuda" in back and "subvol=/@," in back + "," and "BACK-DATA-OK" in back, back
+        assert "ID=garuda" in back and "BACK-DATA-OK" in back, back
+        assert any(o.endswith("subvol=/@") or "subvol=/@," in o for o in back.splitlines()), back
         print("ROLLBACK-OK", flush=True)
         ga.close()
     finally:
