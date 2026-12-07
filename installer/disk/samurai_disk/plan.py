@@ -572,6 +572,16 @@ def build(table: object, inventory: Inventory, context: Context,
     for entry in [*by_action["keep"], *by_action["resize"]]:
         builder.keep(entry)
     builder.create(by_action["create"])
+    if request.layout == "migrate":
+        root = plan.root
+        if root is None or root.partuuid not in {p.partuuid for p in disk.partitions}:
+            raise PlanError("the old system's partition must be on the target disk")
+        if root.filesystem != "btrfs":
+            raise PlanError("migration keeps a btrfs partition: this root holds "
+                            f"{root.filesystem}; reinstall with a migration bundle instead")
+        plan.changes.append(f"RENAME  the old system's subvolumes to {request.old_prefix}* "
+                            "(kept, nothing deleted)")
+        plan.changes.append("CREATE  Samurai's subvolumes (@, @log, @cache, ...) beside them")
 
     plan.volumes.sort(key=lambda v: (v.mount != "/", v.mount.count("/"), v.mount))
     plan.create.sort(key=lambda n: n.start)
@@ -602,6 +612,8 @@ def build(table: object, inventory: Inventory, context: Context,
               and not any(p.partuuid in {v.partuuid for v in plan.volumes} for p in d.partitions)]
     if others:
         plan.keeps.append(f"Other disks: {', '.join(others)}")
+    plan.keeps.extend(f"subvolume {sub} mounted at {mount}"
+                      for sub, mount in request.keep_subvolumes)
     return plan
 
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-LAYOUTS = ("erase", "alongside", "manual")
+LAYOUTS = ("erase", "alongside", "manual", "migrate")
 ROOT_FILESYSTEMS = ("btrfs", "ext4", "xfs")
 FILESYSTEMS = ("btrfs", "ext4", "xfs", "fat32", "swap", "unformatted")
 SWAP_MODES = ("zram", "partition", "file", "none")
@@ -21,6 +21,9 @@ MOUNTS = ("/", "/boot", "swap", "/home", "/opt", "/srv", "/data", "/var/cache", 
 MNT_RE = re.compile(r"^/mnt/[a-z0-9][a-z0-9_-]{0,31}$")
 PARTUUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 TABLE_RE = re.compile(r"^[0-9a-f]{32}$")
+# btrfs subvolume names a migration may keep or rename (top level only, no nesting)
+SUBVOL_RE = re.compile(r"^@[A-Za-z0-9_.-]{0,40}$")
+KEEP_MOUNT_RE = re.compile(r"^/[A-Za-z0-9_./-]{0,120}$")
 MAX_SWAP_GIB = 256
 MAX_MIB = 1 << 31          # 2 PiB: bounds every size that reaches sfdisk
 MAX_PARTITIONS = 128
@@ -63,6 +66,10 @@ class DiskRequest:
     shrink: str = ""           # PARTUUID to shrink first
     shrink_to_gib: int = 0
     partitions: tuple[PartitionRequest, ...] = ()
+    # migrate: the kept btrfs partition holds the old system; its system subvolumes are
+    # renamed to old_prefix + suffix, Samurai creates its own, keep_subvolumes stay mounted
+    old_prefix: str = ""
+    keep_subvolumes: tuple[tuple[str, str], ...] = ()
 
 
 COMMON_KEYS = {"device", "layout", "encryption", "auto_unlock_keyfile", "swap", "swap_size_gib",
@@ -73,6 +80,7 @@ LAYOUT_KEYS = {
     "alongside": COMMON_KEYS | {"filesystem", "esp", "size_gib", "start_mib", "shrink",
                                 "shrink_to_gib"},
     "manual": COMMON_KEYS | {"partitions"},
+    "migrate": COMMON_KEYS | {"partitions", "old_prefix", "keep_subvolumes"},
 }
 KEYS = set().union(*LAYOUT_KEYS.values())
 PARTITION_KEYS = {
@@ -195,12 +203,15 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
     swap_size = _number(table, "swap_size_gib", "disk", MAX_SWAP_GIB)
     hibernate = _value(table, "hibernate", bool, False, "disk")
     partitions: tuple[PartitionRequest, ...] = ()
-    if layout == "manual":
+    old_prefix, keep_subvolumes = "", ()
+    if layout in ("manual", "migrate"):
         raw = table.get("partitions", [])
         if not isinstance(raw, list) or len(raw) > MAX_PARTITIONS or not (raw or draft):
-            raise RequestError("layout = \"manual\" needs [[disk.partitions]] entries")
+            raise RequestError(f"layout = \"{layout}\" needs [[disk.partitions]] entries")
         partitions = tuple(parse_partition(entry, i) for i, entry in enumerate(raw))
         _check_manual(partitions, bool(encryption))
+    if layout == "migrate":
+        old_prefix, keep_subvolumes = _migrate_keys(table, partitions, bool(encryption))
     if swap == "partition" and layout != "manual" and not swap_size:
         raise RequestError("disk.swap_size_gib is needed for swap = \"partition\"")
     if swap == "file" and not swap_size:
@@ -256,7 +267,8 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
         swappiness=swappiness,
         size_gib=_number(table, "size_gib", "disk", MAX_MIB // 1024),
         start_mib=_number(table, "start_mib", "disk", MAX_MIB), shrink=str(shrink),
-        shrink_to_gib=shrink_to, partitions=partitions)
+        shrink_to_gib=shrink_to, partitions=partitions, old_prefix=old_prefix,
+        keep_subvolumes=keep_subvolumes)
     if not draft and incomplete(request):
         raise RequestError(incomplete(request))
     return request
@@ -281,15 +293,54 @@ def _check_manual(partitions: tuple[PartitionRequest, ...], encryption: bool) ->
             raise RequestError("the boot partition cannot be resized")
 
 
+def _migrate_keys(table: dict, partitions: tuple[PartitionRequest, ...],
+                  encryption: bool) -> tuple[str, tuple[tuple[str, str], ...]]:
+    if encryption:
+        raise RequestError("layout = \"migrate\" keeps the existing btrfs partition as it is: "
+                           "set disk.encryption = false (encrypting it in place is a separate "
+                           "step, docs/MIGRATION.md)")
+    roots = [p for p in partitions if p.mount == "/"]
+    if len(roots) != 1 or roots[0].action != "keep":
+        raise RequestError("layout = \"migrate\" needs the old system's btrfs partition as "
+                           "action = \"keep\", mount = \"/\"")
+    prefix = _value(table, "old_prefix", str, "", "disk")
+    assert isinstance(prefix, str)
+    if not SUBVOL_RE.match(prefix) or prefix == "@":
+        raise RequestError("disk.old_prefix must be a new subvolume name such as \"@old-garuda\"")
+    raw = table.get("keep_subvolumes", [])
+    if not isinstance(raw, list):
+        raise RequestError("disk.keep_subvolumes must be a list of {subvol, mount} tables")
+    keep: list[tuple[str, str]] = []
+    for i, entry in enumerate(raw):
+        where = f"disk.keep_subvolumes[{i}]"
+        if not isinstance(entry, dict) or set(entry) != {"subvol", "mount"}:
+            raise RequestError(f"{where} needs exactly subvol and mount")
+        sub = _value(entry, "subvol", str, "", where)
+        mount = _value(entry, "mount", str, "", where)
+        assert isinstance(sub, str) and isinstance(mount, str)
+        sub = sub.lstrip("/")
+        if not SUBVOL_RE.match(sub) or sub == "@" or sub.startswith(prefix):
+            raise RequestError(f"{where}.subvol {sub!r} is not a keepable subvolume")
+        if not KEEP_MOUNT_RE.match(mount) or mount in ("/", "/boot") or ".." in mount:
+            raise RequestError(f"{where}.mount {mount!r} is not allowed")
+        keep.append((sub, mount))
+    mounts = [m for _, m in keep]
+    if len(set(mounts)) != len(mounts) or len({s for s, _ in keep}) != len(keep):
+        raise RequestError("disk.keep_subvolumes lists a subvolume or mount twice")
+    return prefix, tuple(keep)
+
+
 def incomplete(request: DiskRequest) -> str:
     """What a manual layout still lacks before it can be installed ("" = nothing)."""
-    if request.layout != "manual":
+    if request.layout not in ("manual", "migrate"):
         return ""
     mounts = {p.mount: p for p in request.partitions if p.mount}
     for required, what in (("/", "root"), ("/boot", "EFI boot")):
         if required not in mounts:
-            return f"manual layout needs a partition mounted at {required} (the {what} partition)"
+            return f"{request.layout} layout needs a partition mounted at {required} (the {what} partition)"
     root = mounts["/"]
+    if request.layout == "migrate":
+        return ""
     if root.action not in ("format", "create"):
         return ("the root partition (/) must be formatted: the installer never installs over "
                 "files that are already there")
