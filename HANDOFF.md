@@ -15,7 +15,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   `samurai passkeys status/setup`, toolbox Web & sign-in. Repo: tools 0.4.0-41, toolbox-gui 0.1.0-22,
   passkeys 0.1.0-2 published; laptop updated. QA: docs/qa/desktop-widgets section 2026-12-07 default
   browser + passkeys (demo.yubico.com: webauthn.io unreachable). JSON virtual-key mismatch fixed (unit
-  test). **Laptop offline (Genor travelling): pending laptop re-test** list in that QA section.
+  test). Laptop re-test done 19:00: tools 0.4.0-43 JSON clean, webauthn.io passes in both
+  browsers. Still pending: physical key, phone scan, installer step on hardware.
   ISO held until the migration branch merges (one ISO ships everything).
 
 ## Earlier (2026-12-07): ISO v0.0.1.272 (Secure Boot splash fix), console gaps closed

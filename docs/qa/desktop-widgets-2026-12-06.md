@@ -346,3 +346,14 @@ Pending laptop re-test (laptop offline from 2026-12-07 16:10, Genor travelling):
 - `samurai passkeys status --json` shows `"security_keys":[]` with the TPM key on (samurai-tools fix).
 - webauthn.io register + sign in, Firefox and Chromium, once the site answers.
 - physical security key, phone QR scan; installer browser/passkeys step on hardware (unit tests only).
+
+### Laptop re-test 2026-12-07 19:00 (laptop back online)
+| Check | Result |
+|---|---|
+| upgrade (published repo) | samurai-tools 0.4.0-43, samurai-passkeys 0.1.0-4, samurai-toolbox-gui 0.1.0-24; `pacman -Qkk` 0 changed files |
+| `passkeys status --json` on 0.4.0-42 | **failed**: still listed `linux-passkey FIDO2` (fixture had guessed `HID_NAME=linux-passkey`) |
+| same on 0.4.0-43 (real HID_NAME, fixture copied from the laptop) | `"security_keys":[]`, text: "none plugged in" |
+| webauthn.io (200 at 18:59), Firefox 161: register + sign in, user samuraiqa-ff1207 | "Success!", "You're logged in!" (`wa-ff5.png`, `wa-ff6.png`) |
+| webauthn.io, Chromium 158: register + sign in (QR offered beside it), user samuraiqa-cr1207 | "Success!", "You're logged in!" (`wa-cr3.png`, `wa-cr4.png`) |
+Still pending (needs hardware, not the laptop alone): physical security key, phone QR scan with a
+phone, installer browser/passkeys step on real hardware (comes with the next ISO).
