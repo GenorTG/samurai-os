@@ -1019,9 +1019,20 @@ PY
     [[ $MIG_EXCLUDE =~ ^[a-z,-]*$ ]] || die "bad exclude list in the answers"
     [ -n "$MIG_EXCLUDE" ] && MIG_ONLY+=(--exclude "$MIG_EXCLUDE")
     log "migration: importing from the old root"
+    # the import's package item is `pacman --sysroot=/mnt`: its hooks (snap-pac, mkinitcpio)
+    # need the API file systems in the target (snap-pac died on /proc/1/root, Garuda chain
+    # VM). Non-recursive binds; whatever this step mounted is unmounted again (AGENTS.md).
+    MIG_BINDS=()
+    for d in dev proc sys run; do
+        if ! mountpoint -q "/mnt/$d"; then
+            mkdir -p "/mnt/$d" && mount --bind "/$d" "/mnt/$d" && MIG_BINDS=("/mnt/$d" "${MIG_BINDS[@]}")
+        fi
+    done
     set +e
     /usr/local/bin/samurai migrate import --from-root "$MIG_OLD" --root /mnt $MIG_MID "${MIG_ONLY[@]}" 2>&1 | TLOG "$LOG"
     MIG_STAT=${PIPESTATUS[0]}
+    chroot /mnt gpgconf --homedir /etc/pacman.d/gnupg --kill gpg-agent >/dev/null 2>&1
+    for d in "${MIG_BINDS[@]}"; do umount "$d" || umount -l "$d"; done
     /usr/local/bin/samurai migrate old-system --old-root "$MIG_OLD" --new-root /mnt --esp /mnt/boot \
         --conf /mnt/boot/limine/limine.conf --uuid "$MIG_UUID" --renames "$MIG_RENAMES" 2>&1 | TLOG "$LOG"
     OLD_STAT=${PIPESTATUS[0]}

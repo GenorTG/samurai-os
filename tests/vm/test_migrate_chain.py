@@ -234,7 +234,10 @@ def test_migrate_chain(mirror):
         assert before.split()[-2] == after.split()[-2], "the user's password changed"
         data = sh(ga, f"cd {migrate_garuda.SAMPLE} && sha256sum -c --quiet /home/{U}/sample.sha256 && echo DATA-IDENTICAL")
         assert "DATA-IDENTICAL" in data, "sample data changed"
-        st = sh(ga, "grep ^ID= /etc/os-release; for u in fixture-daemon tailscaled sshd opensnitchd firewalld; do echo $u=$(systemctl is-active $u); done; "
+        # units may still be starting right after boot (tailscaled was "activating")
+        st = sh(ga, "U='fixture-daemon tailscaled sshd opensnitchd firewalld'; for i in $(seq 30); do "
+                    "systemctl is-active $U >/dev/null && break; sleep 2; done; "
+                    "grep ^ID= /etc/os-release; for u in $U; do echo $u=$(systemctl is-active $u); done; "
                     "nft list tables; nft list ruleset | grep -c 'queue' ")
         assert "samurai" in st.lower()
         for u in ("fixture-daemon", "tailscaled", "sshd", "opensnitchd", "firewalld"):
