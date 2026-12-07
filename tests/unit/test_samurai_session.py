@@ -82,6 +82,11 @@ def test_bad_arguments_and_root_only_default(home, tmp_path):
     run(home, "capture", "", ok=False)
     p = run(home, "default", "your-kde", ok=False)
     assert "needs root" in p.stderr
+    # no HOME at all (root through arch-chroot or qga): the argument check still answers,
+    # never "HOME: unbound variable"
+    p = subprocess.run(["bash", str(SCRIPT), "default", "your-kde"], env={"PATH": "/usr/bin:/bin"},
+                       capture_output=True, text=True, timeout=30)
+    assert "unbound" not in p.stderr and "needs root" in p.stderr
 
 
 def test_session_entries_and_packaging():

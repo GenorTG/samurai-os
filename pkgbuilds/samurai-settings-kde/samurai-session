@@ -27,8 +27,10 @@ SDDM_STATE=${SAMURAI_SDDM_STATE:-/var/lib/sddm/state.conf}
 die() { echo "samurai-session: $*" >&2; exit 1; }
 valid() { local s; for s in "${SESSIONS[@]}"; do [ "$1" = "$s" ] && return 0; done; return 1; }
 
-config=${XDG_CONFIG_HOME:-$HOME/.config}
-store=${XDG_DATA_HOME:-$HOME/.local/share}/samurai/sessions
+# `default` runs as root, possibly without HOME (arch-chroot, qga): only the per-user
+# commands need these
+config=${XDG_CONFIG_HOME:-${HOME:-/nonexistent}/.config}
+store=${XDG_DATA_HOME:-${HOME:-/nonexistent}/.local/share}/samurai/sessions
 
 active() { cat "$store/active" 2>/dev/null || echo samurai; }
 

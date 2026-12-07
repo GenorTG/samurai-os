@@ -285,7 +285,9 @@ def test_migrate_chain(mirror):
         assert "samurai" in sh(ga, "grep ^ID= /etc/os-release").lower()
 
         # ------------------------------------------------ 5. rollback: original names back
-        out = sh(ga, "samurai migrate rollback; samurai migrate rollback --yes")
+        # the branch binary: the installed samurai-tools is the published one until this releases
+        push(ga, pathlib.Path(BIN), "/usr/local/bin/samurai-branch")
+        out = sh(ga, "samurai-branch migrate rollback; samurai-branch migrate rollback --yes")
         assert "done:" in out, out
         ga = reboot(vm, ga)
         back = sh(ga, f"grep ^ID= /etc/os-release; findmnt -no OPTIONS /; cd {migrate_garuda.SAMPLE} && "
