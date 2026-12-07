@@ -528,3 +528,31 @@ fn answers_defaults_for_a_btrfs_machine() {
             && t.contains("subvol = \"/@home\"")
     );
 }
+
+#[test]
+fn units_and_libraries() {
+    for u in [
+        "systemd-homed.service",
+        "systemd-boot-update.service",
+        "pacman-init.service",
+        "cloud-init-main.service",
+        "garuda-pacman-lock.service",
+        "getty@.service",
+    ] {
+        assert!(import::unit_skipped(u), "{u}");
+    }
+    for u in [
+        "sshd.service",
+        "docker.service",
+        "tailscaled.service",
+        "fixture-daemon.service",
+    ] {
+        assert!(!import::unit_skipped(u), "{u}");
+    }
+    let d = tdir("steamlib");
+    std::fs::create_dir_all(d.join("client/steamapps")).unwrap();
+    assert!(!import::is_library(&d.join("client")));
+    std::fs::create_dir_all(d.join("lib/steamapps/common")).unwrap();
+    assert!(import::is_library(&d.join("lib")));
+    std::fs::remove_dir_all(&d).unwrap();
+}

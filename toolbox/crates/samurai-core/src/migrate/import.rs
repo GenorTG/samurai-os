@@ -924,12 +924,41 @@ fn flatpak(cx: &Ctx) -> Result<Outcome, String> {
 }
 
 /// Units that came with the old distro and have no meaning on Samurai.
-fn unit_skipped(u: &str) -> bool {
+/// Core systemd units follow the target's own presets; the old distro's tooling, boot loader,
+/// snapshot and provisioning units have no meaning on Samurai.
+pub fn unit_skipped(u: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "systemd-",
+        "garuda-",
+        "grub-",
+        "snapper-",
+        "cloud-",
+        "pacman-init",
+        "eos-",
+        "cachyos-",
+        "manjaro-",
+        "getty@",
+        "serial-getty@",
+        "autovt@",
+    ];
     u.ends_with("@.service")
-        || u.starts_with("garuda-")
-        || u.starts_with("grub-")
-        || u.starts_with("snapper-")
-        || u == "linux-modules-cleanup.service"
+        || PREFIXES.iter().any(|p| u.starts_with(p))
+        || matches!(
+            u,
+            "linux-modules-cleanup.service"
+                | "remote-fs.target"
+                | "dbus-org.freedesktop.resolve1.service"
+        )
+}
+
+/// A Steam library holds games, not just the client's empty `steamapps`.
+pub fn is_library(dir: &Path) -> bool {
+    let apps = dir.join("steamapps");
+    apps.join("common").is_dir()
+        || fs::read_dir(&apps).is_ok_and(|rd| {
+            rd.flatten()
+                .any(|e| e.file_name().to_string_lossy().starts_with("appmanifest_"))
+        })
 }
 
 fn enable_units(cx: &Ctx) -> Result<Outcome, String> {
@@ -987,9 +1016,11 @@ fn steam(cx: &Ctx) -> Result<Outcome, String> {
     let Some(main) = libs.first() else {
         return Ok(Outcome::Skipped("no Steam library".into()));
     };
+    // a library holds games (`steamapps/common` or app manifests); the client's own
+    // `steamapps` without games is not one, so registering stays idempotent
     let here: Vec<String> = libs
         .iter()
-        .filter(|l| rooted(cx.root, l).join("steamapps").is_dir())
+        .filter(|l| is_library(&rooted(cx.root, l)))
         .cloned()
         .collect();
     let absent = libs.len() - here.len();
