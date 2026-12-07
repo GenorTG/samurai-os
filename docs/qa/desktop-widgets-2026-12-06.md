@@ -319,3 +319,6 @@ State before: tabs Pinned (📌) / Local / qa-stamp (popped out) / qa-remote (ss
 | Check | Result | Shot | Notes |
 |---|---|---|---|
 | Caprine + Whatsie windows on screen after every login | 🔧 | r4-after | Plasma session restore. Wayland's `plasma-fallback-session-save` stores `com.ktechpit.whatsie.desktop` (excludeApps needs the `.desktop` storage id); ksmserver restored Caprine on X11-style program name. Fix: `/etc/xdg/ksmserverrc` excludeApps + `/etc/xdg/autostart/{caprine,com.ktechpit.whatsie}.desktop` → `/usr/lib/samurai/messenger-tray` (`whatsie --minimized`; Caprine's "Launch minimized" set for that start only, then the user's value restored) |
+| Login after the fix (Genor, 09:14) | ✅ | m3-login, m4 | started only by the samurai autostart ("Whatsie/Caprine (in the tray)"), no restore launch, no "raise"; KWin window list: only Konsole; Caprine's launchMinimized back to false |
+| Messaging → open (desktopd Activate, the widget's click path) | ✅ | m6-raised | both windows mapped and raised (scrolling to the widget with the uinput wheel failed, so Activate was called through `samurai-desktopd ctl activate`) |
+| Packaged in samurai-desktop-kde 0.1.0-15 | ✅ | — | files owned by the package, `pacman -Qkk` clean for every samurai package |
