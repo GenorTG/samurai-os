@@ -33,7 +33,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   (100 s), Esc, Polish, serial all pass; Secure Boot step fails: signed UKIs show the text
   prompt, no splash (same on 2026-12-03 rel20s3, pre-existing; open).
 - Open: pinned sessions + quick switcher, remote cwd via OSC 7, bash/zsh recording,
-  shellcheck not on the laptop. Next: ISO v0.0.1.26x (online + offline) + VM install test.
+  shellcheck not on the laptop. ISO **v0.0.1.269 released** (online + offline; offline VM install passes):
+  <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.269>.
 - Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`, `.tmp/lshot.sh` (`QA_DIR=qa`; screenshot
   coords ×1.6 = screen). Laptop QA tools `~/qa/{click,drag,rdrag,wheel,type,minall,shot}`,
   `fakepad.py`; after a reboot: `sudo setsid -f python ~/qa/absd.py`.
