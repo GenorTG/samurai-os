@@ -485,6 +485,56 @@ fn cli_args() {
 }
 
 #[test]
+fn answers_choices_apply_and_parse() {
+    use super::answers::*;
+    let mut ans = defaults(&Inventory::default());
+    ans.items = vec![
+        "identity.ssh".into(),
+        "identity.tailscale".into(),
+        "apps.steam".into(),
+    ];
+    ans.packages_keep = vec!["vim".into()];
+    let c = Choices {
+        desktop: Some("your-kde".into()),
+        skip: vec!["identity".into()],
+        add: vec!["apps.comfyui".into()],
+        drop_pkgs: vec!["vim".into()],
+        chaotic: Some(false),
+        ..Default::default()
+    };
+    apply(&mut ans, &c).unwrap();
+    assert_eq!(ans.items, vec!["apps.steam", "apps.comfyui"]);
+    assert_eq!(ans.default_desktop, "your-kde");
+    assert!(ans.packages_keep.is_empty() && ans.packages_drop == vec!["vim"]);
+    assert!(!ans.chaotic);
+    assert!(to_toml(&ans).contains("default = \"your-kde\""));
+    // reencryption only with a confirmed backup; unknown desktops refused
+    let enc = Choices {
+        encryption: Some(Encryption::ReencryptInPlace),
+        ..Default::default()
+    };
+    assert!(apply(&mut ans, &enc).is_err());
+    let enc = Choices {
+        backup_confirmed: true,
+        ..enc
+    };
+    apply(&mut ans, &enc).unwrap();
+    assert!(to_toml(&ans).contains("reencrypt-in-place"));
+    let bad = Choices {
+        desktop: Some("gnome".into()),
+        ..Default::default()
+    };
+    assert!(apply(&mut ans, &bad).is_err());
+    let a = |v: &[&str]| super::parse_args(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(
+        matches!(a(&["answers", "--desktop", "your-kde", "--skip", "a,b", "--out", "/x"]),
+        Ok(super::Cmd::Answers { out: Some(o), choices }) if o == "/x" && choices.skip == vec!["a", "b"])
+    );
+    assert!(a(&["answers", "--encryption", "luks"]).is_err());
+    assert!(a(&["answers", "--bogus"]).is_err());
+}
+
+#[test]
 fn answers_defaults_for_a_btrfs_machine() {
     use super::answers::*;
     let mut inv = Inventory {
@@ -668,6 +718,15 @@ fn prep_refuses_dangerous_targets() {
     fixed.tran = "nvme".into();
     assert!(refuse(&fixed, 1, false).is_some());
     assert_eq!(refuse(&fixed, 1, true), None);
+    // the wizard's disk list: fixed disks never appear, a stick carries its refusal
+    let devs = devices_from_lsblk(l);
+    assert_eq!(devs.len(), 2);
+    let j = disks_to_json(&devs, 2_000_000_000);
+    assert!(
+        !j.contains("/dev/sda\"") && j.contains("\"/dev/sdb\"") && j.contains("\"refused\": null")
+    );
+    assert!(disks_to_json(&devs, 20_000_000_000).contains("too small"));
+    assert!(j.contains("\"model\": \"Stick\""));
 }
 
 #[test]

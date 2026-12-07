@@ -308,6 +308,30 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">snap-delete</annotate>
   </action>
+  <action id="org.samurai.toolbox.migrate-scan">
+    <description>Scan this system for the move to Samurai OS</description>
+    <message>Authentication is required to read root-only state for the migration scan</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">migrate-scan</annotate>
+  </action>
+  <action id="org.samurai.toolbox.migrate-usb">
+    <description>Write the Samurai OS migration USB stick</description>
+    <message>Authentication is required to erase and write the USB stick</message>
+    <icon_name>drive-removable-media</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">migrate-usb</annotate>
+  </action>
   <action id="org.samurai.toolbox.fix-lock">
     <description>Remove a stale package database lock</description>
     <message>Authentication is required to remove the package database lock</message>

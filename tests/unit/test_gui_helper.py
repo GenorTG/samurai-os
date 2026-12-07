@@ -92,6 +92,11 @@ def cli_args(stdout: str) -> list[str]:
     (["snap-delete", "12"], ["snap", "delete", "12"]),
     (["fix-keyring-reset"], ["fix", "keyring", "--reset", "--yes"]),
     (["diag-bundle"], ["diag", "bundle", "--out", "-"]),
+    (["migrate-scan"], ["migrate", "scan", "--json", "--no-sizes"]),
+    (["migrate-usb", "/home/g/Downloads/samurai/samurai-os-online.iso", "/home/g/.cache/a.toml",
+      "/dev/sdb"],
+     ["migrate", "prep", "usb", "--yes", "--iso", "/home/g/Downloads/samurai/samurai-os-online.iso",
+      "--answers", "/home/g/.cache/a.toml", "--target", "/dev/sdb"]),
 ])
 def test_allowed_requests_become_fixed_argv(helper, request_, expected):
     out = run(helper, *request_)
@@ -151,6 +156,16 @@ def test_allowed_requests_become_fixed_argv(helper, request_, expected):
     ["snap-delete", "1-5"],
     ["snap-delete", "--sync"],
     ["diag-bundle", "--no-redact"],
+    ["migrate-scan", "--sizes"],
+    ["migrate-usb", "/a.iso", "/a.toml"],                       # all three fields
+    ["migrate-usb", "/a.iso", "/a.toml", "/dev/sdb", "--force-fixed-disk"],
+    ["migrate-usb", "/etc/shadow", "/a.toml", "/dev/sdb"],      # only .iso files
+    ["migrate-usb", "/x/../etc/a.iso", "/a.toml", "/dev/sdb"],
+    ["migrate-usb", "rel.iso", "/a.toml", "/dev/sdb"],
+    ["migrate-usb", "/a.iso", "/a.toml", "/tmp/img"],           # image mode is CLI-only
+    ["migrate-usb", "/a.iso", "/a.toml", "/dev/../tmp/x"],
+    ["migrate-usb", "/a.iso", "/a.toml", "/dev/sdb --force-fixed-disk"],
+    ["migrate-usb", "/a.toml", "/a.iso", "/dev/sdb"],           # fields keep their order
 ])
 def test_everything_else_is_refused_before_the_cli_runs(helper, request_):
     out = run(helper, *request_)

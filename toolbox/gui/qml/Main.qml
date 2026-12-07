@@ -21,6 +21,7 @@ Kirigami.ApplicationWindow {
         { id: "hardware", title: "Hardware", icon: "computer", file: "HardwarePage.qml" },
         { id: "updates", title: "Updates", icon: "system-software-update", file: "UpdatesPage.qml" },
         { id: "snapshots", title: "Snapshots", icon: "document-save-all", file: "SnapshotsPage.qml" },
+        { id: "migrate", title: "Move to Samurai", icon: "go-next", file: "MigratePage.qml" },
         { id: "diagnostics", title: "Diagnostics", icon: "tools-report-bug", file: "DiagnosticsPage.qml" },
         { id: "welcome", title: "Welcome", icon: "help-about", file: "WelcomePage.qml" }
     ]

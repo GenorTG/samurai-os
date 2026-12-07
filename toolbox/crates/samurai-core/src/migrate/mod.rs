@@ -34,6 +34,8 @@ commands
   prep fetch --dir DIR [--offline]
                                download the latest ISO; SHA256SUMS signature (build key) and
                                checksums are checked before anything is kept
+  prep disks [--json]          removable/USB disks a stick can be written to (JSON), with the
+                               reason one is refused (mounted, too small)
   prep usb --iso F --target DEV|IMG --answers F [--bundle F] [--yes] [--force-fixed-disk]
                                write the migration stick: the ISO + a SAMURAI-MIG partition
                                with the answers (and the bundle for another disk/machine)
@@ -41,7 +43,11 @@ commands
                                names back, it becomes the default boot entry (preview first)
   old-system --old-root D --esp D --conf F --uuid U --renames R [--new-root D]
                                installer: keep the renamed old system bootable from Limine
-  answers [--out FILE]         the wizard's default answers.toml for this machine (no secrets)
+  answers [--out FILE] [--desktop samurai|your-kde] [--encryption none|reencrypt-in-place
+          --backup-confirmed] [--skip IDS] [--add IDS] [--drop-pkg P,..] [--keep-pkg P,..]
+          [--chaotic|--no-chaotic] [--exclude NAMES]
+                               the wizard's answers.toml for this machine (no secrets): the
+                               defaults plus the given choices
   help                         this text
 
 IDS: comma separated item ids or prefixes (identity, apps.steam, ...), as shown by scan.
@@ -65,12 +71,14 @@ pub enum Cmd {
     },
     Answers {
         out: Option<String>,
+        choices: answers::Choices,
     },
     PrepFetch {
         dir: std::path::PathBuf,
         offline: bool,
     },
     PrepUsb(prep::UsbOpts),
+    PrepDisks,
     Help,
 }
 
@@ -186,6 +194,11 @@ fn parse_prep(args: &[String]) -> Result<Cmd, String> {
                 offline,
             })
         }
+        "disks" => match it.as_slice() {
+            [] => Ok(Cmd::PrepDisks),
+            [j] if j == "--json" => Ok(Cmd::PrepDisks),
+            _ => Err("prep disks [--json]".into()),
+        },
         "usb" => {
             let mut o = prep::UsbOpts {
                 iso: Default::default(),
@@ -312,13 +325,30 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
             }
             Ok(Cmd::OldSystem(o))
         }
-        "answers" => match &args[1..] {
-            [] => Ok(Cmd::Answers { out: None }),
-            [f, o] if f == "--out" => Ok(Cmd::Answers {
-                out: Some(o.clone()),
-            }),
-            _ => Err("answers [--out FILE]".into()),
-        },
+        "answers" => {
+            let mut out = None;
+            let mut c = answers::Choices::default();
+            let mut it = args[1..].iter();
+            while let Some(a) = it.next() {
+                match a.as_str() {
+                    "--out" => out = Some(value(&mut it, a)?.clone()),
+                    "--desktop" => c.desktop = Some(value(&mut it, a)?.clone()),
+                    "--encryption" => {
+                        c.encryption = Some(answers::parse_encryption(value(&mut it, a)?)?)
+                    }
+                    "--backup-confirmed" => c.backup_confirmed = true,
+                    "--skip" => c.skip.extend(ids(value(&mut it, a)?)),
+                    "--add" => c.add.extend(ids(value(&mut it, a)?)),
+                    "--drop-pkg" => c.drop_pkgs.extend(ids(value(&mut it, a)?)),
+                    "--keep-pkg" => c.keep_pkgs.extend(ids(value(&mut it, a)?)),
+                    "--chaotic" => c.chaotic = Some(true),
+                    "--no-chaotic" => c.chaotic = Some(false),
+                    "--exclude" => c.exclude.extend(ids(value(&mut it, a)?)),
+                    x => return Err(format!("answers: unknown option {x}")),
+                }
+            }
+            Ok(Cmd::Answers { out, choices: c })
+        }
         "help" | "--help" | "-h" => Ok(Cmd::Help),
         o => Err(format!("unknown command: {o}")),
     }
@@ -397,6 +427,17 @@ pub fn main(args: &[String]) -> i32 {
                 1
             }
         },
+        // a 4 GiB stick holds the online ISO (~2 GiB) and the answers partition
+        Ok(Cmd::PrepDisks) => match prep::disks_json(4_000_000_000) {
+            Ok(j) => {
+                print!("{j}");
+                0
+            }
+            Err(e) => {
+                eprintln!("samurai migrate prep disks: {e}");
+                1
+            }
+        },
         Ok(Cmd::PrepUsb(o)) => match prep::write_usb(&o) {
             Ok(s) => {
                 println!("{s}");
@@ -407,16 +448,26 @@ pub fn main(args: &[String]) -> i32 {
                 1
             }
         },
-        Ok(Cmd::Answers { out }) => {
+        Ok(Cmd::Answers { out, choices }) => {
             let mut ctx = scan::Ctx::from_env();
             ctx.sizes = false;
-            let text = answers::to_toml(&answers::defaults(&scan::scan(&ctx)));
+            let mut a = answers::defaults(&scan::scan(&ctx));
+            if let Err(e) = answers::apply(&mut a, &choices) {
+                eprintln!("samurai migrate answers: {e}");
+                return 2;
+            }
+            let text = answers::to_toml(&a);
             match out {
                 None => {
                     print!("{text}");
                     0
                 }
-                Some(f) => match std::fs::write(&f, text) {
+                Some(f) => match std::path::Path::new(&f)
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .map_or(Ok(()), std::fs::create_dir_all)
+                    .and_then(|()| std::fs::write(&f, text))
+                {
                     Ok(()) => 0,
                     Err(e) => {
                         eprintln!("samurai migrate answers: {f}: {e}");

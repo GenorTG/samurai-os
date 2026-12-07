@@ -218,6 +218,54 @@ pub fn device_from_lsblk(listing: &str, path: &str) -> Option<Device> {
     })
 }
 
+/// Every whole disk in an lsblk listing (see [`device_from_lsblk`]).
+pub fn devices_from_lsblk(listing: &str) -> Vec<Device> {
+    listing
+        .lines()
+        .map(super::parse::lsblk_pairs)
+        .filter(|r| r.get("TYPE").map(String::as_str) == Some("disk"))
+        .filter_map(|r| r.get("PATH").cloned())
+        .filter_map(|p| device_from_lsblk(listing, &p))
+        .collect()
+}
+
+/// `prep disks --json`: the removable/USB disks a stick could be written to, with the reason a
+/// disk is refused today (mounted, too small for `needed`). Fixed disks are never listed.
+pub fn disks_json(needed: u64) -> Result<String, String> {
+    let listing = sh(
+        &[
+            "lsblk",
+            "-P",
+            "-b",
+            "-o",
+            "PATH,TYPE,SIZE,RM,TRAN,MOUNTPOINTS,MODEL,PKNAME",
+        ],
+        "lsblk",
+    )?;
+    Ok(disks_to_json(&devices_from_lsblk(&listing), needed))
+}
+
+pub fn disks_to_json(devs: &[Device], needed: u64) -> String {
+    use super::model::jstr;
+    let rows: Vec<String> = devs
+        .iter()
+        .filter(|d| d.removable || d.tran == "usb")
+        .map(|d| {
+            format!(
+                "{{\"path\": {}, \"size\": {}, \"model\": {}, \"tran\": {}, \"refused\": {}}}",
+                jstr(&d.path),
+                d.size,
+                jstr(d.model.trim()),
+                jstr(&d.tran),
+                refuse(d, needed, false)
+                    .map(|r| jstr(&r))
+                    .unwrap_or_else(|| "null".into())
+            )
+        })
+        .collect();
+    format!("{{\"disks\": [{}]}}\n", rows.join(", "))
+}
+
 /// Why `dev` must not be written (None: it may).
 pub fn refuse(dev: &Device, needed: u64, force: bool) -> Option<String> {
     if !dev.mounted.is_empty() {

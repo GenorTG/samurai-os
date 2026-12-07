@@ -163,6 +163,78 @@ pub fn defaults(inv: &Inventory) -> Answers {
     }
 }
 
+/// The wizard's choices on top of [`defaults`] (`samurai migrate answers --desktop … --skip …`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Choices {
+    pub desktop: Option<String>,
+    pub encryption: Option<Encryption>,
+    /// item ids or prefixes removed from the selection
+    pub skip: Vec<String>,
+    /// item ids added to the selection
+    pub add: Vec<String>,
+    pub drop_pkgs: Vec<String>,
+    pub keep_pkgs: Vec<String>,
+    pub chaotic: Option<bool>,
+    pub exclude: Vec<String>,
+    /// the user confirmed a backup of irreplaceable data (required for reencryption)
+    pub backup_confirmed: bool,
+}
+
+pub fn parse_encryption(v: &str) -> Result<Encryption, String> {
+    match v {
+        "none" => Ok(Encryption::None),
+        "reencrypt-in-place" => Ok(Encryption::ReencryptInPlace),
+        o => Err(format!("--encryption: none|reencrypt-in-place, not {o}")),
+    }
+}
+
+fn matches_id(id: &str, pat: &str) -> bool {
+    id == pat || id.starts_with(&format!("{pat}."))
+}
+
+/// Apply the wizard's choices; errors name the choice that cannot be honoured.
+pub fn apply(a: &mut Answers, c: &Choices) -> Result<(), String> {
+    if let Some(d) = &c.desktop {
+        if d != "samurai" && d != "your-kde" {
+            return Err(format!("--desktop: samurai|your-kde, not {d}"));
+        }
+        a.default_desktop = d.clone();
+    }
+    if let Some(e) = c.encryption {
+        if e == Encryption::ReencryptInPlace && !c.backup_confirmed {
+            return Err("encrypting in place rewrites the whole partition: confirm a backup of anything irreplaceable (--backup-confirmed)".into());
+        }
+        a.encryption = e;
+    }
+    a.items.retain(|i| !c.skip.iter().any(|p| matches_id(i, p)));
+    for i in &c.add {
+        if !a.items.contains(i) {
+            a.items.push(i.clone());
+        }
+    }
+    for p in &c.drop_pkgs {
+        a.packages_keep.retain(|k| k != p);
+        if !a.packages_drop.contains(p) {
+            a.packages_drop.push(p.clone());
+        }
+    }
+    for p in &c.keep_pkgs {
+        a.packages_drop.retain(|k| k != p);
+        if !a.packages_keep.contains(p) {
+            a.packages_keep.push(p.clone());
+        }
+    }
+    if let Some(ch) = c.chaotic {
+        a.chaotic = ch;
+    }
+    for e in &c.exclude {
+        if !a.exclude.contains(e) {
+            a.exclude.push(e.clone());
+        }
+    }
+    Ok(())
+}
+
 fn q(s: &str) -> String {
     super::model::jstr(s) // a JSON string is a valid TOML basic string
 }
