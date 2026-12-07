@@ -1,0 +1,154 @@
+"""A Garuda-shaped source machine for the same-disk migration chain (docs/MIGRATION.md).
+
+Built from the Arch cloud image as a BUILDER VM that pacstraps onto a second, blank disk:
+
+  vdb (24 GiB, GPT): p1 ESP 300 MiB (too small for Samurai: kernels live on its ESP)
+                     p2 btrfs: @ @home @root @srv @cache @log @tmp   (Garuda's layout)
+                     p3 swap 3 GiB (becomes the new 2 GiB ESP)
+  GRUB in the fallback path (EFI/BOOT/BOOTX64.EFI), mkinitcpio, a user `g` (uid 1000),
+  sshd host keys, a fake Tailscale state, a NetworkManager Wi-Fi secret, OpenSnitch with a
+  rule, a custom unit, a fake OpenClaw node (user unit + ~/.openclaw, to be EXCLUDED),
+  a Firefox profile with a history canary, and SAMPLE DATA in /home with a sha256 manifest
+  (/home/g/sample.sha256) that must be byte-identical after the migration.
+
+  disk = build()   -> cached qcow2 of vdb, the machine's only disk
+"""
+from __future__ import annotations
+
+import pathlib
+import subprocess
+
+import migrate_source
+from vm import VM, WORK
+
+VERSION = "1"
+USER = "g"
+SAMPLE = f"/home/{USER}/sample"
+
+PROVISION = r"""#!/bin/bash
+set -ex
+exec > >(tee /var/log/garuda-fixture.log /dev/ttyS0) 2>&1
+pacman-key --init; pacman-key --populate archlinux
+pacman -Sy --noconfirm --needed arch-install-scripts btrfs-progs dosfstools gptfdisk
+D=/dev/vdb
+sgdisk -Z $D
+sgdisk -n1:0:+300M -t1:ef00 -n2:0:-3G -t2:8300 -n3:0:0 -t3:8200 $D
+partprobe $D; udevadm settle
+mkfs.fat -F32 ${D}1; mkfs.btrfs -f -L garuda ${D}2; mkswap ${D}3
+mount ${D}2 /mnt
+for s in @ @home @root @srv @cache @log @tmp; do btrfs subvolume create /mnt/$s; done
+umount /mnt
+O=compress=zstd,noatime
+mount -o subvol=@,$O ${D}2 /mnt
+mkdir -p /mnt/{home,root,srv,var/cache,var/log,var/tmp,boot/efi}
+mount -o subvol=@home,$O ${D}2 /mnt/home; mount -o subvol=@root,$O ${D}2 /mnt/root
+mount -o subvol=@srv,$O ${D}2 /mnt/srv; mount -o subvol=@cache,$O ${D}2 /mnt/var/cache
+mount -o subvol=@log,$O ${D}2 /mnt/var/log; mount -o subvol=@tmp,$O ${D}2 /mnt/var/tmp
+mount ${D}1 /mnt/boot/efi
+pacstrap -K /mnt base linux mkinitcpio btrfs-progs grub efibootmgr openssh tailscale \
+    networkmanager opensnitch firefox sqlite python qemu-guest-agent sudo nftables
+genfstab -U /mnt | sed 's/subvolid=[0-9]*,//' > /mnt/etc/fstab
+echo "UUID=$(blkid -s UUID -o value ${D}3) none swap defaults 0 0" >> /mnt/etc/fstab
+cp /root/inside.sh /mnt/root/inside.sh
+arch-chroot /mnt bash /root/inside.sh
+rm /mnt/root/inside.sh
+sync; umount -R /mnt
+echo GARUDA-FIXTURE-DONE > /dev/ttyS0
+poweroff
+"""
+
+INSIDE = r"""#!/bin/bash
+set -ex
+echo garuda-src > /etc/hostname
+ln -sf /usr/share/zoneinfo/Europe/Warsaw /etc/localtime
+echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen; locale-gen; echo LANG=en_US.UTF-8 > /etc/locale.conf
+echo KEYMAP=us > /etc/vconsole.conf
+cat > /etc/os-release <<EOF
+NAME="Garuda Linux"
+PRETTY_NAME="Garuda Linux (fixture)"
+ID=garuda
+ID_LIKE=arch
+EOF
+sed -i 's/^HOOKS=.*/HOOKS=(base udev autodetect microcode modconf kms keyboard keymap block filesystems fsck)/' /etc/mkinitcpio.conf
+mkinitcpio -P
+sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 console=tty0 console=ttyS0"/' /etc/default/grub
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable
+grub-mkconfig -o /boot/grub/grub.cfg
+systemctl enable sshd NetworkManager tailscaled opensnitchd qemu-guest-agent
+useradd -m -u 1000 -s /bin/bash -G wheel USER
+echo 'USER:old-password' | chpasswd
+echo 'root:root' | chpasswd
+ssh-keygen -A
+install -d -m 700 /var/lib/tailscale
+printf '{"_machinekey":"fixture-not-a-real-key"}\n' > /var/lib/tailscale/tailscaled.state
+chmod 600 /var/lib/tailscale/tailscaled.state
+install -d -m 700 /etc/NetworkManager/system-connections
+printf '[connection]\nid=HomeWifi\ntype=wifi\nautoconnect=false\n[wifi]\nssid=HomeWifi\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=fixture-wifi-secret\n' \
+    > /etc/NetworkManager/system-connections/HomeWifi.nmconnection
+chmod 600 /etc/NetworkManager/system-connections/HomeWifi.nmconnection
+mkdir -p /etc/opensnitchd/rules
+printf '{"name":"fixture-allow-curl","enabled":true,"action":"allow","duration":"always","operator":{"type":"simple","operand":"process.path","data":"/usr/bin/curl"}}\n' \
+    > /etc/opensnitchd/rules/fixture-allow-curl.json
+printf '[Service]\nExecStart=/usr/bin/sleep infinity\n[Install]\nWantedBy=multi-user.target\n' > /etc/systemd/system/fixture-daemon.service
+systemctl enable fixture-daemon.service
+# a fake OpenClaw node: the migration must move it aside, not take it over
+su USER -c 'mkdir -p ~/.openclaw/client ~/.config/systemd/user/default.target.wants && echo identity > ~/.openclaw/client/credentials.sqlite \
+  && printf "[Service]\nExecStart=/usr/bin/sleep infinity\n[Install]\nWantedBy=default.target\n" > ~/.config/systemd/user/openclaw-node.service \
+  && ln -s ../openclaw-node.service ~/.config/systemd/user/default.target.wants/openclaw-node.service'
+# sample data: what "lose nothing" is measured on
+su USER -c 'mkdir -p SAMPLE/games SAMPLE/models && for i in 1 2 3; do head -c 8388608 /dev/urandom > SAMPLE/games/g$i.bin; done \
+  && head -c 33554432 /dev/urandom > SAMPLE/models/model.safetensors && echo hello > SAMPLE/note.txt \
+  && cd SAMPLE && find . -type f -print0 | sort -z | xargs -0 sha256sum > /home/USER/sample.sha256'
+# Firefox history canary
+su USER -c 'firefox --headless about:blank >/dev/null 2>&1 & sleep 30; pkill -u USER -x firefox; sleep 5' || true
+P=$(ls -d /home/USER/.mozilla/firefox/*.default-release /home/USER/.config/mozilla/firefox/*.default-release 2>/dev/null | head -1)
+sqlite3 "$P/places.sqlite" "INSERT INTO moz_places (url, title, rev_host, visit_count, frecency, guid, url_hash) VALUES ('https://samurai-migrate.invalid/history-canary','canary','dilavni.',1,100,'canaryguid01',0);"
+chown USER:USER "$P/places.sqlite"
+"""
+
+
+def build(base: pathlib.Path = WORK) -> pathlib.Path:
+    disk = base / f"migrate-garuda-v{VERSION}.qcow2"
+    if disk.exists():
+        return disk
+    image = base / "Arch-Linux-x86_64-cloudimg.qcow2"
+    if not image.exists():
+        migrate_source.urllib.request.urlretrieve(migrate_source.IMAGE_URL, image)
+    builder = base / "migrate-garuda-builder.qcow2"
+    subprocess.run(["qemu-img", "create", "-f", "qcow2", "-b", str(image.resolve()), "-F", "qcow2",
+                    str(builder), "20G"], check=True)
+    subprocess.run(["qemu-img", "create", "-f", "qcow2", str(disk), "24G"], check=True)
+    seed = base / "garuda-seed"
+    seed.mkdir(exist_ok=True)
+    inside = INSIDE.replace("USER", USER).replace("SAMPLE", SAMPLE)
+    ind = lambda t: "\n".join("      " + l for l in t.splitlines())  # noqa: E731
+    (seed / "meta-data").write_text("instance-id: garuda-builder-1\nlocal-hostname: builder\n")
+    (seed / "user-data").write_text(
+        "#cloud-config\nusers: []\nwrite_files:\n"
+        f"  - path: /root/provision.sh\n    permissions: '0755'\n    content: |\n{ind(PROVISION)}\n"
+        f"  - path: /root/inside.sh\n    permissions: '0755'\n    content: |\n{ind(inside)}\n"
+        "runcmd:\n  - [bash, /root/provision.sh]\n")
+    iso = base / "garuda-seed.iso"
+    subprocess.run(["genisoimage", "-quiet", "-output", str(iso), "-volid", "cidata", "-joliet", "-rock",
+                    str(seed / "user-data"), str(seed / "meta-data")], check=True)
+    vm = VM("migrate-garuda-build", iso=str(iso), disk=str(builder), ram="6144", smp="4")
+    vm.extra_args += ["-drive", f"file={disk},if=virtio,format=qcow2"]
+    vm.start()
+    try:
+        vm.serial_connect()
+        vm.wait_for("GARUDA-FIXTURE-DONE", timeout=2700)
+        try:
+            vm.proc.wait(timeout=120)
+        except subprocess.TimeoutExpired:
+            vm.stop()
+    except BaseException:
+        vm.stop()
+        disk.unlink(missing_ok=True)
+        raise
+    finally:
+        builder.unlink(missing_ok=True)
+    return disk
+
+
+if __name__ == "__main__":
+    print(build())

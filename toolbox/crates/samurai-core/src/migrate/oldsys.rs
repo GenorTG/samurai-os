@@ -65,6 +65,36 @@ pub fn map_fstab(fstab: &str, renames: &[(String, String)]) -> String {
     out
 }
 
+/// Comment out fstab entries whose device is gone (the swap partition that became the new
+/// ESP): the old system would otherwise wait 90 s for it and come up degraded.
+pub fn drop_missing(fstab: &str, present: &dyn Fn(&str) -> bool) -> String {
+    let mut out = String::new();
+    for line in fstab.lines() {
+        let spec = line.split_whitespace().next().unwrap_or("");
+        let device =
+            spec.starts_with("UUID=") || spec.starts_with("PARTUUID=") || spec.starts_with("/dev/");
+        if !line.trim_start().starts_with('#') && device && !present(spec) {
+            out.push_str("# removed by the Samurai OS migration (device gone): ");
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+fn spec_present(spec: &str) -> bool {
+    let by = |kind: &str, v: &str| {
+        Path::new(&format!("/dev/disk/by-{kind}/{}", v.trim_matches('"'))).exists()
+    };
+    if let Some(v) = spec.strip_prefix("UUID=") {
+        by("uuid", v)
+    } else if let Some(v) = spec.strip_prefix("PARTUUID=") {
+        by("partuuid", v)
+    } else {
+        Path::new(spec).exists()
+    }
+}
+
 /// The old system's kernel command line without root/rootflags (taken from its GRUB setup).
 pub fn old_cmdline(default_grub: &str) -> String {
     let line = default_grub
@@ -217,10 +247,8 @@ pub fn install_entry(o: &EntryOpts) -> Result<String, String> {
     if !orig.exists() {
         fs::write(&orig, &text).map_err(|e| e.to_string())?;
     }
-    write_atomic(
-        &fstab,
-        &map_fstab(&fs::read_to_string(&orig).unwrap_or(text), &o.renames),
-    )?;
+    let mapped = map_fstab(&fs::read_to_string(&orig).unwrap_or(text), &o.renames);
+    write_atomic(&fstab, &drop_missing(&mapped, &spec_present))?;
     let rec = o.new_root.join(RENAMES_FILE);
     if let Some(p) = rec.parent() {
         fs::create_dir_all(p).map_err(|e| e.to_string())?;

@@ -806,6 +806,11 @@ fn old_system_way_back() {
         ]
     );
     assert!(rollback_plan(&r, &["@".to_string()]).is_err());
+    let f = drop_missing(
+        "UUID=a / btrfs x 0 0\nUUID=gone none swap defaults 0 0\ntmpfs /tmp tmpfs d 0 0\n",
+        &|s| s != "UUID=gone",
+    );
+    assert_eq!(f, "UUID=a / btrfs x 0 0\n# removed by the Samurai OS migration (device gone): UUID=gone none swap defaults 0 0\ntmpfs /tmp tmpfs d 0 0\n");
 }
 
 #[test]

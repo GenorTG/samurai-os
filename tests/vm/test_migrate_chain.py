@@ -1,0 +1,225 @@
+"""The whole migration chain on a Garuda-shaped machine (docs/MIGRATION.md):
+
+  prep on the old system (static `samurai`: scan, answers, prep usb onto a USB stick)
+  -> boot the stick -> `samurai-install --migrate auto` (online: packages really installed)
+  -> Samurai boots: data byte-identical, identity, services, OpenSnitch AND firewalld,
+     safety snapshots read-only, OpenClaw node moved aside, old-system menu entry
+  -> the OLD system boots from that entry (renamed subvolumes, its fstab works)
+  -> `samurai migrate rollback` -> the old system is back on its original names.
+
+  SAMURAI_TEST_ISO=<online ISO built from this branch> \
+  SAMURAI_TEST_STATIC_BIN=<musl static samurai> SAMURAI_VM_RUN_ID=<id> \
+  flock /tmp/samurai-vm.lock python3 -m pytest -q -s test_migrate_chain.py
+"""
+from __future__ import annotations
+
+import base64
+import os
+import pathlib
+import subprocess
+import threading
+import time
+
+import pytest
+
+import migrate_garuda
+from conftest import INSTALL_TIMEOUT, find_iso
+from vm import VM, WORK
+
+BIN = os.environ.get("SAMURAI_TEST_STATIC_BIN", "")
+U = migrate_garuda.USER
+
+
+def overlay(src: pathlib.Path, name: str) -> pathlib.Path:
+    p = WORK / f"{name}.qcow2"
+    p.unlink(missing_ok=True)
+    subprocess.run(["qemu-img", "create", "-f", "qcow2", "-b", str(src.resolve()), "-F", "qcow2",
+                    str(p)], check=True)
+    return p
+
+
+def drain(vm: VM) -> None:
+    def loop() -> None:
+        while vm.proc is not None and vm.proc.poll() is None:
+            try:
+                vm.serial_read(max_wait=0.5)
+            except OSError:
+                break
+    threading.Thread(target=loop, daemon=True).start()
+
+
+def machine(name: str, disk: pathlib.Path, stick: pathlib.Path | None) -> VM:
+    """The computer: its one disk, the USB stick when plugged (boots first), UEFI vars kept."""
+    vm = VM("migrate-chain", disk=str(disk), ram="6144", smp="4")
+    vm.keep_vars = True
+    if stick is not None:
+        vm.extra_args += ["-device", "qemu-xhci,id=xhci", "-drive",
+                          f"if=none,id=stick,format=raw,file={stick}",
+                          "-device", "usb-storage,bus=xhci.0,drive=stick,bootindex=0,removable=on"]
+    vm.start()
+    vm.serial_connect()
+    drain(vm)
+    return vm
+
+
+def push(ga, src: pathlib.Path, dst: str, mode: str = "755") -> None:
+    fh = ga._call("guest-file-open", path=dst + ".part", mode="w")["return"]  # pylint: disable=protected-access
+    with open(src, "rb") as f:
+        while chunk := f.read(48 * 1024):
+            ga._call("guest-file-write", handle=fh,  # pylint: disable=protected-access
+                     **{"buf-b64": base64.b64encode(chunk).decode()})
+    ga._call("guest-file-close", handle=fh)  # pylint: disable=protected-access
+    ga.exec(f"mv {dst}.part {dst} && chmod {mode} {dst}")
+
+
+def sh(ga, cmd: str, timeout: float = 600) -> str:
+    rc, out = ga.exec(cmd, timeout=timeout, check=False)
+    print(f"$ {cmd[:160]}\n{out[-3000:]}", flush=True)
+    return out
+
+
+def reboot(vm: VM, ga) -> object:
+    _, boot = ga.exec("cat /proc/sys/kernel/random/boot_id")
+    try:
+        ga.exec("sync; systemctl reboot", check=False, timeout=20)
+    except (OSError, TimeoutError, KeyError, RuntimeError):
+        pass
+    ga.close()
+    time.sleep(40)
+    ga = vm.qga(timeout=900)
+    _, again = ga.exec("cat /proc/sys/kernel/random/boot_id")
+    assert boot.strip() != again.strip(), "the machine did not reboot"
+    return ga
+
+
+def set_limine_default(ga, title_prefix: str | None) -> None:
+    """Make the entry whose title starts with `title_prefix` Limine's default (None: the first)."""
+    script = r"""
+import re, sys
+p = "/boot/limine/limine.conf"
+t = open(p).read()
+t = re.sub(r"(?m)^default_entry:.*\n", "", t)
+if sys.argv[1]:
+    titles = [l for l in t.splitlines() if l.startswith("/")]
+    n = next(i for i, l in enumerate(titles, 1) if l.startswith(sys.argv[1]))
+    t = f"default_entry: {n}\n" + t
+open(p, "w").write(t)
+"""
+    ga.exec(f"python3 -c '{script}' '{title_prefix or ''}'")
+
+
+@pytest.mark.skipif(not BIN, reason="SAMURAI_TEST_STATIC_BIN not set")
+def test_migrate_chain(mirror):
+    iso = find_iso()
+    disk = overlay(migrate_garuda.build(), "migrate-chain-disk")
+    stick = WORK / "migrate-chain-stick.img"
+    subprocess.run(["truncate", "-s", "4G", str(stick)], check=True)
+    (mirror.dir / iso.name).unlink(missing_ok=True)
+    os.link(iso, mirror.dir / iso.name) if iso.stat().st_dev == mirror.dir.stat().st_dev else \
+        subprocess.run(["cp", "--reflink=auto", str(iso), str(mirror.dir / iso.name)], check=True)
+
+    # ------------------------------------------------ 1. the old system: prep the stick
+    vm = machine("old", disk, stick)
+    try:
+        ga = vm.qga(timeout=900)
+        push(ga, pathlib.Path(BIN), "/usr/local/bin/samurai")
+        sh(ga, "pacman -Sy --noconfirm --needed mtools dosfstools curl >/dev/null 2>&1; echo deps=$?", 900)
+        before = sh(ga, f"cat /etc/ssh/ssh_host_ed25519_key | sha256sum; sha256sum /var/lib/tailscale/tailscaled.state; "
+                        f"grep '^{U}:' /etc/shadow | cut -d: -f2 | sha256sum")
+        out = sh(ga, "SUDO_USER=g samurai migrate scan --out /root/inv.json && SUDO_USER=g samurai migrate answers --out /root/answers.toml "
+                     "&& sed -i 's/^exclude = \\[\\]/exclude = [\"openclaw-node\"]/' /root/answers.toml && cat /root/answers.toml")
+        assert 'esp = "replace-swap"' in out and 'exclude = ["openclaw-node"]' in out, out
+        assert 'old_prefix = "@old-garuda"' in out
+        sh(ga, f"curl -fsS http://10.0.2.2:8966/{iso.name} -o /root/s.iso && ls -la /root/s.iso", 1800)
+        dev = sh(ga, "lsblk -dno PATH,TRAN | awk '$2==\"usb\"{print $1}'").strip()
+        assert dev.startswith("/dev/sd"), f"no USB stick seen: {dev!r}"
+        out = sh(ga, f"samurai migrate prep usb --iso /root/s.iso --target {dev} --answers /root/answers.toml --yes 2>&1 | tail -3", 1800)
+        assert "SAMURAI-MIG partition" in out, out
+        try:
+            ga.exec("systemctl poweroff", check=False, timeout=20)
+        except (OSError, TimeoutError, KeyError, RuntimeError):
+            pass
+        ga.close()
+        vm.proc.wait(timeout=180)
+    finally:
+        vm.stop()
+
+    # ------------------------------------------------ 2. boot the stick, migrate (online)
+    vm = machine("live", disk, stick)
+    try:
+        vm.login_root(timeout=400)
+        ga = vm.ensure_qga()
+        # the branch binary, newer than the ISO when the ISO was built earlier
+        push(ga, pathlib.Path(BIN), "/usr/local/bin/samurai")
+        out = sh(ga, "SAMURAI_SERIAL_CONSOLE=1 samurai-install --migrate auto --yes >/dev/null 2>&1; rc=$?; echo MIGRATE-RC=$rc; "
+                     "grep -E 'migrat|FATAL|WARNING|applied|FAILED|old-system' /var/log/samurai/install.log | tail -60; sync",
+                 INSTALL_TIMEOUT)
+        assert "MIGRATE-RC=0" in out, out
+        try:
+            ga.exec("systemctl poweroff", check=False, timeout=20)
+        except (OSError, TimeoutError, KeyError, RuntimeError):
+            pass
+        ga.close()
+        vm.proc.wait(timeout=180)
+    finally:
+        vm.stop()
+
+    # ------------------------------------------------ 3. Samurai: everything checked
+    vm = machine("samurai", disk, None)
+    try:
+        ga = vm.qga(timeout=900)
+        after = sh(ga, f"cat /etc/ssh/ssh_host_ed25519_key | sha256sum; sha256sum /var/lib/tailscale/tailscaled.state; "
+                       f"grep '^{U}:' /etc/shadow | cut -d: -f2 | sha256sum")
+        assert before.split()[0] == after.split()[0], "sshd host key changed"
+        assert before.split()[2] == after.split()[2], "tailscaled.state changed"
+        assert before.split()[-2] == after.split()[-2], "the user's password changed"
+        data = sh(ga, f"cd {migrate_garuda.SAMPLE} && sha256sum -c --quiet /home/{U}/sample.sha256 && echo DATA-IDENTICAL")
+        assert "DATA-IDENTICAL" in data, "sample data changed"
+        st = sh(ga, "grep ^ID= /etc/os-release; for u in fixture-daemon tailscaled sshd opensnitchd firewalld; do echo $u=$(systemctl is-active $u); done; "
+                    "nft list tables; nft list ruleset | grep -c 'queue' ")
+        assert "samurai" in st.lower()
+        for u in ("fixture-daemon", "tailscaled", "sshd", "opensnitchd", "firewalld"):
+            assert f"{u}=active" in st, f"{u} not active"
+        assert "table inet firewalld" in st, "firewalld's table missing"
+        assert int(st.strip().splitlines()[-1]) > 0, "OpenSnitch's queue rules missing"
+        snaps = sh(ga, "mkdir -p /run/t && mount -o subvolid=5 $(findmnt -no SOURCE / | sed 's/\\[.*//') /run/t && "
+                       "for s in @migrate-safety @migrate-safety_home @old-garuda @old-garuda_log; do echo $s $(btrfs property get -ts /run/t/$s ro); done; "
+                       "ls /run/t; umount /run/t")
+        assert "@migrate-safety ro=true" in snaps and "@migrate-safety_home ro=true" in snaps
+        assert "@old-garuda ro=false" in snaps
+        oc = sh(ga, f"ls /home/{U}/.openclaw 2>&1; cat /home/{U}/.local/share/samurai-migrate/excluded/openclaw-node/home/.openclaw/client/credentials.sqlite; "
+                    f"ls /home/{U}/.config/systemd/user/default.target.wants/")
+        assert "No such file" in oc and "identity" in oc and "openclaw-node" not in oc.split("identity")[-1]
+        conf = sh(ga, "cat /boot/limine/limine.conf")
+        assert "/Old system: Garuda Linux" in conf and "rootflags=subvol=@old-garuda" in conf
+        assert conf.index("/Samurai OS") < conf.index("/Old system"), "Samurai must stay first"
+        pk = sh(ga, "pacman -Q firefox opensnitch tailscale")
+        assert "error" not in pk, "mapped packages were not installed"
+        ff = sh(ga, f"P=$(ls -d /home/{U}/.mozilla/firefox/*.default-release /home/{U}/.config/mozilla/firefox/*.default-release 2>/dev/null | head -1); "
+                    "python3 -c \"import sqlite3,sys;print('CANARY',sqlite3.connect(sys.argv[1]).execute(\\\"select count(*) from moz_places where url like '%history-canary'\\\").fetchone()[0])\" \"$P/places.sqlite\"")
+        assert "CANARY 1" in ff
+
+        # ------------------------------------------------ 4. the way back: the old system boots
+        set_limine_default(ga, "/Old system")
+        ga = reboot(vm, ga)
+        old = sh(ga, f"grep ^ID= /etc/os-release; findmnt -no OPTIONS /; findmnt -no SOURCE /home; "
+                     f"cd {migrate_garuda.SAMPLE} && sha256sum -c --quiet /home/{U}/sample.sha256 && echo OLD-DATA-OK; "
+                     "systemctl is-system-running; systemctl --failed --no-legend")
+        assert "ID=garuda" in old and "subvol=/@old-garuda" in old and "OLD-DATA-OK" in old, old
+        # back to Samurai (its ESP is not mounted by the old system)
+        sh(ga, "mkdir -p /run/e && mount $(blkid -t PARTLABEL=EFI -o device | head -1 || true) /run/e 2>/dev/null; "
+               "mountpoint -q /run/e || mount $(lsblk -lnpo NAME,PARTTYPE | awk '$2==\"c12a7328-f81f-11d2-ba4b-00a0c93ec93b\"{print $1}' | tail -1) /run/e; "
+               "sed -i '/^default_entry:/d' /run/e/limine/limine.conf; umount /run/e")
+        ga = reboot(vm, ga)
+        assert "samurai" in sh(ga, "grep ^ID= /etc/os-release").lower()
+
+        # ------------------------------------------------ 5. rollback: original names back
+        out = sh(ga, "samurai migrate rollback; samurai migrate rollback --yes")
+        assert "done:" in out, out
+        ga = reboot(vm, ga)
+        back = sh(ga, f"grep ^ID= /etc/os-release; findmnt -no OPTIONS /; cd {migrate_garuda.SAMPLE} && "
+                      f"sha256sum -c --quiet /home/{U}/sample.sha256 && echo BACK-DATA-OK")
+        assert "ID=garuda" in back and "subvol=/@," in back + "," and "BACK-DATA-OK" in back, back
+        ga.close()
+    finally:
+        vm.stop()
