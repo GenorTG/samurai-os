@@ -8,6 +8,7 @@ pub mod import;
 pub mod model;
 pub mod parse;
 pub mod pkgmap;
+pub mod prep;
 pub mod scan;
 #[cfg(test)]
 mod tests;
@@ -24,6 +25,12 @@ commands
   import BUNDLE [--identity FILE] [--root DIR] [--only IDS] [--skip IDS] [--aur] [--dry-run]
                                apply a bundle item by item (root); --root applies to an
                                installed target before its first boot
+  prep fetch --dir DIR [--offline]
+                               download the latest ISO; SHA256SUMS signature (build key) and
+                               checksums are checked before anything is kept
+  prep usb --iso F --target DEV|IMG --answers F [--bundle F] [--yes] [--force-fixed-disk]
+                               write the migration stick: the ISO + a SAMURAI-MIG partition
+                               with the answers (and the bundle for another disk/machine)
   answers [--out FILE]         the wizard's default answers.toml for this machine (no secrets)
   help                         this text
 
@@ -35,10 +42,20 @@ secrets are listed by path, size and public fingerprint only.
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Cmd {
-    Scan { json: bool, sizes: bool },
+    Scan {
+        json: bool,
+        sizes: bool,
+    },
     Export(bundle::ExportOpts),
     Import(import::ImportOpts),
-    Answers { out: Option<String> },
+    Answers {
+        out: Option<String>,
+    },
+    PrepFetch {
+        dir: std::path::PathBuf,
+        offline: bool,
+    },
+    PrepUsb(prep::UsbOpts),
     Help,
 }
 
@@ -121,6 +138,61 @@ fn parse_import(args: &[String]) -> Result<Cmd, String> {
     Ok(Cmd::Import(o))
 }
 
+fn parse_prep(args: &[String]) -> Result<Cmd, String> {
+    let Some(sub) = args.first() else {
+        return Err("prep fetch|usb".into());
+    };
+    let mut it = args[1..].iter();
+    match sub.as_str() {
+        "fetch" => {
+            let (mut dir, mut offline) = (None, false);
+            while let Some(a) = it.next() {
+                match a.as_str() {
+                    "--dir" => dir = Some(value(&mut it, a)?.into()),
+                    "--offline" => offline = true,
+                    x => return Err(format!("prep fetch: unknown option {x}")),
+                }
+            }
+            Ok(Cmd::PrepFetch {
+                dir: dir.ok_or("prep fetch needs --dir")?,
+                offline,
+            })
+        }
+        "usb" => {
+            let mut o = prep::UsbOpts {
+                iso: Default::default(),
+                target: Default::default(),
+                answers: Default::default(),
+                bundle: None,
+                yes: false,
+                force_fixed: false,
+            };
+            while let Some(a) = it.next() {
+                match a.as_str() {
+                    "--iso" => o.iso = value(&mut it, a)?.into(),
+                    "--target" => o.target = value(&mut it, a)?.into(),
+                    "--answers" => o.answers = value(&mut it, a)?.into(),
+                    "--bundle" => o.bundle = Some(value(&mut it, a)?.into()),
+                    "--yes" => o.yes = true,
+                    "--force-fixed-disk" => o.force_fixed = true,
+                    x => return Err(format!("prep usb: unknown option {x}")),
+                }
+            }
+            for (v, n) in [
+                (&o.iso, "--iso"),
+                (&o.target, "--target"),
+                (&o.answers, "--answers"),
+            ] {
+                if v.as_os_str().is_empty() {
+                    return Err(format!("prep usb needs {n}"));
+                }
+            }
+            Ok(Cmd::PrepUsb(o))
+        }
+        x => Err(format!("prep: unknown command {x}")),
+    }
+}
+
 fn is_root() -> bool {
     std::fs::read_to_string("/proc/self/status")
         .ok()
@@ -150,6 +222,7 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
         }
         "export" => parse_export(&args[1..]),
         "import" => parse_import(&args[1..]),
+        "prep" => parse_prep(&args[1..]),
         "answers" => match &args[1..] {
             [] => Ok(Cmd::Answers { out: None }),
             [f, o] if f == "--out" => Ok(Cmd::Answers {
@@ -184,6 +257,26 @@ pub fn main(args: &[String]) -> i32 {
             }
             0
         }
+        Ok(Cmd::PrepFetch { dir, offline }) => match prep::fetch_iso(&dir, offline) {
+            Ok(p) => {
+                println!("verified: {}", p.display());
+                0
+            }
+            Err(e) => {
+                eprintln!("samurai migrate prep fetch: {e}");
+                1
+            }
+        },
+        Ok(Cmd::PrepUsb(o)) => match prep::write_usb(&o) {
+            Ok(s) => {
+                println!("{s}");
+                0
+            }
+            Err(e) => {
+                eprintln!("samurai migrate prep usb: {e}");
+                1
+            }
+        },
         Ok(Cmd::Answers { out }) => {
             let mut ctx = scan::Ctx::from_env();
             ctx.sizes = false;

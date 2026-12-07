@@ -574,3 +574,61 @@ fn parents_take_the_ancestors_owner() {
     assert!(d.join("home/.local/share/fish").is_dir());
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+#[test]
+fn prep_checks() {
+    use super::prep::*;
+    let sums = "aa  samurai-os-x-offline-x86_64.iso\nbb  samurai-os-x-online-x86_64.iso\ncc *samurai-os-x-offline-x86_64.iso.000\n";
+    assert_eq!(
+        expected_sum(sums, "samurai-os-x-online-x86_64.iso"),
+        Some("bb")
+    );
+    assert_eq!(
+        expected_sum(sums, "samurai-os-x-offline-x86_64.iso.000"),
+        Some("cc")
+    );
+    assert_eq!(expected_sum(sums, "other"), None);
+    let good =
+        format!("[GNUPG:] GOODSIG X\n[GNUPG:] VALIDSIG SUB 2026 0 4 0 1 10 00 {BUILD_KEY_FPR}\n");
+    assert!(signature_ok(&good));
+    assert!(!signature_ok(
+        "[GNUPG:] GOODSIG X\n[GNUPG:] VALIDSIG SUB 2026 0 4 0 1 10 00 0000\n"
+    ));
+    assert!(!signature_ok("[GNUPG:] BADSIG X\n"));
+    assert_eq!(part_start(1874591744), 3661824);
+    assert_eq!(part_mib(0), 64);
+    assert_eq!(part_mib(100 << 20), 132);
+    let api = r#"{"tag_name":"v1","assets":[{"name":"SHA256SUMS","browser_download_url":"https://x/S"}]}"#;
+    assert_eq!(
+        release_assets(api),
+        vec![("SHA256SUMS".to_string(), "https://x/S".to_string())]
+    );
+}
+
+#[test]
+fn embedded_build_key_matches_the_keyring_package() {
+    let pkg = include_str!("../../../../../pkgbuilds/samurai-keyring/build-key.txt");
+    assert_eq!(super::prep::BUILD_KEY, pkg);
+}
+
+#[test]
+fn prep_refuses_dangerous_targets() {
+    use super::prep::*;
+    let l = "PATH=\"/dev/sda\" TYPE=\"disk\" SIZE=\"500000000000\" RM=\"0\" TRAN=\"sata\" MOUNTPOINTS=\"\" MODEL=\"SSD\" PKNAME=\"\"\nPATH=\"/dev/sda1\" TYPE=\"part\" SIZE=\"1\" RM=\"0\" TRAN=\"\" MOUNTPOINTS=\"/\" MODEL=\"\" PKNAME=\"sda\"\nPATH=\"/dev/sdb\" TYPE=\"disk\" SIZE=\"16000000000\" RM=\"1\" TRAN=\"usb\" MOUNTPOINTS=\"\" MODEL=\"Stick\" PKNAME=\"\"\n";
+    let sda = device_from_lsblk(l, "/dev/sda").unwrap();
+    assert!(refuse(&sda, 1, true).unwrap().contains("mounted"));
+    let sdb = device_from_lsblk(l, "/dev/sdb").unwrap();
+    assert_eq!(refuse(&sdb, 2_000_000_000, false), None);
+    assert!(refuse(&sdb, 20_000_000_000, false)
+        .unwrap()
+        .contains("too small"));
+    assert!(
+        device_from_lsblk(l, "/dev/sda1").is_none(),
+        "a partition is never a target"
+    );
+    let mut fixed = sdb.clone();
+    fixed.removable = false;
+    fixed.tran = "nvme".into();
+    assert!(refuse(&fixed, 1, false).is_some());
+    assert_eq!(refuse(&fixed, 1, true), None);
+}
