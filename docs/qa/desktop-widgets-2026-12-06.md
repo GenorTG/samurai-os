@@ -323,3 +323,22 @@ State before: tabs Pinned (📌) / Local / qa-stamp (popped out) / qa-remote (ss
 | Messaging → open (desktopd Activate, the widget's click path) | ✅ | m6-raised, w5-click-messenger | real click on the Messenger row with every window minimized: only Caprine un-minimized and raised (KWin list) |
 | Dashboard scroll with a real wheel | ✅ not a bug | w0–w4 | the earlier "couldn't scroll" was the QA pointer resting over the Console terminal: tmux takes the wheel for its scrollback while it is under the pointer (as any nested scroll area). Over the page or a pane without its own scrolling, 6 notches reach Messaging |
 | Packaged in samurai-desktop-kde 0.1.0-15 | ✅ | — | files owned by the package, `pacman -Qkk` clean for every samurai package |
+
+## 2026-12-07 default browser + passkeys (laptop, released packages)
+Packages: samurai-tools 0.4.0-41, samurai-toolbox-gui 0.1.0-22, samurai-passkeys 0.1.0-2 (from the
+published repo; replaced an unowned dev copy, `pacman -Qkk` clean). Shots: `samurai-shots/s1207/`.
+| Check | Result |
+|---|---|
+| `samurai browser default` / xdg-settings / http,https,text/html handlers | firefox.desktop (your choice) |
+| `samurai browser default chromium` then `firefox` | both switch; ends on firefox |
+| link via `systemd-run --user xdg-open https://example.org/?samurai-default-check` | opens in Firefox (`default-browser-xdg-open.png`) |
+| Chromium banner | "Chromium is not the default browser" |
+| webauthn.io | unreachable from laptop and genorbox1 (curl timeout 15 s); demo.yubico.com used |
+| Firefox 161: register + sign in with TPM passkey (password prompt) | Registration successful, Login successful (`pk-ff*.png`) |
+| Chromium 158: register + sign in, phone QR offered beside it | Registration successful, Login successful (`pk-cr*.png`) |
+| wrong password at the prompt | refused, "try again" (`pk-cr5-wrongpw.png`) |
+| security keys: `60-fido-id.rules` present; catalog: keepassXc, bitwarden, pam-u2f | present |
+| Toolbox → Web & sign-in | browser picker + passkeys status + Turn off (`pk-toolbox-web.png`) |
+Gaps: no physical security key or phone scanned; installer passkeys/browser step not run on
+hardware (unit tests only); `passkeys status --json` lists the virtual key under `security_keys`
+while the GUI says none plugged in (filter it out of the JSON).
