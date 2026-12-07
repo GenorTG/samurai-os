@@ -17,6 +17,7 @@
 //!   samurai-desktopd ctl dnd on|off  global Do Not Disturb
 //!   samurai-desktopd ctl refresh services   re-read the systemd unit lists now
 
+mod aisessions;
 mod apps;
 mod controllers;
 mod messaging;
@@ -50,6 +51,8 @@ struct State {
     /// last 120 one-second samples, percent: what a full-screen Monitor draws at once
     history: History,
     controllers: controllers::Controllers,
+    /// bumped whenever ai_sessions.json is rewritten
+    ai_rev: u64,
     /// bumped whenever apps.json is rewritten: the Search widget re-reads it then
     apps_rev: u64,
 }
@@ -319,6 +322,8 @@ fn run() -> zbus::Result<()> {
     let app_dirs = apps::dirs();
     let mut app_stamp = Vec::new();
     let mut apps_rev: u64 = 0;
+    let home = std::env::var("HOME").unwrap_or_default();
+    let (mut ai_stamp, mut ai_rev) = (u128::MAX, 0u64);
     let mut tick: u64 = 0;
     // measurement aid: SAMURAI_DESKTOPD_SKIP=media,gaming,messaging
     let skip = std::env::var("SAMURAI_DESKTOPD_SKIP").unwrap_or_default();
@@ -352,6 +357,20 @@ fn run() -> zbus::Result<()> {
                 }
             }
         }
+        // AI CLI sessions: rebuilt only when a store file changed (mtime, every 5 s)
+        if tick % 5 == 2 {
+            let st = aisessions::stamp(&home);
+            if st != ai_stamp {
+                let list = aisessions::scan(&home);
+                if let Ok(json) = serde_json::to_vec(&list) {
+                    let tmp = dir.join(".ai_sessions.json.tmp");
+                    if std::fs::write(&tmp, json).is_ok() && std::fs::rename(&tmp, dir.join("ai_sessions.json")).is_ok() {
+                        ai_rev += 1;
+                        ai_stamp = st;
+                    }
+                }
+            }
+        }
         let m = sampler.sample();
         // messengers every 3 s; the installed list every minute (a new app shows up
         // without restarting anything)
@@ -382,6 +401,7 @@ fn run() -> zbus::Result<()> {
             g.state.at = now_ms();
             g.state.version = env!("CARGO_PKG_VERSION");
             g.state.apps_rev = apps_rev;
+            g.state.ai_rev = ai_rev;
             g.state.history.push(&m);
             g.state.metrics = m;
             if let Some(msg) = &msg {

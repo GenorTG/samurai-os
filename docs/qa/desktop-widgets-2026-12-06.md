@@ -203,3 +203,22 @@ chaotic-aur and joycond in no enabled repo (both not shipped); bluez 5.88.
 | Dongle without xone → install offer; BT Xbox pad without xpadneo → offer | ⚠️ | — | logic unit-tested (desktopd + `samurai health hardware.gamepads`); no dongle or Bluetooth Xbox pad on hand |
 | `samurai apps install xbox-wireless/xbox-bluetooth` adds `<kernel>-headers` | ✅ unit | — | fixes every DKMS catalog app (v4l2loopback, VirtualBox built nothing on our kernels) |
 | Real pads: xpad rumble/LEDs, DualSense, Switch Pro, SDL / Gamescope | ⚠️ | — | **not tested on hardware**: no physical controller on the laptop |
+
+## AI tool widgets → sessions (samurai-desktopd `aisessions`)
+
+Formats read from the installed versions (2026-12-07): Claude Code 2.1.337 (`~/.claude/projects/<cwd
+non-alphanumerics → '-'>/<uuid>.jsonl`, titles custom-title > ai-title > summary > first prompt),
+Codex 0.174.0 (`~/.codex/sessions/Y/M/D/rollout-*.jsonl`, `session_meta`/`response_item`/
+`turn_context`), OpenCode 2.4.5 (SQLite `opencode.db`, `session_v2` + `session_message`; schema from
+the db it created). Gemini CLI: not installed. Only an 80-char title snippet leaves the indexer.
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Fixture sessions in the real paths | ✅ | ai-10, ai-14-claude | one per tool, indexed within 5 s (mtime-driven, no processes); removed again → index empty |
+| OpenCode db read from the sandboxed daemon | 🔧 | — | WAL db, read-only home: plain ro open needs to create -shm; immutable open when no WAL is live |
+| Grouped by project, title, ago, messages, model | ✅ | ai-14-claude | |
+| Click → Codex | ✅ | ai-11-resume | tab "Codex · ~/qa/proj-beta"; process cwd /home/samurai/qa/proj-beta, `codex resume <id>`; stops at Codex's login |
+| Click → Claude Code | ✅ | ai-15-claude-resume | cwd ~/qa/proj-alpha, `claude --resume <id>`; stops at first-run onboarding |
+| Click → OpenCode | ⚠️ | ai-16-opencode | `opencode --session <id>` in ~/qa/proj-alpha; OpenCode refused the hand-inserted fixture (HTTP 500: message data was `{}`) |
+| "+" new session in project, filter | ✅ built | — | filter shows above 3 sessions |
+| Live sessions | ⚠️ | — | **live-session test pending Genor's login** (none of the three is logged in on the laptop) |

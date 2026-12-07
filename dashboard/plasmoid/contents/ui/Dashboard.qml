@@ -421,7 +421,7 @@ Item {
     function minBodyOf(type) {
         return ({ monitor: 210, clock: 230, gaming: 270, sandbox: 210, messaging: 170,
                   media: 170, search: 140, console: 150, services: 200, logs: 200, ssh: 200,
-                  shortcuts: 120, ai: 190, chess: 300 })[type] || 150
+                  shortcuts: 120, ai: 260, chess: 300 })[type] || 150
     }
 
     // Height in row units (1-4). A row is as tall as its tallest widget asks for.

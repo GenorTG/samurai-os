@@ -31,6 +31,48 @@ ColumnLayout {
 
     signal runRequested(string command, string label)
 
+    // ---- resumable sessions, indexed by samurai-desktopd from the tool's own store
+    // (ai_sessions.json: title snippet, project dir, last activity, messages, model)
+    readonly property string sessKey: ({ "claude-code": "claude", "claude": "claude", "codex": "codex",
+                                         "opencode": "opencode" })[root.tool] || root.tool
+    property var sessions: []
+    property int aiRev: -1
+    property string filter: ""
+    DesktopState {
+        id: daemon
+        interval: 3000
+        onSnapshotChanged: if (daemon.live && daemon.snapshot.ai_rev !== root.aiRev) root.loadSessions(daemon.snapshot.ai_rev)
+    }
+    function loadSessions(rev) {
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            try {
+                root.sessions = JSON.parse(xhr.responseText).filter(s => s.tool === root.sessKey)
+                root.aiRev = rev
+            } catch (e) { }
+        }
+        xhr.open("GET", "file://" + daemon.runtimeDir + "/samurai-desktop/ai_sessions.json")
+        xhr.send()
+    }
+    readonly property var shown: {
+        const q = root.filter.trim().toLowerCase()
+        return q === "" ? root.sessions
+             : root.sessions.filter(s => (s.title + " " + s.dir + " " + s.model).toLowerCase().indexOf(q) >= 0)
+    }
+    function q(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }
+    function shortDir(d) { return d.replace(/^\/home\/[^/]+/, "~") }
+    function ago(ms) {
+        const m = Math.floor((Date.now() - ms) / 60000)
+        return m < 1 ? "now" : m < 60 ? m + " min ago" : m < 1440 ? Math.floor(m / 60) + " h ago" : Math.floor(m / 1440) + " d ago"
+    }
+    function resume(s) {
+        root.runRequested("cd " + root.q(s.dir) + " && " + s.resume.map(root.q).join(" "), root.pretty + " · " + root.shortDir(s.dir))
+    }
+    function newIn(dir) {
+        root.runRequested("cd " + root.q(dir) + " && " + root.q(root.binary), root.pretty + " · " + root.shortDir(dir))
+    }
+
     readonly property string aiSh: Qt.resolvedUrl("../code/ai.sh").toString().replace(/^file:\/\//, "")
     readonly property string sandboxSh: Qt.resolvedUrl("../code/sandbox.sh").toString().replace(/^file:\/\//, "")
     readonly property bool present: root.toolState !== "" && root.toolState !== "missing"
@@ -156,7 +198,80 @@ ColumnLayout {
         }
     }
 
-    Item { Layout.fillHeight: true }
+    // ---- sessions
+    RowLayout {
+        Layout.fillWidth: true
+        visible: root.present
+        Controls.Label { text: "SESSIONS"; color: pal.faint; font.pixelSize: 8; font.letterSpacing: 1 }
+        Controls.Label { text: root.sessions.length > 0 ? root.sessions.length : ""; color: pal.faint; font.pixelSize: 8 }
+        Item { Layout.fillWidth: true }
+    }
+    Controls.TextField {
+        Layout.fillWidth: true
+        visible: root.present && root.sessions.length > 3
+        placeholderText: "Filter sessions"
+        font.pixelSize: 10
+        text: root.filter
+        onTextChanged: root.filter = text
+    }
+    ListView {
+        id: sessList
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumHeight: 40
+        visible: root.present
+        clip: true
+        spacing: 3
+        model: root.shown
+        boundsBehavior: Flickable.StopAtBounds
+        Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
+        section.property: "dir"
+        section.delegate: RowLayout {
+            required property string section
+            width: sessList.width
+            Controls.Label {
+                Layout.fillWidth: true
+                text: root.shortDir(section)
+                color: pal.dim; font.pixelSize: 9; font.bold: true; elide: Text.ElideMiddle
+            }
+            Controls.ToolButton {
+                text: "+"
+                implicitHeight: 18; implicitWidth: 22
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: "New session in this project"
+                onClicked: root.newIn(section)
+            }
+        }
+        delegate: Rectangle {
+            id: srow
+            required property var modelData
+            width: sessList.width - 10
+            implicitHeight: 34
+            radius: 6
+            color: smouse.containsMouse ? pal.surfaceHi : pal.surface
+            border.width: 1
+            border.color: smouse.containsMouse ? pal.lineHot : pal.line
+            ColumnLayout {
+                anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+                spacing: 0
+                Controls.Label { Layout.fillWidth: true; text: srow.modelData.title; color: pal.text; font.pixelSize: 10; elide: Text.ElideRight }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: root.ago(srow.modelData.updated) + "  ·  " + srow.modelData.messages + " messages" + (srow.modelData.model ? "  ·  " + srow.modelData.model : "")
+                    color: pal.dim; font.pixelSize: 8; elide: Text.ElideRight
+                }
+            }
+            MouseArea { id: smouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.resume(srow.modelData) }
+            Controls.ToolTip.visible: smouse.containsMouse
+            Controls.ToolTip.text: "Resume in " + root.shortDir(srow.modelData.dir)
+        }
+        Controls.Label {
+            anchors.centerIn: parent
+            visible: sessList.count === 0
+            text: root.sessions.length === 0 ? "No sessions yet" : "No session matches"
+            color: pal.faint; font.pixelSize: 9
+        }
+    }
 
     RowLayout {
         Layout.fillWidth: true
