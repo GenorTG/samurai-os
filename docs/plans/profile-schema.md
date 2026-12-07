@@ -166,6 +166,7 @@ choices, never a device, a partition or a fingerprint.
 | Key | Type | Absent | Values |
 |-----|------|--------|--------|
 | `browsers` | list | `["firefox"]` with a desktop, `[]` with `none` | catalog ids in category `browsers` (`samurai apps list --json`); `[]` = no browser |
+| `default_browser` | string | `firefox` when it is in `browsers`, else the first of `browsers` | one of `browsers`: the browser that opens links (`samurai browser default`) |
 
 `[packages] apps` and the sections: a section that selects something is the only authority for it.
 The planner drops the same app (or the same part of a bundle) from `apps`: `docker` and `@dev`'s

@@ -4,6 +4,7 @@
 //! shell dispatcher in `updates/samurai`. Executors (`samurai-update`, `-apps`, ...) stay as they are.
 
 pub mod boot;
+pub mod browser;
 pub mod clean;
 pub mod diag;
 pub mod firewall;
@@ -12,6 +13,7 @@ pub mod health;
 pub mod hw;
 pub mod kernel;
 pub mod mirrors;
+pub mod passkeys;
 pub mod security;
 pub mod status;
 pub mod welcome;
@@ -44,6 +46,8 @@ commands
   rec         record a console tab's commands as a script, service or timer (samurai rec --help)
   security    security state of this machine: samurai security status
   firewall    zones, ports and one-step presets (samurai firewall --help)
+  browser     the browser that opens links (samurai browser --help)
+  passkeys    sign in to websites with passkeys (samurai passkeys --help)
   welcome     first steps on a new system
   version     print the samurai-tools version
   help        this text
@@ -82,6 +86,10 @@ pub enum Action {
     Security,
     /// `samurai firewall`: firewalld zones, ports and presets.
     Firewall,
+    /// `samurai browser`: the default web browser.
+    Browser,
+    /// `samurai passkeys`: website passkeys (TPM, security keys, phone).
+    Passkeys,
     /// `samurai welcome`: first steps on a new system.
     Welcome,
     Version,
@@ -139,6 +147,8 @@ pub fn parse(cmd: &str) -> Action {
         },
         "security" => Action::Security,
         "firewall" => Action::Firewall,
+        "browser" => Action::Browser,
+        "passkeys" => Action::Passkeys,
         "welcome" => Action::Welcome,
         "version" | "--version" | "-V" => Action::Version,
         "help" | "--help" | "-h" => Action::Help,

@@ -512,4 +512,52 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">gpu-unlock-disable-card</annotate>
   </action>
+  <action id="org.samurai.toolbox.passkeys-status">
+    <description>Show which passkey options this computer has</description>
+    <message>Authentication is required to read the passkey status</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">passkeys-status</annotate>
+  </action>
+  <action id="org.samurai.toolbox.browser-system">
+    <description>Choose the default browser for new accounts</description>
+    <message>Authentication is required to change the default browser for new accounts</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">browser-system</annotate>
+  </action>
+  <action id="org.samurai.toolbox.passkeys-setup">
+    <description>Turn on passkeys in the TPM for your account</description>
+    <message>Authentication is required to turn on passkeys in the TPM</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">passkeys-setup</annotate>
+  </action>
+  <action id="org.samurai.toolbox.passkeys-off">
+    <description>Turn off passkeys in the TPM for your account</description>
+    <message>Authentication is required to turn off passkeys in the TPM</message>
+    <icon_name>security-high</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">passkeys-off</annotate>
+  </action>
 </policyconfig>

@@ -13,6 +13,7 @@ groups = ["wheel"]
 [packages]
 desktop = "kde"
 browsers = ["firefox"]
+default_browser = "firefox"
 [kde]
 theme = "breeze"
 monitor_widgets = false

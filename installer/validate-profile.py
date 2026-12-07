@@ -35,7 +35,7 @@ ALLOWED = {
              "shrink_to_gib", "partitions", "zram", "zram_size_gib", "zram_algorithm", "swappiness"},
     "boot": {"kernels", "bootloader", "splash"},
     "user": {"name", "shell", "groups", "root_locked", "password_hash"},
-    "packages": {"install", "desktop", "apps", "browsers"},
+    "packages": {"install", "desktop", "apps", "browsers", "default_browser"},
     "repos": {"samurai", "cachyos", "chaotic_aur", "arch_mirror"},
     "security": {"firewall", "ssh_server"},
     "hardware": {"nvidia", "cuda"},
@@ -176,6 +176,12 @@ def validate_software(profile: dict, desktop: str) -> None:
         validate_category(packages["browsers"], "browsers", "packages.browsers")
         if packages["browsers"] and desktop == "none":
             fail("packages.browsers needs a desktop")
+    if "default_browser" in packages:
+        chosen = packages["default_browser"]
+        if not isinstance(chosen, str) or not APP_REF_RE.match(chosen):
+            fail("packages.default_browser must be a catalog app id")
+        if chosen not in packages.get("browsers", ["firefox"] if desktop != "none" else []):
+            fail("packages.default_browser must be one of packages.browsers")
 
     if "kde" in profile:
         if desktop != "kde":

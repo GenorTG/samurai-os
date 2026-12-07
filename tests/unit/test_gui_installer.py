@@ -440,3 +440,18 @@ def test_progress_reads_pacman_without_a_terminal():
     assert state.counters == ""
     state.feed("2026-12-02T13:18:11+00:00 desktop: kde")
     assert state.label == "Setting up the desktop"
+
+
+def test_default_browser_follows_the_chosen_browsers():
+    m = model
+    c = choices()
+    c.browsers = ["firefox", "ungoogledChromium"]
+    c.default_browser = "ungoogledChromium"
+    assert m.profile_tables(c)["packages"]["default_browser"] == "ungoogledChromium"
+    c.browsers = ["ungoogledChromium"]
+    c.default_browser = "firefox"                      # not installed any more
+    assert m.profile_tables(c)["packages"]["default_browser"] == "ungoogledChromium"
+    c.browsers = []
+    assert "default_browser" not in m.profile_tables(c)["packages"]
+    back = m.from_toml('version = 1\n[packages]\ndesktop = "kde"\nbrowsers = ["firefox", "ungoogledChromium"]\ndefault_browser = "ungoogledChromium"\n')
+    assert back.default_browser == "ungoogledChromium"

@@ -179,6 +179,19 @@ def default_browsers(desktop: str) -> list[str]:
     return [] if desktop == "none" else ["firefox"]
 
 
+def default_browser(packages: dict) -> str | None:
+    """The browser that opens links: the profile's choice, else Firefox when it is installed,
+    else the first chosen one. Without it the desktop took the first browser by file name
+    (Chromium before Firefox, 2026-12-07)."""
+    browsers = packages.get("browsers", default_browsers(packages.get("desktop", "kde")))
+    chosen = packages.get("default_browser")
+    if chosen in browsers:
+        return chosen
+    if not browsers:
+        return None
+    return "firefox" if "firefox" in browsers else browsers[0]
+
+
 def included_in(app_id: str, desktop: str) -> bool:
     scope = INCLUDED_APPS.get(app_id)
     return scope == "all" or (scope == "desktop" and desktop != "none") \
@@ -416,7 +429,11 @@ def build_plan(profile: dict, catalog, offline: bool = False, nvidia: bool = Fal
     carried.update(profile.get("packages", {}).get("install", []))
     apps, app_notes = profile_apps(profile, catalog)
     plan: dict = {"packages": [], "services": [], "user_services": [], "user_groups": [],
-                  "deferred": [], "notes": [], "apps": apps}
+                  "deferred": [], "notes": [], "apps": apps, "default_browser": None}
+    browser = default_browser(profile.get("packages", {}))
+    if browser and browser in catalog.apps and catalog.apps[browser].packages:
+        # postinstall hands the package to `samurai browser default`, which finds its .desktop
+        plan["default_browser"] = catalog.apps[browser].packages[0]
     if nvidia and not cuda_gpu and profile.get("hardware", {}).get("cuda", False):
         plan["notes"].append(CUDA_TOO_OLD)
     plan["notes"] += app_notes
@@ -453,6 +470,8 @@ def plan_lines(plan: dict) -> list[str]:
     lines += [f"defer {d['command']}\t{d['reason']}" for d in plan["deferred"]]
     lines += [f"note {n}" for n in plan["notes"]]
     lines += [f"app {a}" for a in plan["apps"]]
+    if plan.get("default_browser"):
+        lines.append(f"default-browser {plan['default_browser']}")
     return lines
 
 

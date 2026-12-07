@@ -95,6 +95,25 @@ ColumnLayout {
         kind: "warning"
         text: "Without a desktop, browsers are not installed."
     }
+    // the browser that opens links: only the browsers being installed
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.maximumWidth: Theme.contentWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.rightMargin: Theme.s3
+        spacing: Theme.s3
+        visible: installer.choices.desktop !== "none" && installer.choices.browsers.length > 0
+        Label { text: "Default browser (opens links)" }
+        ComboBox {
+            id: defaultBrowser
+            objectName: "defaultBrowser"
+            Layout.preferredWidth: 300
+            readonly property var ids: installer.choices.browsers
+            model: ids.map(id => { const a = page.catalog.find(x => x.id === id); return a ? a.name : id })
+            currentIndex: ids.indexOf(installer.choices.default_browser)
+            onActivated: at => installer.choices.default_browser = ids[at]
+        }
+    }
     PlainLabel {
         Layout.fillWidth: true
         Layout.maximumWidth: Theme.contentWidth

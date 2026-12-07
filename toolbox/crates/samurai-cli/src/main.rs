@@ -17,6 +17,7 @@ use samurai_core::mirrors;
 use samurai_core::security;
 use samurai_core::status;
 use samurai_core::welcome;
+use samurai_core::{browser, passkeys};
 use samurai_core::{
     parse, parse_pacman_q, read_version_file, resolve_tool, version_line, Action,
     FALLBACK_TOOL_DIR, TOOLS_VERSION_FILE, USAGE,
@@ -450,6 +451,219 @@ fn run_key_change(action: security::tpm::Action, dry_run: bool) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => fail(e),
+    }
+}
+
+fn run_browser(args: &[String]) -> ExitCode {
+    use health::system::System;
+    let sys = RealSystem;
+    let cmd = match browser::parse_args(args) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("samurai browser: {e}\n");
+            eprint!("{}", browser::USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    let home = std::env::var("HOME").unwrap_or_default();
+    let out: Result<String, String> = match cmd {
+        browser::Cmd::Help => Ok(browser::USAGE.to_string()),
+        browser::Cmd::List { json } => {
+            let l = browser::list(&sys);
+            Ok(if json {
+                format!(
+                    "[{}]\n",
+                    l.iter()
+                        .map(|b| format!(
+                            "{{\"desktop\":\"{}\",\"name\":\"{}\"}}",
+                            health::json_escape(&b.desktop),
+                            health::json_escape(&b.name)
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
+            } else {
+                l.iter()
+                    .map(|b| format!("{}\t{}\n", b.desktop, b.name))
+                    .collect()
+            })
+        }
+        browser::Cmd::Get { json } => {
+            let c = browser::current(&sys, &home);
+            Ok(match (json, c) {
+                (true, Some((d, from))) => format!(
+                    "{{\"desktop\":\"{}\",\"from\":\"{from}\"}}\n",
+                    health::json_escape(&d)
+                ),
+                (true, None) => "{\"desktop\":null,\"from\":null}\n".into(),
+                (false, Some((d, from))) => format!("{d} ({from})\n"),
+                (false, None) => {
+                    "none chosen: the desktop takes the first browser by name\n".into()
+                }
+            })
+        }
+        browser::Cmd::Set {
+            browser: wanted,
+            system,
+            user,
+        } => (|| {
+            let b = browser::resolve(&sys, &wanted)?;
+            let root = security::is_root(&sys);
+            if (system || user.is_some()) && !root {
+                return Err(
+                    "--system and --user need root (sudo samurai browser default ...)".into(),
+                );
+            }
+            // root without --user: the account sudo came from, if any
+            let target = user.clone().or_else(|| {
+                if root {
+                    sudo_target(&sys).or_else(|| pkexec_user(&sys))
+                } else {
+                    None
+                }
+            });
+            let write_all = |writes: &[(String, String)]| -> Result<(), String> {
+                for (path, text) in writes {
+                    if let Some(dir) = std::path::Path::new(path).parent() {
+                        std::fs::create_dir_all(dir)
+                            .map_err(|e| format!("{}: {e}", dir.display()))?;
+                    }
+                    sys.write(path, text)?;
+                }
+                Ok(())
+            };
+            if system {
+                write_all(&browser::writes(&sys, &b, None, true))?;
+            }
+            match (&target, root) {
+                // never write into a home as root: a symlink there could redirect the write
+                (Some(u), true) => {
+                    let (home, _, _) =
+                        browser::account(&sys, u).ok_or(format!("no such account: {u}"))?;
+                    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+                    let code = sys.run_visible(
+                        "runuser",
+                        &[
+                            "-u",
+                            u,
+                            "--",
+                            "env",
+                            &format!("HOME={home}"),
+                            &exe.to_string_lossy(),
+                            "browser",
+                            "default",
+                            &b.desktop,
+                        ],
+                    );
+                    if code != Some(0) {
+                        return Err(format!("could not set it for {u}"));
+                    }
+                }
+                (_, false) => write_all(&browser::writes(&sys, &b, Some(&home), false))?,
+                (None, true) => {}
+            }
+            let mut msg = format!("{} ({}) now opens web links", b.name, b.desktop);
+            if system {
+                msg.push_str(" for new accounts and accounts that never chose");
+            }
+            if let Some(u) = &target {
+                msg.push_str(&format!(" for {u}"));
+            } else if !root {
+                msg.push_str(" for you");
+            }
+            Ok(msg + "\n")
+        })(),
+    };
+    match out {
+        Ok(t) => {
+            print!("{t}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("samurai browser: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run_passkeys(args: &[String]) -> ExitCode {
+    let sys = RealSystem;
+    let cmd = match passkeys::parse_args(args) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("samurai passkeys: {e}\n");
+            eprint!("{}", passkeys::USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    let me = std::env::var("USER").unwrap_or_default();
+    // the account: --user, else who ran sudo, else who asked through the GUI (pkexec)
+    let user_of = |o: &passkeys::Opts| {
+        o.user
+            .clone()
+            .or_else(|| sudo_target(&sys))
+            .or_else(|| pkexec_user(&sys))
+            .unwrap_or(me.clone())
+    };
+    let out: Result<String, String> = match &cmd {
+        passkeys::Cmd::Help => Ok(passkeys::USAGE.to_string()),
+        passkeys::Cmd::Status { json } => {
+            let r = passkeys::probe(&sys, &user_of(&passkeys::Opts::default()));
+            Ok(if *json {
+                passkeys::render_json(&r)
+            } else {
+                passkeys::render(&r)
+            })
+        }
+        passkeys::Cmd::Setup(o) | passkeys::Cmd::Off(o) | passkeys::Cmd::Reset(o) => (|| {
+            let user = user_of(o);
+            if user.is_empty() || user == "root" {
+                return Err(
+                    "for which account? run it with sudo from that account, or pass --user".into(),
+                );
+            }
+            let r = passkeys::probe(&sys, &user);
+            let plan = passkeys::plan(&cmd, &r)?;
+            let shown: String = plan
+                .iter()
+                .map(|c| format!("  {}\n", c.join(" ")))
+                .collect();
+            if o.dry_run {
+                return Ok(shown);
+            }
+            if !security::is_root(&sys) {
+                return Err("this needs root: sudo samurai passkeys ...".into());
+            }
+            let what = match cmd {
+                passkeys::Cmd::Reset(_) => {
+                    format!("DELETE every passkey stored in the TPM store of {user}:\n{shown}")
+                }
+                _ => shown.clone(),
+            };
+            if !confirm_on_tty(o.yes, "passkeys", &what) {
+                return Err("declined; nothing changed".into());
+            }
+            passkeys::run_plan(&sys, &plan)?;
+            let after = passkeys::probe(&sys, &user);
+            match cmd {
+                passkeys::Cmd::Setup(_) if !after.active => Err("the passkey service did not start: journalctl -u samurai-passkeys@USER".replace("USER", &user)),
+                passkeys::Cmd::Setup(_) => Ok(format!(
+                    "Passkeys in the TPM are on for {user}. Websites can now offer \"use a passkey\" / \"security key\" in Firefox and Chromium;\nevery registration and sign-in asks for your account password.\n"
+                )),
+                passkeys::Cmd::Off(_) => Ok(format!("Passkeys in the TPM are off for {user} (stored passkeys kept).\n")),
+                _ => Ok(format!("Every TPM passkey of {user} is deleted. Remove them from the websites' account settings too.\n")),
+            }
+        })(),
+    };
+    match out {
+        Ok(t) => {
+            print!("{t}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("samurai passkeys: {e}");
+            ExitCode::from(1)
+        }
     }
 }
 
@@ -1268,6 +1482,8 @@ fn main() -> ExitCode {
         Action::Hw => run_hw(&rest),
         Action::Security => run_security(&rest),
         Action::Firewall => run_firewall(&rest),
+        Action::Browser => run_browser(&rest),
+        Action::Passkeys => run_passkeys(&rest),
         Action::Welcome => run_welcome(&rest),
         Action::Version => {
             let v = read_version_file(Path::new(TOOLS_VERSION_FILE)).or_else(pacman_version);

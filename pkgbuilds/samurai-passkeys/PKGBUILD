@@ -1,0 +1,79 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Passkeys kept in the TPM ("Windows Hello" for websites): linux-passkey (Apache-2.0, a
+# CTAP 2.1 authenticator on Google's OpenSK core; every key is created and used inside the
+# TPM) seen by Firefox and Chromium as a USB security key on /dev/uhid, plus Samurai's
+# approval agent (passkeys/agent in the repository): every registration and sign-in needs
+# the account password (or fingerprint, when polkit's PAM stack has it) in KDE's polkit
+# dialog. Research and limits: docs/PASSKEYS.md.
+#
+# Turned on per user by `samurai passkeys setup` (TPM 2.0 required); nothing runs before.
+pkgname=samurai-passkeys
+pkgver=0.1.0
+pkgrel=1
+_lp_commit=f439d57dc9bb404187c6112c74118ae5b858b5e2      # linux-passkey, 2026-11-11
+_opensk_commit=af63209d857b93f342a297e7560e78c2b6915497   # pinned by linux-passkey's flake
+pkgdesc="Passkeys in the TPM for Firefox and Chromium, confirmed with your password (linux-passkey + polkit)"
+arch=(x86_64)
+url="https://github.com/koxu1996/linux-passkey"
+license=('Apache-2.0' 'PolyForm-Noncommercial-1.0.0')
+depends=(glibc gcc-libs tpm2-tss polkit libnotify procps-ng systemd)
+makedepends=(rust clang pkgconf)
+install=samurai-passkeys.install
+options=(!debug !lto)
+source=("linux-passkey-$_lp_commit.tar.gz::https://github.com/koxu1996/linux-passkey/archive/$_lp_commit.tar.gz"
+        "OpenSK-$_opensk_commit.tar.gz::https://github.com/google/OpenSK/archive/$_opensk_commit.tar.gz")
+sha256sums=('84cd9504e765508693a41ad13d43a173fd2820626579fdfe408f976e2a86d510'
+            'd2a879fe08028f62453c1e88432b90a9732ec3584b644d4d4a1ce36e6fa7f67a')
+
+_src() {
+    # staged by ci/build-packages.sh; locally the tree is two levels up
+    if [ -d "$startdir/passkeys" ]; then echo "$startdir/passkeys"; else echo "$startdir/../../passkeys"; fi
+}
+
+prepare() {
+    # the crate expects ../OpenSK next to it (its Cargo.toml path dependency)
+    ln -sfn "OpenSK-$_opensk_commit" "$srcdir/OpenSK"
+    ln -sfn "linux-passkey-$_lp_commit" "$srcdir/linux-passkey"
+    cd "$srcdir/OpenSK"
+    # linux-passkey's patches to OpenSK, in its flake's order
+    for p in pinuvauthtoken pub-storage uv-on-register resident-fallback uv-outcomes \
+             cbor-unordered-keys process-command; do
+        patch -Np1 -i "$srcdir/linux-passkey/patches/opensk-$p.patch"
+    done
+    export CARGO_HOME="$srcdir/cargo-home"
+    local triple; triple="$(rustc -vV | sed -n 's/host: //p')"
+    (cd "$srcdir/linux-passkey" && cargo fetch --locked --target "$triple")
+    (cd "$(_src)/agent" && cargo fetch --locked --target "$triple")
+}
+
+build() {
+    export CARGO_HOME="$srcdir/cargo-home"
+    (cd "$srcdir/linux-passkey" && CARGO_TARGET_DIR="$srcdir/target-lp" cargo build --frozen --release)
+    (cd "$(_src)/agent" && CARGO_TARGET_DIR="$srcdir/target-agent" cargo build --frozen --release)
+}
+
+check() {
+    export CARGO_HOME="$srcdir/cargo-home"
+    (cd "$(_src)/agent" && CARGO_TARGET_DIR="$srcdir/target-agent" cargo test --frozen --release)
+}
+
+package() {
+    local d f; d="$(_src)"; f="$d/files"
+    install -Dm755 "$srcdir/target-lp/release/linux-passkey" "$pkgdir/usr/lib/samurai/passkeys/linux-passkey"
+    install -Dm755 "$srcdir/target-agent/release/samurai-passkey-agent" "$pkgdir/usr/lib/samurai/passkeys/samurai-passkey-agent"
+    install -Dm755 "$f/run" "$pkgdir/usr/lib/samurai/passkeys/run"
+    install -Dm644 "$f/samurai-passkeys@.service" "$pkgdir/usr/lib/systemd/system/samurai-passkeys@.service"
+    install -Dm644 "$f/org.samurai.passkeys.policy" "$pkgdir/usr/share/polkit-1/actions/org.samurai.passkeys.policy"
+    install -Dm644 "$f/sysusers.conf" "$pkgdir/usr/lib/sysusers.d/samurai-passkeys.conf"
+    install -Dm644 "$f/70-samurai-passkeys.rules" "$pkgdir/usr/lib/udev/rules.d/70-samurai-passkeys.rules"
+    install -Dm644 "$f/modules-load.conf" "$pkgdir/usr/lib/modules-load.d/samurai-passkeys.conf"
+    # docs/PASSKEYS.md: staged beside the sources by ci/build-packages.sh, or from the tree
+    local doc="$d/PASSKEYS.md"; [ -f "$doc" ] || doc="$d/../docs/PASSKEYS.md"
+    install -Dm644 "$doc" "$pkgdir/usr/share/doc/samurai-passkeys/PASSKEYS.md"
+    install -Dm644 "$srcdir/linux-passkey/README.md" "$pkgdir/usr/share/doc/samurai-passkeys/linux-passkey-README.md"
+    install -Dm644 /dev/stdin "$pkgdir/usr/share/licenses/$pkgname/NOTICE" <<N
+linux-passkey: Apache-2.0, https://github.com/koxu1996/linux-passkey ($_lp_commit)
+OpenSK: Apache-2.0, https://github.com/google/OpenSK ($_opensk_commit), patched by linux-passkey
+samurai-passkey-agent and the service files: PolyForm-Noncommercial-1.0.0 (Samurai OS)
+N
+}

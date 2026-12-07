@@ -195,6 +195,8 @@ choose_catalog() {   # $1 category, $2 prompt; sets PICKED
 # spec 08 pages 8, 9 and 10; fills the WIZ_* software variables
 wizard_software() {
     WIZ_BROWSERS=()
+    WIZ_DEFAULT_BROWSER=""
+    local sel
     WIZ_GAMING=false
     WIZ_GAMING_OFF=()
     if [ "$WIZ_DESKTOP" != none ]; then
@@ -213,6 +215,23 @@ wizard_software() {
                 WIZ_BROWSERS+=("${ids[i-1]}")
             done
         fi
+        WIZ_DEFAULT_BROWSER=""
+        if [ ${#WIZ_BROWSERS[@]} -gt 1 ]; then
+            local fallback=${WIZ_BROWSERS[0]} b n=0
+            for b in "${WIZ_BROWSERS[@]}"; do [ "$b" = firefox ] && fallback=firefox; done
+            echo "  Default browser (opens links):"
+            for b in "${WIZ_BROWSERS[@]}"; do n=$((n + 1)); printf '    %d) %s\n' "$n" "$b"; done
+            read -r -p "  Default browser number [$fallback]: " sel
+            if [ -z "$sel" ]; then
+                WIZ_DEFAULT_BROWSER=$fallback
+            else
+                case "$sel" in *[!0-9]*) die "invalid number: $sel" ;; esac
+                [ "$sel" -ge 1 ] && [ "$sel" -le ${#WIZ_BROWSERS[@]} ] || die "invalid number: $sel"
+                WIZ_DEFAULT_BROWSER=${WIZ_BROWSERS[sel-1]}
+            fi
+        elif [ ${#WIZ_BROWSERS[@]} -eq 1 ]; then
+            WIZ_DEFAULT_BROWSER=${WIZ_BROWSERS[0]}
+        fi
 
         if ask_yes "Gaming set (Steam, Heroic, GameMode, MangoHud, gamescope, Proton, Wine)" y; then
             WIZ_GAMING=true
@@ -228,7 +247,6 @@ wizard_software() {
     PICK_DEFAULT=()
     WIZ_PYTHON=("${PICKED[@]}")
     echo "  Conda: 1) Miniforge (default)  2) none"
-    local sel
     read -r -p "  Conda choice [1]: " sel
     case "${sel:-1}" in 1) WIZ_CONDA=miniforge ;; 2) WIZ_CONDA=none ;; *) die "invalid conda choice" ;; esac
     echo "  Docker: 1) docker group (default; the group is root-equivalent)  2) rootless  3) off"
@@ -435,7 +453,7 @@ wizard() {
     sed 's/^/           /' "$WIZ_DISKFILE"
     echo "  host:    $WIZ_HOST | tz: $WIZ_TZ"
     echo "  kernels:$(echo $WIZ_KERNELS) | bootloader: $WIZ_BLDR"
-    echo "  desktop: $WIZ_DESKTOP | browsers: ${WIZ_BROWSERS[*]:-none} | CUDA: $WIZ_CUDA"
+    echo "  desktop: $WIZ_DESKTOP | browsers: ${WIZ_BROWSERS[*]:-none} (default: ${WIZ_DEFAULT_BROWSER:-none}) | CUDA: $WIZ_CUDA"
     echo "  gaming:  $WIZ_GAMING${WIZ_GAMING_OFF[*]:+ (without ${WIZ_GAMING_OFF[*]})}"
     echo "  python:  ${WIZ_PYTHON[*]:-system only} | conda: $WIZ_CONDA | docker: $WIZ_DOCKER"
     echo "  AI CLIs: ${WIZ_AI[*]:-none} | ollama: $WIZ_OLLAMA | apps: ${WIZ_APPS[*]:-none}"
@@ -460,8 +478,9 @@ wizard() {
         printf '[user]\nname = "%s"\nshell = "%s"\ngroups = ["wheel"]\nroot_locked = true\n' \
             "$WIZ_USER" "$WIZ_SHELL"
         [ -n "$WIZ_PWHASH" ] && printf 'password_hash = "%s"\n' "$WIZ_PWHASH"
-        printf '\n[packages]\ndesktop = "%s"\nbrowsers = %s\napps = %s\ninstall = [\n    "samurai-release",\n    "samurai-mirrorlist",\n    "samurai-keyring",\n    "qemu-guest-agent",\n    "networkmanager",\n    "wpa_supplicant",\n]\n' \
-            "$WIZ_DESKTOP" "$(toml_list "${WIZ_BROWSERS[@]}")" "$(toml_list "${WIZ_APPS[@]}")"
+        printf '\n[packages]\ndesktop = "%s"\nbrowsers = %s\n%sapps = %s\ninstall = [\n    "samurai-release",\n    "samurai-mirrorlist",\n    "samurai-keyring",\n    "qemu-guest-agent",\n    "networkmanager",\n    "wpa_supplicant",\n]\n' \
+            "$WIZ_DESKTOP" "$(toml_list "${WIZ_BROWSERS[@]}")" \
+            "${WIZ_DEFAULT_BROWSER:+default_browser = \"$WIZ_DEFAULT_BROWSER\"$'\n'}" "$(toml_list "${WIZ_APPS[@]}")"
         wizard_software_toml
         printf '\n[hardware]\nnvidia = "auto"\ncuda = %s\n' "$WIZ_CUDA"
         printf '\n[repos]\nsamurai = true\ncachyos = true\nchaotic_aur = true\narch_mirror = "auto"\n\n[security]\nfirewall = "%s"\nssh_server = %s\n' \

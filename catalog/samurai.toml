@@ -524,6 +524,30 @@ description = "Desktop editor, renamed by its vendor on 2026-11-30. Proprietary.
 # pads work with the kernel and steam-devices alone; these two drivers are the exceptions.
 # DKMS: samurai apps adds the headers for every installed kernel.
 [[app]]
+category = "utilities"
+id = "samurai-passkeys"
+name = "Passkeys in the TPM (sign in to websites with your password)"
+packages = ["samurai-passkeys"]
+source = "samurai"
+description = "A passkey for websites kept in this computer's TPM 2.0, for Firefox and Chromium; every sign-in asks for your account password. Turn it on with: sudo samurai passkeys setup"
+
+[[app]]
+category = "utilities"
+id = "bitwarden"
+name = "Bitwarden"
+packages = ["bitwarden"]
+source = "arch"
+description = "Password manager that also stores passkeys and syncs them between devices and browsers."
+
+[[app]]
+category = "utilities"
+id = "pam-u2f"
+name = "Security key for login and sudo (pam-u2f)"
+packages = ["pam-u2f"]
+source = "arch"
+description = "Lets a YubiKey or other FIDO2 key confirm login or sudo. Opt-in: nothing changes until you register a key (pamu2fcfg) and add pam_u2f to a PAM file; see /usr/share/doc/samurai-passkeys/PASSKEYS.md."
+
+[[app]]
 category = "gaming-tools"
 id = "xbox-wireless"
 name = "Xbox Wireless Adapter driver (xone)"

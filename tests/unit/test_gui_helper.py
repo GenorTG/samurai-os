@@ -92,6 +92,9 @@ def cli_args(stdout: str) -> list[str]:
     (["snap-delete", "12"], ["snap", "delete", "12"]),
     (["fix-keyring-reset"], ["fix", "keyring", "--reset", "--yes"]),
     (["diag-bundle"], ["diag", "bundle", "--out", "-"]),
+    (["browser-system", "firefox.desktop"], ["browser", "default", "firefox.desktop", "--system"]),
+    (["passkeys-setup"], ["passkeys", "setup", "--yes"]),
+    (["passkeys-status"], ["passkeys", "status", "--json"]),
 ])
 def test_allowed_requests_become_fixed_argv(helper, request_, expected):
     out = run(helper, *request_)
@@ -143,6 +146,11 @@ def test_allowed_requests_become_fixed_argv(helper, request_, expected):
     ["boot-param-add", "1"],
     ["boot-param-add", "a b"],
     ["boot-param-add", "x\nmodule_path: evil"],
+    ["browser-system", "../../etc/shadow.desktop"],
+    ["browser-system", "--user.desktop"],
+    ["browser-system", "firefox"],
+    ["browser-system", "a b.desktop"],
+    ["passkeys-setup", "--user"],
     ["boot-param-remove", "-x"],
     ["snap-create", "-d"],
     ["snap-create", "two\nlines"],
@@ -228,7 +236,7 @@ def test_cli_accepts_the_argument_vectors(apps, catalog, tmp_path):
 
 # ------------------------------------------------------------------ polkit policy
 READ_ONLY = {"health-read", "kernel-list", "boot-get", "snap-list", "secureboot-status",
-             "secureboot-plan", "gpu-unlock-status"}   # the plan is `setup --dry-run`: it changes nothing
+             "secureboot-plan", "gpu-unlock-status", "passkeys-status"}   # the plan is `setup --dry-run`: it changes nothing
 
 
 def operation_verbs() -> list[str]:

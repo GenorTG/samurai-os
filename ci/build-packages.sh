@@ -57,6 +57,12 @@ for src in /src/pkgbuilds/*/; do
         mkdir -p "$pkg/chess"
         tar -C /src/chess --exclude=target -cf - . | tar -C "$pkg/chess" -xf -
     fi
+    if [ "$pkg" = samurai-passkeys ]; then
+        pacman -S --noconfirm --needed rust git clang pkgconf tpm2-tss >/dev/null
+        mkdir -p "$pkg/passkeys"
+        tar -C /src/passkeys --exclude=target -cf - . | tar -C "$pkg/passkeys" -xf -
+        cp -a /src/docs/PASSKEYS.md "$pkg/passkeys/PASSKEYS.md"
+    fi
     if [ "$pkg" = samurai-stockfish ]; then
         pacman -S --noconfirm --needed unzip >/dev/null
     fi

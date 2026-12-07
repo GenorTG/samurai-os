@@ -1,0 +1,14 @@
+[package]
+name = "samurai-passkey-agent"
+version = "0.1.0"
+edition = "2021"
+license = "PolyForm-Noncommercial-1.0.0"
+description = "Approval agent for linux-passkey: user verification through polkit (account password, or fingerprint when PAM has it)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+strip = true

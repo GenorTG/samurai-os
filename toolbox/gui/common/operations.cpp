@@ -120,6 +120,17 @@ bool clean_target(const std::string &s)
     return s == "pkgcache" || s == "journal" || s == "coredumps" || s == "orphans";
 }
 
+/// A browser's desktop file name: `firefox.desktop`, `org.mozilla.firefox.desktop`.
+bool browser_file(const std::string &s)
+{
+    const std::string ext = ".desktop";
+    return s.size() > ext.size() && s.size() <= 128 && s.compare(s.size() - ext.size(), ext.size(), ext) == 0
+        && s[0] != '.' && s[0] != '-'
+        && std::all_of(s.begin(), s.end(), [](char c) {
+               return digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '-' || c == '_';
+           });
+}
+
 /// `0000:01:00.0`-style PCI address (spec 07 gpu-unlock): hex digits, colons and one dot only.
 bool pci_address(const std::string &s)
 {
@@ -154,6 +165,12 @@ const std::vector<Operation> &table()
         {"secureboot-plan", Arity::None, nullptr,
          {"security", "secureboot", "setup", "--dry-run"}, {}},
         {"diag-bundle", Arity::None, nullptr, {"diag", "bundle", "--out", "-"}, {}},
+        {"passkeys-status", Arity::None, nullptr, {"passkeys", "status", "--json"}, {}},
+        // the browser for new accounts; the account's own choice needs no root (CLI)
+        {"browser-system", Arity::One, browser_file, {"browser", "default"}, {"--system"}},
+        // passkeys in the TPM for the account that asked (PKEXEC_UID)
+        {"passkeys-setup", Arity::None, nullptr, {"passkeys", "setup", "--yes"}, {}},
+        {"passkeys-off", Arity::None, nullptr, {"passkeys", "off", "--yes"}, {}},
         // health
         {"health-fix", Arity::One, check_id, {"health", "--fix", "--yes", "--id"}, {}},
         {"health-fix-safe", Arity::None, nullptr, {"health", "--fix"}, {}},

@@ -1,0 +1,42 @@
+# Samurai OS: the TPM passkey authenticator (linux-passkey) for one user, as that user.
+# A system unit, not a --user one: /dev/uhid (can create any HID device, keyboards too)
+# and /dev/tpmrm0 are granted to this service only (SupplementaryGroups), never to the
+# login session. Enabled per user by `samurai passkeys setup`.
+[Unit]
+Description=Passkeys in the TPM for %i (virtual FIDO2 security key)
+Documentation=file:///usr/share/doc/samurai-passkeys/PASSKEYS.md
+ConditionPathExists=/dev/tpmrm0
+Wants=modprobe@uhid.service
+After=modprobe@uhid.service
+
+[Service]
+User=%i
+SupplementaryGroups=tss samurai-passkey
+ExecStart=/usr/lib/samurai/passkeys/run
+Restart=on-failure
+RestartSec=5
+# the store: /var/lib/samurai-passkeys/<user> (owned by the user, 0700; AES-256-GCM, the
+# key sealed to this TPM: copied elsewhere it is useless). Homes are not visible.
+StateDirectory=samurai-passkeys/%i
+StateDirectoryMode=0700
+ProtectSystem=strict
+# ProtectHome would also hide /run/user, where the session bus is (the agent's
+# notification and the browser-extension gateway need it): hide the homes directly
+InaccessiblePaths=-/home -/root -/var/home
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=/dev/uhid rw
+DeviceAllow=/dev/tpmrm0 rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

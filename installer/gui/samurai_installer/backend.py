@@ -123,6 +123,11 @@ class Backend(QObject):
         if on:
             values.append(item)
         setattr(self._model, key, values)
+        if key == "browsers":
+            chosen = self._model.effective_default_browser() or ""
+            if chosen != self._model.default_browser:
+                self._model.default_browser = chosen
+                self._choices.insert("default_browser", chosen)
         if key == "kernels":
             ordered = self._model.ordered_kernels()
             if ordered and self._model.default_kernel not in ordered:

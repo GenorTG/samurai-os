@@ -32,6 +32,7 @@ set(qml_files
     qml/pages/SnapshotsPage.qml
     qml/pages/DiagnosticsPage.qml
     qml/pages/HardwarePage.qml
+    qml/pages/WebPage.qml
     qml/pages/WelcomePage.qml
 )
 # one flat module: every file can name every other one without per-directory imports

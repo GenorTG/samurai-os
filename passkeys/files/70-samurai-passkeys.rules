@@ -1,0 +1,2 @@
+# /dev/uhid for the passkey service's group only (never a login session's)
+KERNEL=="uhid", GROUP="samurai-passkey", MODE="0660"

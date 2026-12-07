@@ -29,7 +29,8 @@ PageBody {
             ["Gaming", 8, gaming],
             ["Development", 9, "Python: " + on(c.python) + "  ·  conda: " + c.conda + "  ·  Docker: " + c.docker
                             + "  ·  AI tools: " + on(c.ai_clis) + (c.ollama ? "  ·  Ollama" : "")],
-            ["Browsers", 10, c.desktop === "none" ? "none" : on(c.browsers)],
+            ["Browsers", 10, c.desktop === "none" ? "none" : on(c.browsers)
+                + (c.desktop !== "none" && c.browsers.length > 0 ? "  (default: " + c.default_browser + ")" : "")],
             ["Applications", 10, on(installer.summary.apps ?? c.apps)],
             ["Network", 11, "Firewall: " + c.firewall + "  ·  Tailscale " + (c.tailscale ? "on" : "off")
                         + "  ·  SSH " + (c.ssh_server ? "on" : "off") + "  ·  proxy " + c.reverse_proxy],

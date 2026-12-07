@@ -161,6 +161,8 @@ class Choices:
     ollama: bool = False
 
     browsers: list[str] = field(default_factory=lambda: list(DEFAULT_BROWSERS))
+    # the browser that opens links; "" = Firefox if chosen, else the first browser
+    default_browser: str = "firefox"
     apps: list[str] = field(default_factory=lambda: list(DEFAULT_APPS))
 
     firewall: str = "firewalld"
@@ -171,6 +173,14 @@ class Choices:
     # no page edits these; a loaded profile keeps its own values
     install: list[str] = field(default_factory=lambda: list(PROFILE_PACKAGES))
     arch_mirror: str = "auto"
+
+    def effective_default_browser(self) -> str | None:
+        """The chosen default if it is being installed, else Firefox, else the first browser."""
+        if self.default_browser in self.browsers:
+            return self.default_browser
+        if "firefox" in self.browsers:
+            return "firefox"
+        return self.browsers[0] if self.browsers else None
 
     def ordered_kernels(self) -> list[str]:
         """Selected kernels, the default boot kernel first."""
@@ -218,6 +228,9 @@ def profile_tables(c: Choices, password_hash: str = "") -> dict[str, dict]:
         "packages": {"desktop": c.desktop, "browsers": c.browsers if desktop else [],
                      "apps": c.apps, "install": c.install},
     }
+    chosen = c.effective_default_browser() if desktop else None
+    if chosen:
+        tables["packages"]["default_browser"] = chosen
     if c.desktop == "kde":
         tables["kde"] = {"theme": "breeze", "monitor_widgets": c.monitor_widgets,
                          "reduced_effects": c.reduced_effects}
@@ -287,6 +300,7 @@ def from_toml(text: str, base: Choices | None = None) -> Choices:
     c.install = list(packages.get("install", []))
     c.arch_mirror = table("repos").get("arch_mirror", "auto")
     c.browsers = list(packages.get("browsers", ["firefox"] if c.desktop != "none" else []))
+    c.default_browser = str(packages.get("default_browser", "firefox"))
     c.apps = list(packages.get("apps", []))
     kde = table("kde")
     take(kde, "monitor_widgets", "monitor_widgets")

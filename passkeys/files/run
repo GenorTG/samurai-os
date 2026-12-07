@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Start linux-passkey for this user: approvals through samurai-passkey-agent (polkit), the
+# session bus for the agent's notification and polkit prompt.
+uid=$(id -u)
+export XDG_RUNTIME_DIR=/run/user/$uid
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export LINUX_PASSKEY_DIALOG=/usr/lib/samurai/passkeys/samurai-passkey-agent
+export LINUX_PASSKEY_DATA_DIR=${STATE_DIRECTORY:?}
+export LINUX_PASSKEY_TCTI=device:/dev/tpmrm0
+exec /usr/lib/samurai/passkeys/linux-passkey

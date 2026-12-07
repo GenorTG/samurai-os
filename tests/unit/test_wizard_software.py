@@ -33,8 +33,10 @@ def run_wizard(tmp_path, desktop: str, answers: list[str]) -> subprocess.Complet
         + wizard_functions()
         + f"WIZ_DESKTOP={desktop}; WIZ_WIDGETS=true; WIZ_EFFECTS=false\n"
         "wizard_software >&2\nwizard_network >&2\n"
-        'printf \'[packages]\\ndesktop = "%s"\\nbrowsers = %s\\napps = %s\\n\' "$WIZ_DESKTOP" '
-        '"$(toml_list "${WIZ_BROWSERS[@]}")" "$(toml_list "${WIZ_APPS[@]}")"\n'
+        'printf \'[packages]\\ndesktop = "%s"\\nbrowsers = %s\\n%sapps = %s\\n\' "$WIZ_DESKTOP" '
+        '"$(toml_list "${WIZ_BROWSERS[@]}")" '
+        '"${WIZ_DEFAULT_BROWSER:+default_browser = \\"$WIZ_DEFAULT_BROWSER\\"$\'\\n\'}" '
+        '"$(toml_list "${WIZ_APPS[@]}")"\n'
         "wizard_software_toml\n"
     )
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}")
@@ -66,7 +68,8 @@ def test_enter_everywhere_gives_the_spec_defaults(tmp_path):
 
 
 def test_choices_reach_the_profile(tmp_path):
-    answers = ["", "", "2 8",      # browsers default, gaming yes, leave out heroic + wine
+    answers = ["", "2",            # browsers default (Firefox + Ungoogled Chromium), default: Chromium
+               "", "2 8",          # gaming yes, leave out heroic + wine
                "1 4", "2", "2",    # python 3.10 + 3.13, no conda, rootless docker
                "1", "y",           # first AI CLI, ollama
                "@office htop",     # extra apps
@@ -81,11 +84,12 @@ def test_choices_reach_the_profile(tmp_path):
     assert len(dev["ai_clis"]) == 1 and dev["ollama"] is True
     assert profile["network"] == {"tailscale": False, "reverse_proxy": "nginx"}
     assert profile["packages"]["apps"] == ["@office", "htop"]
+    assert profile["packages"]["default_browser"] == "ungoogledChromium"
     validate_sections(profile, "kde")
 
 
 def test_typed_apps_cannot_ask_a_question_twice(tmp_path):
-    answers = ["", "", "",          # browsers, gaming yes, leave nothing out
+    answers = ["", "", "", "",      # browsers, default browser (Firefox), gaming yes, leave nothing out
                "", "", "2",         # python, conda, rootless docker
                "", "",              # no AI CLIs, no ollama
                "docker @dev vesktop cursor",
@@ -96,6 +100,7 @@ def test_typed_apps_cannot_ask_a_question_twice(tmp_path):
     assert "docker" not in apps and "@dev" not in apps
     assert {"vesktop", "cursor", "neovim"} <= set(apps)
     assert "docker: already asked" in result.stderr
+    assert tomllib.loads(result.stdout)["packages"]["default_browser"] == "firefox"
 
 
 def test_no_desktop_asks_no_desktop_questions(tmp_path):
@@ -110,9 +115,10 @@ def test_no_desktop_asks_no_desktop_questions(tmp_path):
 
 @pytest.mark.parametrize("answers", [
     ["99"],                                   # browser number out of range
-    ["", "", "", "x"],                        # python: not a number
-    ["", "", "", "", "7"],                    # conda: unknown choice
-    ["", "", "", "", "", "", "", "", '"; reboot; "'],   # extra apps: injection
+    ["", "3"],                                # default browser out of range
+    ["", "", "", "", "x"],                    # python: not a number
+    ["", "", "", "", "", "7"],                # conda: unknown choice
+    ["", "", "", "", "", "", "", "", "", '"; reboot; "'],   # extra apps: injection
 ])
 def test_bad_answers_abort(tmp_path, answers):
     result = run_wizard(tmp_path, "kde", answers + [""] * 12)

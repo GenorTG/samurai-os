@@ -223,6 +223,7 @@ mapfile -t PLAN_SERVICES < <(plan_get service)
 mapfile -t PLAN_USER_SERVICES < <(plan_get user-service)
 mapfile -t PLAN_GROUPS < <(plan_get group)
 mapfile -t PLAN_DEFERRED < <(plan_get defer)
+DEFAULT_BROWSER=$(plan_get default-browser)
 # [packages] apps minus what the profile's own sections decide (one place per choice)
 mapfile -t APPS < <(plan_get app)
 while IFS= read -r note; do
@@ -509,6 +510,15 @@ for unit in "${PLAN_USER_SERVICES[@]}"; do
         || fatal "cannot enable user unit $unit" 20
     log "user service: $unit enabled for $UNAME"
 done
+# the browser that opens links (profile packages.default_browser, else Firefox): for new
+# accounts (/etc/xdg/kde-mimeapps.list) and this one; samurai writes the home as the user
+if [ -n "$DEFAULT_BROWSER" ]; then
+    if samurai browser default "$DEFAULT_BROWSER" --system --user "$UNAME"; then
+        log "default browser: $DEFAULT_BROWSER"
+    else
+        log "WARNING: could not make $DEFAULT_BROWSER the default browser (samurai browser default)"
+    fi
+fi
 if [ "$DOCKER_MODE" = rootless ] && installed docker-rootless-extras; then
     grep -q "^$UNAME:" /etc/subuid && grep -q "^$UNAME:" /etc/subgid \
         || fatal "rootless Docker needs subordinate uid/gid ranges for $UNAME" 20

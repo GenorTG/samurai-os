@@ -1,0 +1,15 @@
+post_install() {
+    systemd-sysusers samurai-passkeys.conf >/dev/null 2>&1 || true
+    udevadm control --reload >/dev/null 2>&1 || true
+    modprobe uhid >/dev/null 2>&1 || true
+    udevadm trigger --name-match=uhid >/dev/null 2>&1 || true
+    echo ">>> Turn passkeys on for your account: samurai passkeys setup"
+}
+post_upgrade() {
+    udevadm control --reload >/dev/null 2>&1 || true
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    systemctl try-restart 'samurai-passkeys@*.service' >/dev/null 2>&1 || true
+}
+pre_remove() {
+    systemctl disable --now 'samurai-passkeys@*.service' >/dev/null 2>&1 || true
+}

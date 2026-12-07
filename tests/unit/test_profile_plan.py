@@ -134,10 +134,12 @@ def test_line_and_json_output(tmp_path):
     base = ["python3", str(PLANNER), str(DEFAULT_PROFILE), "--catalog", str(REPO / "catalog")]
     lines = subprocess.run(base, capture_output=True, text=True, check=True).stdout.splitlines()
     assert "pkg samurai-base" in lines and "group docker" in lines
-    assert all(line.split(" ", 1)[0] in {"pkg", "upstream", "service", "user-service", "group", "defer", "note", "app"}
+    assert all(line.split(" ", 1)[0] in {"pkg", "upstream", "service", "user-service", "group", "defer", "note", "app",
+                                                 "default-browser"}
                for line in lines)
     data = json.loads(subprocess.run(base + ["--json"], capture_output=True, text=True, check=True).stdout)
-    assert set(data) == {"packages", "services", "user_services", "user_groups", "deferred", "notes",
+    assert "default-browser firefox" in lines
+    assert set(data) == {"default_browser", "packages", "services", "user_services", "user_groups", "deferred", "notes",
                          "apps"}
 
 
@@ -186,3 +188,26 @@ def test_cuda_is_not_baked_into_the_offline_iso(planner, catalog):
     plan = planner.build_plan(default_profile(), catalog, offline=True, nvidia=True, cuda_gpu=True)
     assert [d["id"] for d in plan["deferred"]] == ["cuda"]
     assert plan["deferred"][0]["command"] == "sudo pacman -S --needed cuda cudnn nvtop"
+
+
+# the browser that opens links (2026-12-07: nothing set it, so Chromium won by file name)
+@pytest.mark.parametrize("packages,expected", [
+    ({"desktop": "kde", "browsers": ["firefox", "ungoogledChromium"]}, "firefox"),
+    ({"desktop": "kde", "browsers": ["ungoogledChromium", "firefox"], "default_browser": "ungoogledChromium"},
+     "ungoogled-chromium-bin"),
+    ({"desktop": "kde", "browsers": ["ungoogledChromium"]}, "ungoogled-chromium-bin"),
+    ({"desktop": "kde"}, "firefox"),                       # default browsers = Firefox
+    ({"desktop": "kde", "browsers": []}, None),
+    ({"desktop": "none"}, None),
+])
+def test_default_browser_is_planned(planner, catalog, packages, expected):
+    profile = default_profile()
+    profile["packages"] = {**profile.get("packages", {}), **packages}
+    for key in ("browsers", "default_browser"):
+        if key not in packages:
+            profile["packages"].pop(key, None)
+    plan = planner.build_plan(profile, catalog)
+    assert plan["default_browser"] == expected
+    lines = planner.plan_lines(plan)
+    assert (f"default-browser {expected}" in lines) if expected else not any(
+        l.startswith("default-browser") for l in lines)
