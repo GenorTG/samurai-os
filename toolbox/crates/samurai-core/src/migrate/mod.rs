@@ -6,6 +6,7 @@ pub mod answers;
 pub mod bundle;
 pub mod import;
 pub mod model;
+pub mod offline;
 pub mod parse;
 pub mod pkgmap;
 pub mod prep;
@@ -23,6 +24,9 @@ commands
                                --keep tree (a drive or subvolume the reinstall keeps) are not
                                copied, only recorded
   import BUNDLE [--identity FILE] [--root DIR] [--only IDS] [--skip IDS] [--aur] [--dry-run]
+  import --from-root OLD [--keep-machine-id] [--root DIR] [--only IDS] [--skip IDS] [--dry-run]
+                               installer, same-disk btrfs: read the old root (mounted read-only)
+                               instead of a bundle
                                apply a bundle item by item (root); --root applies to an
                                installed target before its first boot
   prep fetch --dir DIR [--offline]
@@ -114,6 +118,8 @@ fn parse_import(args: &[String]) -> Result<Cmd, String> {
         skip: vec![],
         dry_run: false,
         aur: false,
+        from_root: None,
+        keep_machine_id: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -124,13 +130,15 @@ fn parse_import(args: &[String]) -> Result<Cmd, String> {
             "--skip" => o.skip = ids(value(&mut it, a)?),
             "--dry-run" => o.dry_run = true,
             "--aur" => o.aur = true,
+            "--from-root" => o.from_root = Some(value(&mut it, a)?.into()),
+            "--keep-machine-id" => o.keep_machine_id = true,
             x if x.starts_with('-') => return Err(format!("import: unknown option {x}")),
             x if o.bundle.as_os_str().is_empty() => o.bundle = x.into(),
             x => return Err(format!("import: unexpected {x}")),
         }
     }
-    if o.bundle.as_os_str().is_empty() {
-        return Err("import needs the bundle file".into());
+    if o.bundle.as_os_str().is_empty() == o.from_root.is_none() {
+        return Err("import needs the bundle file, or --from-root DIR (not both)".into());
     }
     if !o.root.is_absolute() {
         return Err("--root needs an absolute path".into());

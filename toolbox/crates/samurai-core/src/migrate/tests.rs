@@ -497,10 +497,36 @@ fn answers_defaults_for_a_btrfs_machine() {
         ("/@log".into(), "/var/log".into()),
         ("/".into(), "/run/media/g/qweqwe".into()),
     ];
+    inv.distro_id = "garuda".into();
+    let on = |d: &str| d.to_string();
     inv.volumes.push(Volume {
         fstype: "btrfs".into(),
         mounts: vec!["/".into()],
         uuid: "5ad4".into(),
+        partuuid: "r".into(),
+        disk: on("/dev/nvme1n1"),
+        ..Default::default()
+    });
+    inv.volumes.push(Volume {
+        fstype: "vfat".into(),
+        esp: true,
+        size: 300 << 20,
+        partuuid: "e".into(),
+        disk: on("/dev/nvme1n1"),
+        ..Default::default()
+    });
+    inv.volumes.push(Volume {
+        fstype: "swap".into(),
+        size: 68 << 30,
+        partuuid: "s".into(),
+        disk: on("/dev/nvme1n1"),
+        ..Default::default()
+    });
+    inv.volumes.push(Volume {
+        fstype: "swap".into(),
+        size: 1 << 30,
+        partuuid: "other".into(),
+        disk: on("/dev/nvme0n1"),
         ..Default::default()
     });
     inv.packages = vec![
@@ -515,6 +541,16 @@ fn answers_defaults_for_a_btrfs_machine() {
     ];
     let a = defaults(&inv);
     assert_eq!(a.source, Source::OldRoot);
+    assert_eq!(
+        (a.device.as_str(), a.root_partuuid.as_str()),
+        ("/dev/nvme1n1", "r")
+    );
+    assert_eq!(
+        a.esp,
+        EspPlan::ReplaceSwap("s".into()),
+        "300 MiB ESP is too small: same-disk swap"
+    );
+    assert_eq!(a.old_prefix, "@old-garuda");
     assert_eq!(a.old_root_subvol, "@");
     assert_eq!(
         a.keep_subvols,
@@ -526,6 +562,7 @@ fn answers_defaults_for_a_btrfs_machine() {
         t.contains("source = \"old-root\"")
             && t.contains("btrfs_uuid = \"5ad4\"")
             && t.contains("subvol = \"/@home\"")
+            && t.contains("esp = \"replace-swap\"")
     );
 }
 
@@ -631,4 +668,58 @@ fn prep_refuses_dangerous_targets() {
     fixed.tran = "nvme".into();
     assert!(refuse(&fixed, 1, false).is_some());
     assert_eq!(refuse(&fixed, 1, true), None);
+}
+
+#[test]
+fn offline_manifest_from_an_old_root() {
+    let d = tdir("oldroot");
+    for (f, body) in [
+        (
+            "etc/os-release",
+            "ID=garuda\nPRETTY_NAME=\"Garuda Linux\"\n",
+        ),
+        ("etc/hostname", "stealth-dragon\n"),
+        ("etc/passwd", "g:x:1000:1000::/home/g:/usr/bin/fish\n"),
+        ("etc/ssh/ssh_host_ed25519_key", "k"),
+        ("etc/ssh/ssh_host_ed25519_key.pub", "p"),
+        ("var/lib/tailscale/tailscaled.state", "{}"),
+        ("etc/systemd/system/oobabooga.service", "[Service]\n"),
+        ("etc/machine-id", "abc\n"),
+    ] {
+        let p = d.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, body).unwrap();
+    }
+    std::fs::create_dir_all(d.join("etc/systemd/system/comfyui.service.d")).unwrap();
+    let text = super::offline::manifest(&d, &[], true);
+    let m = import::Manifest::parse(&text).expect("valid manifest");
+    let sel = m.selected();
+    assert!(
+        sel.contains(&"identity.tailscale".to_string())
+            && sel.contains(&"identity.machine-id".to_string())
+    );
+    assert_eq!(
+        m.copied("identity.tailscale"),
+        vec!["/var/lib/tailscale/tailscaled.state"]
+    );
+    assert!(m
+        .copied("identity.ssh-host-keys")
+        .contains(&"/etc/ssh/ssh_host_ed25519_key".to_string()));
+    assert_eq!(
+        m.copied("services.system-custom"),
+        vec![
+            "/etc/systemd/system/comfyui.service.d",
+            "/etc/systemd/system/oobabooga.service"
+        ]
+    );
+    assert!(
+        !sel.iter().any(|s| s.starts_with("apps.")),
+        "home stays in place: no home items"
+    );
+    let no_mid = super::offline::manifest(&d, &[], false);
+    assert!(!import::Manifest::parse(&no_mid)
+        .unwrap()
+        .selected()
+        .contains(&"identity.machine-id".to_string()));
+    std::fs::remove_dir_all(&d).unwrap();
 }

@@ -183,7 +183,7 @@ fn volumes(inv: &mut Inventory) {
         "-P",
         "-b",
         "-o",
-        "PATH,TYPE,FSTYPE,SIZE,FSUSED,MOUNTPOINTS,UUID,LABEL,PARTTYPENAME",
+        "PATH,TYPE,FSTYPE,SIZE,FSUSED,MOUNTPOINTS,UUID,LABEL,PARTTYPENAME,PARTUUID,PKNAME",
     ])
     .unwrap_or_default();
     for line in listing.lines() {
@@ -226,6 +226,13 @@ fn volumes(inv: &mut Inventory) {
             uuid,
             label,
             role,
+            partuuid: get("PARTUUID"),
+            disk: if get("PKNAME").is_empty() {
+                String::new()
+            } else {
+                format!("/dev/{}", get("PKNAME"))
+            },
+            esp: get("PARTTYPENAME").contains("EFI System"),
         });
     }
     let mounts =

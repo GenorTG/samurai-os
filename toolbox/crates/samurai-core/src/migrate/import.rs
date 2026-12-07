@@ -26,6 +26,10 @@ pub struct ImportOpts {
     pub dry_run: bool,
     /// also build AUR packages with yay as the user (live system only)
     pub aur: bool,
+    /// the old system's root, mounted read-only (installer, same-disk btrfs): used instead
+    /// of a bundle; `bundle` is then empty
+    pub from_root: Option<PathBuf>,
+    pub keep_machine_id: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1172,20 +1176,42 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
     let base = opts.root.join("var/lib/samurai/migrate");
     fs::create_dir_all(&base).map_err(|e| format!("{}: {e}", base.display()))?;
     fs::set_permissions(&base, fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
-    let stage = base.join(format!("stage-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&stage);
-    fs::create_dir(&stage).map_err(|e| e.to_string())?;
-    struct Rm(PathBuf);
+    struct Rm(Option<PathBuf>);
     impl Drop for Rm {
         fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
+            if let Some(p) = &self.0 {
+                let _ = fs::remove_dir_all(p);
+            }
         }
     }
-    let _rm = Rm(stage.clone());
-    decrypt(opts, &stage)?;
-    let m = Manifest::parse(
-        &fs::read_to_string(stage.join("manifest.json")).map_err(|e| e.to_string())?,
-    )?;
+    let (stage, _rm, manifest) = match &opts.from_root {
+        // the old root is read, never written or removed
+        Some(old) => {
+            if !old.join("etc").is_dir() {
+                return Err(format!(
+                    "{} does not look like a system root",
+                    old.display()
+                ));
+            }
+            let all: Vec<String> = Vec::new();
+            (
+                old.clone(),
+                Rm(None),
+                super::offline::manifest(old, &all, opts.keep_machine_id),
+            )
+        }
+        None => {
+            let stage = base.join(format!("stage-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&stage);
+            fs::create_dir(&stage).map_err(|e| e.to_string())?;
+            let rm = Rm(Some(stage.clone()));
+            decrypt(opts, &stage)?;
+            let text =
+                fs::read_to_string(stage.join("manifest.json")).map_err(|e| e.to_string())?;
+            (stage, rm, text)
+        }
+    };
+    let m = Manifest::parse(&manifest)?;
     let pick = |id: &str| {
         let hit = |l: &[String]| {
             l.iter().any(|p| {

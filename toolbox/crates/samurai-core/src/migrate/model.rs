@@ -68,6 +68,10 @@ pub struct Volume {
     pub label: String,
     /// `system` (root, /boot, ESP, swap), `data` (to keep), `other`.
     pub role: &'static str,
+    pub partuuid: String,
+    /// the whole disk this partition is on (`/dev/nvme0n1`)
+    pub disk: String,
+    pub esp: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -135,9 +139,10 @@ pub fn item_json(i: &Item) -> String {
 pub fn inventory_json(inv: &Inventory) -> String {
     let vols = jlist(&inv.volumes, |v| {
         format!(
-            "{{\"path\":{},\"kind\":{},\"fstype\":{},\"size\":{},\"used\":{},\"mounts\":{},\"uuid\":{},\"label\":{},\"role\":{}}}",
+            "{{\"path\":{},\"kind\":{},\"fstype\":{},\"size\":{},\"used\":{},\"mounts\":{},\"uuid\":{},\"label\":{},\"role\":{},\"partuuid\":{},\"disk\":{},\"esp\":{}}}",
             jstr(&v.path), jstr(&v.kind), jstr(&v.fstype), v.size, jopt(v.used),
-            jlist(&v.mounts, |m| jstr(m)), jstr(&v.uuid), jstr(&v.label), jstr(v.role)
+            jlist(&v.mounts, |m| jstr(m)), jstr(&v.uuid), jstr(&v.label), jstr(v.role),
+            jstr(&v.partuuid), jstr(&v.disk), v.esp
         )
     });
     let pkgs = jlist(&inv.packages, |(n, d)| {

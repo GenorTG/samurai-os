@@ -25,9 +25,29 @@ pub enum Encryption {
     ReencryptInPlace,
 }
 
+/// Samurai keeps kernels on the ESP and needs at least 1 GiB there (installer planner).
+pub const ESP_MIN: u64 = 1 << 30;
+pub const NEW_ESP_MIB: u64 = 2048;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EspPlan {
+    /// the existing ESP is large enough: share it
+    Keep(String),
+    /// the ESP is too small: this swap partition on the same disk becomes a new 2 GiB ESP
+    ReplaceSwap(String),
+    /// no way found: the wizard must ask (or the target is another disk)
+    Undecided(String),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answers {
     pub host: String,
+    /// whole disk holding the old root, its btrfs partition, and how /boot is provided
+    pub device: String,
+    pub root_partuuid: String,
+    pub esp: EspPlan,
+    /// what the old system subvolumes are renamed to (`@old-garuda`)
+    pub old_prefix: String,
     pub source: Source,
     /// btrfs UUID of the partition that holds the old root (OldRoot)
     pub btrfs_uuid: String,
@@ -59,6 +79,28 @@ pub fn defaults(inv: &Inventory) -> Answers {
         .find(|v| v.fstype == "btrfs" && v.mounts.iter().any(|m| m == "/"))
         .map(|v| v.uuid.clone())
         .unwrap_or_default();
+    let root_vol = inv
+        .volumes
+        .iter()
+        .find(|v| v.fstype == "btrfs" && v.mounts.iter().any(|m| m == "/"));
+    let device = root_vol.map(|v| v.disk.clone()).unwrap_or_default();
+    let same_disk = |v: &&super::model::Volume| !device.is_empty() && v.disk == device;
+    let esp = match inv.volumes.iter().filter(same_disk).find(|v| v.esp) {
+        Some(e) if e.size >= ESP_MIN => EspPlan::Keep(e.partuuid.clone()),
+        small => match inv
+            .volumes
+            .iter()
+            .filter(same_disk)
+            .filter(|v| v.fstype == "swap" && v.size >= (NEW_ESP_MIB << 20))
+            .max_by_key(|v| v.size)
+        {
+            Some(sw) => EspPlan::ReplaceSwap(sw.partuuid.clone()),
+            None => EspPlan::Undecided(match small {
+                Some(e) => format!("the boot partition {} is smaller than 1 GiB and there is no swap partition to turn into a new one", e.path),
+                None => "no EFI system partition on the old system's disk".into(),
+            }),
+        },
+    };
     let keep_subvols = inv
         .subvolumes
         .iter()
@@ -74,6 +116,17 @@ pub fn defaults(inv: &Inventory) -> Answers {
     }
     Answers {
         host: inv.host.clone(),
+        device,
+        root_partuuid: root_vol.map(|v| v.partuuid.clone()).unwrap_or_default(),
+        esp,
+        old_prefix: format!(
+            "@old-{}",
+            if inv.distro_id.is_empty() {
+                "system"
+            } else {
+                &inv.distro_id
+            }
+        ),
         source: if root.is_some() && !btrfs_uuid.is_empty() {
             Source::OldRoot
         } else {
@@ -113,6 +166,19 @@ fn list(v: &[String]) -> String {
 
 pub fn to_toml(a: &Answers) -> String {
     let mut o = format!("format = {}\nhost = {}\n\n[disk]\n", q(FORMAT), q(&a.host));
+    let (esp_action, esp_part) = match &a.esp {
+        EspPlan::Keep(p) => ("keep", p.as_str()),
+        EspPlan::ReplaceSwap(p) => ("replace-swap", p.as_str()),
+        EspPlan::Undecided(why) => ("undecided", why.as_str()),
+    };
+    o.push_str(&format!(
+        "device = {}\nroot_partuuid = {}\nesp = {}\nesp_partuuid = {}\nold_prefix = {}\n",
+        q(&a.device),
+        q(&a.root_partuuid),
+        q(esp_action),
+        q(esp_part),
+        q(&a.old_prefix)
+    ));
     o.push_str(&format!(
         "source = {}\nbtrfs_uuid = {}\nold_root = {}\nnew_root = {}\nencryption = {}\n",
         q(match a.source {
