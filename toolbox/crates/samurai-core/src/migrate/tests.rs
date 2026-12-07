@@ -965,3 +965,15 @@ fn defaults_samba_syncthing() {
     let xml = r#"<configuration><folder id="a" label="x" path="/home/g/Sync" type="sendreceive"></folder><folder path="/srv/a&amp;b" id="b"></folder></configuration>"#;
     assert_eq!(syncthing_folders(xml), vec!["/home/g/Sync", "/srv/a&b"]);
 }
+
+#[test]
+fn stick_tools_are_checked_before_writing() {
+    use super::prep::missing_tools;
+    assert_eq!(missing_tools(&|_| true), "");
+    let m = missing_tools(&|p| p != "mkfs.fat" && p != "mcopy");
+    assert!(m.starts_with("missing mkfs.fat, mcopy:"), "{m}");
+    assert!(
+        m.contains("pacman -S dosfstools mtools") && m.contains("nothing was written"),
+        "{m}"
+    );
+}

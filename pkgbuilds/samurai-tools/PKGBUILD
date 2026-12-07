@@ -8,7 +8,7 @@
 #   for f in ...; do sha256sum "$f"; done   (or updpkgsums in the staged dir)
 pkgname=samurai-tools
 pkgver=0.4.0
-pkgrel=40
+pkgrel=41
 pkgdesc="Samurai OS CLI (Rust dispatcher), updater, adopt, executors, app catalog tool, update notifier and shell completions"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
@@ -19,11 +19,13 @@ depends=(
     coreutils
     curl
     diffutils        # cmp (samurai security secureboot)
+    dosfstools       # mkfs.fat (samurai migrate prep usb: the answers partition)
     findutils
     gawk
     gcc-libs
     glibc
     grep
+    mtools           # mcopy (samurai migrate prep usb)
     pacman
     pacman-contrib   # checkupdates (samurai-notifier), paccache (samurai-update housekeeping)
     python

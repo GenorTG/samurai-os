@@ -323,8 +323,47 @@ pub struct UsbOpts {
     pub force_fixed: bool,
 }
 
+/// Programs `write_usb` runs, with the package that ships them on Arch-based systems.
+pub const STICK_TOOLS: &[(&str, &str)] = &[
+    ("dd", "coreutils"),
+    ("sfdisk", "util-linux"),
+    ("mkfs.fat", "dosfstools"),
+    ("mcopy", "mtools"),
+];
+
+/// The tools of `STICK_TOOLS` that `present` does not find, as an install hint (empty: all
+/// there). Checked before anything is written: a stick erased and then left without its
+/// answers partition is worse than no stick (VM 2026-12-07: mkfs.fat missing on a default
+/// install, after dd had already run).
+pub fn missing_tools(present: &dyn Fn(&str) -> bool) -> String {
+    let missing: Vec<&(&str, &str)> = STICK_TOOLS.iter().filter(|(p, _)| !present(p)).collect();
+    if missing.is_empty() {
+        return String::new();
+    }
+    let progs: Vec<&str> = missing.iter().map(|(p, _)| *p).collect();
+    let mut pkgs: Vec<&str> = missing.iter().map(|(_, k)| *k).collect();
+    pkgs.dedup();
+    format!(
+        "missing {}: install them first (pacman -S {}); nothing was written",
+        progs.join(", "),
+        pkgs.join(" ")
+    )
+}
+
+fn on_path(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .and_then(|p| p.into_string().ok())
+        .unwrap_or_else(|| "/usr/bin:/bin:/usr/sbin:/sbin".into())
+        .split(':')
+        .any(|d| crate::is_executable(&Path::new(d).join(name)))
+}
+
 /// Write the stick (or image file). Returns a one-line summary.
 pub fn write_usb(o: &UsbOpts) -> Result<String, String> {
+    let missing = missing_tools(&on_path);
+    if !missing.is_empty() {
+        return Err(missing);
+    }
     let iso_len = fs::metadata(&o.iso)
         .map_err(|e| format!("{}: {e}", o.iso.display()))?
         .len();
