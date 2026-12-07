@@ -1,0 +1,128 @@
+#!/bin/bash
+# samurai-session: two Plasma sessions for one user, "Samurai" and "Your KDE" (docs/MIGRATION.md,
+# "The desktop"). Both run the same Plasma; they differ only in the files that give the desktop
+# its shape: panels and widgets, window manager, shortcuts, theme. Each session keeps its own
+# copy of those under ~/.local/share/samurai/sessions/<name>/ and the login entry swaps them in
+# before Plasma starts. Application settings (browsers, editors, Dolphin, ...) are shared.
+#
+#   samurai-session start samurai|your-kde    login entry (Exec=): swap, then start Plasma
+#   samurai-session capture your-kde          keep the current files as that session's copy
+#                                             (migration: the old system's KDE)
+#   samurai-session default samurai|your-kde  root: the session SDDM preselects
+#   samurai-session status
+#
+# Thin glue around file copies at login; nothing here runs while the desktop is up.
+set -euo pipefail
+
+SHAPE=(
+    plasma-org.kde.plasma.desktop-appletsrc plasmashellrc plasmarc kdeglobals
+    kwinrc kwinrulesrc kglobalshortcutsrc khotkeysrc kscreenlockerrc ksplashrc breezerc
+    kcminputrc ksmserverrc
+    samurai/theme-applied samurai/wallpaper-asked
+)
+SESSIONS=(samurai your-kde)
+EXEC=${SAMURAI_SESSION_EXEC:-/usr/lib/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland}
+SDDM_STATE=${SAMURAI_SDDM_STATE:-/var/lib/sddm/state.conf}
+
+die() { echo "samurai-session: $*" >&2; exit 1; }
+valid() { local s; for s in "${SESSIONS[@]}"; do [ "$1" = "$s" ] && return 0; done; return 1; }
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+store=${XDG_DATA_HOME:-$HOME/.local/share}/samurai/sessions
+
+active() { cat "$store/active" 2>/dev/null || echo samurai; }
+
+# copy the shape files present in $1 into $2 (a fresh directory); missing files stay missing
+save_to() {
+    local from=$1 to=$2 f
+    rm -rf "$to.new"
+    mkdir -p "$to.new"
+    for f in "${SHAPE[@]}"; do
+        if [ -f "$from/$f" ]; then
+            mkdir -p "$(dirname "$to.new/$f")"
+            cp -p "$from/$f" "$to.new/$f"
+        fi
+    done
+    rm -rf "$to"
+    mv "$to.new" "$to"
+}
+
+switch_to() {
+    local target=$1 current f
+    current=$(active)
+    [ "$current" = "$target" ] && return 0
+    mkdir -p "$store"
+    chmod 700 "$store"
+    # 1. the running shape belongs to the current session: keep it before touching anything
+    save_to "$config" "$store/$current"
+    # 2. the target's shape replaces it; a session never used before starts from the defaults
+    for f in "${SHAPE[@]}"; do
+        rm -f "$config/$f"
+    done
+    if [ -d "$store/$target" ]; then
+        (cd "$store/$target" && find . -type f -print0) | while IFS= read -r -d '' f; do
+            mkdir -p "$(dirname "$config/$f")"
+            cp -p "$store/$target/$f" "$config/$f"
+        done
+    elif [ "$target" = samurai ] && [ -f /etc/skel/.config/autostart/samurai-plasma-layout.desktop ]; then
+        # first Samurai login of a migrated user: build the Samurai panels and theme
+        mkdir -p "$config/autostart"
+        cp /etc/skel/.config/autostart/samurai-plasma-layout.desktop "$config/autostart/"
+    fi
+    echo "$target" > "$store/active.new"
+    mv "$store/active.new" "$store/active"
+}
+
+cmd=${1:-}
+case "$cmd" in
+    start)
+        valid "${2:-}" || die "start samurai|your-kde"
+        [ "$(id -u)" != 0 ] || die "start runs as the user who logs in"
+        switch_to "$2"
+        export SAMURAI_SESSION=$2
+        # shellcheck disable=SC2086  # EXEC is a command line
+        exec $EXEC
+        ;;
+    capture)
+        valid "${2:-}" || die "capture samurai|your-kde"
+        [ "$(id -u)" != 0 ] || die "capture runs as the user whose desktop it keeps"
+        mkdir -p "$store"
+        chmod 700 "$store"
+        save_to "$config" "$store/$2"
+        echo "$2" > "$store/active.new"
+        mv "$store/active.new" "$store/active"
+        echo "kept the current desktop as \"$2\""
+        ;;
+    default)
+        valid "${2:-}" || die "default samurai|your-kde"
+        [ "$(id -u)" = 0 ] || die "default needs root (it writes $SDDM_STATE)"
+        name=samurai.desktop
+        [ "$2" = your-kde ] && name=samurai-your-kde.desktop
+        mkdir -p "$(dirname "$SDDM_STATE")"
+        tmp=$(mktemp "$SDDM_STATE.XXXXXX")
+        if [ -f "$SDDM_STATE" ]; then
+            grep -v '^Session=' "$SDDM_STATE" | awk -v s="Session=/usr/share/wayland-sessions/$name" \
+                '{print} /^\[Last\]$/ {print s; done=1} END {if (!done) {print "[Last]"; print s}}' >"$tmp"
+        else
+            printf '[Last]\nSession=/usr/share/wayland-sessions/%s\n' "$name" >"$tmp"
+        fi
+        chmod 644 "$tmp"
+        mv "$tmp" "$SDDM_STATE"
+        ! id sddm >/dev/null 2>&1 || chown sddm:sddm "$SDDM_STATE"
+        echo "login screen preselects $2"
+        ;;
+    status)
+        echo "active: $(active)"
+        for s in "${SESSIONS[@]}"; do
+            if [ -d "$store/$s" ]; then
+                echo "$s: kept copy ($(find "$store/$s" -type f | wc -l) files)"
+            else
+                echo "$s: no kept copy"
+            fi
+        done
+        ;;
+    *)
+        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+        [ "$cmd" = help ] || [ "$cmd" = -h ] || [ "$cmd" = --help ]
+        ;;
+esac

@@ -1027,6 +1027,21 @@ PY
     OLD_STAT=${PIPESTATUS[0]}
     set -e
     cp "$MIG_ANSWERS" /mnt/var/lib/samurai/migrate/answers.toml 2>/dev/null || true
+    # the desktop: the user's KDE (in the kept /home) becomes the "Your KDE" session, beside
+    # Samurai; the answers say which one the login screen preselects
+    MIG_DESKTOP=$(python3 -c 'import sys,tomllib; print(tomllib.load(open(sys.argv[1],"rb")).get("desktop",{}).get("default","samurai"))' "$MIG_ANSWERS")
+    [[ $MIG_DESKTOP =~ ^(samurai|your-kde)$ ]] || die "bad desktop choice in the answers: $MIG_DESKTOP"
+    if [ -x /mnt/usr/bin/samurai-session ]; then
+        set +e
+        MIG_HOME=$(arch-chroot /mnt getent passwd "$USER_NAME" | cut -d: -f6)
+        arch-chroot /mnt runuser -u "$USER_NAME" -- env HOME="${MIG_HOME:-/home/$USER_NAME}" \
+            /usr/bin/samurai-session capture your-kde 2>&1 | TLOG "$LOG"
+        DESK_STAT=${PIPESTATUS[0]}
+        arch-chroot /mnt /usr/bin/samurai-session default "$MIG_DESKTOP" 2>&1 | TLOG "$LOG"
+        DESK_STAT=$((DESK_STAT + PIPESTATUS[0]))
+        set -e
+        [ "$DESK_STAT" -eq 0 ] || warn_banner "the Your KDE session was not set up (see $LOG)"
+    fi
     umount "$MIG_OLD"
     [ "$OLD_STAT" -eq 0 ] || warn_banner "the old system got no boot entry (see $LOG); it is kept as $MIG_RENAMED"
     [ "$MIG_STAT" -eq 0 ] || warn_banner "some migration items failed (see $LOG); run: sudo samurai migrate import --from-root after mounting $MIG_RENAMED"

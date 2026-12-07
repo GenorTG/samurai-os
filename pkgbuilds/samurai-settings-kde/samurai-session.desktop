@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Samurai
+Comment=The Samurai OS desktop (KDE Plasma)
+Exec=/usr/bin/samurai-session start samurai
+TryExec=/usr/bin/startplasma-wayland
+DesktopNames=KDE
+X-KDE-PluginInfo-Version=6

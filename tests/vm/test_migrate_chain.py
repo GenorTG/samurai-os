@@ -7,8 +7,14 @@
   -> the OLD system boots from that entry (renamed subvolumes, its fstab works)
   -> `samurai migrate rollback` -> the old system is back on its original names.
 
+The answers come from the prep wizard's CLI calls (`answers --desktop your-kde --exclude ...`,
+`prep disks --json`). With SAMURAI_TEST_KDE_PKG (a samurai-settings-kde build with
+`samurai-session`) the migrated user's KDE becomes the "Your KDE" session: SDDM logs in to
+both sessions and each gets its own desktop files.
+
   SAMURAI_TEST_ISO=<online ISO built from this branch> \
   SAMURAI_TEST_STATIC_BIN=<musl static samurai> SAMURAI_VM_RUN_ID=<id> \
+  [SAMURAI_TEST_KDE_PKG=<samurai-settings-kde-*.pkg.tar.zst>] \
   flock /tmp/samurai-vm.lock python3 -m pytest -q -s test_migrate_chain.py
 """
 from __future__ import annotations
@@ -27,6 +33,9 @@ from conftest import INSTALL_TIMEOUT, find_iso
 from vm import VM, WORK
 
 BIN = os.environ.get("SAMURAI_TEST_STATIC_BIN", "")
+KDE_PKG = os.environ.get("SAMURAI_TEST_KDE_PKG", "")
+# the old system's KDE look: what "Your KDE" must bring back
+GARUDA_LNF = "org.garuda.dr460nized"
 U = migrate_garuda.USER
 
 
@@ -78,6 +87,20 @@ def sh(ga, cmd: str, timeout: float = 600) -> str:
     return out
 
 
+def login(ga, session: str) -> str:
+    """SDDM autologin of the user into `session`; returns the session plasmashell started in
+    and the look-and-feel its kdeglobals names, then logs out again."""
+    sh(ga, f"mkdir -p /etc/sddm.conf.d && printf '[Autologin]\\nUser={U}\\nSession={session}.desktop\\nRelogin=false\\n' "
+           "> /etc/sddm.conf.d/zz-test-autologin.conf && systemctl restart sddm")
+    out = sh(ga, f"for i in $(seq 120); do p=$(pgrep -u {U} -x plasmashell | head -1); [ -n \"$p\" ] && break; sleep 2; done; "
+                 "echo PLASMASHELL=$p; sleep 15; tr '\\0' '\\n' < /proc/$p/environ | grep '^SAMURAI_SESSION='; "
+                 f"grep '^LookAndFeelPackage=' /home/{U}/.config/kdeglobals || echo LNF-NONE", 400)
+    sh(ga, f"systemctl stop sddm; loginctl terminate-user {U}; for i in $(seq 60); do "
+           f"pgrep -u {U} -x plasmashell >/dev/null || pgrep -u {U} kwin_wayland >/dev/null || break; sleep 2; done; "
+           "rm -f /etc/sddm.conf.d/zz-test-autologin.conf; echo LOGGED-OUT", 200)
+    return out
+
+
 def reboot(vm: VM, ga) -> object:
     _, boot = ga.exec("cat /proc/sys/kernel/random/boot_id")
     try:
@@ -115,7 +138,9 @@ def test_migrate_chain(mirror):
     stick = WORK / "migrate-chain-stick.img"
     subprocess.run(["truncate", "-s", "4G", str(stick)], check=True)
     (mirror.dir / iso.name).unlink(missing_ok=True)
-    os.link(iso, mirror.dir / iso.name) if iso.stat().st_dev == mirror.dir.stat().st_dev else \
+    try:  # a root-owned ISO (ci/build-iso.sh) cannot be hard-linked: fs.protected_hardlinks
+        os.link(iso, mirror.dir / iso.name)
+    except OSError:
         subprocess.run(["cp", "--reflink=auto", str(iso), str(mirror.dir / iso.name)], check=True)
 
     # ------------------------------------------------ 1. the old system: prep the stick
@@ -126,13 +151,21 @@ def test_migrate_chain(mirror):
         sh(ga, "pacman -Sy --noconfirm --needed mtools dosfstools curl >/dev/null 2>&1; echo deps=$?", 900)
         before = sh(ga, f"cat /etc/ssh/ssh_host_ed25519_key | sha256sum; sha256sum /var/lib/tailscale/tailscaled.state; "
                         f"grep '^{U}:' /etc/shadow | cut -d: -f2 | sha256sum")
+        # the user's KDE on the old system (Garuda's look and panels)
+        sh(ga, f"su {U} -c 'mkdir -p ~/.config && printf \"[KDE]\\\\nLookAndFeelPackage={GARUDA_LNF}\\\\n\" > ~/.config/kdeglobals'; "
+               f"grep LookAndFeel /home/{U}/.config/kdeglobals")
+        # the wizard's calls: scan, answers with the user's choices (no hand-edited TOML)
         out = sh(ga, "SUDO_USER=g samurai migrate scan --out /root/inv.json && SUDO_USER=g samurai migrate answers --out /root/answers.toml "
-                     "&& sed -i 's/^exclude = \\[\\]/exclude = [\"openclaw-node\"]/' /root/answers.toml && cat /root/answers.toml")
+                     "--desktop your-kde --exclude openclaw-node && cat /root/answers.toml")
         assert 'esp = "replace-swap"' in out and 'exclude = ["openclaw-node"]' in out, out
+        assert '[desktop]\ndefault = "your-kde"' in out, out
         assert 'old_prefix = "@old-garuda"' in out
         sh(ga, f"curl -fsS http://10.0.2.2:8966/{iso.name} -o /root/s.iso && ls -la /root/s.iso", 1800)
         dev = sh(ga, "lsblk -dno PATH,TRAN | awk '$2==\"usb\"{print $1}'").strip()
         assert dev.startswith("/dev/sd"), f"no USB stick seen: {dev!r}"
+        disks = sh(ga, "samurai migrate prep disks --json")     # the wizard's stick list
+        assert f'"path": "{dev}"' in disks and '"refused": null' in disks, disks
+        assert "/dev/vda" not in disks, "a fixed disk was offered as a stick"
         out = sh(ga, f"samurai migrate prep usb --iso /root/s.iso --target {dev} --answers /root/answers.toml --yes 2>&1 | tail -3", 1800)
         assert "SAMURAI-MIG partition" in out, out
         try:
@@ -201,6 +234,25 @@ def test_migrate_chain(mirror):
         ff = sh(ga, f"P=$(ls -d /home/{U}/.mozilla/firefox/*.default-release /home/{U}/.config/mozilla/firefox/*.default-release 2>/dev/null | head -1); "
                     "python3 -c \"import sqlite3,sys;print('CANARY',sqlite3.connect(sys.argv[1]).execute(\\\"select count(*) from moz_places where url like '%history-canary'\\\").fetchone()[0])\" \"$P/places.sqlite\"")
         assert "CANARY 1" in ff
+
+        # ------------------------------------------------ 3b. "Your KDE" beside Samurai
+        if KDE_PKG:
+            push(ga, pathlib.Path(KDE_PKG), "/root/" + pathlib.Path(KDE_PKG).name, "644")
+            sh(ga, f"pacman -U --noconfirm /root/{pathlib.Path(KDE_PKG).name} 2>&1 | tail -2; "
+                   "ls /usr/share/wayland-sessions/")
+            # what samurai-install runs in migration mode once the package is on the target
+            out = sh(ga, f"runuser -u {U} -- env HOME=/home/{U} samurai-session capture your-kde && "
+                         "samurai-session default your-kde && cat /var/lib/sddm/state.conf")
+            assert "Session=/usr/share/wayland-sessions/samurai-your-kde.desktop" in out, out
+            yk = login(ga, "samurai-your-kde")
+            assert "SAMURAI_SESSION=your-kde" in yk and f"LookAndFeelPackage={GARUDA_LNF}" in yk, yk
+            sam = login(ga, "samurai")
+            assert "SAMURAI_SESSION=samurai" in sam and GARUDA_LNF not in sam, sam
+            yk = login(ga, "samurai-your-kde")
+            assert "SAMURAI_SESSION=your-kde" in yk and f"LookAndFeelPackage={GARUDA_LNF}" in yk, yk
+            st = sh(ga, f"runuser -u {U} -- env HOME=/home/{U} samurai-session status")
+            assert "active: your-kde" in st and "samurai: kept copy" in st, st
+            print("YOUR-KDE-OK", flush=True)
 
         # ------------------------------------------------ 4. the way back: the old system boots
         set_limine_default(ga, "/Old system")
