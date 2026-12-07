@@ -31,6 +31,9 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Fake-system test fixtures for hardware (hidraw, uevent, udev) must copy the real device's values
+  verbatim from the target: the TPM key is `HID_NAME=linux-passkey FIDO2`, and a guessed
+  `linux-passkey` let a broken filter pass its test and ship (0.4.0-42, 2026-12-07).
 - Chess widget (`chess/` + `ChessPane.qml`): an ongoing game's `result` is `"*"`, never
   `""`. Stockfish is AUR-only (chaotic-aur), not in Arch's repos. Inside a
   `SoundEffect` (a QObject) `parent` is undefined: reach the Item through its id.

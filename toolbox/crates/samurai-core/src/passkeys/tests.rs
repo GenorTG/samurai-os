@@ -28,7 +28,7 @@ fn laptop() -> Fake {
         )
         .file(
             "/sys/class/hidraw/hidraw0/device/uevent",
-            "HID_NAME=linux-passkey\n",
+            "HID_ID=0003:00001209:0000F1D0\nHID_NAME=linux-passkey FIDO2\n",
         )
         .dir("/sys/class/bluetooth", &["hci0"])
         .cmd(

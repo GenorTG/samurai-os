@@ -27,7 +27,8 @@ Every registration and sign-in then asks for your account password in a KDE dial
 pub const PACKAGE: &str = "samurai-passkeys";
 pub const DAEMON: &str = "/usr/lib/samurai/passkeys/linux-passkey";
 /// HID name of our own virtual key (the TPM passkey): reported as `active`, never as a security key.
-pub const VIRTUAL_KEY_HID_NAME: &str = "linux-passkey";
+/// Exact `HID_NAME` from the laptop's /sys/class/hidraw/*/device/uevent (2026-12-07).
+pub const VIRTUAL_KEY_HID_NAME: &str = "linux-passkey FIDO2";
 pub const STORE: &str = "/var/lib/samurai-passkeys";
 
 #[derive(Debug, Clone, PartialEq)]
