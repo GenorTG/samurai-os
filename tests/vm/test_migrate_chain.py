@@ -236,7 +236,7 @@ def test_migrate_chain(mirror):
         assert "DATA-IDENTICAL" in data, "sample data changed"
         # units may still be starting right after boot (tailscaled was "activating")
         st = sh(ga, "U='fixture-daemon tailscaled sshd opensnitchd firewalld'; for i in $(seq 30); do "
-                    "systemctl is-active $U >/dev/null && break; sleep 2; done; "
+                    "systemctl is-active $U >/dev/null && nft list tables | grep -q 'inet firewalld' && break; sleep 2; done; "
                     "grep ^ID= /etc/os-release; for u in $U; do echo $u=$(systemctl is-active $u); done; "
                     "nft list tables; nft list ruleset | grep -c 'queue' ")
         assert "samurai" in st.lower()
