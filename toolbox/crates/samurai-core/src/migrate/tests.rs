@@ -723,3 +723,87 @@ fn offline_manifest_from_an_old_root() {
         .contains(&"identity.machine-id".to_string()));
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+#[test]
+fn old_system_way_back() {
+    use super::oldsys::*;
+    let r = parse_renames("@=@old-garuda,@log=@old-garuda_log,bad=x");
+    assert_eq!(
+        r,
+        vec![
+            ("@".into(), "@old-garuda".into()),
+            ("@log".into(), "@old-garuda_log".into())
+        ]
+    );
+    let fstab = "# c\nUUID=x / btrfs subvol=/@,noatime 0 0\nUUID=x /home btrfs subvol=/@home,noatime 0 0\nUUID=x /var/log btrfs subvol=@log 0 0\n";
+    let m = map_fstab(fstab, &r);
+    assert!(
+        m.contains("subvol=/@old-garuda,noatime")
+            && m.contains("subvol=/@home,")
+            && m.contains("subvol=@old-garuda_log")
+    );
+    assert_eq!(
+        old_cmdline("GRUB_CMDLINE_LINUX_DEFAULT='quiet splash rootflags=subvol=@ ibt=off'\n"),
+        "quiet splash ibt=off"
+    );
+    let k = old_kernels(
+        &[
+            "vmlinuz-linux-garuda",
+            "initramfs-linux-garuda.img",
+            "vmlinuz-linux-cachyos",
+            "amd-ucode.img",
+        ]
+        .map(String::from),
+    );
+    assert_eq!(
+        k,
+        vec![OldKernel {
+            name: "linux-garuda".into(),
+            initramfs: "initramfs-linux-garuda.img".into()
+        }]
+    );
+    let b = entry_block(
+        "Garuda Linux",
+        &k[0],
+        "old-garuda",
+        &["amd-ucode.img".into()],
+        "U",
+        "@old-garuda",
+        "quiet",
+    );
+    assert!(b.starts_with("/Old system: Garuda Linux (linux-garuda)\n"));
+    assert!(b.contains("cmdline: root=UUID=U rw rootflags=subvol=@old-garuda quiet"));
+    assert!(
+        b.find("amd-ucode").unwrap() < b.find("initramfs-linux-garuda").unwrap(),
+        "microcode first"
+    );
+    let conf = "timeout: 3\n\n/Samurai OS (linux)\n    path: boot():/vmlinuz-linux\n";
+    let once = with_old_entries(conf, std::slice::from_ref(&b));
+    assert!(
+        once.starts_with("timeout: 3\n\n/Samurai OS"),
+        "Samurai stays first"
+    );
+    assert_eq!(
+        with_old_entries(&once, std::slice::from_ref(&b)),
+        once,
+        "idempotent"
+    );
+    let back = rollback_conf(&once, "@old-garuda");
+    assert!(back.starts_with("timeout: 3\n\n/Old system"), "{back}");
+    assert!(back.contains("rootflags=subvol=@ quiet") && back.contains("/Samurai OS (linux)"));
+    let steps = rollback_plan(
+        &r,
+        &["@", "@log", "@home", "@old-garuda", "@old-garuda_log"].map(String::from),
+    )
+    .unwrap();
+    assert_eq!(
+        steps,
+        vec![
+            ("@".into(), "@samurai-rolled-back".into()),
+            ("@log".into(), "@samurai-rolled-back_log".into()),
+            ("@old-garuda".into(), "@".into()),
+            ("@old-garuda_log".into(), "@log".into())
+        ]
+    );
+    assert!(rollback_plan(&r, &["@".to_string()]).is_err());
+}

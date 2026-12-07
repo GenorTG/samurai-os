@@ -7,6 +7,7 @@ pub mod bundle;
 pub mod import;
 pub mod model;
 pub mod offline;
+pub mod oldsys;
 pub mod parse;
 pub mod pkgmap;
 pub mod prep;
@@ -36,6 +37,10 @@ commands
   prep usb --iso F --target DEV|IMG --answers F [--bundle F] [--yes] [--force-fixed-disk]
                                write the migration stick: the ISO + a SAMURAI-MIG partition
                                with the answers (and the bundle for another disk/machine)
+  rollback [--yes]             undo a same-disk migration: the old system's subvolumes get their
+                               names back, it becomes the default boot entry (preview first)
+  old-system --old-root D --esp D --conf F --uuid U --renames R [--new-root D]
+                               installer: keep the renamed old system bootable from Limine
   answers [--out FILE]         the wizard's default answers.toml for this machine (no secrets)
   help                         this text
 
@@ -54,6 +59,10 @@ pub enum Cmd {
     },
     Export(bundle::ExportOpts),
     Import(import::ImportOpts),
+    OldSystem(oldsys::EntryOpts),
+    Rollback {
+        yes: bool,
+    },
     Answers {
         out: Option<String>,
     },
@@ -258,6 +267,42 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
         "export" => parse_export(&args[1..]),
         "import" => parse_import(&args[1..]),
         "prep" => parse_prep(&args[1..]),
+        "rollback" => match &args[1..] {
+            [] => Ok(Cmd::Rollback { yes: false }),
+            [y] if y == "--yes" => Ok(Cmd::Rollback { yes: true }),
+            _ => Err("rollback [--yes]".into()),
+        },
+        "old-system" => {
+            let mut o = oldsys::EntryOpts {
+                old_root: Default::default(),
+                new_root: "/".into(),
+                esp: Default::default(),
+                conf: Default::default(),
+                uuid: String::new(),
+                renames: vec![],
+            };
+            let mut it = args[1..].iter();
+            while let Some(a) = it.next() {
+                match a.as_str() {
+                    "--old-root" => o.old_root = value(&mut it, a)?.into(),
+                    "--new-root" => o.new_root = value(&mut it, a)?.into(),
+                    "--esp" => o.esp = value(&mut it, a)?.into(),
+                    "--conf" => o.conf = value(&mut it, a)?.into(),
+                    "--uuid" => o.uuid = value(&mut it, a)?.clone(),
+                    "--renames" => o.renames = oldsys::parse_renames(value(&mut it, a)?),
+                    x => return Err(format!("old-system: unknown option {x}")),
+                }
+            }
+            if o.old_root.as_os_str().is_empty()
+                || o.esp.as_os_str().is_empty()
+                || o.conf.as_os_str().is_empty()
+                || o.uuid.is_empty()
+                || o.renames.is_empty()
+            {
+                return Err("old-system needs --old-root --esp --conf --uuid --renames".into());
+            }
+            Ok(Cmd::OldSystem(o))
+        }
         "answers" => match &args[1..] {
             [] => Ok(Cmd::Answers { out: None }),
             [f, o] if f == "--out" => Ok(Cmd::Answers {
@@ -305,6 +350,32 @@ pub fn main(args: &[String]) -> i32 {
                         1
                     }
                 },
+            }
+        }
+        Ok(Cmd::OldSystem(o)) => match oldsys::install_entry(&o) {
+            Ok(t) => {
+                println!("{t}");
+                0
+            }
+            Err(e) => {
+                eprintln!("samurai migrate old-system: {e}");
+                1
+            }
+        },
+        Ok(Cmd::Rollback { yes }) => {
+            if !is_root() {
+                eprintln!("samurai migrate rollback: run it with sudo");
+                return 3;
+            }
+            match oldsys::rollback(yes) {
+                Ok(t) => {
+                    print!("{t}");
+                    0
+                }
+                Err(e) => {
+                    eprintln!("samurai migrate rollback: {e}");
+                    1
+                }
             }
         }
         Ok(Cmd::PrepFetch { dir, offline }) => match prep::fetch_iso(&dir, offline) {
