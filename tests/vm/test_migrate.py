@@ -21,7 +21,6 @@ import base64
 import json
 import os
 import pathlib
-import shutil
 import subprocess
 import threading
 import time
@@ -36,9 +35,17 @@ from vm import VM, WORK
 BIN = os.environ.get("SAMURAI_TEST_MIGRATE_BIN", "")
 
 
-def _push(ga, src: pathlib.Path, dst: str, mirror) -> None:
-    shutil.copy(src, mirror.dir / src.name)
-    ga.exec(f"curl -fsSL http://10.0.2.2:8966/{src.name} -o {dst} && chmod 755 {dst}", timeout=300)
+def _push(ga, src: pathlib.Path, dst: str, mirror=None, mode: str = "755") -> None:
+    """Copy a host file into the guest through the agent (an installed Samurai firewall
+    does not let the guest reach the host's test mirror)."""
+    r = ga._call("guest-file-open", path=dst + ".part", mode="w")  # pylint: disable=protected-access
+    fh = r["return"]
+    with open(src, "rb") as f:
+        while chunk := f.read(48 * 1024):
+            ga._call("guest-file-write", handle=fh,  # pylint: disable=protected-access
+                     **{"buf-b64": base64.b64encode(chunk).decode()})
+    ga._call("guest-file-close", handle=fh)  # pylint: disable=protected-access
+    ga.exec(f"mv {dst}.part {dst} && chmod {mode} {dst}")
 
 
 def _pull(ga, path: str, out: pathlib.Path) -> None:
@@ -122,23 +129,26 @@ def test_migrate_reinstall_keep_data(mirror):
         src.stop()
 
     # ---------------------------------------------------------------- target: Samurai on a new disk
-    target = WORK / "migrate-target.qcow2"
-    base_disk.install(mirror, target, name="migrate-target-install")   # vdb is not attached here
-    vm = _boot("migrate-target", target, data)
+    # a fresh Samurai install (cached: delete .vm/migrate-target-base.qcow2 for a new ISO);
+    # the data disk is not attached while installing, like a user who keeps a drive
+    target_base = WORK / "migrate-target-base.qcow2"
+    if not target_base.exists():
+        # migration mode creates the old system's user (same name, uid 1000) at install time
+        base_disk.install(mirror, target_base, name="migrate-target-install", user=facts["user"])
+    vm = _boot("migrate-target", _overlay(target_base, "migrate-target-run"), data)
     try:
         ga = vm.qga(timeout=600)
         _push(ga, binary, "/usr/local/bin/samurai-migrate-test", mirror)
         (work / "age").chmod(0o755)
         _push(ga, work / "age", "/usr/local/bin/age", mirror)
         for f in ("b.age", "key.txt"):
-            shutil.copy(work / f, mirror.dir / f)
-            ga.exec(f"curl -fsSL http://10.0.2.2:8966/{f} -o /root/{f} && chmod 600 /root/{f}")
+            _push(ga, work / f, f"/root/{f}", mode="600")
         imp = "/usr/local/bin/samurai-migrate-test migrate import /root/b.age --identity /root/key.txt"
         _, dry = ga.exec(f"{imp} --dry-run; findmnt -n /mnt/games || echo NOT-MOUNTED; "
-                         "test -e /var/lib/tailscale/tailscaled.state && echo TS-PRESENT || echo TS-ABSENT",
+                         "sha256sum /var/lib/tailscale/tailscaled.state 2>/dev/null | cut -d' ' -f1",
                          timeout=900, check=False)
         print(dry)
-        assert "NOT-MOUNTED" in dry and "TS-ABSENT" in dry, "dry run changed the system"
+        assert "NOT-MOUNTED" in dry and ts_sum not in dry, "dry run changed the system"
         rc, first = ga.exec(imp + " --skip packages.flatpak", timeout=INSTALL_TIMEOUT, check=False)
         print(first)
         assert rc == 0, "import reported a failed item"
