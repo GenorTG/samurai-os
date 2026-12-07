@@ -306,7 +306,7 @@ State before: tabs Pinned (📌) / Local / qa-stamp (popped out) / qa-remote (ss
 |---|---|---|---|
 | Kernel command line | ✅ | — | `root=/dev/mapper/luks-3ce1cc81-…`, `splash` (the boot before still had `root=UUID=`) |
 | Journal: "Timed out waiting for device", emergency | ✅ | — | none; LUKS unlocked at 15 s |
-| Boot splash at the prompt | ⚠️ | — | needs Genor's eyes (asked) |
+| Boot splash at the prompt | not observed | — | Genor did not see it on the laptop; covered by the VM screenshot check (`test_boot_installed`, themed prompt asserted) |
 | samurai-desktopd | ✅ | — | active |
 | Tabs, order, pin | ✅ | r5-after-min | Pinned first with 📌, all four tabs, cwd `/tmp` kept |
 | Popped tab | ✅ | r4-after | Konsole "qa-stamp" reopened by itself |
