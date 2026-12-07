@@ -807,3 +807,65 @@ fn old_system_way_back() {
     );
     assert!(rollback_plan(&r, &["@".to_string()]).is_err());
 }
+
+#[test]
+fn exclusion_moves_aside_never_deletes() {
+    let d = tdir("exclude");
+    let me = format!(
+        "{}",
+        std::fs::metadata(&d)
+            .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
+            .unwrap()
+    );
+    std::fs::create_dir_all(d.join("etc")).unwrap();
+    std::fs::write(
+        d.join("etc/passwd"),
+        format!("g:x:{}:{}::/home/g:/bin/fish\n", 1000, 1000),
+    )
+    .unwrap();
+    let h = d.join("home/g");
+    std::fs::create_dir_all(h.join(".config/systemd/user/default.target.wants")).unwrap();
+    std::fs::create_dir_all(h.join(".openclaw/client")).unwrap();
+    std::fs::write(h.join(".openclaw/client/credentials.sqlite"), "id").unwrap();
+    std::fs::write(
+        h.join(".config/systemd/user/openclaw-node.service"),
+        "[Service]",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        "../openclaw-node.service",
+        h.join(".config/systemd/user/default.target.wants/openclaw-node.service"),
+    )
+    .unwrap();
+    std::fs::write(h.join(".config/systemd/user/comfyui.service"), "[Service]").unwrap();
+    let dry = import::exclude(&d, "openclaw-node", true);
+    assert!(
+        matches!(dry, import::Outcome::Applied(ref t) if t.starts_with("would move 3")),
+        "{dry:?}"
+    );
+    assert!(h.join(".openclaw").exists());
+    let o = import::exclude(&d, "openclaw-node", false);
+    assert!(matches!(o, import::Outcome::Applied(_)), "{o:?}");
+    let ex = h.join(".local/share/samurai-migrate/excluded/openclaw-node");
+    assert_eq!(
+        std::fs::read_to_string(ex.join("home/.openclaw/client/credentials.sqlite")).unwrap(),
+        "id"
+    );
+    assert!(ex.join("systemd-user/openclaw-node.service").exists());
+    assert!(
+        !h.join(".openclaw").exists()
+            && !h
+                .join(".config/systemd/user/default.target.wants/openclaw-node.service")
+                .exists()
+    );
+    assert!(
+        h.join(".config/systemd/user/comfyui.service").exists(),
+        "other units untouched"
+    );
+    assert!(matches!(
+        import::exclude(&d, "openclaw-node", false),
+        import::Outcome::Already(_)
+    ));
+    let _ = me;
+    std::fs::remove_dir_all(&d).unwrap();
+}

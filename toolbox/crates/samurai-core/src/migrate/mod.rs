@@ -131,6 +131,7 @@ fn parse_import(args: &[String]) -> Result<Cmd, String> {
         aur: false,
         from_root: None,
         keep_machine_id: false,
+        exclude: vec![],
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -143,6 +144,14 @@ fn parse_import(args: &[String]) -> Result<Cmd, String> {
             "--aur" => o.aur = true,
             "--from-root" => o.from_root = Some(value(&mut it, a)?.into()),
             "--keep-machine-id" => o.keep_machine_id = true,
+            "--exclude" => {
+                for id in ids(value(&mut it, a)?) {
+                    if !import::EXCLUSIONS.iter().any(|(e, _, _)| *e == id) {
+                        return Err(format!("--exclude: unknown {id} (known: openclaw-node)"));
+                    }
+                    o.exclude.push(id);
+                }
+            }
             x if x.starts_with('-') => return Err(format!("import: unknown option {x}")),
             x if o.bundle.as_os_str().is_empty() => o.bundle = x.into(),
             x => return Err(format!("import: unexpected {x}")),

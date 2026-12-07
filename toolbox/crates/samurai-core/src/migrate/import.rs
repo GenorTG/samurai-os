@@ -30,6 +30,8 @@ pub struct ImportOpts {
     /// of a bundle; `bundle` is then empty
     pub from_root: Option<PathBuf>,
     pub keep_machine_id: bool,
+    /// things on kept drives the new system must not take over (`openclaw-node`)
+    pub exclude: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1172,6 +1174,93 @@ pub fn decrypt(opts: &ImportOpts, stage: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Known exclusions: (id, user-unit names, home-relative state paths). Per the OpenClaw docs
+/// (cli/node.md) a node host is the `openclaw-node` systemd user service plus its state
+/// directory `~/.openclaw` (identity in `client/credentials.sqlite`).
+pub const EXCLUSIONS: &[(&str, &[&str], &[&str])] =
+    &[("openclaw-node", &["openclaw-node.service"], &[".openclaw"])];
+
+/// Move an excluded install aside in every human home under `root` (kept /home: the files
+/// are there already). Never deletes: everything goes to
+/// `~/.local/share/samurai-migrate/excluded/<id>/`.
+pub fn exclude(root: &Path, id: &str, dry: bool) -> Outcome {
+    let Some((_, units, state)) = EXCLUSIONS.iter().find(|(i, _, _)| *i == id) else {
+        return Outcome::Failed(format!("unknown exclusion {id}"));
+    };
+    let passwd = fs::read_to_string(root.join("etc/passwd")).unwrap_or_default();
+    let homes: Vec<(PathBuf, u32, u32)> = passwd
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            let uid: u32 = f.get(2)?.parse().ok()?;
+            if !(1000..60000).contains(&uid) {
+                return None;
+            }
+            Some((rooted(root, f.get(5)?), uid, f.get(3)?.parse().ok()?))
+        })
+        .collect();
+    let mut moved = Vec::new();
+    for (home, uid, gid) in homes {
+        let dest = home.join(".local/share/samurai-migrate/excluded").join(id);
+        let mut found: Vec<(PathBuf, String)> = Vec::new();
+        let udir = home.join(".config/systemd/user");
+        for u in *units {
+            if fs::symlink_metadata(udir.join(u)).is_ok() {
+                found.push((udir.join(u), format!("systemd-user/{u}")));
+            }
+            // enablement symlinks in *.wants/
+            if let Ok(rd) = fs::read_dir(&udir) {
+                for w in rd
+                    .flatten()
+                    .filter(|e| e.file_name().to_string_lossy().ends_with(".wants"))
+                {
+                    let l = w.path().join(u);
+                    if fs::symlink_metadata(&l).is_ok() {
+                        found.push((
+                            l,
+                            format!("systemd-user/{}/{u}", w.file_name().to_string_lossy()),
+                        ));
+                    }
+                }
+            }
+        }
+        for rel in *state {
+            if fs::symlink_metadata(home.join(rel)).is_ok() {
+                found.push((home.join(rel), format!("home/{rel}")));
+            }
+        }
+        for (src, name) in found {
+            moved.push(src.display().to_string());
+            if dry {
+                continue;
+            }
+            let to = dest.join(&name);
+            if let Err(e) = make_parents(to.parent().unwrap_or(&dest)) {
+                return Outcome::Failed(e.to_string());
+            }
+            if fs::symlink_metadata(&to).is_ok() {
+                return Outcome::Failed(format!(
+                    "{} exists: an earlier exclusion left it",
+                    to.display()
+                ));
+            }
+            if let Err(e) = fs::rename(&src, &to) {
+                return Outcome::Failed(format!("{}: {e}", src.display()));
+            }
+            let _ = std::os::unix::fs::lchown(&to, Some(uid), Some(gid));
+        }
+    }
+    if moved.is_empty() {
+        Outcome::Already(format!("no {id} install found"))
+    } else {
+        Outcome::Applied(format!(
+            "{} {} path(s) to ~/.local/share/samurai-migrate/excluded/{id}/ (kept, not deleted)",
+            if dry { "would move" } else { "moved" },
+            moved.len()
+        ))
+    }
+}
+
 pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
     let base = opts.root.join("var/lib/samurai/migrate");
     fs::create_dir_all(&base).map_err(|e| format!("{}: {e}", base.display()))?;
@@ -1236,6 +1325,12 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
         let o = apply_item(&cx, &id);
         println!("  {:<8} {:<30} {}", o.word(), id, o.text());
         out.push((id, o));
+    }
+    for id in &opts.exclude {
+        let o = exclude(&opts.root, id, opts.dry_run);
+        let name = format!("exclude.{id}");
+        println!("  {:<8} {:<30} {}", o.word(), name, o.text());
+        out.push((name, o));
     }
     if !opts.dry_run {
         let log = base.join("last-import.txt");

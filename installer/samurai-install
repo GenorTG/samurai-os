@@ -1015,6 +1015,9 @@ PY
     python3 -c 'import sys,tomllib; sys.exit(0 if tomllib.load(open(sys.argv[1],"rb")).get("items",{}).get("keep_machine_id",True) else 1)' "$MIG_ANSWERS" && MIG_MID=--keep-machine-id
     MIG_ONLY=()
     [ -n "$MIG_ITEMS" ] && MIG_ONLY=(--only "$MIG_ITEMS")
+    MIG_EXCLUDE=$(python3 -c 'import sys,tomllib; print(",".join(tomllib.load(open(sys.argv[1],"rb")).get("items",{}).get("exclude",[])))' "$MIG_ANSWERS")
+    [[ $MIG_EXCLUDE =~ ^[a-z,-]*$ ]] || die "bad exclude list in the answers"
+    [ -n "$MIG_EXCLUDE" ] && MIG_ONLY+=(--exclude "$MIG_EXCLUDE")
     log "migration: importing from the old root"
     set +e
     /usr/local/bin/samurai migrate import --from-root "$MIG_OLD" --root /mnt $MIG_MID "${MIG_ONLY[@]}" 2>&1 | TLOG "$LOG"

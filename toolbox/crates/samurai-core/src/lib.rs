@@ -13,6 +13,7 @@ pub mod hw;
 pub mod kernel;
 pub mod migrate;
 pub mod mirrors;
+pub mod openclaw;
 pub mod security;
 pub mod status;
 pub mod welcome;
@@ -43,6 +44,7 @@ commands
   kernel      list, install, remove, choose the default (samurai kernel --help)
   hw          hardware and driver profiles: detect, list, apply (samurai hw --help)
   desktop     make the Samurai desktop the desktop, or put Plasma back: status/enable/disable
+  openclaw    make this machine an OpenClaw node: samurai openclaw node --help
   rec         record a console tab's commands as a script, service or timer (samurai rec --help)
   security    security state of this machine: samurai security status
   firewall    zones, ports and one-step presets (samurai firewall --help)
@@ -88,6 +90,8 @@ pub enum Action {
     Welcome,
     /// `samurai migrate`: scan/export/import for moving a system to Samurai.
     Migrate,
+    /// `samurai openclaw node`: OpenClaw node host setup.
+    OpenClaw,
     Version,
     Help,
     Unknown(String),
@@ -145,6 +149,7 @@ pub fn parse(cmd: &str) -> Action {
         "firewall" => Action::Firewall,
         "welcome" => Action::Welcome,
         "migrate" => Action::Migrate,
+        "openclaw" => Action::OpenClaw,
         "version" | "--version" | "-V" => Action::Version,
         "help" | "--help" | "-h" => Action::Help,
         other => Action::Unknown(other.to_string()),

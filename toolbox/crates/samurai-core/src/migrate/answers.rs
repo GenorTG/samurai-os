@@ -63,6 +63,8 @@ pub struct Answers {
     pub default_desktop: String,
     pub keep_machine_id: bool,
     pub chaotic: bool,
+    /// installs on kept drives the new system must not take over (`openclaw-node`)
+    pub exclude: Vec<String>,
 }
 
 fn system_subvol(mount: &str) -> bool {
@@ -150,6 +152,7 @@ pub fn defaults(inv: &Inventory) -> Answers {
         encryption: Encryption::None,
         default_desktop: "samurai".into(),
         keep_machine_id: true,
+        exclude: vec![],
     }
 }
 
@@ -201,9 +204,10 @@ pub fn to_toml(a: &Answers) -> String {
         ));
     }
     o.push_str(&format!(
-        "\n[items]\nselected = {}\nkeep_machine_id = {}\n",
+        "\n[items]\nselected = {}\nkeep_machine_id = {}\nexclude = {}\n",
         list(&a.items),
-        a.keep_machine_id
+        a.keep_machine_id,
+        list(&a.exclude)
     ));
     o.push_str(&format!(
         "\n[packages]\nchaotic = {}\nkeep = {}\ndrop = {}\n",
