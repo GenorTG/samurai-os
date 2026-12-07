@@ -133,7 +133,8 @@ def test_prep_wizard_click_through(mirror):
         time.sleep(3)
         d.shot("wizard-7-written")
         out = run(ga, f"partprobe {dev} 2>/dev/null; sleep 2; lsblk -lno NAME,LABEL {dev}; "
-                      f"cmp -n 1048576 {iso} {dev} && echo ISO-HEAD-OK; "
+                      # the first MiB holds the partition tables, which gain SAMURAI-MIG by design
+                      f"cmp -i 1048576 -n 268435456 {iso} {dev} && echo ISO-HEAD-OK; "
                       f"mkdir -p /run/mig && mount -L SAMURAI-MIG /run/mig && cat /run/mig/answers.toml; umount /run/mig")
         assert "SAMURAI-MIG" in out and "ISO-HEAD-OK" in out and 'default = "your-kde"' in out, out
         log = d.toolbox_log()
