@@ -29,6 +29,9 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   (`test_boot_installed`: mapper root + passphrase after 100 s). **Controlled reboot waits
   for Genor's go**; it also proves tab restore and popped-window reopen after reboot.
 - QA matrix: `docs/qa/desktop-widgets-2026-12-06.md`, `docs/qa/chess-2026-12-06.md`.
+- VM `test_boot_installed` on online ISO 2026-12-07: install, mapper root, late passphrase
+  (100 s), Esc, Polish, serial all pass; Secure Boot step fails: signed UKIs show the text
+  prompt, no splash (same on 2026-12-03 rel20s3, pre-existing; open).
 - Open: pinned sessions + quick switcher, remote cwd via OSC 7, bash/zsh recording,
   shellcheck not on the laptop. Next: ISO v0.0.1.26x (online + offline) + VM install test.
 - Dev loop: `.tmp/{dbuild,ddeploy,dev-deploy}.sh`, `.tmp/lshot.sh` (`QA_DIR=qa`; screenshot

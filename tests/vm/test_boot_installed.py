@@ -216,8 +216,9 @@ def test_installed_boot_screen(mirror):
         time.sleep(100)
         type_passphrase(vm, PASSPHRASE.translate(GERMAN_KEYS))
         assert agent_answers(vm, 240), "a late passphrase did not boot (emergency mode?)"
-        late = guest(vm, "journalctl -b -o cat | grep -cE 'Timed out waiting for device|Reached target Emergency' || true")
-        assert late.strip().splitlines()[-1] == "0", late
+        late = guest(vm, "journalctl -b -o cat | grep -v guest-exec | grep -E 'Timed out waiting for device|Reached target Emergency' || true")
+        # qemu-ga journals each command it runs: without grep -v the pattern matches itself
+        assert not late.strip(), late
 
         step("Esc at the prompt shows the boot messages; typing still works there")
         restart(vm, screen)
@@ -227,7 +228,10 @@ def test_installed_boot_screen(mirror):
         details = screen.shot("bootinst-07-escape")
         text = screen.text(details)
         print(text[:1500], flush=True)
-        assert re.search(r"\bok\b|starting|started|reached target|mounted", text), details
+        # the text console replaced the splash: the prompt in text, maybe status lines above it
+        # (they are timing-dependent with quiet: 2026-12-07 a clean boot printed none)
+        assert re.search(r"enter passphrase for disk|\bok\b|starting|started|reached target", text), details
+        assert not screen.themed(details), details
         type_passphrase(vm, PASSPHRASE.translate(GERMAN_KEYS))
         assert agent_answers(vm, 240), "no unlock from the messages view"
 
