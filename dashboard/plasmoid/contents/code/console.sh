@@ -95,7 +95,11 @@ session_script=$state_dir/$id.sh
         printf 'while :; do\n'
         printf '%s\n' "$*"
         printf 'rc=$?\n'
-        printf "printf '\\n\\033[1;33m%%s\\033[0m\\n' \"The command ended (exit \$rc). This is NOT a session on the remote machine.\"\n"
+        case "$*" in
+        ssh\ * | *" ssh "* | *"/ssh "*) remote=" This is NOT a session on the remote machine." ;;
+        *) remote="" ;;
+        esac
+        printf "printf '\\n\\033[1;33m%%s\\033[0m\\n' \"The command ended (exit \$rc).%s\"\n" "$remote"
         printf "printf '%%s\\n' 'Enter: run it again   s + Enter: a local shell here   Ctrl+D: close this tab'\n"
         printf 'IFS= read -r ans || exit 0\n'
         printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"

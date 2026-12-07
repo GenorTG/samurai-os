@@ -44,7 +44,7 @@ ColumnLayout {
         }
     }
 
-    Component.onCompleted: profilesIo.connectSource("sh " + JSON.stringify(root.sandboxSh) + " list")
+    Component.onCompleted: { root.rec("list"); profilesIo.connectSource("sh " + JSON.stringify(root.sandboxSh) + " list") }
 
     function select(id) {
         root.activeId = id
@@ -121,6 +121,40 @@ ColumnLayout {
         }
 
         Controls.ToolButton {
+            Layout.preferredHeight: 26
+            text: root.recording === "" ? "\u23FA Record" : "\u25A0 Stop recording"
+            font.pixelSize: 10
+            palette.buttonText: root.recording === "" ? pal.text : pal.negative
+            ToolTip.visible: hovered
+            ToolTip.text: root.recording === "" ? "Record the commands typed in this tab, then save them as a script, service or timer"
+                                                : "Stop and review what was recorded"
+            enabled: root.activeId !== ""
+            onClicked: {
+                if (root.recording === "") { root.recording = root.activeId; root.rec("start " + root.recording) }
+                else root.rec("stop " + root.recording)
+            }
+        }
+        Controls.ToolButton {
+            Layout.preferredHeight: 26
+            visible: root.recordings.length > 0
+            text: "Recordings"
+            font.pixelSize: 10
+            onClicked: recMenu.popup()
+        }
+        Controls.Menu {
+            id: recMenu
+            Repeater {
+                model: root.recordings
+                delegate: Controls.MenuItem {
+                    required property var modelData
+                    text: modelData.name + "  (" + modelData.kind + (modelData.schedule ? ", " + modelData.schedule : "") + ")"
+                    onTriggered: root.openRequested(modelData.name, modelData.kind === "script" ? modelData.script
+                                                    : "systemctl --user start " + modelData.name + ".service && journalctl --user -u " + modelData.name + " -n 30 --no-pager")
+                }
+            }
+        }
+
+        Controls.ToolButton {
             Layout.preferredWidth: 26
             Layout.preferredHeight: 26
             text: "+"
@@ -151,6 +185,65 @@ ColumnLayout {
         }
     }
 
+    // ---- record -> script / service / timer (samurai-desktopd rec; fish postexec hook)
+    readonly property string statePath: Qt.resolvedUrl("../code/state.sh").toString().replace(/^file:\/\//, "")
+    property string recording: ""        // tab id being recorded
+    property var recSteps: []            // [{cmd, cwd, status, keep}]
+    property string recResult: ""
+    property var recSaved: null
+    property var recordings: []
+    function rec(args) {
+        recIo.connectSource("sh -c " + JSON.stringify("PATH=\"$PATH:$HOME/.local/bin\" exec samurai-desktopd rec " + args))
+    }
+    P5Support.DataSource {
+        id: recIo
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const out = (data["stdout"] || "").trim()
+            const err = (data["stderr"] || "").trim()
+            if (/ rec stop /.test(source)) {
+                try { root.recSteps = JSON.parse(out).map(s => Object.assign({ keep: s.status === 0 }, s)) } catch (e) { root.recSteps = [] }
+                root.recResult = ""
+                root.recSaved = null
+                recDialog.visible = true
+            } else if (/ rec save /.test(source)) {
+                if (err !== "") { root.recResult = err; return }
+                try { root.recSaved = JSON.parse(out); root.recResult = root.recSaved.check } catch (e) { root.recResult = out }
+                root.rec("list")
+            } else if (/ rec list/.test(source)) {
+                try { root.recordings = JSON.parse(out) } catch (e) { }
+            }
+        }
+    }
+    P5Support.DataSource {
+        id: recRun
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if (source.indexOf("write") >= 0 && root.pendingSave !== "") { root.rec(root.pendingSave); root.pendingSave = "" }
+            else if ((data["stderr"] || "").trim() !== "") root.recResult = (data["stderr"] || "").trim()
+        }
+    }
+    property string pendingSave: ""
+    // a script with {{params}} asks for each value before it runs
+    function runWithParams(script) {
+        const names = []
+        root.recSteps.filter(st => st.keep).forEach(st => {
+            const re = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g
+            let m
+            while ((m = re.exec(st.cmd)) !== null) if (names.indexOf(m[1]) < 0) names.push(m[1])
+        })
+        if (names.length === 0) return script
+        return names.map((n, i) => "printf '%s: ' " + n + "; read -r p" + i).join("; ")
+               + "; " + script + " " + names.map((n, i) => "\"$p" + i + "\"").join(" ")
+    }
+    function saveRecording(name, kind, schedule) {
+        const steps = root.recSteps.filter(s => s.keep).map(s => ({ cmd: s.cmd, cwd: s.cwd, status: s.status }))
+        const f = "/tmp/samurai-rec-" + root.recording + ".json"
+        root.pendingSave = "save " + root.recording + " " + JSON.stringify(name) + " " + kind + " " + JSON.stringify(schedule || "-") + " - --file " + f
+        recRun.connectSource("sh " + JSON.stringify(root.statePath) + " write " + JSON.stringify(f) + " " + JSON.stringify(JSON.stringify(steps)))
+    }
     signal closeRequested(string id)
     signal newLocalRequested()
     signal openRequested(string label, string command)
@@ -172,6 +265,96 @@ ColumnLayout {
                 session: modelData.id
                 command: modelData.command
                 fontPx: root.fontPx
+            }
+        }
+
+        // ---- review a recording and save it
+        Rectangle {
+            id: recDialog
+            visible: false
+            z: 10
+            anchors.fill: parent
+            color: pal.bg
+            border.width: 1; border.color: pal.accent; radius: 8
+            MouseArea { anchors.fill: parent }        // keep clicks off the terminal below
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 12
+                spacing: 6
+                Controls.Label { text: "Save the recording"; color: pal.text; font.bold: true; font.pixelSize: 13 }
+                Controls.Label {
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap; color: pal.dim; font.pixelSize: 9
+                    text: root.recSteps.length === 0 ? "Nothing was recorded (only fish tabs record; a command with a leading space is private)."
+                        : "Untick what should not run; edit a command and write {{name}} where a value should be an argument."
+                }
+                ListView {
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    clip: true; spacing: 3
+                    model: root.recSteps.length
+                    delegate: RowLayout {
+                        required property int index
+                        width: ListView.view.width
+                        Controls.CheckBox {
+                            checked: root.recSteps[index].keep
+                            onToggled: { const n = root.recSteps.slice(); n[index] = Object.assign({}, n[index], { keep: checked }); root.recSteps = n }
+                        }
+                        Controls.TextField {
+                            Layout.fillWidth: true
+                            text: root.recSteps[index].cmd
+                            font.family: "monospace"; font.pixelSize: 10
+                            onEditingFinished: { const n = root.recSteps.slice(); n[index] = Object.assign({}, n[index], { cmd: text }); root.recSteps = n }
+                        }
+                        Controls.Label {
+                            text: (root.recSteps[index].status === 0 ? "ok" : "exit " + root.recSteps[index].status) + "  " + root.recSteps[index].cwd.replace(/^\/home\/[^/]+/, "~")
+                            color: root.recSteps[index].status === 0 ? pal.dim : pal.negative; font.pixelSize: 9
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Controls.TextField { id: recName; Layout.preferredWidth: 180; placeholderText: "name (e.g. backup-home)"; font.pixelSize: 10 }
+                    Controls.ComboBox { id: recKind; model: ["script", "service", "timer"]; font.pixelSize: 10 }
+                    Controls.ComboBox {
+                        id: recSchedule
+                        visible: recKind.currentText === "timer"
+                        model: ["hourly", "daily", "weekly", "monthly"]
+                        currentIndex: 1
+                        font.pixelSize: 10
+                    }
+                    Item { Layout.fillWidth: true }
+                    Controls.Button { text: "Cancel"; onClicked: { recDialog.visible = false; root.recording = "" } }
+                    Controls.Button {
+                        text: "Save"
+                        highlighted: true
+                        enabled: /^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(recName.text) && root.recSteps.some(s => s.keep)
+                        onClicked: root.saveRecording(recName.text, recKind.currentText, recKind.currentText === "timer" ? recSchedule.currentText : "")
+                    }
+                }
+                Controls.Label {
+                    visible: root.recResult !== ""
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap
+                    text: root.recResult; font.family: "monospace"; font.pixelSize: 9
+                    color: root.recSaved ? pal.text : pal.negative
+                }
+                RowLayout {
+                    visible: root.recSaved !== null
+                    Controls.Label { text: root.recSaved ? "Saved: " + root.recSaved.script : ""; color: pal.positive; font.pixelSize: 10 }
+                    Item { Layout.fillWidth: true }
+                    Controls.Button {
+                        text: "Run now"
+                        onClicked: {
+                            const s = root.recSaved
+                            root.openRequested(s.name, s.kind === "script" ? root.runWithParams(s.script)
+                                : "systemctl --user start " + s.name + ".service && journalctl --user -u " + s.name + " -n 30 --no-pager")
+                            recDialog.visible = false; root.recording = ""
+                        }
+                    }
+                    Controls.Button {
+                        visible: root.recSaved !== null && root.recSaved.kind === "timer"
+                        text: "Enable timer"
+                        onClicked: recRun.connectSource("systemctl --user enable --now " + root.recSaved.name + ".timer")
+                    }
+                    Controls.Button { text: "Done"; onClicked: { recDialog.visible = false; root.recording = "" } }
+                }
             }
         }
 

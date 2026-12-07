@@ -23,6 +23,7 @@ mod controllers;
 mod messaging;
 mod metrics;
 mod services;
+mod rec;
 mod session;
 mod terminals;
 
@@ -509,6 +510,9 @@ fn ctl(args: &[String]) -> i32 {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("rec") {
+        std::process::exit(rec::cli(&args[1..]));
+    }
     if args.first().map(String::as_str) == Some("ctl") {
         std::process::exit(ctl(&args[1..]));
     }

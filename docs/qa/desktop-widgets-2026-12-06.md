@@ -236,3 +236,21 @@ the db it created). Gemini CLI: not installed. Only an 80-char title snippet lea
 | Closed tab leaves nothing | ✅ | — | scrollback, cwd, launcher and history removed |
 | Real reboot | ⚠️ | — | pending the controlled reboot (Genor's go) |
 | Pinned sessions + quick switcher, remote cwd via OSC 7 | ⚠️ | — | not built yet |
+
+## Console → Record → script / service / timer (desktopd `rec`, fish `fish_postexec` hook)
+
+tmux does not keep OSC 133 marks, so commands come from a fish hook (vendor_conf.d) that is
+active only in desktop tabs: command, cwd, exit status; leading-space commands and
+secret-looking lines are never recorded. bash/zsh tabs: not recorded yet.
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Record → commands → Stop | ✅ | rec-02-stop | 4 steps with cwd and status; the failed `ls nosuchfile` unticked by default |
+| Edit a step, {{dir}} parameter | ✅ | rec-04-edit | |
+| Save as script | 🔧 | rec-05 → rec-06-saved | "nothing to save": `-` (keep all) was parsed as an empty keep list. Script: bash, `set -euo pipefail`, cd kept, `dir="${1:?usage}"`, failed step dropped |
+| shellcheck | ⚠️ | rec-06-saved | not installed on the laptop ("shellcheck: not installed" shown); optdepend |
+| Run now | 🔧 | rec-07-run | ran without the argument (usage error); now asks for each parameter first |
+| Timer: systemd-analyze verify | ✅ | — | "systemd-analyze: ok" (`samurai-desktopd rec save … timer daily`) |
+| Recordings menu → run service | ✅ | rec-08-menu, rec-09-timer-run | service started, journal shown, report written |
+| "NOT a session on the remote machine" on every ended command | 🔧 | rec-09 | now only for ssh commands |
+| `samurai rec` | ✅ unit | — | dispatcher → samurai-desktopd rec (resolved in /usr/bin) |

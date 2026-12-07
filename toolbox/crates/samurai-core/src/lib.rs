@@ -41,6 +41,7 @@ commands
   kernel      list, install, remove, choose the default (samurai kernel --help)
   hw          hardware and driver profiles: detect, list, apply (samurai hw --help)
   desktop     make the Samurai desktop the desktop, or put Plasma back: status/enable/disable
+  rec         record a console tab's commands as a script, service or timer (samurai rec --help)
   security    security state of this machine: samurai security status
   firewall    zones, ports and one-step presets (samurai firewall --help)
   welcome     first steps on a new system
@@ -131,6 +132,11 @@ pub fn parse(cmd: &str) -> Action {
             tool: "desktop",
             prefix: &[],
         },
+        // the recorder lives in samurai-desktopd (Rust, the desktop's daemon package)
+        "rec" => Action::Exec {
+            tool: "desktopd",
+            prefix: &["rec"],
+        },
         "security" => Action::Security,
         "firewall" => Action::Firewall,
         "welcome" => Action::Welcome,
@@ -144,8 +150,12 @@ pub fn parse(cmd: &str) -> Action {
 pub fn resolve_tool(here: &Path, fallback: &Path, tool: &str) -> PathBuf {
     let name = format!("samurai-{tool}");
     let beside = here.join(&name);
+    let usr = Path::new("/usr/bin").join(&name);
     if is_executable(&beside) {
         beside
+    } else if !is_executable(&fallback.join(&name)) && is_executable(&usr) {
+        // packaged daemons (samurai-desktopd) live in /usr/bin, executors in /usr/local/bin
+        usr
     } else {
         fallback.join(name)
     }

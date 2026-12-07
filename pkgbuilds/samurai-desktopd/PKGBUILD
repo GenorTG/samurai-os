@@ -10,7 +10,9 @@ arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
 license=('PolyForm-Noncommercial-1.0.0')
 depends=(gcc-libs glibc systemd)
-optdepends=('wireplumber: volume (wpctl)'
+optdepends=('shellcheck: checks scripts saved from a recorded console tab'
+            'tmux: persistent console tabs'
+            'wireplumber: volume (wpctl)'
             'nvidia-utils: NVIDIA load and temperature'
             'gtk3: gtk-launch, used to start messengers')
 makedepends=(rust)
@@ -47,6 +49,8 @@ package() {
     install -Dm755 "$srcdir/target/release/samurai-desktopd" "$pkgdir/usr/bin/samurai-desktopd"
     install -Dm644 "$d/samurai-desktopd.service" "$pkgdir/usr/lib/systemd/user/samurai-desktopd.service"
     install -Dm644 "$d/org.samurai.Desktop1.service" "$pkgdir/usr/share/dbus-1/services/org.samurai.Desktop1.service"
+    # records a console tab's commands (Record button, samurai rec): fish only, desktop tabs only
+    install -Dm644 "$d/fish/samurai-console.fish" "$pkgdir/usr/share/fish/vendor_conf.d/samurai-console.fish"
     install -Dm644 "$d/README.md" "$pkgdir/usr/share/doc/samurai-desktopd/README.md"
     install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
