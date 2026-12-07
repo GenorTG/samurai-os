@@ -561,13 +561,17 @@ fn snapshot(st: &State) -> String {
         prev = c.class;
     }
 
-    // captured pieces: what is missing from each side's starting set
-    let start = [('p', 8), ('n', 2), ('b', 2), ('r', 2), ('q', 1)];
+    // captured pieces: what each side lost since the game's own start position (an
+    // imported FEN starts with nothing captured; counting against a full set showed 15
+    // "captures" in K+P v K, QA 2026-12-07). A promoted pawn does not count as lost.
     let board = pos.board();
+    let start_pos = g.start_pos();
+    let start_board = start_pos.board();
     let missing = |c: Color| {
         let mut v = Vec::new();
-        for (ch, n) in start {
+        for ch in ['p', 'n', 'b', 'r', 'q'] {
             let role = Role::from_char(ch).unwrap();
+            let n = (start_board.by_role(role) & start_board.by_color(c)).count();
             let have = (board.by_role(role) & board.by_color(c)).count();
             for _ in have..n {
                 v.push(ch.to_string());
@@ -872,5 +876,24 @@ fn ticker(shared: Shared) {
             st.game.finish(r, "time");
             changed(&shared, &mut st);
         }
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+    #[test]
+    fn imported_fen_starts_with_nothing_captured() {
+        let g = game::Game::new(game::Settings::default(), Some("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")).unwrap();
+        let start = g.start_pos();
+        let now = g.position();
+        let lost = |c: Color| {
+            ['p', 'n', 'b', 'r', 'q'].iter().map(|ch| {
+                let r = Role::from_char(*ch).unwrap();
+                (start.board().by_role(r) & start.board().by_color(c)).count()
+                    .saturating_sub((now.board().by_role(r) & now.board().by_color(c)).count())
+            }).sum::<usize>()
+        };
+        assert_eq!(lost(Color::White) + lost(Color::Black), 0);
     }
 }
