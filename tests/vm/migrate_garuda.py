@@ -33,7 +33,7 @@ pacman -Sy --noconfirm --needed arch-install-scripts btrfs-progs dosfstools gptf
 D=/dev/vdb
 sgdisk -Z $D
 sgdisk -n1:0:+300M -t1:ef00 -n2:0:-3G -t2:8300 -n3:0:0 -t3:8200 $D
-partprobe $D; udevadm settle
+partx -u $D || true; udevadm settle; sleep 2
 mkfs.fat -F32 ${D}1; mkfs.btrfs -f -L garuda ${D}2; mkswap ${D}3
 mount ${D}2 /mnt
 for s in @ @home @root @srv @cache @log @tmp; do btrfs subvolume create /mnt/$s; done
@@ -46,7 +46,7 @@ mount -o subvol=@srv,$O ${D}2 /mnt/srv; mount -o subvol=@cache,$O ${D}2 /mnt/var
 mount -o subvol=@log,$O ${D}2 /mnt/var/log; mount -o subvol=@tmp,$O ${D}2 /mnt/var/tmp
 mount ${D}1 /mnt/boot/efi
 pacstrap -K /mnt base linux mkinitcpio btrfs-progs grub efibootmgr openssh tailscale \
-    networkmanager opensnitch firefox sqlite python qemu-guest-agent sudo nftables
+    networkmanager opensnitch firefox sqlite python qemu-guest-agent sudo nftables mtools dosfstools
 genfstab -U /mnt | sed 's/subvolid=[0-9]*,//' > /mnt/etc/fstab
 echo "UUID=$(blkid -s UUID -o value ${D}3) none swap defaults 0 0" >> /mnt/etc/fstab
 cp /root/inside.sh /mnt/root/inside.sh

@@ -151,6 +151,9 @@ def test_migrate_chain(mirror):
         ga = vm.ensure_qga()
         # the branch binary, newer than the ISO when the ISO was built earlier
         push(ga, pathlib.Path(BIN), "/usr/local/bin/samurai")
+        repo = pathlib.Path(__file__).resolve().parents[2]
+        for f in ("samurai-migrate-profile", "samurai-install", "validate-profile.py"):
+            push(ga, repo / "installer" / f, f"/usr/local/bin/{f}")
         out = sh(ga, "SAMURAI_SERIAL_CONSOLE=1 samurai-install --migrate auto --yes >/dev/null 2>&1; rc=$?; echo MIGRATE-RC=$rc; "
                      "grep -E 'migrat|FATAL|WARNING|applied|FAILED|old-system' /var/log/samurai/install.log | tail -60; sync",
                  INSTALL_TIMEOUT)

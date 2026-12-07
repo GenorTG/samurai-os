@@ -155,6 +155,35 @@ The scanner is read-only. Secrets are listed by path, size and public fingerprin
 ComfyUI's `user/ input/ output/ temp/` are never opened: the walker stops at the checkout root
 and reads only `models/` (sizes) and `custom_nodes/` (names).
 
+## Old system: the way back
+
+The renamed old root stays bootable: `samurai migrate old-system` (run by the installer)
+copies its kernels, microcode and initramfs images to `<new ESP>/old-<id>/` and appends a
+Limine entry "Old system: <distro> (<kernel>)" LAST (Limine boots the first entry), with
+`rootflags=subvol=@old-<id>`. Its fstab inside the old root is rewritten for the renamed
+subvolumes (the original stays as `fstab.pre-migrate`); entries of devices that are gone
+(the former swap) are commented out. `samurai boot` keeps entries it did not write.
+`sudo samurai migrate rollback` (preview first, `--yes` to act) moves Samurai's subvolumes
+aside as `@samurai-rolled-back*`, gives the old ones their names back, restores the old
+fstab and makes the old entry the default with `rootflags=subvol=@`.
+
+## Excluded installs
+
+`[items] exclude` in the answers names installs on kept drives the new system must not take
+over. `openclaw-node` (stealth-dragon): its user unit, the enable symlink and `~/.openclaw`
+(identity) move to `~/.local/share/samurai-migrate/excluded/openclaw-node/`, never deleted.
+A fresh node is set up later with `samurai openclaw node` (docs: `openclaw connect`,
+`openclaw node install`, cli/node.md).
+
+## Defaults and shared services
+
+- The kept `/home` keeps `mimeapps.list` and `kdeglobals`; the installer never writes into an
+  existing home (postinstall only adds unit symlinks). The old default browser pre-fills
+  the installer's browser choice (`[apps] default_browser`).
+- Samba: `/etc/samba` and `/var/lib/samba/private` (Samba users) are imported; shares on
+  kept subvolumes keep working. Syncthing and Sunshine keep their config in the kept home;
+  their packages come through the package mapping (Sunshine: AUR, after the first boot).
+
 ## Status
 
 - [x] `samurai migrate scan` (Rust, `samurai-core::migrate`), package mapping, unit tests
