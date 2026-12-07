@@ -4,7 +4,7 @@
 # their scripts when it is not running.
 pkgname=samurai-desktopd
 pkgver=0.6.0
-pkgrel=3
+pkgrel=4
 pkgdesc="Samurai desktop state daemon: metrics, messenger unread counts, Do Not Disturb (D-Bus)"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
