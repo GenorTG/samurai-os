@@ -399,7 +399,7 @@ fn config(ctx: &Ctx, inv: &mut Inventory) {
         "connection",
         "show",
     ]));
-    if !nm.is_empty() {
+    if !nm.is_empty() || Path::new("/etc/NetworkManager/system-connections").is_dir() {
         let mut it = Item::new(
             "config.networkmanager",
             "system config",

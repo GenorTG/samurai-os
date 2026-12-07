@@ -109,3 +109,19 @@ profile_mode), ufw rules, login PAM, wireless-regdom.
 
 Tailscale state encryption, Docker/libvirt sizes, NM secrets, sshd_config contents, full
 `btrfs subvolume list` (snapper snapshots), the ESP contents.
+
+## Open questions (relayed to Genor 2026-12-07)
+
+1. Path: B1 (new `@samurai` root subvolume beside Garuda's `@`, keep `@home`) or A (adopt Garuda in place)?
+2. nvme0n1p1 (232 GB ext4, not mounted, not in fstab) + old swap: what is it — keep/mount, ignore, or free?
+3. Steam libraries on absent drives (`/run/media/genortg/2afdab7e-…/SteamLibrary`, `…/another/steamgames`) and stale btrfs mounts `qweqwe`/`qweqwe1`: external drives to keep (fixed mount points) or stale?
+4. `/var/lib/docker` (20 containers, qdrant + embeddings running) and libvirt `win11tiny` live in `@`: keep all (moved into own subvolumes, no copy), only running ones, or none?
+5. One read-only `sudo samurai migrate scan` (Tailscale TPM encryption, Docker/VM sizes, snapper snapshots)?
+6. Browsers: Firefox (7.4 GiB) + Thunderbird (5.7 GiB) kept; Chromium is empty — drop?
+7. Keep machine-id? (recommended yes: journal, DHCP, openclaw-node identity)
+8. Replace GRUB/grub-btrfs/snapper with Samurai's Limine + snapshots, linux-garuda with linux-cachyos?
+9. LUKS on the new root? (`@home` shares the partition, so it stays unencrypted unless the whole partition is encrypted in place — slow/risky)
+10. Enable Chaotic-AUR (60 packages need it)? Rebuild the 30 AUR packages with yay (gpu-unlock built on the target, ADR-0008)? Replace AUR python311/312/313 with `/opt/samurai/python`?
+11. Desktop: keep his KDE config untouched (default) or apply Samurai's desktop/settings?
+12. Firewall: keep opensnitchd only, or also enable Samurai's firewalld preset? (ufw has rules but is disabled)
+13. Downtime window for stealth-dragon (OpenClaw node, ComfyUI, Sunshine, Syncthing, Samba)? Full VM rehearsal first.

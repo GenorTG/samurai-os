@@ -236,3 +236,250 @@ fn json_escapes_and_shape() {
     let parsed = crate::security::json::parse(&j).expect("valid json");
     assert_eq!(parsed.get("host").and_then(|v| v.text()), Some("h"));
 }
+
+// ---------------------------------------------------------------- export / import
+
+use super::bundle;
+use super::import;
+
+fn tdir(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("mig-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+#[test]
+fn select_only_skip_and_info() {
+    let mut a = Item::new("identity.tailscale", "identity", "t", How::Copy);
+    a.default_on = true;
+    let mut m = Item::new("identity.machine-id", "identity", "m", How::Copy);
+    m.default_on = false;
+    let info = Item::new("services.timers", "services", "i", How::Info);
+    let b = Item::new("apps.browser-firefox", "apps", "f", How::Copy);
+    let items = vec![a, m, info, b];
+    let ids = |v: Vec<&Item>| v.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        ids(bundle::select(&items, &[], &[])),
+        vec!["identity.tailscale", "apps.browser-firefox"]
+    );
+    assert_eq!(
+        ids(bundle::select(&items, &["identity".into()], &[])),
+        vec!["identity.tailscale", "identity.machine-id"]
+    );
+    assert_eq!(
+        ids(bundle::select(&items, &[], &["apps.browser".into()])),
+        vec!["identity.tailscale"]
+    );
+}
+
+#[test]
+fn kept_paths_are_component_wise() {
+    let keep = vec!["/home".to_string()];
+    assert!(bundle::under_kept("/home/g/.ssh", &keep));
+    assert!(!bundle::under_kept("/home2/x", &keep));
+    assert!(!bundle::under_kept("/etc/ssh", &keep));
+}
+
+#[test]
+fn manifest_roundtrip() {
+    let mut inv = Inventory {
+        host: "src".into(),
+        ..Default::default()
+    };
+    let mut i = Item::new("identity.ssh-host-keys", "identity", "k", How::Copy);
+    i.paths = vec!["/etc/ssh/ssh_host_ed25519_key".into()];
+    inv.items.push(i);
+    inv.packages = vec![
+        (
+            "vim".into(),
+            Disposition::Keep {
+                repo: "extra".into(),
+            },
+        ),
+        (
+            "yay-bin".into(),
+            Disposition::Replace {
+                with: "yay",
+                why: "x",
+            },
+        ),
+    ];
+    let plan = bundle::Plan {
+        items: vec![(
+            "identity.ssh-host-keys".into(),
+            vec!["/etc/ssh/ssh_host_ed25519_key".into()],
+            vec![],
+        )],
+    };
+    let text = bundle::manifest_json(&inv, &plan, &["/home".into()], "now");
+    let m = import::Manifest::parse(&text).expect("parses");
+    assert_eq!(m.selected(), vec!["identity.ssh-host-keys"]);
+    assert_eq!(
+        m.copied("identity.ssh-host-keys"),
+        vec!["/etc/ssh/ssh_host_ed25519_key"]
+    );
+    let (repo, aur, none) = import::wanted_packages(&m.packages());
+    assert_eq!(repo, vec!["vim", "yay"]);
+    assert!(aur.is_empty() && none.is_empty());
+    assert!(import::Manifest::parse("{\"format\":\"other\"}").is_err());
+}
+
+#[test]
+fn place_is_idempotent_and_respects_policy() {
+    let d = tdir("place");
+    let (src, dst) = (d.join("src"), d.join("dst"));
+    std::fs::create_dir_all(src.join("sub")).unwrap();
+    std::fs::write(src.join("a"), "new").unwrap();
+    std::fs::write(src.join("sub/b"), "b").unwrap();
+    std::os::unix::fs::PermissionsExt::set_mode(
+        &mut std::fs::metadata(src.join("a")).unwrap().permissions(),
+        0o600,
+    );
+    std::fs::set_permissions(
+        src.join("a"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o600),
+    )
+    .unwrap();
+    std::fs::create_dir_all(&dst).unwrap();
+    std::fs::write(dst.join("a"), "newer-on-target").unwrap();
+    // home policy: existing different file stays
+    let mut c = import::Counts::default();
+    import::place(&src, &dst, false, false, &mut c).unwrap();
+    assert_eq!((c.new, c.kept, c.replaced), (1, 1, 0));
+    assert_eq!(
+        std::fs::read_to_string(dst.join("a")).unwrap(),
+        "newer-on-target"
+    );
+    // dry run of the system policy changes nothing
+    let mut c = import::Counts::default();
+    import::place(&src, &dst, true, true, &mut c).unwrap();
+    assert_eq!((c.replaced, c.same), (1, 1));
+    assert_eq!(
+        std::fs::read_to_string(dst.join("a")).unwrap(),
+        "newer-on-target"
+    );
+    // system policy replaces and keeps the old one; mode preserved
+    let mut c = import::Counts::default();
+    import::place(&src, &dst, true, false, &mut c).unwrap();
+    assert_eq!(std::fs::read_to_string(dst.join("a")).unwrap(), "new");
+    assert_eq!(
+        std::fs::read_to_string(dst.join("a.pre-migrate")).unwrap(),
+        "newer-on-target"
+    );
+    use std::os::unix::fs::MetadataExt;
+    assert_eq!(
+        std::fs::metadata(dst.join("a")).unwrap().mode() & 0o777,
+        0o600
+    );
+    // second run: all identical
+    let mut c = import::Counts::default();
+    import::place(&src, &dst, true, false, &mut c).unwrap();
+    assert_eq!((c.new, c.replaced, c.same), (0, 0, 2));
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn fstab_keeps_only_present_data_mounts() {
+    let src = "UUID=r / btrfs subvol=/@ 0 0\nUUID=r /home btrfs subvol=/@home 0 0\nUUID=g /mnt/games ext4 defaults 0 2\nUUID=gone /mnt/old ext4 defaults 0 2\nUUID=s none swap defaults 0 0\ntmpfs /tmp tmpfs defaults 0 0\n";
+    let dst = "UUID=n / btrfs subvol=/@samurai 0 0\nUUID=r /home btrfs subvol=/@home 0 0\n";
+    let add = import::fstab_additions(src, dst, &|s| s != "UUID=gone");
+    assert_eq!(add, vec!["UUID=g /mnt/games ext4 defaults 0 2"]);
+    let again = format!("{dst}{}\n", add[0]);
+    assert!(import::fstab_additions(src, &again, &|s| s != "UUID=gone").is_empty());
+}
+
+#[test]
+fn users_merge_same_uid_password_groups() {
+    let sp = "root:x:0:0::/root:/bin/bash\ng:x:1000:1000::/home/g:/usr/bin/fish\n";
+    let ss = "root:!:1::::::\ng:$6$old:1::::::\n";
+    let sg = "root:x:0:\ng:x:1000:\nwheel:x:998:g\ndocker:x:970:g\ngarudaonly:x:901:g\n";
+    let dp = "root:x:0:0::/root:/bin/bash\n";
+    let ds = "root:!:1::::::\n";
+    let dg = "root:x:0:\nwheel:x:998:\ndocker:x:966:\n";
+    let m = import::merge_users([sp, ss, sg], [dp, ds, dg]);
+    assert!(m.changed);
+    assert!(m.passwd.contains("g:x:1000:1000::/home/g:/usr/bin/fish"));
+    assert!(m.shadow.contains("g:$6$old:"));
+    assert!(m.group.contains("g:x:1000:\n"));
+    assert!(m.group.contains("wheel:x:998:g"));
+    assert!(
+        m.group.contains("docker:x:966:g"),
+        "membership by group name, gid of the target"
+    );
+    assert!(!m.group.contains("garudaonly"));
+    let again = import::merge_users([sp, ss, sg], [&m.passwd, &m.shadow, &m.group]);
+    assert!(!again.changed, "idempotent: {:?}", again.notes);
+    // a different uid under the same name is never renumbered
+    let clash = import::merge_users([sp, ss, sg], ["g:x:1001:1001::/home/g:/bin/sh\n", "", ""]);
+    assert!(!clash.passwd.contains(":1000:"));
+}
+
+#[test]
+fn vdf_registration() {
+    let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"/home/g/.local/share/Steam\"\n\t}\n}\n";
+    let (new, n) = import::vdf_add_libraries(
+        vdf,
+        &[
+            "/home/g/.local/share/Steam".into(),
+            "/mnt/games/SteamLibrary".into(),
+        ],
+    );
+    assert_eq!(n, 1);
+    assert_eq!(
+        steam_library_paths(&new),
+        vec!["/home/g/.local/share/Steam", "/mnt/games/SteamLibrary"]
+    );
+    assert!(new.contains("\"1\""));
+    let (_, again) = import::vdf_add_libraries(&new, &["/mnt/games/SteamLibrary".into()]);
+    assert_eq!(again, 0);
+    let (fresh, n) = import::vdf_add_libraries("", &["/x".into()]);
+    assert_eq!(
+        (n, steam_library_paths(&fresh)),
+        (1, vec!["/x".to_string()])
+    );
+}
+
+#[test]
+fn import_order_and_etc_policy() {
+    let ids: Vec<String> = [
+        "apps.steam",
+        "services.system-enabled",
+        "packages.explicit",
+        "identity.user-ssh",
+        "config.users",
+        "identity.tailscale",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(
+        import::ordered(&ids),
+        vec![
+            "config.users",
+            "identity.tailscale",
+            "identity.user-ssh",
+            "packages.explicit",
+            "services.system-enabled",
+            "apps.steam"
+        ]
+    );
+    assert!(import::etc_takeover("/etc/bluetooth/main.conf"));
+    assert!(!import::etc_takeover("/etc/pacman.conf"));
+    assert!(!import::etc_takeover("/etc/garuda/garuda-update/config"));
+    assert!(!import::etc_takeover("/etc/pam.d/sddm"));
+}
+
+#[test]
+fn cli_args() {
+    use super::{parse_args, Cmd};
+    let a = |v: &[&str]| parse_args(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(
+        matches!(a(&["export", "--out", "/b.age", "--keep", "/home/", "--only", "identity,apps.steam"]), Ok(Cmd::Export(o)) if o.keep == vec!["/home"] && o.only.len() == 2)
+    );
+    assert!(a(&["export"]).is_err());
+    assert!(a(&["export", "--out", "x", "--keep", "rel"]).is_err());
+    assert!(
+        matches!(a(&["import", "/b.age", "--root", "/mnt", "--dry-run"]), Ok(Cmd::Import(o)) if o.dry_run && o.root == std::path::Path::new("/mnt"))
+    );
+    assert!(a(&["import"]).is_err());
+}
