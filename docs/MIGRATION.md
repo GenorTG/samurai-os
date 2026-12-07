@@ -48,6 +48,29 @@ nodes. **B2** is for everything else.
    cross-disk and cross-machine moves.
 4. **The desktop**: the user's KDE config is kept as a "Your KDE" session/profile next to the
    Samurai desktop. Both can be picked at login; the wizard sets which one is the default.
+   Built as `samurai-session` (samurai-settings-kde 0.1.0-7): one Plasma, two login entries
+   (`/usr/share/wayland-sessions/{samurai,samurai-your-kde}.desktop`). Each session keeps its
+   own copy of the files that shape the desktop (appletsrc, plasmashellrc, plasmarc, kdeglobals,
+   kwinrc, kwinrulesrc, kglobalshortcutsrc, khotkeysrc, kscreenlockerrc, ksplashrc, breezerc,
+   kcminputrc, ksmserverrc, `samurai/theme-applied|wallpaper-asked`) under
+   `~/.local/share/samurai/sessions/<name>/` (0700); the login entry swaps them in before Plasma
+   starts. Application settings are shared. The first Samurai login of a migrated user starts
+   from Samurai's defaults (first-login panel layout); `samurai-theme-once` and
+   `samurai-plasma-layout` never touch the Your KDE session (`SAMURAI_SESSION=your-kde`).
+   The installer's migration mode runs `samurai-session capture your-kde` as the user and
+   `samurai-session default <answers desktop.default>` (SDDM `state.conf` preselection).
+
+### The prep wizard (toolbox page "Move to Samurai")
+
+A client of the CLI, nothing more: `migrate scan --json` (user, or `migrate-scan` through the
+helper for root-only state) → item checkboxes, desktop default, encryption (in-place only with a
+confirmed backup) → `migrate answers --out ~/samurai-migrate/answers.toml --desktop … --skip …
+--add … [--encryption reencrypt-in-place --backup-confirmed]` → `migrate prep fetch --dir
+~/samurai-migrate` (signature + checksum) → `migrate prep disks --json` (removable/USB disks
+only, with the reason one is refused) → helper verb `migrate-usb` = `migrate prep usb --yes
+--iso <*.iso> --answers <*.toml> --target </dev/disk>` (fixed field order, plain absolute
+paths, never `--force-fixed-disk` or an image file; the CLI still refuses mounted, small or
+fixed disks). Per-package keep/drop is CLI-only for now (`--drop-pkg/--keep-pkg`).
 
 ### Encryption during a migration (question 9)
 

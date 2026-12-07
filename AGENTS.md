@@ -259,3 +259,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Publishing and mirrors (GitHub primary): `docs/MIRRORS-AND-PUBLISHING.md`. Never drop a package from stable that the released ISO still installs (`ci/legacy-packages.txt`).
 - VM GUI test on a loaded host: keys sent while the installer renders or runs the disk planner (synchronous on the UI thread after picking a disk) get lost or auto-repeated; the test waits. Moving the planner off the UI thread is still open.
 - ISO builds are heavy on this 6-core box (offline: xz mksquashfs, ~40 min on all cores); do not run two builds plus a VM when timing matters.
+- VM fixtures cached as a file (`migrate_garuda.build()`) must be built under `.part` and renamed on
+  success: a SIGKILLed build skips Python cleanup and left a half-installed disk every later run
+  reused (UEFI shell, 2026-12-07). A headless Firefox in a build chroot leaves processes no `kill -9` removes and
+  `places.sqlite` stays locked (3 builds): fixtures write the profile with sqlite3 instead.

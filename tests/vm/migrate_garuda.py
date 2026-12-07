@@ -21,7 +21,7 @@ import subprocess
 import migrate_source
 from vm import VM, WORK
 
-VERSION = "1"
+VERSION = "2"
 USER = "g"
 SAMPLE = f"/home/{USER}/sample"
 
@@ -100,10 +100,12 @@ su USER -c 'mkdir -p SAMPLE/games SAMPLE/models && for i in 1 2 3; do head -c 83
   && head -c 33554432 /dev/urandom > SAMPLE/models/model.safetensors && echo hello > SAMPLE/note.txt \
   && cd SAMPLE && find . -type f -print0 | sort -z | xargs -0 sha256sum > /home/USER/sample.sha256'
 # Firefox history canary
-su USER -c 'firefox --headless about:blank >/dev/null 2>&1 & sleep 30' || true
-for i in 1 2 3 4 5 6; do pkill -u USER firefox || break; sleep 3; done; pkill -9 -u USER firefox || true; sleep 2
-rm -f /home/USER/.config/mozilla/firefox/*/lock /home/USER/.mozilla/firefox/*/lock
-P=$(ls -d /home/USER/.mozilla/firefox/*.default-release /home/USER/.config/mozilla/firefox/*.default-release 2>/dev/null | head -1)
+# The profile is written, not made by running Firefox: a headless Firefox in this chroot leaves
+# processes that cannot be killed and keep places.sqlite locked (three builds, 2026-12-07).
+# What the migration sees is the same: profiles.ini + a profile with Firefox's moz_places table.
+su USER -c 'mkdir -p ~/.config/mozilla/firefox/fixture1.default-release && printf "[Profile0]\nName=default-release\nIsRelative=1\nPath=fixture1.default-release\nDefault=1\n\n[General]\nStartWithLastProfile=1\nVersion=2\n" > ~/.config/mozilla/firefox/profiles.ini'
+P=/home/USER/.config/mozilla/firefox/fixture1.default-release
+sqlite3 "$P/places.sqlite" "CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url LONGVARCHAR, title LONGVARCHAR, rev_host LONGVARCHAR, visit_count INTEGER DEFAULT 0, hidden INTEGER DEFAULT 0 NOT NULL, typed INTEGER DEFAULT 0 NOT NULL, frecency INTEGER DEFAULT -1 NOT NULL, last_visit_date INTEGER, guid TEXT, foreign_count INTEGER DEFAULT 0 NOT NULL, url_hash INTEGER DEFAULT 0 NOT NULL, description TEXT, preview_image_url TEXT, site_name TEXT, origin_id INTEGER, recalc_frecency INTEGER NOT NULL DEFAULT 0, alt_frecency INTEGER, recalc_alt_frecency INTEGER NOT NULL DEFAULT 0);"
 sqlite3 "$P/places.sqlite" "INSERT INTO moz_places (url, title, rev_host, visit_count, frecency, guid, url_hash) VALUES ('https://samurai-migrate.invalid/history-canary','canary','dilavni.',1,100,'canaryguid01',0);"
 chown USER:USER "$P/places.sqlite"
 """
