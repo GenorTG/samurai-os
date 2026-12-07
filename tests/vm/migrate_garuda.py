@@ -100,7 +100,9 @@ su USER -c 'mkdir -p SAMPLE/games SAMPLE/models && for i in 1 2 3; do head -c 83
   && head -c 33554432 /dev/urandom > SAMPLE/models/model.safetensors && echo hello > SAMPLE/note.txt \
   && cd SAMPLE && find . -type f -print0 | sort -z | xargs -0 sha256sum > /home/USER/sample.sha256'
 # Firefox history canary
-su USER -c 'firefox --headless about:blank >/dev/null 2>&1 & sleep 30; pkill -u USER -x firefox; sleep 5' || true
+su USER -c 'firefox --headless about:blank >/dev/null 2>&1 & sleep 30' || true
+for i in 1 2 3 4 5 6; do pkill -u USER firefox || break; sleep 3; done; pkill -9 -u USER firefox || true; sleep 2
+rm -f /home/USER/.config/mozilla/firefox/*/lock /home/USER/.mozilla/firefox/*/lock
 P=$(ls -d /home/USER/.mozilla/firefox/*.default-release /home/USER/.config/mozilla/firefox/*.default-release 2>/dev/null | head -1)
 sqlite3 "$P/places.sqlite" "INSERT INTO moz_places (url, title, rev_host, visit_count, frecency, guid, url_hash) VALUES ('https://samurai-migrate.invalid/history-canary','canary','dilavni.',1,100,'canaryguid01',0);"
 chown USER:USER "$P/places.sqlite"
@@ -117,6 +119,10 @@ def build(base: pathlib.Path = WORK) -> pathlib.Path:
     builder = base / "migrate-garuda-builder.qcow2"
     subprocess.run(["qemu-img", "create", "-f", "qcow2", "-b", str(image.resolve()), "-F", "qcow2",
                     str(builder), "20G"], check=True)
+    # built under another name and renamed only after GARUDA-FIXTURE-DONE: a killed build (SIGKILL
+    # skips the cleanup below) once left a half-installed disk that every later run reused
+    final, disk = disk, base / f"migrate-garuda-v{VERSION}.qcow2.part"
+    disk.unlink(missing_ok=True)
     subprocess.run(["qemu-img", "create", "-f", "qcow2", str(disk), "24G"], check=True)
     seed = base / "garuda-seed"
     seed.mkdir(exist_ok=True)
@@ -147,7 +153,8 @@ def build(base: pathlib.Path = WORK) -> pathlib.Path:
         raise
     finally:
         builder.unlink(missing_ok=True)
-    return disk
+    disk.rename(final)
+    return final
 
 
 if __name__ == "__main__":
