@@ -331,11 +331,37 @@ class Executor:
             for name, aside in renames:
                 self.runner.run(["mv", "-T", str(top / name), str(top / aside)])
             self.state.facts["SAMURAI_MIGRATE_OLD_ROOT"] = dict(renames).get("@", "")
+            self.state.facts["SAMURAI_MIGRATE_RENAMES"] = ",".join(f"{a}={b}" for a, b in renames)
             for name, _, _ in wanted:
                 self.runner.run(["btrfs", "subvolume", "create", str(top / name)])
         finally:
             self.runner.run(["umount", str(top)])
         return [*wanted, *((sub, mount, 0) for sub, mount in kept.items())]
+
+    def migrate_snapshots(self) -> None:
+        """Before ANY change: read-only snapshots of the old root and the kept subvolumes."""
+        root = self.plan.root
+        assert root is not None
+        node = f"/dev/disk/by-partuuid/{root.partuuid}"
+        top = self.target
+        self._mount(node, "/", "subvolid=5")
+        try:
+            present = {p.name for p in top.iterdir()}
+            wanted = ["@", *(sub for sub, _ in self.plan.request.keep_subvolumes)]
+            for sub in wanted:
+                if sub not in present:
+                    raise ApplyError(f"the subvolume {sub} is not on this partition")
+                name = "@migrate-safety" + ("" if sub == "@" else "_" + sub[1:])
+                if name in present:
+                    raise ApplyError(f"{name} already exists (an earlier attempt?): check it, "
+                                     "then delete it before migrating again")
+                self.runner.run(["btrfs", "subvolume", "snapshot", "-r", str(top / sub),
+                                 str(top / name)])
+                self.state.facts.setdefault("SAMURAI_MIGRATE_SNAPSHOTS", "")
+                self.state.facts["SAMURAI_MIGRATE_SNAPSHOTS"] += ("," if self.state.facts[
+                    "SAMURAI_MIGRATE_SNAPSHOTS"] else "") + name
+        finally:
+            self.runner.run(["umount", str(top)])
 
     def mount_all(self) -> None:
         root = self.plan.root
@@ -452,6 +478,8 @@ class Executor:
         self.state.facts.setdefault("SAMURAI_RESUME_LUKS_UUID", "")
 
     def apply(self) -> State:
+        if self.plan.request.layout == "migrate":
+            self.migrate_snapshots()
         self.backup_table()
         if self.plan.wipe or self.plan.new_table:
             self.erase()

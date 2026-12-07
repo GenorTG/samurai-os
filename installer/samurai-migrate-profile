@@ -83,10 +83,12 @@ def disk_of(answers: dict, table: str) -> dict:
     if d.get("source") != "old-root":
         fail("these answers are for a bundle migration (another disk or machine)")
     parts = [{"action": "keep", "partuuid": d["root_partuuid"], "mount": "/"}]
+    may_destroy: list[str] = []
     esp, esp_part = d.get("esp"), d.get("esp_partuuid", "")
     if esp == "keep":
         parts.append({"action": "keep", "partuuid": esp_part, "mount": "/boot"})
     elif esp == "replace-swap":
+        may_destroy.append(esp_part)    # the swap partition: the only thing that is lost
         parts += [{"action": "delete", "partuuid": esp_part},
                   {"action": "create", "mount": "/boot", "filesystem": "fat32",
                    "size_mib": NEW_ESP_MIB}]
@@ -97,7 +99,7 @@ def disk_of(answers: dict, table: str) -> dict:
             "old_prefix": d["old_prefix"],
             "keep_subvolumes": [{"subvol": k["subvol"].lstrip("/"), "mount": k["mount"]}
                                 for k in d.get("keep", [])],
-            "partitions": parts}
+            "may_destroy": may_destroy, "partitions": parts}
 
 
 # ------------------------------------------------------------------ a small TOML writer

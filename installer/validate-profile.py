@@ -32,7 +32,7 @@ ALLOWED = {
     # the keys, their types and rules belong to the disk planner (samurai_disk.request)
     "disk": {"device", "layout", "filesystem", "encryption", "auto_unlock_keyfile", "swap",
              "swap_size_gib", "hibernate", "table", "esp", "size_gib", "start_mib", "shrink",
-             "shrink_to_gib", "partitions", "old_prefix", "keep_subvolumes", "zram", "zram_size_gib", "zram_algorithm", "swappiness"},
+             "shrink_to_gib", "partitions", "old_prefix", "keep_subvolumes", "may_destroy", "zram", "zram_size_gib", "zram_algorithm", "swappiness"},
     "boot": {"kernels", "bootloader", "splash"},
     "user": {"name", "shell", "groups", "root_locked", "password_hash"},
     "packages": {"install", "desktop", "apps", "browsers"},

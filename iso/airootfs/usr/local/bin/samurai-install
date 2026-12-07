@@ -477,9 +477,58 @@ while [ $# -gt 0 ]; do
         --profile) PROFILE="${2:?}"; shift 2 ;;
         --disk) DISK_OVERRIDE="${2:?}"; shift 2 ;;
         --yes) ASSUME_YES=1; shift ;;
+        --migrate) MIGRATE_SRC="${2:?}"; shift 2 ;;
         *) die "unknown argument: $1" ;;
     esac
 done
+
+### migration mode (docs/MIGRATION.md): answers from the prepared stick, state from the old root
+MIGRATE_SRC=${MIGRATE_SRC:-}
+MIG_DIR=$RUNDIR/migrate
+MIG_OLD=$RUNDIR/old-root
+if [ -z "$MIGRATE_SRC" ] && [ -z "$PROFILE" ] && blkid -L SAMURAI-MIG >/dev/null 2>&1; then
+    MIGRATE_SRC=auto
+fi
+if [ -n "$MIGRATE_SRC" ]; then
+    [ -z "$PROFILE" ] || die "--migrate builds its own profile: do not pass --profile"
+    mkdir -p "$MIG_DIR" "$MIG_OLD"
+    chmod 700 "$MIG_DIR" "$MIG_OLD"
+    if [ "$MIGRATE_SRC" = auto ]; then
+        mig_dev=$(blkid -L SAMURAI-MIG) || die "no SAMURAI-MIG partition found"
+        mount -o ro "$mig_dev" "$MIG_DIR" || die "cannot mount the migration partition $mig_dev"
+    else
+        [ -f "$MIGRATE_SRC/answers.toml" ] || die "no answers.toml in $MIGRATE_SRC"
+        mount --bind -o ro "$MIGRATE_SRC" "$MIG_DIR"
+    fi
+    MIG_ANSWERS=$MIG_DIR/answers.toml
+    [ -f "$MIG_ANSWERS" ] || die "the migration partition holds no answers.toml"
+    read -r MIG_UUID MIG_OLDSUB MIG_DEVICE MIG_HOST < <(python3 - "$MIG_ANSWERS" <<'PY'
+import sys, tomllib
+a = tomllib.load(open(sys.argv[1], "rb"))
+d = a.get("disk", {})
+print(d.get("btrfs_uuid", "-"), d.get("old_root", "@") or "@", d.get("device", "-"), a.get("host", "-"))
+PY
+) || die "cannot read the migration answers"
+    [[ $MIG_UUID =~ ^[0-9a-f-]{36}$ ]] || die "the answers name no btrfs file system (bundle migrations: samurai migrate import after the install)"
+    [[ $MIG_OLDSUB =~ ^@[A-Za-z0-9_.-]*$ ]] || die "bad old root subvolume in the answers: $MIG_OLDSUB"
+    # the old system, read-only: the profile is built from what it holds NOW
+    mount -o ro,subvol="$MIG_OLDSUB" UUID="$MIG_UUID" "$MIG_OLD" || die "cannot mount the old system (UUID=$MIG_UUID subvol=$MIG_OLDSUB)"
+    mig_table=$(python3 - "$MIG_DEVICE" <<'PY'
+import json, subprocess, sys
+probe = json.loads(subprocess.run(["/usr/lib/samurai-installer/disk/samurai-disk", "probe", "--json"],
+                                  check=True, capture_output=True, text=True).stdout)
+disks = probe["disks"] if isinstance(probe, dict) else probe
+print(next(d["table"] for d in disks if d["path"] == sys.argv[1]))
+PY
+) || die "cannot read the partition table of $MIG_DEVICE"
+    ( umask 077; /usr/local/bin/samurai-migrate-profile --answers "$MIG_ANSWERS" --old-root "$MIG_OLD" \
+        --table "$mig_table" --default /usr/share/samurai/profile-default.toml \
+        --out "$RUNDIR/migrate-profile.toml" ) 2>&1 | TLOG "$LOG"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || die "could not build the migration profile"
+    umount "$MIG_OLD"
+    PROFILE=$RUNDIR/migrate-profile.toml
+    log "migration: $MIG_HOST, btrfs $MIG_UUID, old root $MIG_OLDSUB"
+fi
 if [ -z "$PROFILE" ]; then
     wizard
 fi
@@ -582,7 +631,19 @@ fi
 if ! medium_carries "$DESKTOP" "$ARCH_MIRROR" && ! package_server_reachable "$ARCH_MIRROR"; then
     die "no internet connection: this install downloads its packages and no package server answers. Nothing was changed on the disk. $NO_NETWORK_HELP"
 fi
-if [ "$ASSUME_YES" -ne 1 ]; then
+if [ -n "$MIGRATE_SRC" ]; then
+    # data safety (Genor's first requirement): show exactly what is kept, renamed and lost,
+    # and make the user type the machine's name. Nothing has been written yet.
+    "$DISKTOOL" preview "$PROFILE" 2>&1 | TLOG "$LOG" || true
+    if [ "$ASSUME_YES" -ne 1 ]; then
+        "$DISKTOOL" preview "$PROFILE"
+        echo
+        echo "Your files stay where they are. Read-only snapshots of the old system and of every"
+        echo "kept subvolume are taken before anything else; only the partitions listed as LOST change."
+        read -r -p "Type the computer's name ($MIG_HOST) to migrate it: " answer
+        [ "$answer" = "$MIG_HOST" ] || die "aborted: the name did not match; nothing was changed"
+    fi
+elif [ "$ASSUME_YES" -ne 1 ]; then
     read -r -p "Proceed? [yes/no] " answer
     [ "$answer" = "yes" ] || die "aborted by user"
 fi
@@ -934,6 +995,38 @@ fi
 if [ "$PI_STAT" -ne 0 ]; then
     [ "$OFFLINE_OK" -eq 1 ] || die_download "postinstall failed (exit $PI_STAT) — see $LOG"
     die "postinstall failed (exit $PI_STAT) — see $LOG"
+fi
+
+### migration: the old system's state into the new one, and the way back
+if [ -n "$MIGRATE_SRC" ]; then
+    MIG_RENAMED=$(disk_get SAMURAI_MIGRATE_OLD_ROOT)
+    MIG_RENAMES=$(disk_get SAMURAI_MIGRATE_RENAMES)
+    [ -n "$MIG_RENAMED" ] || die "the disk step recorded no renamed old root"
+    # read-write: only its fstab is changed (for the renamed subvolumes)
+    mount -o subvol="$MIG_RENAMED" UUID="$MIG_UUID" "$MIG_OLD" || die "cannot mount the old system ($MIG_RENAMED)"
+    MIG_ITEMS=$(python3 - "$MIG_ANSWERS" <<'PY'
+import sys, tomllib
+a = tomllib.load(open(sys.argv[1], "rb"))
+items = a.get("items", {}).get("selected", [])
+print(",".join(i for i in items if i.startswith(("config.", "identity.", "services.", "packages."))))
+PY
+)
+    MIG_MID=""
+    python3 -c 'import sys,tomllib; sys.exit(0 if tomllib.load(open(sys.argv[1],"rb")).get("items",{}).get("keep_machine_id",True) else 1)' "$MIG_ANSWERS" && MIG_MID=--keep-machine-id
+    MIG_ONLY=()
+    [ -n "$MIG_ITEMS" ] && MIG_ONLY=(--only "$MIG_ITEMS")
+    log "migration: importing from the old root"
+    set +e
+    /usr/local/bin/samurai migrate import --from-root "$MIG_OLD" --root /mnt $MIG_MID "${MIG_ONLY[@]}" 2>&1 | TLOG "$LOG"
+    MIG_STAT=${PIPESTATUS[0]}
+    /usr/local/bin/samurai migrate old-system --old-root "$MIG_OLD" --new-root /mnt --esp /mnt/boot \
+        --conf /mnt/boot/limine/limine.conf --uuid "$MIG_UUID" --renames "$MIG_RENAMES" 2>&1 | TLOG "$LOG"
+    OLD_STAT=${PIPESTATUS[0]}
+    set -e
+    cp "$MIG_ANSWERS" /mnt/var/lib/samurai/migrate/answers.toml 2>/dev/null || true
+    umount "$MIG_OLD"
+    [ "$OLD_STAT" -eq 0 ] || warn_banner "the old system got no boot entry (see $LOG); it is kept as $MIG_RENAMED"
+    [ "$MIG_STAT" -eq 0 ] || warn_banner "some migration items failed (see $LOG); run: sudo samurai migrate import --from-root after mounting $MIG_RENAMED"
 fi
 
 # The firmware entry, made from the live system. Without it a computer that already has

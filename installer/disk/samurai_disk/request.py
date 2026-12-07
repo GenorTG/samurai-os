@@ -70,6 +70,9 @@ class DiskRequest:
     # renamed to old_prefix + suffix, Samurai creates its own, keep_subvolumes stay mounted
     old_prefix: str = ""
     keep_subvolumes: tuple[tuple[str, str], ...] = ()
+    # migrate: the ONLY partitions whose contents may be lost (data safety: anything else the
+    # plan would delete or format is refused)
+    may_destroy: tuple[str, ...] = ()
 
 
 COMMON_KEYS = {"device", "layout", "encryption", "auto_unlock_keyfile", "swap", "swap_size_gib",
@@ -80,7 +83,7 @@ LAYOUT_KEYS = {
     "alongside": COMMON_KEYS | {"filesystem", "esp", "size_gib", "start_mib", "shrink",
                                 "shrink_to_gib"},
     "manual": COMMON_KEYS | {"partitions"},
-    "migrate": COMMON_KEYS | {"partitions", "old_prefix", "keep_subvolumes"},
+    "migrate": COMMON_KEYS | {"partitions", "old_prefix", "keep_subvolumes", "may_destroy"},
 }
 KEYS = set().union(*LAYOUT_KEYS.values())
 PARTITION_KEYS = {
@@ -203,7 +206,7 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
     swap_size = _number(table, "swap_size_gib", "disk", MAX_SWAP_GIB)
     hibernate = _value(table, "hibernate", bool, False, "disk")
     partitions: tuple[PartitionRequest, ...] = ()
-    old_prefix, keep_subvolumes = "", ()
+    old_prefix, keep_subvolumes, may_destroy = "", (), ()
     if layout in ("manual", "migrate"):
         raw = table.get("partitions", [])
         if not isinstance(raw, list) or len(raw) > MAX_PARTITIONS or not (raw or draft):
@@ -212,6 +215,10 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
         _check_manual(partitions, bool(encryption))
     if layout == "migrate":
         old_prefix, keep_subvolumes = _migrate_keys(table, partitions, bool(encryption))
+        raw = table.get("may_destroy", [])
+        if not isinstance(raw, list) or not all(isinstance(x, str) and PARTUUID_RE.match(x) for x in raw):
+            raise RequestError("disk.may_destroy must be a list of partition UUIDs")
+        may_destroy = tuple(raw)
     if swap == "partition" and layout != "manual" and not swap_size:
         raise RequestError("disk.swap_size_gib is needed for swap = \"partition\"")
     if swap == "file" and not swap_size:
@@ -268,7 +275,7 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
         size_gib=_number(table, "size_gib", "disk", MAX_MIB // 1024),
         start_mib=_number(table, "start_mib", "disk", MAX_MIB), shrink=str(shrink),
         shrink_to_gib=shrink_to, partitions=partitions, old_prefix=old_prefix,
-        keep_subvolumes=keep_subvolumes)
+        keep_subvolumes=keep_subvolumes, may_destroy=may_destroy)
     if not draft and incomplete(request):
         raise RequestError(incomplete(request))
     return request

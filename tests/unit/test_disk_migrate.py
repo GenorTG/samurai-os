@@ -28,6 +28,7 @@ def table(found, **over):
          "table": found.disks[0].fingerprint(), "old_prefix": "@old-garuda",
          "keep_subvolumes": [{"subvol": "@home", "mount": "/home"},
                              {"subvol": "@root", "mount": "/root"}],
+         "may_destroy": [uid(3)],
          "partitions": [
              {"action": "keep", "partuuid": uid(2), "mount": "/"},
              {"action": "delete", "partuuid": uid(3)},
@@ -111,3 +112,31 @@ def test_executor_refuses_a_second_migration(tmp_path):
         ex._migrate_subvolumes("/dev/nvme0n1p2")          # pylint: disable=protected-access
     assert not any(c[0] == "mv" for c in ex.runner.calls)
     assert ex.runner.calls[-1][0] == "umount", "the top level is unmounted on failure too"
+
+
+def test_unlisted_destruction_is_refused():
+    found = garuda()
+    with pytest.raises(planning.PlanError, match="refuses to touch"):
+        planning.build(table(found, may_destroy=[]), found, CTX)
+    t = table(found)
+    t["partitions"].append({"action": "delete", "partuuid": uid(1)})   # the old ESP
+    with pytest.raises(planning.PlanError, match="nvme0n1p1"):
+        planning.build(t, found, CTX)
+
+
+def test_safety_snapshots_first(tmp_path):
+    found = garuda()
+    plan = planning.build(table(found), found, CTX, new_uuid=lambda: uid(9))
+    ex = execute.Executor.__new__(execute.Executor)
+    ex.plan, ex.runner, ex.target, ex.state = plan, Recorder(), tmp_path, execute.State()
+    for name in ("@", "@home", "@root"):
+        (tmp_path / name).mkdir()
+    ex.migrate_snapshots()
+    snaps = [c for c in ex.runner.calls if c[:3] == ["btrfs", "subvolume", "snapshot"]]
+    assert [c[3] for c in snaps] == ["-r"] * 3
+    assert [pathlib.Path(c[-1]).name for c in snaps] == ["@migrate-safety", "@migrate-safety_home", "@migrate-safety_root"]
+    assert ex.runner.calls[0][0] == "mkdir" and ex.runner.calls[-1][0] == "umount"
+    (tmp_path / "@migrate-safety").mkdir()
+    ex.runner = Recorder()
+    with pytest.raises(execute.ApplyError, match="earlier attempt"):
+        ex.migrate_snapshots()
