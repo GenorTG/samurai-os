@@ -1065,9 +1065,10 @@ fn steam(cx: &Ctx) -> Result<Outcome, String> {
         )));
     }
     if !cx.dry {
-        let owner = fs::metadata(rooted(cx.root, main)).ok();
-        fs::create_dir_all(vdf_path.parent().unwrap_or(Path::new("/")))
-            .map_err(|e| e.to_string())?;
+        let dir = vdf_path.parent().unwrap_or(Path::new("/"));
+        // owned like the home it is in, never root (a root ~/.local breaks the user's shell)
+        make_parents(dir).map_err(|e| e.to_string())?;
+        let owner = fs::metadata(dir).ok();
         fs::write(&vdf_path, new).map_err(|e| e.to_string())?;
         if let Some(o) = owner {
             let _ = std::os::unix::fs::lchown(&vdf_path, Some(o.uid()), Some(o.gid()));
