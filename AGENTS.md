@@ -35,6 +35,12 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   `systemctl mask sleep.target` or kwriteconfig edits to powerdevilrc: a QA helper (`/tmp/nosleep.sh`,
   2026-12-04) left the laptop's sleep targets masked and idle-suspend off for days, read as an
   installer bug. Masks in `/etc/systemd/system` dated after `install-info.json` are not the installer.
+  Full footprint (journal 12-04 11:46:22 + same-day ssh): `sed` IdleAction/HandleLidSwitch=ignore in
+  `/etc/systemd/logind.conf`; mask sleep/suspend/hibernate/hybrid-sleep.target; kwriteconfig as root
+  (`/root/.config/{kscreenlockerrc,powermanagementprofilesrc}`) and as the user (powerdevilrc AC/Battery
+  sections, powermanagementprofilesrc idleTime=0, kscreenlockerrc Autolock/LockOnStart/Timeout/
+  AutoLogout off). All reverted 2026-12-07 (backups `*.bak-nosleep-20261207`). A QA change to a test
+  machine is reverted at the end of the session and listed in HANDOFF.
 - Fake-system test fixtures for hardware (hidraw, uevent, udev) must copy the real device's values
   verbatim from the target: the TPM key is `HID_NAME=linux-passkey FIDO2`, and a guessed
   `linux-passkey` let a broken filter pass its test and ship (0.4.0-42, 2026-12-07).
