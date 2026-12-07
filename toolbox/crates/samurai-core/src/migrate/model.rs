@@ -90,6 +90,8 @@ pub struct Inventory {
     pub items: Vec<Item>,
     /// Why in-place adoption is impossible; None when it is possible.
     pub adopt_blocker: Option<String>,
+    /// desktop file of the user's default browser (mimeapps.list / kdeglobals)
+    pub default_browser: Option<String>,
     pub warnings: Vec<String>,
 }
 
@@ -166,10 +168,11 @@ pub fn inventory_json(inv: &Inventory) -> String {
         Some(e) => format!("{{\"possible\":false,\"why\":{}}}", jstr(e)),
     };
     format!(
-        "{{\"format\":\"samurai-migrate-inventory/1\",\"host\":{},\"distro\":{},\"distro_id\":{},\"distro_like\":{},\"kernel\":{},\"bootloader\":{},\"encryption\":{},\"root_fs\":{},\"subvolumes\":{subs},\"volumes\":{vols},\"packages\":{pkgs},\"items\":{},\"adopt\":{adopt},\"warnings\":{}}}\n",
+        "{{\"format\":\"samurai-migrate-inventory/1\",\"host\":{},\"distro\":{},\"distro_id\":{},\"distro_like\":{},\"kernel\":{},\"bootloader\":{},\"encryption\":{},\"root_fs\":{},\"subvolumes\":{subs},\"volumes\":{vols},\"packages\":{pkgs},\"items\":{},\"adopt\":{adopt},\"default_browser\":{},\"warnings\":{}}}\n",
         jstr(&inv.host), jstr(&inv.distro), jstr(&inv.distro_id), jstr(&inv.distro_like),
         jstr(&inv.kernel), jstr(&inv.bootloader), jlist(&inv.encryption, |e| jstr(e)),
-        jstr(&inv.root_fs), jlist(&inv.items, item_json), jlist(&inv.warnings, |w| jstr(w)),
+        jstr(&inv.root_fs), jlist(&inv.items, item_json),
+        inv.default_browser.as_deref().map_or("null".into(), jstr), jlist(&inv.warnings, |w| jstr(w)),
     )
 }
 

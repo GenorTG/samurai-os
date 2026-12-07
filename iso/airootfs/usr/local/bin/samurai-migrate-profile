@@ -157,6 +157,13 @@ def main() -> None:
     profile["disk"] = disk_of(answers, a.table)
     desktop = answers.get("desktop", {}).get("default", "samurai")
     profile.setdefault("packages", {})["desktop"] = "kde"
+    # the old system's default browser is the installer's "Default browser" choice; the
+    # user's own mimeapps.list / kdeglobals stay untouched in the kept /home
+    browser = answers.get("apps", {}).get("default_browser")
+    if browser:
+        if not re.match(r"^[A-Za-z0-9_-]{1,40}$", browser):
+            fail(f"bad default browser in the answers: {browser!r}")
+        profile["packages"]["browsers"] = [browser]
     if desktop not in ("samurai", "your-kde"):
         fail(f"unknown desktop choice {desktop!r}")
     fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # holds a password hash

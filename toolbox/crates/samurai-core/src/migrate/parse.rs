@@ -199,3 +199,82 @@ pub fn human(bytes: u64) -> String {
         format!("{v:.1} {}", U[i])
     }
 }
+
+/// The default web browser's desktop file: mimeapps.list `[Default Applications]`
+/// x-scheme-handler/https (or http), else KDE's `BrowserApplication` in kdeglobals.
+pub fn default_browser(mimeapps: &str, kdeglobals: &str) -> Option<String> {
+    let mut in_defaults = false;
+    for key in ["x-scheme-handler/https", "x-scheme-handler/http"] {
+        for line in mimeapps.lines().map(str::trim) {
+            if line.starts_with('[') {
+                in_defaults = line == "[Default Applications]";
+            } else if in_defaults {
+                if let Some(v) = line.strip_prefix(key).and_then(|r| r.strip_prefix('=')) {
+                    if let Some(first) = v.split(';').find(|x| !x.is_empty()) {
+                        return Some(first.to_string());
+                    }
+                }
+            }
+        }
+    }
+    kdeglobals
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("BrowserApplication="))
+        .map(|v| v.trim_start_matches('!').to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// Catalog id (category "browsers") for a browser's desktop file.
+pub fn browser_catalog_id(desktop: &str) -> Option<&'static str> {
+    let d = desktop.trim_end_matches(".desktop");
+    Some(match d {
+        "firefox" => "firefox",
+        "firefox-esr" => "firefoxEsr",
+        "librewolf" => "librewolf",
+        "firedragon" => "firedragon",
+        "chromium" => "chromium",
+        "brave-browser" | "brave" => "brave",
+        "vivaldi-stable" | "vivaldi" => "vivaldi",
+        "org.kde.falkon" | "falkon" => "falkon",
+        "org.qutebrowser.qutebrowser" => "qutebrowser",
+        "torbrowser" | "torbrowser-launcher" => "torBrowser",
+        _ => return None,
+    })
+}
+
+/// `path` values of Samba shares (smb.conf sections other than [global]/[homes]/[printers]).
+pub fn samba_shares(conf: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut section = String::new();
+    for line in conf.lines().map(str::trim) {
+        if line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line[1..line.len() - 1].to_string();
+        } else if let Some((k, v)) = line.split_once('=') {
+            if k.trim().eq_ignore_ascii_case("path")
+                && !["global", "homes", "printers", "print$"]
+                    .contains(&section.to_lowercase().as_str())
+            {
+                out.push((section.clone(), v.trim().to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// Syncthing folder paths from its config.xml (`<folder ... path="...">`).
+pub fn syncthing_folders(xml: &str) -> Vec<String> {
+    xml.split("<folder ")
+        .skip(1)
+        .filter_map(|f| {
+            let tag = f.split('>').next()?;
+            let i = tag
+                .find(" path=\"")
+                .map(|i| i + 7)
+                .or_else(|| tag.strip_prefix("path=\"").map(|_| 6))?;
+            Some(tag[i..].split('"').next()?.replace("&amp;", "&"))
+        })
+        .collect()
+}

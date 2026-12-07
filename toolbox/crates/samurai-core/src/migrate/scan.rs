@@ -931,6 +931,7 @@ fn apps(ctx: &Ctx, inv: &mut Inventory) {
         .push("skipped by export: Steam, browser dirs (own items), Trash, baloo, caches".into());
     inv.items.push(it);
     steam(ctx, inv);
+    shared_services(ctx, inv);
     comfyui(ctx, inv);
 }
 
@@ -968,6 +969,97 @@ pub fn dotfile_paths(home: &Path) -> Vec<PathBuf> {
         }
     }
     v
+}
+
+/// Samba, Syncthing, Sunshine: they must keep working without being set up again.
+fn shared_services(ctx: &Ctx, inv: &mut Inventory) {
+    inv.default_browser = parse::default_browser(
+        &read(ctx.home.join(".config/mimeapps.list")),
+        &read(ctx.home.join(".config/kdeglobals")),
+    );
+    if let Some(b) = &inv.default_browser {
+        let mut it = Item::new(
+            "apps.default-apps",
+            "apps",
+            "default browser and apps (mimeapps.list, kdeglobals: in the kept home)",
+            How::Info,
+        );
+        it.detail.push(format!(
+            "default browser {b} -> installer choice {}",
+            parse::browser_catalog_id(b).unwrap_or("(not in the catalog)")
+        ));
+        inv.items.push(it);
+    }
+    let smb = read("/etc/samba/smb.conf");
+    if !smb.is_empty() {
+        let mut it = Item::new(
+            "config.samba",
+            "system config",
+            "Samba: smb.conf, shares, Samba users (passdb)",
+            How::Copy,
+        );
+        it.paths = ["/etc/samba", "/var/lib/samba/private"]
+            .iter()
+            .filter(|p| exists(Path::new(p)))
+            .map(|p| p.to_string())
+            .collect();
+        it.secret = true;
+        for (name, path) in parse::samba_shares(&smb) {
+            let kept = !on_root_mount(Path::new(&path));
+            it.detail.push(format!(
+                "share [{name}] {path}{}",
+                if kept {
+                    ""
+                } else {
+                    " — ON THE ROOT SUBVOLUME: not kept by a reinstall"
+                }
+            ));
+        }
+        inv.items.push(it);
+    }
+    for rel in [
+        ".local/state/syncthing/config.xml",
+        ".config/syncthing/config.xml",
+    ] {
+        let cfg = ctx.home.join(rel);
+        if cfg.is_file() {
+            let mut it = Item::new(
+                "apps.syncthing",
+                "apps",
+                "Syncthing: identity and folders (config in the kept home)",
+                How::Keep,
+            );
+            it.paths = vec![cfg.parent().unwrap_or(&cfg).display().to_string()];
+            it.secret = true;
+            for f in parse::syncthing_folders(&read(&cfg)) {
+                let kept = !on_root_mount(Path::new(&f));
+                it.detail.push(format!(
+                    "folder {f}{}",
+                    if kept {
+                        ""
+                    } else {
+                        " — ON THE ROOT SUBVOLUME"
+                    }
+                ));
+            }
+            inv.items.push(it);
+            break;
+        }
+    }
+    let sun = ctx.home.join(".config/sunshine");
+    if sun.is_dir() {
+        let mut it = Item::new(
+            "apps.sunshine",
+            "apps",
+            "Sunshine: pairing, apps, credentials (config in the kept home)",
+            How::Keep,
+        );
+        it.paths = vec![sun.display().to_string()];
+        it.secret = true;
+        it.detail
+            .push("needs the sunshine package (AUR) and its user unit; pairings stay valid".into());
+        inv.items.push(it);
+    }
 }
 
 fn steam(ctx: &Ctx, inv: &mut Inventory) {

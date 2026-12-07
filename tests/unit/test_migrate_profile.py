@@ -32,6 +32,9 @@ encryption = "none"
 subvol = "/@home"
 mount = "/home"
 
+[apps]
+default_browser = "brave"
+
 [desktop]
 default = "your-kde"
 '''
@@ -77,9 +80,10 @@ def test_profile_from_old_root(tmp_path):
         {"action": "keep", "partuuid": P1, "mount": "/"},
         {"action": "delete", "partuuid": P3},
         {"action": "create", "mount": "/boot", "filesystem": "fat32", "size_mib": 2048}]
+    assert p["packages"]["browsers"] == ["brave"]
     # the rest of the release default survives the round trip
     default = tomllib.loads((REPO / "installer/profile-default.toml").read_text())
-    for table in ("boot", "packages", "kde", "gaming", "repos", "security", "hardware"):
+    for table in ("boot", "kde", "gaming", "repos", "security", "hardware"):
         assert p[table] == default[table], table
     # and the disk planner accepts the [disk] table
     sys.path.insert(0, str(REPO / "installer/disk"))

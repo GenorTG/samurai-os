@@ -65,6 +65,8 @@ pub struct Answers {
     pub chaotic: bool,
     /// installs on kept drives the new system must not take over (`openclaw-node`)
     pub exclude: Vec<String>,
+    /// catalog id of the old default browser: the installer's "Default browser" choice
+    pub default_browser: Option<String>,
 }
 
 fn system_subvol(mount: &str) -> bool {
@@ -153,6 +155,11 @@ pub fn defaults(inv: &Inventory) -> Answers {
         default_desktop: "samurai".into(),
         keep_machine_id: true,
         exclude: vec![],
+        default_browser: inv
+            .default_browser
+            .as_deref()
+            .and_then(super::parse::browser_catalog_id)
+            .map(str::to_string),
     }
 }
 
@@ -215,6 +222,9 @@ pub fn to_toml(a: &Answers) -> String {
         list(&a.packages_keep),
         list(&a.packages_drop)
     ));
+    if let Some(b) = &a.default_browser {
+        o.push_str(&format!("\n[apps]\ndefault_browser = {}\n", q(b)));
+    }
     o.push_str(&format!(
         "\n[desktop]\ndefault = {}\nsessions = [\"samurai\", \"your-kde\"]\n",
         q(&a.default_desktop)

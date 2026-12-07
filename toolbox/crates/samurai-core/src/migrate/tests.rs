@@ -874,3 +874,34 @@ fn exclusion_moves_aside_never_deletes() {
     let _ = me;
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+#[test]
+fn defaults_samba_syncthing() {
+    let mime = "[Added Associations]\nx-scheme-handler/https=chromium.desktop;\n[Default Applications]\nx-scheme-handler/http=brave-browser.desktop;\nx-scheme-handler/https=firefox.desktop;\n";
+    assert_eq!(
+        default_browser(mime, "").as_deref(),
+        Some("firefox.desktop")
+    );
+    assert_eq!(
+        default_browser(
+            "",
+            "[General]\nBrowserApplication=!vivaldi-stable.desktop\n"
+        )
+        .as_deref(),
+        Some("vivaldi-stable.desktop")
+    );
+    assert_eq!(default_browser("", ""), None);
+    assert_eq!(browser_catalog_id("firefox.desktop"), Some("firefox"));
+    assert_eq!(browser_catalog_id("brave-browser.desktop"), Some("brave"));
+    assert_eq!(browser_catalog_id("weird.desktop"), None);
+    let smb = "[global]\n workgroup = WG\n[homes]\n path = /home\n[media]\n path = /home/g/Media\n; path = /nope\n[Games]\npath=/mnt/games\n";
+    assert_eq!(
+        samba_shares(smb),
+        vec![
+            ("media".to_string(), "/home/g/Media".to_string()),
+            ("Games".to_string(), "/mnt/games".to_string())
+        ]
+    );
+    let xml = r#"<configuration><folder id="a" label="x" path="/home/g/Sync" type="sendreceive"></folder><folder path="/srv/a&amp;b" id="b"></folder></configuration>"#;
+    assert_eq!(syncthing_folders(xml), vec!["/home/g/Sync", "/srv/a&b"]);
+}
