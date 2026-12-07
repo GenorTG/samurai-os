@@ -196,6 +196,9 @@ def test_installed_boot_screen(mirror):
         out = installed_checks(vm)
         cmdline = out.splitlines()[0].split()
         assert {"quiet", "splash", "loglevel=3"} <= set(cmdline), cmdline
+        # the root by its mapper name: root=UUID= of the inner fs timed out after 90 s
+        # while the prompt waited (laptop, 2026-12-06: emergency mode)
+        assert any(w.startswith("root=/dev/mapper/luks-") for w in cmdline), cmdline
         assert not any(w.startswith("console=") for w in cmdline), cmdline
         assert "XKBLAYOUT=de" in out and "sd-vconsole plymouth sd-encrypt" in out
         assert "samurai-branding" in out and "\nsamurai\n" in out
@@ -206,6 +209,15 @@ def test_installed_boot_screen(mirror):
         screen.wait("bootinst-05", lambda p: not screen.themed(p), 60)
         time.sleep(15)
         screen.shot("bootinst-05-sddm")
+
+        step("a passphrase typed after 100 s still boots (no 90 s device timeout, no emergency mode)")
+        restart(vm, screen)
+        wait_prompt(screen, "bootinst-late")
+        time.sleep(100)
+        type_passphrase(vm, PASSPHRASE.translate(GERMAN_KEYS))
+        assert agent_answers(vm, 240), "a late passphrase did not boot (emergency mode?)"
+        late = guest(vm, "journalctl -b -o cat | grep -cE 'Timed out waiting for device|Reached target Emergency' || true")
+        assert late.strip().splitlines()[-1] == "0", late
 
         step("Esc at the prompt shows the boot messages; typing still works there")
         restart(vm, screen)
