@@ -15,7 +15,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - **Widget QA matrix**: `docs/qa/desktop-widgets-2026-12-06.md`: every widget clicked on the
   laptop, 41 fixes, each re-clicked. Open: console tabs not restored after a shell restart.
 - **Released and installed** (laptop, `pacman -Qkk` clean, overrides in
-  `~/samurai-overrides-backup-20261206-2351`): samurai-desktop-kde 0.1.0-10,
+  `~/samurai-overrides-backup-20261206-2351`): samurai-desktop-kde 0.1.0-12,
   samurai-desktopd 0.4.0 (metrics, messengers, gaming, MPRIS, app index for Search,
   systemd units for Services, 2-min history, controllers), samurai-tools 0.4.0-32.
 - **Gamepads**: Controllers section in Gaming (sysfs via desktopd, live input test, Pair →
@@ -23,6 +23,11 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   offered when a dongle / BT Xbox pad needs them; `samurai apps` now adds `<kernel>-headers`
   for any -dkms package; `samurai health hardware.gamepads`. Verified with a uinput Xbox
   360 pad only: **no physical controller tested**.
+- **Chess** (merged from `chess-widget`, rebased on main): samurai-chess 0.1.0-3 (Rust
+  backend, `chess/`), **samurai-stockfish 19** in [samurai] (Stockfish is AUR-only; chaotic-aur
+  is opt-out; generic + AVX2 builds, wrapper picks, /usr/lib/samurai/stockfish), desktop-kde
+  depends on samurai-chess + qt6-websockets. QA: `docs/qa/chess-2026-12-06.md` (arrows,
+  premove, import PGN/FEN, sound clicked on the packaged build). Laptop has no dev overrides.
 - **Boot fix** (encrypted root by mapper name): installer + `samurai boot sync` migration;
   laptop entries fixed. **Controlled reboot still waiting for Genor's go.**
 - **Queue**: persistent terminals + record→script/service + AI CLI session lists + pop-out
