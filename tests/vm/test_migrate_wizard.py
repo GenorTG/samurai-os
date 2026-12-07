@@ -108,7 +108,7 @@ def test_prep_wizard_click_through(mirror):
         # 6. download the latest release and verify it
         reach(d, "Download and verify")
         d.click("Download and verify", index=-1)
-        d.wait_guest(f"ls {DIR}/*.iso >/dev/null 2>&1 && ! pgrep -x curl >/dev/null && ! pgrep -f 'migrate prep fetch' >/dev/null",
+        d.wait_guest(f"ls {DIR}/*.iso >/dev/null 2>&1 && ! pgrep -x curl >/dev/null && ! pgrep -f 'migrate prep [f]etch' >/dev/null",
                      3600)
         d.vm.move(1, 799)
         reach(d, "Write the stick")
