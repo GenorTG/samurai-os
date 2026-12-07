@@ -17,7 +17,8 @@ mod tests;
 pub const USAGE: &str = "usage: samurai migrate <command> [options]
 
 commands
-  scan [--json] [--no-sizes]   read-only inventory of this system: disks, packages, services,
+  scan [--json] [--no-sizes] [--out FILE]
+                               read-only inventory of this system: disks, packages, services,
                                identity (Tailscale, ssh), browsers, Steam, ComfyUI
   export --out FILE [--recipient KEY|--passphrase] [--keep PATH]... [--only IDS] [--skip IDS]
          [--dry-run]           write the encrypted bundle of small state (root). Paths below a
@@ -49,6 +50,7 @@ pub enum Cmd {
     Scan {
         json: bool,
         sizes: bool,
+        out: Option<String>,
     },
     Export(bundle::ExportOpts),
     Import(import::ImportOpts),
@@ -201,6 +203,24 @@ fn parse_prep(args: &[String]) -> Result<Cmd, String> {
     }
 }
 
+/// The report holds no secret contents (paths, sizes, public fingerprints): 0644, owned by the
+/// user who ran sudo so they can read, move or delete it.
+fn write_report(path: &str, text: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o644)
+        .open(path)?;
+    std::io::Write::write_all(&mut f, text.as_bytes())?;
+    let id = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u32>().ok());
+    if let (Some(u), Some(g)) = (id("SUDO_UID"), id("SUDO_GID")) {
+        let _ = std::os::unix::fs::lchown(path, Some(u), Some(g));
+    }
+    Ok(())
+}
+
 fn is_root() -> bool {
     std::fs::read_to_string("/proc/self/status")
         .ok()
@@ -218,15 +238,22 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
     };
     match first.as_str() {
         "scan" => {
-            let (mut json, mut sizes) = (false, true);
-            for a in &args[1..] {
+            let (mut json, mut sizes, mut out) = (false, true, None);
+            let mut it = args[1..].iter();
+            while let Some(a) = it.next() {
                 match a.as_str() {
                     "--json" => json = true,
                     "--no-sizes" => sizes = false,
+                    "--out" => out = Some(value(&mut it, a)?.clone()),
                     o => return Err(format!("scan: unknown option {o}")),
                 }
             }
-            Ok(Cmd::Scan { json, sizes })
+            // a report file is always JSON: the wizard reads it
+            Ok(Cmd::Scan {
+                json: json || out.is_some(),
+                sizes,
+                out,
+            })
         }
         "export" => parse_export(&args[1..]),
         "import" => parse_import(&args[1..]),
@@ -254,16 +281,31 @@ pub fn main(args: &[String]) -> i32 {
             print!("{USAGE}");
             0
         }
-        Ok(Cmd::Scan { json, sizes }) => {
+        Ok(Cmd::Scan { json, sizes, out }) => {
             let mut ctx = scan::Ctx::from_env();
             ctx.sizes = sizes;
             let inv = scan::scan(&ctx);
-            if json {
-                print!("{}", model::inventory_json(&inv));
+            let text = if json {
+                model::inventory_json(&inv)
             } else {
-                print!("{}", model::inventory_text(&inv));
+                model::inventory_text(&inv)
+            };
+            match out {
+                None => {
+                    print!("{text}");
+                    0
+                }
+                Some(f) => match write_report(&f, &text) {
+                    Ok(()) => {
+                        println!("report written: {f}");
+                        0
+                    }
+                    Err(e) => {
+                        eprintln!("samurai migrate scan: {f}: {e}");
+                        1
+                    }
+                },
             }
-            0
         }
         Ok(Cmd::PrepFetch { dir, offline }) => match prep::fetch_iso(&dir, offline) {
             Ok(p) => {
