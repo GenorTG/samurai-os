@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=15
+pkgrel=16
 backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
@@ -89,6 +89,9 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/DesktopPalette.qml"
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/theme.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/theme.sh"
+    # the start menu (sleep, lock, log out, apps) runs ../code/actions.sh of this applet
+    install -m755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/actions.sh"
 
     # Qt 6 refuses XMLHttpRequest against file:// without this; the desktop reads its
     # terminal screen and status snapshot that way.
