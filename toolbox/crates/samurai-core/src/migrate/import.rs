@@ -182,7 +182,7 @@ fn same_content(a: &Path, b: &Path) -> bool {
 fn copy_one(src: &Path, dst: &Path) -> std::io::Result<()> {
     let m = fs::symlink_metadata(src)?;
     if let Some(parent) = dst.parent() {
-        fs::create_dir_all(parent)?;
+        make_parents(parent)?;
     }
     let tmp = dst.with_file_name(format!(
         ".{}.migrate-tmp",
@@ -211,6 +211,29 @@ fn copy_one(src: &Path, dst: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Create the missing directories of `dir`, each owned like its nearest existing ancestor:
+/// below a home that is the user (`~/.local/share` must never become root's), elsewhere root.
+pub fn make_parents(dir: &Path) -> std::io::Result<()> {
+    if dir.is_dir() {
+        return Ok(());
+    }
+    let mut missing = Vec::new();
+    let mut cur = dir;
+    while !cur.is_dir() {
+        missing.push(cur.to_path_buf());
+        cur = match cur.parent() {
+            Some(p) => p,
+            None => break,
+        };
+    }
+    let owner = fs::metadata(cur)?;
+    for d in missing.iter().rev() {
+        fs::create_dir(d)?;
+        let _ = std::os::unix::fs::lchown(d, Some(owner.uid()), Some(owner.gid()));
+    }
+    Ok(())
+}
+
 /// Mirror `src` (file, symlink or tree) onto `dst`.
 pub fn place(
     src: &Path,
@@ -222,7 +245,10 @@ pub fn place(
     let m = fs::symlink_metadata(src)?;
     if m.is_dir() {
         if !dry && !dst.is_dir() {
-            fs::create_dir_all(dst)?;
+            if let Some(parent) = dst.parent() {
+                make_parents(parent)?;
+            }
+            fs::create_dir(dst)?;
             fs::set_permissions(dst, fs::Permissions::from_mode(m.mode() & 0o7777))?;
             let _ = std::os::unix::fs::lchown(dst, Some(m.uid()), Some(m.gid()));
         }

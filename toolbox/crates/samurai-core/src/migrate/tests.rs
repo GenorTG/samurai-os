@@ -556,3 +556,19 @@ fn units_and_libraries() {
     assert!(import::is_library(&d.join("lib")));
     std::fs::remove_dir_all(&d).unwrap();
 }
+
+#[test]
+fn parents_take_the_ancestors_owner() {
+    use std::os::unix::fs::MetadataExt;
+    let d = tdir("parents");
+    import::make_parents(&d.join("home/.local/share/fish")).unwrap();
+    let me = std::fs::metadata(&d).unwrap().uid();
+    assert_eq!(
+        std::fs::metadata(d.join("home/.local/share"))
+            .unwrap()
+            .uid(),
+        me
+    );
+    assert!(d.join("home/.local/share/fish").is_dir());
+    std::fs::remove_dir_all(&d).unwrap();
+}

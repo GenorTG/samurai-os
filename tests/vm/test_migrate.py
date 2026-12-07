@@ -94,7 +94,7 @@ def test_migrate_reinstall_keep_data(mirror):
         ga = src.qga(timeout=600)
         _push(ga, binary, "/usr/local/bin/samurai", mirror)
         _, before = ga.exec(
-            "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f2; "
+            "cat /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub | sha256sum | cut -d' ' -f1; "
             "sha256sum /var/lib/tailscale/tailscaled.state | cut -d' ' -f1; "
             f"sha256sum {facts['steam_lib']}/steamapps/common/FakeGame/game.bin | cut -d' ' -f1; "
             "age-keygen -o /root/key.txt 2>&1 | grep -o 'age1[a-z0-9]*'")
@@ -122,7 +122,7 @@ def test_migrate_reinstall_keep_data(mirror):
         _pull(ga, "/usr/bin/age", work / "age")
         try:   # the agent dies with the guest: its connection reset is the expected answer
             ga.exec("systemctl poweroff", check=False, timeout=20)
-        except (OSError, TimeoutError):
+        except (OSError, TimeoutError, KeyError, RuntimeError):
             pass
         ga.close()
     finally:
@@ -160,7 +160,7 @@ def test_migrate_reinstall_keep_data(mirror):
         _, boot1 = ga.exec("cat /proc/sys/kernel/random/boot_id")
         try:
             ga.exec("sync; systemctl reboot", check=False, timeout=20)
-        except (OSError, TimeoutError):
+        except (OSError, TimeoutError, KeyError, RuntimeError):
             pass
         ga.close()
         time.sleep(40)
@@ -169,18 +169,20 @@ def test_migrate_reinstall_keep_data(mirror):
         assert boot1.strip() != boot2.strip(), "the guest did not reboot"
         u = facts["user"]
         _, after = ga.exec(
-            "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f2; "
+            # the offline test install cannot fetch openssh (dead mirror): compare the key
+            # files themselves, which is what keeps the fingerprint
+            "cat /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub | sha256sum | cut -d' ' -f1; "
             "sha256sum /var/lib/tailscale/tailscaled.state | cut -d' ' -f1; "
             f"sha256sum {facts['steam_lib']}/steamapps/common/FakeGame/game.bin | cut -d' ' -f1; "
             "findmnt -n -o TARGET /mnt/games; "
             f"systemctl is-active {facts['unit']}; systemctl is-active tailscaled; "
-            f"getent passwd {u} | cut -d: -f3; hostname; "
+            f"getent passwd {u} | cut -d: -f3; cat /proc/sys/kernel/hostname; "
             f"grep -c '{facts['steam_lib']}' /home/{u}/.local/share/Steam/steamapps/libraryfolders.vdf; "
             "stat -c %a /etc/NetworkManager/system-connections/HomeWifi.nmconnection",
             timeout=300, check=False)
         print(after)
         a = after.split()
-        assert a[0] == host_fp, "sshd host key changed"
+        assert a[0] == host_fp, "sshd host key (private + public) changed"
         assert a[1] == ts_sum, "tailscaled.state differs"
         assert a[2] == game_sum, "game data changed"
         assert a[3] == facts["data_mount"]
@@ -197,7 +199,11 @@ def test_migrate_reinstall_keep_data(mirror):
             f"sqlite3 \"$P/places.sqlite\" \"select count(*) from moz_places where url='{facts['history_url']}'\"",
             timeout=300, check=False)
         print(user)
-        assert user.split()[-3:] == ["active", "200", "1"], user
+        assert "Permission denied" not in user, "a home directory was created with the wrong owner"
+        assert user.split()[-1] == "1", f"Firefox history canary missing: {user}"
+        # B2 keeps only the data disk: ComfyUI lived in the old root's /home, so import must say
+        # it is not here (the same-disk btrfs scenario keeps @home and checks the unit + port)
+        assert "apps.comfyui-1                 /home/g/ComfyUI/ComfyUI is not on this system" in first
         ga.close()
     finally:
         vm.stop()
