@@ -52,7 +52,20 @@ echo "UUID=$(blkid -s UUID -o value ${D}3) none swap defaults 0 0" >> /mnt/etc/f
 cp /root/inside.sh /mnt/root/inside.sh
 arch-chroot /mnt bash /root/inside.sh
 rm /mnt/root/inside.sh
-sync; umount -R /mnt
+# daemons the chroot started (gpg-agent/keyboxd from the keyring, ...) keep /mnt busy
+for p in /proc/[0-9]*; do
+    [ "$(readlink $p/root 2>/dev/null)" = /mnt ] || continue
+    echo "chroot process: ${p#/proc/} $(tr '\0' ' ' < $p/cmdline)"; kill -9 ${p#/proc/} || true
+done
+sleep 2
+sync
+if ! umount -R /mnt; then
+    # still busy without a chroot process (seen 2026-12-07): show who, then detach lazily;
+    # everything is synced and poweroff drops the last reference
+    ls -l /proc/[0-9]*/cwd /proc/[0-9]*/root /proc/[0-9]*/fd/* 2>/dev/null | grep ' /mnt' | head -20 || true
+    findmnt -R /mnt || true
+    umount -R -l /mnt
+fi
 echo GARUDA-FIXTURE-DONE > /dev/ttyS0
 poweroff
 """

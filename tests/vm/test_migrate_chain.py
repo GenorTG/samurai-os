@@ -61,6 +61,7 @@ def machine(name: str, disk: pathlib.Path, stick: pathlib.Path | None) -> VM:
     """The computer: its one disk, the USB stick when plugged (boots first), UEFI vars kept."""
     vm = VM("migrate-chain", disk=str(disk), ram="6144", smp="4")
     vm.keep_vars = True
+    vm.disk_bootindex = 1     # with the stick's bootindex, an unlisted disk is never connected
     if stick is not None:
         vm.extra_args += ["-device", "qemu-xhci,id=xhci", "-drive",
                           f"if=none,id=stick,format=raw,file={stick}",
