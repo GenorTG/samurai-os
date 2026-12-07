@@ -23,6 +23,8 @@ import os
 import pathlib
 import shutil
 import subprocess
+import threading
+import time
 
 import pytest
 
@@ -58,6 +60,15 @@ def _boot(name: str, disk: pathlib.Path, data: pathlib.Path) -> VM:
     vm.extra_args += ["-drive", f"file={data},if=virtio,format=qcow2"]
     vm.start()
     vm.serial_connect()
+
+    # an undrained serial console blocks the guest (AGENTS.md): read it for the VM's lifetime
+    def drain() -> None:
+        while vm.proc is not None and vm.proc.poll() is None:
+            try:
+                vm.serial_read(max_wait=0.5)
+            except OSError:
+                break
+    threading.Thread(target=drain, daemon=True).start()
     return vm
 
 
@@ -102,7 +113,10 @@ def test_migrate_reinstall_keep_data(mirror):
         _pull(ga, "/root/key.txt", work / "key.txt")
         # age is a static Go binary: carry the source's copy (samurai-tools will depend on age)
         _pull(ga, "/usr/bin/age", work / "age")
-        ga.exec("systemctl poweroff", check=False)
+        try:   # the agent dies with the guest: its connection reset is the expected answer
+            ga.exec("systemctl poweroff", check=False, timeout=20)
+        except (OSError, TimeoutError):
+            pass
         ga.close()
     finally:
         src.stop()
@@ -133,10 +147,16 @@ def test_migrate_reinstall_keep_data(mirror):
         for line in second.splitlines():
             if line.startswith("  applied"):
                 pytest.fail(f"second import is not idempotent: {line}")
-        ga.exec("sync; systemctl reboot", check=False)
+        _, boot1 = ga.exec("cat /proc/sys/kernel/random/boot_id")
+        try:
+            ga.exec("sync; systemctl reboot", check=False, timeout=20)
+        except (OSError, TimeoutError):
+            pass
         ga.close()
-        vm.wait_guest_restart(timeout=400)
+        time.sleep(40)
         ga = vm.qga(timeout=600)
+        _, boot2 = ga.exec("cat /proc/sys/kernel/random/boot_id")
+        assert boot1.strip() != boot2.strip(), "the guest did not reboot"
         u = facts["user"]
         _, after = ga.exec(
             "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f2; "

@@ -2,6 +2,7 @@
 //! (docs/MIGRATION.md). `scan` is read-only; `export` writes an encrypted bundle of small state;
 //! `import` applies a bundle on the new system, idempotently and item by item.
 
+pub mod answers;
 pub mod bundle;
 pub mod import;
 pub mod model;
@@ -23,6 +24,7 @@ commands
   import BUNDLE [--identity FILE] [--root DIR] [--only IDS] [--skip IDS] [--aur] [--dry-run]
                                apply a bundle item by item (root); --root applies to an
                                installed target before its first boot
+  answers [--out FILE]         the wizard's default answers.toml for this machine (no secrets)
   help                         this text
 
 IDS: comma separated item ids or prefixes (identity, apps.steam, ...), as shown by scan.
@@ -36,6 +38,7 @@ pub enum Cmd {
     Scan { json: bool, sizes: bool },
     Export(bundle::ExportOpts),
     Import(import::ImportOpts),
+    Answers { out: Option<String> },
     Help,
 }
 
@@ -147,6 +150,13 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
         }
         "export" => parse_export(&args[1..]),
         "import" => parse_import(&args[1..]),
+        "answers" => match &args[1..] {
+            [] => Ok(Cmd::Answers { out: None }),
+            [f, o] if f == "--out" => Ok(Cmd::Answers {
+                out: Some(o.clone()),
+            }),
+            _ => Err("answers [--out FILE]".into()),
+        },
         "help" | "--help" | "-h" => Ok(Cmd::Help),
         o => Err(format!("unknown command: {o}")),
     }
@@ -173,6 +183,24 @@ pub fn main(args: &[String]) -> i32 {
                 print!("{}", model::inventory_text(&inv));
             }
             0
+        }
+        Ok(Cmd::Answers { out }) => {
+            let mut ctx = scan::Ctx::from_env();
+            ctx.sizes = false;
+            let text = answers::to_toml(&answers::defaults(&scan::scan(&ctx)));
+            match out {
+                None => {
+                    print!("{text}");
+                    0
+                }
+                Some(f) => match std::fs::write(&f, text) {
+                    Ok(()) => 0,
+                    Err(e) => {
+                        eprintln!("samurai migrate answers: {f}: {e}");
+                        1
+                    }
+                },
+            }
         }
         Ok(Cmd::Export(o)) => {
             if !is_root() {

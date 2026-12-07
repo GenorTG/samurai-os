@@ -483,3 +483,48 @@ fn cli_args() {
     );
     assert!(a(&["import"]).is_err());
 }
+
+#[test]
+fn answers_defaults_for_a_btrfs_machine() {
+    use super::answers::*;
+    let mut inv = Inventory {
+        host: "stealth-dragon".into(),
+        ..Default::default()
+    };
+    inv.subvolumes = vec![
+        ("/@".into(), "/".into()),
+        ("/@home".into(), "/home".into()),
+        ("/@log".into(), "/var/log".into()),
+        ("/".into(), "/run/media/g/qweqwe".into()),
+    ];
+    inv.volumes.push(Volume {
+        fstype: "btrfs".into(),
+        mounts: vec!["/".into()],
+        uuid: "5ad4".into(),
+        ..Default::default()
+    });
+    inv.packages = vec![
+        (
+            "firefox".into(),
+            Disposition::Keep {
+                repo: "extra".into(),
+            },
+        ),
+        ("garuda-icons".into(), Disposition::Drop { why: "x" }),
+        ("brave-bin".into(), Disposition::Chaotic),
+    ];
+    let a = defaults(&inv);
+    assert_eq!(a.source, Source::OldRoot);
+    assert_eq!(a.old_root_subvol, "@");
+    assert_eq!(
+        a.keep_subvols,
+        vec![("/@home".to_string(), "/home".to_string())]
+    );
+    assert!(a.chaotic && a.packages_drop == vec!["garuda-icons"]);
+    let t = to_toml(&a);
+    assert!(
+        t.contains("source = \"old-root\"")
+            && t.contains("btrfs_uuid = \"5ad4\"")
+            && t.contains("subvol = \"/@home\"")
+    );
+}
