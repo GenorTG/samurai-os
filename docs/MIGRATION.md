@@ -139,8 +139,20 @@ and reads only `models/` (sizes) and `custom_nodes/` (names).
       changes nothing → import → second import all `already`; host key, tailscale state, NM
       mode, user, Firefox, dotfiles verified
 - [x] VM source fixture `tests/vm/migrate_source.py` (Arch cloud image + cloud-init)
-- [ ] `tests/vm/test_migrate.py` run (B2: new root disk + kept data disk) — written, not yet green
+- [x] `tests/vm/test_migrate.py` (B2: new root disk + kept data disk) PASSED 2026-12-07 (run mig10):
+      export on an Arch source → Samurai offline install → dry run changes nothing → import →
+      second import all `already` → reboot: ed25519 host key + tailscaled.state identical,
+      tailscaled active, custom unit active, uid 1000 + old password, /mnt/games mounted by
+      UUID with identical game data, Steam library registered, NM file 0600, Firefox history
+      canary present. It found and fixed 4 import bugs (core units enabled, Steam not
+      idempotent, root-owned `~/.local`, parent dir ownership).
+      Not covered offline: package installs (dead mirror) — needs an online run.
 - [ ] installer: "Migrate from an existing system" (disk planner: btrfs new-root-subvolume
       layout + keep subvolumes; bundle picker; import with `--root /mnt`)
+- [ ] prep app (wizard CLI+GUI, ISO download + signature check, USB writer with the
+      `SAMURAI-MIGRATE` partition), `answers.toml` → installer migration mode (`--from-root`)
+- [ ] B1 VM scenario (same-disk btrfs, keep `@home`, ComfyUI unit + port), Garuda-like source
+- [ ] OpenSnitch + firewalld coexistence check in the rehearsal
+- [ ] "Your KDE" session/profile copy
 - [ ] `migrate adopt` (path A) + VM test on a source snapshot
 - [ ] packaging: samurai-tools depends on `age` (parent)

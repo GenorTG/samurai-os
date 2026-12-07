@@ -967,7 +967,9 @@ pub fn unit_skipped(u: &str) -> bool {
         "serial-getty@",
         "autovt@",
     ];
+    // targets are wired by presets and by the units that want them
     u.ends_with("@.service")
+        || u.ends_with(".target")
         || PREFIXES.iter().any(|p| u.starts_with(p))
         || matches!(
             u,

@@ -538,6 +538,8 @@ fn units_and_libraries() {
         "cloud-init-main.service",
         "garuda-pacman-lock.service",
         "getty@.service",
+        "reboot.target",
+        "machines.target",
     ] {
         assert!(import::unit_skipped(u), "{u}");
     }
