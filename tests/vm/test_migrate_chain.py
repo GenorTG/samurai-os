@@ -101,6 +101,25 @@ def login(ga, session: str) -> str:
     return out
 
 
+def your_kde(ga) -> None:
+    """samurai-session on the migrated system: the old KDE is the "Your KDE" session."""
+    name = pathlib.Path(KDE_PKG).name
+    push(ga, pathlib.Path(KDE_PKG), f"/root/{name}", "644")
+    sh(ga, f"pacman -U --noconfirm /root/{name} 2>&1 | tail -2; ls /usr/share/wayland-sessions/")
+    # what samurai-install runs in migration mode once the package is on the target
+    out = sh(ga, f"runuser -u {U} -- env HOME=/home/{U} samurai-session capture your-kde && "
+                 "samurai-session default your-kde && cat /var/lib/sddm/state.conf")
+    assert "Session=/usr/share/wayland-sessions/samurai-your-kde.desktop" in out, out
+    yk = login(ga, "samurai-your-kde")
+    assert "SAMURAI_SESSION=your-kde" in yk and f"LookAndFeelPackage={GARUDA_LNF}" in yk, yk
+    sam = login(ga, "samurai")
+    assert "SAMURAI_SESSION=samurai" in sam and GARUDA_LNF not in sam, sam
+    yk = login(ga, "samurai-your-kde")
+    assert "SAMURAI_SESSION=your-kde" in yk and f"LookAndFeelPackage={GARUDA_LNF}" in yk, yk
+    st = sh(ga, f"runuser -u {U} -- env HOME=/home/{U} samurai-session status")
+    assert "active: your-kde" in st and "samurai: kept copy" in st, st
+
+
 def reboot(vm: VM, ga) -> object:
     _, boot = ga.exec("cat /proc/sys/kernel/random/boot_id")
     try:
@@ -134,6 +153,7 @@ open(p, "w").write(t)
 @pytest.mark.skipif(not BIN, reason="SAMURAI_TEST_STATIC_BIN not set")
 def test_migrate_chain(mirror):
     iso = find_iso()
+    late: list[str] = []
     disk = overlay(migrate_garuda.build(), "migrate-chain-disk")
     stick = WORK / "migrate-chain-stick.img"
     subprocess.run(["truncate", "-s", "4G", str(stick)], check=True)
@@ -236,23 +256,13 @@ def test_migrate_chain(mirror):
         assert "CANARY 1" in ff
 
         # ------------------------------------------------ 3b. "Your KDE" beside Samurai
+        # (failures are reported at the end: the way back below must be proven regardless)
         if KDE_PKG:
-            push(ga, pathlib.Path(KDE_PKG), "/root/" + pathlib.Path(KDE_PKG).name, "644")
-            sh(ga, f"pacman -U --noconfirm /root/{pathlib.Path(KDE_PKG).name} 2>&1 | tail -2; "
-                   "ls /usr/share/wayland-sessions/")
-            # what samurai-install runs in migration mode once the package is on the target
-            out = sh(ga, f"runuser -u {U} -- env HOME=/home/{U} samurai-session capture your-kde && "
-                         "samurai-session default your-kde && cat /var/lib/sddm/state.conf")
-            assert "Session=/usr/share/wayland-sessions/samurai-your-kde.desktop" in out, out
-            yk = login(ga, "samurai-your-kde")
-            assert "SAMURAI_SESSION=your-kde" in yk and f"LookAndFeelPackage={GARUDA_LNF}" in yk, yk
-            sam = login(ga, "samurai")
-            assert "SAMURAI_SESSION=samurai" in sam and GARUDA_LNF not in sam, sam
-            yk = login(ga, "samurai-your-kde")
-            assert "SAMURAI_SESSION=your-kde" in yk and f"LookAndFeelPackage={GARUDA_LNF}" in yk, yk
-            st = sh(ga, f"runuser -u {U} -- env HOME=/home/{U} samurai-session status")
-            assert "active: your-kde" in st and "samurai: kept copy" in st, st
-            print("YOUR-KDE-OK", flush=True)
+            try:
+                your_kde(ga)
+                print("YOUR-KDE-OK", flush=True)
+            except AssertionError as e:
+                late.append(f"Your KDE: {e}")
 
         # ------------------------------------------------ 4. the way back: the old system boots
         set_limine_default(ga, "/Old system")
@@ -275,6 +285,8 @@ def test_migrate_chain(mirror):
         back = sh(ga, f"grep ^ID= /etc/os-release; findmnt -no OPTIONS /; cd {migrate_garuda.SAMPLE} && "
                       f"sha256sum -c --quiet /home/{U}/sample.sha256 && echo BACK-DATA-OK")
         assert "ID=garuda" in back and "subvol=/@," in back + "," and "BACK-DATA-OK" in back, back
+        print("ROLLBACK-OK", flush=True)
         ga.close()
     finally:
         vm.stop()
+    assert not late, late
