@@ -138,7 +138,8 @@ def test_prep_wizard_click_through(mirror):
                       f"mkdir -p /run/mig && mount -L SAMURAI-MIG /run/mig && cat /run/mig/answers.toml; umount /run/mig")
         assert "SAMURAI-MIG" in out and "ISO-HEAD-OK" in out and 'default = "your-kde"' in out, out
         log = d.toolbox_log()
-        bad = [l for l in log.splitlines() if "qrc:" in l or "TypeError" in l or "ReferenceError" in l]
+        bad = [l for l in log.splitlines() if ("qrc:" in l or "TypeError" in l or "ReferenceError" in l)
+               and "Created graphical object was not placed" not in l]   # as test_toolbox_gui
         assert not bad, bad
         print("WIZARD-OK", flush=True)
         ga.close()
