@@ -8,16 +8,18 @@ After=graphical-session.target
 Type=dbus
 BusName=org.samurai.Desktop1
 ExecStart=/usr/bin/samurai-desktopd
+# console tabs keep their scrollback over logout and shutdown
+ExecStop=/usr/bin/samurai-desktopd ctl save-terminals
 Restart=on-failure
 RestartSec=2
 # a reader of procfs/sysfs and the session bus: nothing to write but its runtime dir
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=%t/samurai-desktop
+ReadWritePaths=%t/samurai-desktop %h/.local/state/samurai %h/.local/share/fish
 RuntimeDirectory=samurai-desktop
 RuntimeDirectoryPreserve=yes
-PrivateTmp=yes
+# no PrivateTmp: the console's tmux socket lives in /tmp/tmux-<uid>
 RestrictAddressFamilies=AF_UNIX
 LockPersonality=yes
 MemoryDenyWriteExecute=yes

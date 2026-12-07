@@ -24,6 +24,7 @@ mod messaging;
 mod metrics;
 mod services;
 mod session;
+mod terminals;
 
 use messaging::Messaging;
 use metrics::Metrics;
@@ -256,6 +257,13 @@ impl Desktop {
         Ok(desktop)
     }
 
+    /// Snapshot every console tab now (the unit's ExecStop: logout, shutdown).
+    fn save_terminals(&self) -> bool {
+        let home = std::env::var("HOME").unwrap_or_default();
+        terminals::update(&home, true, now_ms());
+        true
+    }
+
     /// Show a pad's live input for 20 s in pad_test.json (event = "eventN").
     fn pad_test(&self, event: &str) -> zbus::fdo::Result<()> {
         pad_test(state_dir(), event.to_string(), 20);
@@ -371,6 +379,10 @@ fn run() -> zbus::Result<()> {
                 }
             }
         }
+        // console tabs: cwd every 15 s, scrollback + history scrub every minute
+        if tick % 15 == 7 {
+            terminals::update(&home, tick % 60 == 7, now_ms());
+        }
         let m = sampler.sample();
         // messengers every 3 s; the installed list every minute (a new app shows up
         // without restarting anything)
@@ -475,6 +487,7 @@ fn ctl(args: &[String]) -> i32 {
         Some("snapshot") => p.call("Snapshot", &()),
         Some("activate") if args.len() > 1 => p.call("Activate", &(args[1].as_str(),)),
         Some("padtest") if args.len() > 1 => p.call::<_, _, ()>("PadTest", &(args[1].as_str(),)).map(|_| "ok".to_string()),
+        Some("save-terminals") => p.call::<_, _, bool>("SaveTerminals", &()).map(|_| "saved".to_string()),
         Some("refresh") if args.len() > 1 => p.call::<_, _, ()>("Refresh", &(args[1].as_str(),)).map(|_| "ok".to_string()),
         Some("dnd") if args.len() > 1 => p.call::<_, _, bool>("SetDnd", &(args[1] == "on",)).map(|b| format!("dnd {}", if b { "on" } else { "off" })),
         _ => {

@@ -222,3 +222,17 @@ the db it created). Gemini CLI: not installed. Only an 80-char title snippet lea
 | Click → OpenCode | ⚠️ | ai-16-opencode | `opencode --session <id>` in ~/qa/proj-alpha; OpenCode refused the hand-inserted fixture (HTTP 500: message data was `{}`) |
 | "+" new session in project, filter | ✅ built | — | filter shows above 3 sessions |
 | Live sessions | ⚠️ | — | **live-session test pending Genor's login** (none of the three is logged in on the laptop) |
+
+## Console → persistent tabs (desktopd `terminals` + console.sh)
+
+| Control / state | Result | Shot | Notes |
+|---|---|---|---|
+| Tab list saved on change | ✅ | — | `~/.local/state/samurai/console/tabs.json` (id, label, command, kind, order, active) |
+| cwd per tab | 🔧 | — | tmux `pane_current_path`, no shell hook needed; the daemon's PrivateTmp hid tmux's socket |
+| Scrollback snapshot (every minute + unit ExecStop) | ✅ | — | 3000 lines, secret-looking lines replaced ("export TOKEN=…" hidden) |
+| Restore after tmux + shell were killed (= logout) | ✅ | pt-03 → pt-04-restored | both tabs back, active tab kept, old output dimmed + "nothing was run again", fresh prompt in ~/qa/proj-beta |
+| Per-tab history | ✅ | pt-05-history | Up recalls the tab's own last command; secret entries dropped from the history file |
+| Command/ssh tab restore | ✅ unit | — | waits for Enter before reconnecting (stub-tmux test); never re-runs by itself |
+| Closed tab leaves nothing | ✅ | — | scrollback, cwd, launcher and history removed |
+| Real reboot | ⚠️ | — | pending the controlled reboot (Genor's go) |
+| Pinned sessions + quick switcher, remote cwd via OSC 7 | ⚠️ | — | not built yet |

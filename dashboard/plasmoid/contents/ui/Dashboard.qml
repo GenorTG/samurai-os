@@ -341,6 +341,31 @@ Item {
     }
 
     // ---------------------------------------------------------------- sessions
+    // ---- persistent console tabs: the list (id, label, command, kind, order) is written
+    // on every change; samurai-desktopd keeps each tab's directory and scrollback, and
+    // console.sh restores them without running anything again (see console.sh).
+    readonly property string tabsStore: ".local/state/samurai/console/tabs.json"
+    property bool tabsLoaded: false
+    function saveTabs() {
+        if (!root.tabsLoaded) return
+        root.writeState("~/" + root.tabsStore, { tabs: root.sessions, active: root.activeSessionId })
+    }
+    function loadTabs(text) {
+        try {
+            const d = JSON.parse(text)
+            const ok = (t) => t && /^[A-Za-z0-9]+$/.test(t.id) && typeof t.label === "string"
+            const tabs = Array.isArray(d.tabs) ? d.tabs.filter(ok) : []
+            if (tabs.length > 0) {
+                root.sessions = tabs.map(t => ({ id: t.id, label: t.label, command: t.command || "fish", kind: t.kind || "local" }))
+                root.activeSessionId = tabs.some(t => t.id === d.active) ? d.active : tabs[0].id
+            }
+        } catch (e) { }
+        root.tabsLoaded = true
+        root.saveTabs()
+    }
+    onSessionsChanged: root.saveTabs()
+    onActiveSessionIdChanged: root.saveTabs()
+
     function openSession(label, command, kind) {
         const id = "t" + Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36)
         const next = root.sessions.slice()
@@ -551,6 +576,8 @@ Item {
             disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             if (source.indexOf("cat ~/" + root.store) >= 0)
                 root.load((data["stdout"] || "{}").trim())
+            else if (source.indexOf(root.tabsStore) >= 0)
+                root.loadTabs((data["stdout"] || "").trim())
         }
     }
 
@@ -562,6 +589,7 @@ Item {
         root.sessions = [{ id: "local", label: "Local", command: "fish", kind: "local" }]
         root.activeSessionId = "local"
         io.connectSource("sh -c 'cat ~/" + root.store + " 2>/dev/null || true'")
+        io.connectSource("sh -c 'cat ~/" + root.tabsStore + " 2>/dev/null || true'")
         root.refreshAiTools()
     }
 

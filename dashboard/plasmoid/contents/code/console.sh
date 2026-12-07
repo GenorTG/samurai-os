@@ -28,6 +28,8 @@ if [ "$command" = "close" ]; then
     tmux_bin=$(command -v tmux 2>/dev/null || true)
     [ -n "$tmux_bin" ] || tmux_bin=$HOME/.local/tmux/usr/bin/tmux
     [ -x "$tmux_bin" ] || exit 0
+    st=${XDG_STATE_HOME:-$HOME/.local/state}/samurai/console
+    case $id in *[!A-Za-z0-9]*) ;; *) rm -f "$st/$id.scrollback" "$st/$id.cwd" "$st/$id.sh" "$st/$id.bash_history" ;; esac
     exec "$tmux_bin" -L samurai-desktop kill-session -t "samurai-$id" 2>/dev/null
 fi
 
@@ -60,22 +62,36 @@ for w in $("$tmux_bin" -L samurai-desktop list-windows -a -F '#{window_id}' 2>/d
     "$tmux_bin" -L samurai-desktop set -wu -t "$w" window-size >/dev/null 2>&1
 done
 
-# A plain local console runs the user's own shell inside tmux. An ssh tab runs its command
-# and then leaves a shell behind in the same session: a tab that dies the moment ssh exits
-# is a dead tab, and Konsole's "keep open" behaviour is the one people expect.
-#
-# The command cannot be appended to the tmux one-liner: tmux runs that string with the
-# user's login shell, and fish rejects POSIX-only syntax like ${SHELL:-/bin/sh}, which
-# killed the session instantly. The whole session script is written out and run by sh, so
-# quoting stays out of the picture and the shell that comes back is the real login shell.
-if [ "$#" -gt 0 ]; then
-    state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/samurai/console
-    mkdir -p "$state_dir"
-    session_script=$state_dir/$id.sh
-    # When the command ends the tab says so and waits. It used to drop straight into a
-    # local shell in a tab still named after the remote host: after a failed ssh login
-    # that looked exactly like being logged in there (QA 2026-12-06).
-    {
+# ---- persistence (samurai-desktopd keeps <id>.cwd and <id>.scrollback, secrets scrubbed)
+# A tab whose tmux session still exists is attached as it is. A tab recreated after a
+# logout or reboot gets its old output printed read-only above a fresh prompt, in its old
+# directory, with its own shell history -- and nothing it ran is run again: a command tab
+# (ssh, an AI tool) waits for Enter before it starts.
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/samurai/console
+mkdir -p "$state_dir"
+cwd=$HOME
+[ -r "$state_dir/$id.cwd" ] && cwd=$(cat "$state_dir/$id.cwd")
+[ -d "$cwd" ] || cwd=$HOME
+restore=0
+if ! "$tmux_bin" -L samurai-desktop has-session -t "samurai-$id" 2>/dev/null && [ -s "$state_dir/$id.scrollback" ]; then
+    restore=1
+fi
+session_script=$state_dir/$id.sh
+{
+    if [ "$restore" -eq 1 ]; then
+        printf "printf '\\033[2m'; cat %s; printf '\\033[0m\\n\\033[1;33m%%s\\033[0m\\n' %s\n" \
+            "'$state_dir/$id.scrollback'" "'-- restored: earlier output above, nothing was run again --'"
+    fi
+    if [ "$#" -gt 0 ]; then
+        # The command cannot be appended to the tmux one-liner: tmux runs that string with
+        # the user's login shell, and fish rejects POSIX-only syntax. The whole script is
+        # written out and run by sh. When the command ends the tab says so and waits; it
+        # used to drop into a local shell in a tab still named after the remote host.
+        if [ "$restore" -eq 1 ]; then
+            printf "printf '%%s\\n' 'Enter: start it again   s + Enter: a local shell here   Ctrl+D: close this tab'\n"
+            printf 'IFS= read -r ans || exit 0\n'
+            printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
+        fi
         printf 'while :; do\n'
         printf '%s\n' "$*"
         printf 'rc=$?\n'
@@ -84,9 +100,12 @@ if [ "$#" -gt 0 ]; then
         printf 'IFS= read -r ans || exit 0\n'
         printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
         printf 'done\n'
-    } > "$session_script"
-    exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id" \
-        "sh '$session_script'"
-fi
-
-exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id"
+    else
+        printf 'exec %s\n' "${SHELL:-/bin/sh}"
+    fi
+} > "$session_script"
+# per-tab shell history; fish never saves a command typed with a leading space, and the
+# daemon drops history lines that look like secrets
+exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id" -c "$cwd" \
+    -e "fish_history=samurai_$id" -e "HISTFILE=$state_dir/$id.bash_history" \
+    "sh '$session_script'"
