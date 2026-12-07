@@ -57,7 +57,7 @@ def drain(vm: VM) -> None:
     threading.Thread(target=loop, daemon=True).start()
 
 
-def machine(name: str, disk: pathlib.Path, stick: pathlib.Path | None) -> VM:
+def machine(name: str, disk: pathlib.Path, stick: pathlib.Path | None, *, serial_login: bool = False) -> VM:
     """The computer: its one disk, the USB stick when plugged (boots first), UEFI vars kept."""
     vm = VM("migrate-chain", disk=str(disk), ram="6144", smp="4")
     vm.keep_vars = True
@@ -68,7 +68,8 @@ def machine(name: str, disk: pathlib.Path, stick: pathlib.Path | None) -> VM:
                           "-device", "usb-storage,bus=xhci.0,drive=stick,bootindex=0,removable=on"]
     vm.start()
     vm.serial_connect()
-    drain(vm)
+    if not serial_login:   # a drain thread would eat the prompt login_root waits for
+        drain(vm)
     return vm
 
 
@@ -199,10 +200,11 @@ def test_migrate_chain(mirror):
         vm.stop()
 
     # ------------------------------------------------ 2. boot the stick, migrate (online)
-    vm = machine("live", disk, stick)
+    vm = machine("live", disk, stick, serial_login=True)
     try:
         vm.login_root(timeout=400)
         ga = vm.ensure_qga()
+        drain(vm)
         # the branch binary, newer than the ISO when the ISO was built earlier
         push(ga, pathlib.Path(BIN), "/usr/local/bin/samurai")
         repo = pathlib.Path(__file__).resolve().parents[2]
