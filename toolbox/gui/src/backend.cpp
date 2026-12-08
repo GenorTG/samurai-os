@@ -67,12 +67,13 @@ Backend::Invocation Backend::privilegedInvocation(const QString &verb,
                                                   const QStringList &args) const
 {
     std::string error;
-    if (!samurai::ops::build(verb.toStdString(), toStd(args), error)) {
+    const auto command = samurai::ops::build(verb.toStdString(), toStd(args), error);
+    if (!command) {
         return {{}, {}, QString::fromStdString(error)};
     }
     if (m_programs.direct) {
         QStringList argv;
-        for (const auto &a : *samurai::ops::build(verb.toStdString(), toStd(args), error)) {
+        for (const auto &a : *command) {
             argv << QString::fromStdString(a);
         }
         return {m_programs.cli, argv, {}};

@@ -34,6 +34,8 @@ from vm import VM, WORK
 
 BIN = os.environ.get("SAMURAI_TEST_STATIC_BIN", "")
 KDE_PKG = os.environ.get("SAMURAI_TEST_KDE_PKG", "")
+# copy the branch's installer into the live system (off: test the ISO exactly as built)
+PUSH_BRANCH = os.environ.get("SAMURAI_TEST_PUSH_INSTALLER", "1") != "0"
 # the old system's KDE look: what "Your KDE" must bring back
 GARUDA_LNF = "org.garuda.dr460nized"
 U = migrate_garuda.USER
@@ -164,10 +166,9 @@ open(p, "w").write(t)
     ga.exec(f"python3 -c '{script}' '{title_prefix or ''}'")
 
 
-@pytest.mark.skipif(not BIN, reason="SAMURAI_TEST_STATIC_BIN not set")
-def test_migrate_chain(mirror):
+def chain_inputs(mirror) -> tuple[pathlib.Path, pathlib.Path, pathlib.Path]:
+    """(iso, disk overlay of the Garuda fixture, blank 4 GiB stick); the ISO is served by `mirror`."""
     iso = find_iso()
-    late: list[str] = []
     disk = overlay(migrate_garuda.build(), "migrate-chain-disk")
     stick = WORK / "migrate-chain-stick.img"
     # a blank stick: truncate alone keeps the last run's bootable image, which boots first
@@ -178,8 +179,11 @@ def test_migrate_chain(mirror):
         os.link(iso, mirror.dir / iso.name)
     except OSError:
         subprocess.run(["cp", "--reflink=auto", str(iso), str(mirror.dir / iso.name)], check=True)
+    return iso, disk, stick
 
-    # ------------------------------------------------ 1. the old system: prep the stick
+
+def prep_stick(iso: pathlib.Path, disk: pathlib.Path, stick: pathlib.Path) -> str:
+    """The old system: the wizard's CLI calls write the stick. Returns the identity fingerprints."""
     vm = machine("old", disk, stick)
     try:
         ga = vm.qga(timeout=900)
@@ -196,6 +200,10 @@ def test_migrate_chain(mirror):
         assert 'esp = "replace-swap"' in out and 'exclude = ["openclaw-node"]' in out, out
         assert '[desktop]\ndefault = "your-kde"' in out, out
         assert 'old_prefix = "@old-garuda"' in out
+        # nothing left behind: what only the old root holds is selected by the scan's defaults
+        for leftover in ("leftover.opt.fixture-app", "leftover.usr-local.bin", "leftover.etc",
+                         "leftover.var-lib.fixture-svc"):
+            assert f'"{leftover}"' in out, f"{leftover} not in the answers"
         sh(ga, f"curl -fsS http://10.0.2.2:8966/{iso.name} -o /root/s.iso && ls -la /root/s.iso", 1800)
         dev = sh(ga, "lsblk -dno PATH,TRAN | awk '$2==\"usb\"{print $1}'").strip()
         assert dev.startswith("/dev/sd"), f"no USB stick seen: {dev!r}"
@@ -212,18 +220,32 @@ def test_migrate_chain(mirror):
         vm.proc.wait(timeout=180)
     finally:
         vm.stop()
+    return before
 
-    # ------------------------------------------------ 2. boot the stick, migrate (online)
+
+def push_branch_installer(ga, gui: bool = False) -> None:
+    """The branch's installer files over the ISO's (when the ISO was built before them)."""
+    push(ga, pathlib.Path(BIN), "/usr/local/bin/samurai")
+    repo = pathlib.Path(__file__).resolve().parents[2]
+    for f in ("samurai-migrate-profile", "samurai-install", "validate-profile.py"):
+        push(ga, repo / "installer" / f, f"/usr/local/bin/{f}")
+    if gui:
+        g = repo / "installer" / "gui"
+        for f in ("samurai-installer-helper", "samurai_installer/backend.py",
+                  "samurai_installer/system.py", "qml/Main.qml", "qml/pages/Migrate.qml"):
+            push(ga, g / f, f"/usr/lib/samurai-installer/{f}",
+                 "755" if f == "samurai-installer-helper" else "644")
+
+
+def migrate_cli(disk: pathlib.Path, stick: pathlib.Path) -> None:
+    """Boot the stick and run the terminal installer's migration (online)."""
     vm = machine("live", disk, stick, serial_login=True)
     try:
         vm.login_root(timeout=400)
         ga = vm.ensure_qga()
         drain(vm)
-        # the branch binary, newer than the ISO when the ISO was built earlier
-        push(ga, pathlib.Path(BIN), "/usr/local/bin/samurai")
-        repo = pathlib.Path(__file__).resolve().parents[2]
-        for f in ("samurai-migrate-profile", "samurai-install", "validate-profile.py"):
-            push(ga, repo / "installer" / f, f"/usr/local/bin/{f}")
+        if PUSH_BRANCH:
+            push_branch_installer(ga)
         out = sh(ga, "SAMURAI_SERIAL_CONSOLE=1 samurai-install --migrate auto --yes >/dev/null 2>&1; rc=$?; echo MIGRATE-RC=$rc; "
                      "grep -E 'migrat|FATAL|WARNING|applied|FAILED|old-system' /var/log/samurai/install.log | tail -60; sync",
                  INSTALL_TIMEOUT)
@@ -237,6 +259,10 @@ def test_migrate_chain(mirror):
     finally:
         vm.stop()
 
+
+def verify_migrated(disk: pathlib.Path, before: str) -> None:
+    """Samurai boots with everything carried over; the old system boots; rollback works."""
+    late: list[str] = []
     # ------------------------------------------------ 3. Samurai: everything checked
     vm = machine("samurai", disk, None)
     try:
@@ -249,12 +275,12 @@ def test_migrate_chain(mirror):
         data = sh(ga, f"cd {migrate_garuda.SAMPLE} && sha256sum -c --quiet /home/{U}/sample.sha256 && echo DATA-IDENTICAL")
         assert "DATA-IDENTICAL" in data, "sample data changed"
         # units may still be starting right after boot (tailscaled was "activating")
-        st = sh(ga, "U='fixture-daemon tailscaled sshd opensnitchd firewalld'; for i in $(seq 30); do "
+        st = sh(ga, "U='fixture-daemon fixture-svc tailscaled sshd opensnitchd firewalld'; for i in $(seq 30); do "
                     "systemctl is-active $U >/dev/null && nft list tables | grep -q 'inet firewalld' && break; sleep 2; done; "
                     "grep ^ID= /etc/os-release; for u in $U; do echo $u=$(systemctl is-active $u); done; "
                     "nft list tables; nft list ruleset | grep -c 'queue' ")
         assert "samurai" in st.lower()
-        for u in ("fixture-daemon", "tailscaled", "sshd", "opensnitchd", "firewalld"):
+        for u in ("fixture-daemon", "fixture-svc", "tailscaled", "sshd", "opensnitchd", "firewalld"):
             assert f"{u}=active" in st, f"{u} not active"
         assert "table inet firewalld" in st, "firewalld's table missing"
         assert int(st.strip().splitlines()[-1]) > 0, "OpenSnitch's queue rules missing"
@@ -269,6 +295,14 @@ def test_migrate_chain(mirror):
         conf = sh(ga, "cat /boot/limine/limine.conf")
         assert "/Old system: Garuda Linux" in conf and "rootflags=subvol=@old-garuda" in conf
         assert conf.index("/Samurai OS") < conf.index("/Old system"), "Samurai must stay first"
+        # state only the old root held, carried by the leftover items
+        lo = sh(ga, f"/opt/fixture-app/bin/fixture-app; fixture-tool; cat /etc/fixture-new.conf; "
+                    f"cat /var/lib/fixture-svc/state.db; stat -c %a /var/lib/fixture-svc; "
+                    f"cat /home/{U}/.config/fixture-messenger/session.json; "
+                    "grep -E 'leftover' /var/lib/samurai/migrate/last-import.txt")
+        for want in ("fixture-app-ok", "fixture-tool-ok", "answer=42", "fixture-svc-state", "750",
+                     "fixture-session-token"):
+            assert want in lo, f"{want} missing after the migration: {lo}"
         pk = sh(ga, "pacman -Q firefox opensnitch tailscale")
         assert "error" not in pk, "mapped packages were not installed"
         ff = sh(ga, f"P=$(ls -d /home/{U}/.mozilla/firefox/*.default-release /home/{U}/.config/mozilla/firefox/*.default-release 2>/dev/null | head -1); "
@@ -316,3 +350,11 @@ def test_migrate_chain(mirror):
     finally:
         vm.stop()
     assert not late, late
+
+
+@pytest.mark.skipif(not BIN, reason="SAMURAI_TEST_STATIC_BIN not set")
+def test_migrate_chain(mirror):
+    iso, disk, stick = chain_inputs(mirror)
+    before = prep_stick(iso, disk, stick)
+    migrate_cli(disk, stick)
+    verify_migrated(disk, before)

@@ -8,7 +8,11 @@ Built from the Arch cloud image as a BUILDER VM that pacstraps onto a second, bl
   GRUB in the fallback path (EFI/BOOT/BOOTX64.EFI), mkinitcpio, a user `g` (uid 1000),
   sshd host keys, a fake Tailscale state, a NetworkManager Wi-Fi secret, OpenSnitch with a
   rule, a custom unit, a fake OpenClaw node (user unit + ~/.openclaw, to be EXCLUDED),
-  a Firefox profile with a history canary, and SAMPLE DATA in /home with a sha256 manifest
+  a Firefox profile with a history canary, Plasma + SDDM (Samurai Migrate's GUI runs here),
+  state that only lives in the old root and no package owns ("nothing left behind"):
+  /opt/fixture-app, /usr/local/bin/fixture-tool, /etc/fixture-new.conf, a service with its
+  data in /var/lib/fixture-svc, a logged-in app profile in ~/.config/fixture-messenger,
+  and SAMPLE DATA in /home with a sha256 manifest
   (/home/g/sample.sha256) that must be byte-identical after the migration.
 
   disk = build()   -> cached qcow2 of vdb, the machine's only disk
@@ -21,7 +25,7 @@ import subprocess
 import migrate_source
 from vm import VM, WORK
 
-VERSION = "3"
+VERSION = "4"
 USER = "g"
 SAMPLE = f"/home/{USER}/sample"
 
@@ -46,7 +50,9 @@ mount -o subvol=@srv,$O ${D}2 /mnt/srv; mount -o subvol=@cache,$O ${D}2 /mnt/var
 mount -o subvol=@log,$O ${D}2 /mnt/var/log; mount -o subvol=@tmp,$O ${D}2 /mnt/var/tmp
 mount ${D}1 /mnt/boot/efi
 pacstrap -K /mnt base linux mkinitcpio btrfs-progs grub efibootmgr openssh tailscale \
-    networkmanager opensnitch firefox sqlite python qemu-guest-agent sudo nftables mtools dosfstools
+    networkmanager opensnitch firefox sqlite python qemu-guest-agent sudo nftables mtools dosfstools \
+    plasma-desktop sddm konsole kirigami qqc2-desktop-style polkit-kde-agent breeze-icons \
+    kscreen noto-fonts
 # genfstab also lists the builder's own active swaps (/proc/swaps: the cloud image's
 # /swap/swapfile), which the old system then fails to activate: keep only /mnt's mounts
 genfstab -U /mnt | sed 's/subvolid=[0-9]*,//' | awk '$3 != "swap"' > /mnt/etc/fstab
@@ -89,7 +95,7 @@ mkinitcpio -P
 sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 console=tty0 console=ttyS0"/' /etc/default/grub
 grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable
 grub-mkconfig -o /boot/grub/grub.cfg
-systemctl enable sshd NetworkManager tailscaled opensnitchd qemu-guest-agent
+systemctl enable sshd NetworkManager tailscaled opensnitchd qemu-guest-agent sddm
 useradd -m -u 1000 -s /bin/bash -G wheel USER
 echo 'USER:old-password' | chpasswd
 echo 'root:root' | chpasswd
@@ -110,6 +116,17 @@ systemctl enable fixture-daemon.service
 su USER -c 'mkdir -p ~/.openclaw/client ~/.config/systemd/user/default.target.wants && echo identity > ~/.openclaw/client/credentials.sqlite \
   && printf "[Service]\nExecStart=/usr/bin/sleep infinity\n[Install]\nWantedBy=default.target\n" > ~/.config/systemd/user/openclaw-node.service \
   && ln -s ../openclaw-node.service ~/.config/systemd/user/default.target.wants/openclaw-node.service'
+# state no package owns, only in the old root: the migration must carry it (leftover.*)
+install -d /opt/fixture-app/bin
+printf '#!/bin/sh\necho fixture-app-ok\n' > /opt/fixture-app/bin/fixture-app; chmod 755 /opt/fixture-app/bin/fixture-app
+printf '#!/bin/sh\necho fixture-tool-ok\n' > /usr/local/bin/fixture-tool; chmod 755 /usr/local/bin/fixture-tool
+printf 'answer=42\n' > /etc/fixture-new.conf
+install -d -m 750 /var/lib/fixture-svc; echo fixture-svc-state > /var/lib/fixture-svc/state.db
+printf '[Service]\nExecStart=/bin/sh -c "grep -q fixture-svc-state /var/lib/fixture-svc/state.db && exec sleep infinity"\n[Install]\nWantedBy=multi-user.target\n' \
+    > /etc/systemd/system/fixture-svc.service
+systemctl enable fixture-svc.service
+# a messaging app that is logged in: its session token must still be there afterwards
+su USER -c 'mkdir -p ~/.config/fixture-messenger && echo "{\"token\": \"fixture-session-token\"}" > ~/.config/fixture-messenger/session.json'
 # sample data: what "lose nothing" is measured on
 su USER -c 'mkdir -p SAMPLE/games SAMPLE/models && for i in 1 2 3; do head -c 8388608 /dev/urandom > SAMPLE/games/g$i.bin; done \
   && head -c 33554432 /dev/urandom > SAMPLE/models/model.safetensors && echo hello > SAMPLE/note.txt \

@@ -73,6 +73,28 @@ for page in $pages; do
     [ "$page" != health ] || next=overview
     run_case "$page-$next" 1.2 --page "$page" --then "$next"
 done
+# Samurai Migrate (standalone): built as installed, the fake CLI where the static one goes
+cmake -S /src/toolbox/gui -B /tmp/mbuild -G Ninja -DSAMURAI_APP=migrate -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/tmp/mapp -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror" >/tmp/mcmake.log \
+    || { cat /tmp/mcmake.log; exit 1; }
+cmake --build /tmp/mbuild >/tmp/mbuild.log && cmake --install /tmp/mbuild >/dev/null \
+    || { cat /tmp/mbuild.log; exit 1; }
+ln -sf /src/tests/gui/fake-samurai /tmp/mapp/lib/samurai-migrate/samurai
+for step in 0 1 2 3 4 5 6 7; do
+    name="migrate-app-step$step"
+    rc=0
+    su tester -c "cd /tmp && QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+        QT_QPA_PLATFORMTHEME=kde XDG_CURRENT_DESKTOP=KDE LANG=C.UTF-8 QT_FORCE_STDERR_LOGGING=1 \
+        timeout 60 /tmp/mapp/bin/samurai-migrate --step $step --grab /tmp/shots/$name.png" \
+        >"/tmp/$name.log" 2>&1 || rc=$?
+    cp "/tmp/$name.log" /out/
+    grep -v 'Created graphical object was not placed in the graphics scene' "/tmp/$name.log" >"/tmp/$name.filtered" || true
+    if [ "$rc" != 0 ] || [ ! -s "/tmp/shots/$name.png" ] || grep -E 'qrc:|\.qml:[0-9]+|TypeError|ReferenceError' "/tmp/$name.filtered"; then
+        echo "FAIL $name (exit $rc)"; cat "/tmp/$name.log"; failed=1
+    else
+        echo "ok   $name"
+    fi
+done
 cp /tmp/shots/*.png /out/ || true
 lint=/usr/lib/qt6/bin/qmllint
 "$lint" -I /tmp/build /tmp/build/org/samurai/toolbox/*.qml \

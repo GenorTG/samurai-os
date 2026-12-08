@@ -19,6 +19,14 @@ Rectangle {
     function bullets(list) { return (list ?? []).map(row => "•  " + row).join("\n") }
 
     Component.onCompleted: installer.loadMigration()
+    Connections {
+        target: installer
+        // the keyboard lands on the name; nothing else is needed to confirm
+        function onMigrationChanged() {
+            if (installer.migrationState === "ready")
+                Qt.callLater(() => nameField.forceActiveFocus())
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent

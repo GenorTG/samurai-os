@@ -11,6 +11,7 @@ Kirigami.ApplicationWindow {
     id: app
 
     property bool runningAsRoot: false
+    property int startStep: 0
     property bool closeAnyway: false
 
     function parse(text) {
@@ -78,7 +79,7 @@ Kirigami.ApplicationWindow {
 
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.ToolBar
     pageStack.globalToolBar.showNavigationButtons: Kirigami.ApplicationHeaderStyle.NoNavigationButtons
-    pageStack.initialPage: Qt.resolvedUrl("MigratePage.qml")
+    Component.onCompleted: pageStack.push(Qt.resolvedUrl("MigratePage.qml"), { startStep: startStep })
 
     onClosing: close => {
         if (Backend.busy && !closeAnyway) {

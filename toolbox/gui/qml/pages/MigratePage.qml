@@ -18,6 +18,8 @@ Kirigami.ScrollablePage {
     readonly property var steps: ["This system", "What comes along", "Packages",
         "Desktop and encryption", "Left behind", "Save the answers", "Samurai OS image", "USB stick", "Done"]
     property int step: 0
+    // tests/screenshots: jump here once the first scan has answered
+    property int startStep: 0
 
     property var inventory: null
     property bool scanning: false
@@ -102,6 +104,13 @@ Kirigami.ScrollablePage {
                 picked = {}
                 pkgPicked = {}
                 answersSaved = ""
+                if (startStep > 0) {
+                    step = startStep
+                    startStep = 0
+                    if (step === 7) {
+                        reloadDisks()
+                    }
+                }
             }
         }
         if (asRoot) {
