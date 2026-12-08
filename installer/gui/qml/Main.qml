@@ -429,8 +429,10 @@ ApplicationWindow {
                 window.welcomeMessage = "Migration cancelled: nothing was written to any disk."
             }
             function onStarted() {
+                // read the name before go(): leaving the wizard unloads this screen
+                const typed = migrateLoader.item.typed
+                installer.startMigration(typed)
                 window.go(window.summaryIndex + 1)
-                installer.startMigration(migrateLoader.item.typed)
             }
         }
     }

@@ -70,11 +70,12 @@ def plasma(ga) -> None:
     sh(ga, f"mkdir -p /etc/sddm.conf.d && printf '[Autologin]\\nUser={U}\\nSession=plasma.desktop\\n' "
            f"> /etc/sddm.conf.d/zz-test.conf && install -d -o {U} -g {U} /home/{U}/.config && "
            f"printf '[Daemon]\\nAutolock=false\\nLockOnResume=false\\n' > /home/{U}/.config/kscreenlockerrc && "
-           f"chown {U}: /home/{U}/.config/kscreenlockerrc && systemctl restart sddm")
+           f"chown {U}: /home/{U}/.config/kscreenlockerrc && systemctl --no-block restart sddm >/dev/null 2>&1")
     out = sh(ga, f"for i in $(seq 150); do pgrep -u {U} -x plasmashell >/dev/null && "
-                 f"pgrep -u {U} -f polkit-kde-authentication-agent >/dev/null && "
+                 f"pgrep -u {U} -f polkit >/dev/null && "
                  f"! pgrep -u {U} -x ksplashqml >/dev/null && ls /run/user/1000/wayland-0 >/dev/null 2>&1 "
-                 "&& echo PLASMA-UP && break; sleep 2; done", 400)
+                 "&& echo PLASMA-UP && break; sleep 2; done; "
+                 f"ls /run/user/1000; pgrep -u {U} -a . | cut -c1-120 | head -40", 400)
     assert "PLASMA-UP" in out, out
     time.sleep(20)
 

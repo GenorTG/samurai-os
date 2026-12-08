@@ -129,7 +129,7 @@ def test_installer_gui_migration(mirror):
         d.shot("migrate-installer-14-installing")
         started = chain.sh(ga, "for i in $(seq 90); do grep -q 'starting: --migrate auto --yes --confirm-host' "
                                "/var/log/samurai/install.log && echo ENGINE-STARTED && break; sleep 2; done; "
-                               "pgrep -af 'samurai-install|installer-helper'; tail -5 /var/log/samurai/install.log; "
+                               "pgrep -a -f '[s]amurai-install --|[i]nstaller-helper' | cut -c1-150; tail -5 /var/log/samurai/install.log; "
                                "journalctl -b --no-pager -t sudo | tail -5", 300)
         assert "ENGINE-STARTED" in started, started
         out = chain.sh(ga, f"for i in $(seq {INSTALL_TIMEOUT // 10}); do grep -q 'install complete; unmounting' "
