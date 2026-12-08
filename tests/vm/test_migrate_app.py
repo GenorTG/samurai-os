@@ -37,7 +37,9 @@ from vm import VM, WORK
 
 U = migrate_garuda.USER
 PASSWORD = "old-password"
-ENV = (f"runuser -u {U} -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 "
+# KWin's socket name varies (wayland-0, wayland-1): take the one that exists
+ENV = (f"runuser -u {U} -- env XDG_RUNTIME_DIR=/run/user/1000 "
+       "WAYLAND_DISPLAY=$(cd /run/user/1000 && ls -d wayland-[0-9] | head -1) "
        "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus")
 DIR = f"/home/{U}/samurai-migrate"
 UNIT = "samurai-migrate-test"
@@ -73,7 +75,7 @@ def plasma(ga) -> None:
            f"chown {U}: /home/{U}/.config/kscreenlockerrc && systemctl --no-block restart sddm >/dev/null 2>&1")
     out = sh(ga, f"for i in $(seq 150); do pgrep -u {U} -x plasmashell >/dev/null && "
                  f"pgrep -u {U} -f polkit >/dev/null && "
-                 f"! pgrep -u {U} -x ksplashqml >/dev/null && ls /run/user/1000/wayland-0 >/dev/null 2>&1 "
+                 f"! pgrep -u {U} -x ksplashqml >/dev/null && ls /run/user/1000/wayland-[0-9] >/dev/null 2>&1 "
                  "&& echo PLASMA-UP && break; sleep 2; done; "
                  f"ls /run/user/1000; pgrep -u {U} -a . | cut -c1-120 | head -40", 400)
     assert "PLASMA-UP" in out, out
