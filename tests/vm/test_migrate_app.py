@@ -71,6 +71,9 @@ class GarudaDesktop(Desktop):
                 return
             except AssertionError:
                 continue
+        print(sh(self.ga, "grep -i -A5 tablet /proc/bus/input/devices; "
+                          "journalctl -b --no-pager | grep -i -E 'tablet|usbhid|input:' | tail -8; "
+                          f"journalctl -q -o cat _SYSTEMD_USER_UNIT={UNIT}.service | tail -20"))
         raise AssertionError(f"{label!r} never led to {expect!r}")
 
     def next(self) -> None:
