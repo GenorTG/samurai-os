@@ -10,20 +10,30 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## Now (2026-12-08): local branch `merge-migrate` = origin/main + migrate, NOT pushed/published
-- Merge e27e950 (VERSION .302/.303): pkgrels tools 0.4.0-46, desktop-kde 0.1.0-18 (both sides
-  changed: max+1), settings-kde 0.1.0-7, toolbox-gui 0.1.0-27 (migrate changed sources unbumped).
-  Unit 862 passed/4 skipped; cargo fmt/clippy/test clean (294+15+1). Packages (unsigned):
-  `build/localpkgs`. ISOs (release xz): `build/iso-merge-online` (sha `ae6ab11d…`),
-  `build/iso-merge-offline` (local pkgs baked, 7.8 GB, sha `821d1671…`).
-- VM gates passed: test_migrate_chain (online ISO, 24 min, YOUR-KDE/OLD-DATA/BACK-DATA/ROLLBACK OK,
-  is-system-running = running x4), test_defaults, test_suspend (2nd run after a qga harness fix:
-  `guest-exec-status` error replies now raise RuntimeError so post-resume reconnects retry).
-- Static musl `samurai`: `.tmp/samurai-static-merge` sha256 `eaabdf4f…b4b2`.
-  Garuda no-install test: `docs/migration/STEALTH-DRAGON-TEST.md` (CLI route; the GUI route
-  needs the packages installed: fixed /usr paths + polkit policy).
-- Held for Genor: push branch/main, build-repo (signed) + publish + mirror sync, signed ISO
-  release, binary upload, stealth-dragon test. Online installs get tools -46 only after publish.
+## Now (2026-12-08 pm): visual migration — Samurai Migrate app + installer migration screen
+- Pushed to main (4af420b+). Repo published stable + testing: samurai-tools 0.4.0-49,
+  samurai-toolbox-gui 0.1.0-30, **samurai-migrate 0.1.0-2** (new), compiled bumps (chwd 27,
+  desktopd 10, chess 14, stockfish 13, passkeys 8, whatsie 24). Mirror synced.
+- Samurai Migrate (`toolbox/gui/migrate/`, `-DSAMURAI_APP=migrate`): MigratePage as a 9-step
+  wizard (scan → items → per-package → desktop/encryption → "what will NOT come over" → save →
+  fetch+verify → stick → done). Package: Qt6/Kirigami only + static musl `samurai` and
+  `migrate-helper` (migrate-* verbs only, CLI beside itself) in /usr/lib/samurai-migrate, own
+  polkit policy. Tarball: `ci/build-migrate-app.sh` (no AppImage, reason in the script),
+  released with `ci/release-iso.sh --app`. Root launch finds the user's Wayland/X11 session.
+- Rust: `leftover.rs` ("nothing left behind": unowned old-root files grouped per service/app,
+  reflink copy at install), `superseded_by_samurai` (GRUB, garuda/zen kernels, snapper-support,
+  ufw dropped), skipped docker/podman/libvirt drop their packages + /var/lib data.
+- Installer: `samurai-install --preview-json` / `--confirm-host`, helper requests
+  `{"migrate":"preview"|"run"}`, `qml/pages/Migrate.qml`. Disk planner probe mounts that are
+  busy in the live session are retried then lazily detached (found by the VM test).
+- VM: test_migrate_installer_gui cancel PASSED (qemu-img compare: identical); confirm: see
+  release notes / report. test_migrate_app: tarball user+root and clean package install pass;
+  the click-through stalls because the pointer never reaches KWin on the Garuda fixture
+  (diagnostics added; open). Fixture v4 = Plasma + leftover state.
+- Docs: docs/MIGRATION.md (app, leftover, installer screen), STEALTH-DRAGON-TEST.md (GUI route),
+  stealth-dragon-inventory.md (real leftover scan + acceptance coverage table).
+- Known: live ISO poweroff can hang >180 s after the GUI (test pulls the plug); a lost NVRAM
+  entry still falls back to Garuda's GRUB on the old ESP (`grub rescue`).
 
 ## 2026-12-08: click audit on the laptop, desktop-kde 0.1.0-17 + passkeys 0.1.0-6
 - Dead buttons fixed: whole start menu (actions.sh missing for the taskbar), System settings,
@@ -31,28 +41,14 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   Table: docs/qa/desktop-widgets section 2026-12-08. Pending: lid close -> sleep: laptop unreachable at 09:2x (tailscale no reply, likely asleep);
   hand-test or re-run the logind/PowerDevil config + journal check when it is back.
 
-## 2026-12-07: sleep masks were our QA helper; default browser + passkeys released
-- Laptop masks came from `/tmp/nosleep.sh` (QA), not the installer; reverted. Guard: test_suspend.
-- Browser choice + `samurai browser`, `samurai-passkeys`; pending: physical key, phone scan.
-
-## 2026-12-07, branch `migrate` (merged above): migration chain, prep wizard, Your KDE
-- Chain VM `tests/vm/test_migrate_chain.py` (fixture `migrate_garuda.py` v3; runner pattern
-  `.tmp/merge/chain/run.sh` under `systemd-run --user`): Garuda VM -> static samurai scan/answers ->
-  stick -> `samurai-install --migrate auto` -> Samurai + Your KDE -> rollback. Product bugs fixed on
-  the way: import order (packages before /etc), installer binds /dev /proc /sys /run around import,
-  rollback keeps consumed fstab devices commented. OpenSnitch + firewalld coexist.
-- Prep wizard: toolbox page "Move to Samurai" (`MigratePage.qml`) over the CLI; helper verbs
-  `migrate-scan`, `migrate-usb`; GUI click-through `tests/vm/test_migrate_wizard.py` (on Samurai).
-- Your KDE: `samurai-session` (settings-kde 0.1.0-7), two login entries, per-session desktop files.
-- Risk: with NVRAM entries lost, a migrated Garuda disk's fallback `EFI/BOOT/BOOTX64.EFI` is still
-  Garuda's GRUB looking for `/@` -> `grub rescue` (Samurai's ESP is new).
-
-## Earlier (2026-12-06/07, main)
-- ISO v0.0.1.272 (Secure Boot splash fix), desktopd 0.6.0 (ssh tab folders, local shells,
-  pin, switcher); laptop packages current, controlled reboot waits for Genor. Details:
-  `git log`, `docs/qa/desktop-widgets`, `docs/DESKTOP-REQUIREMENTS.md`.
+## 2026-12-07, branch `migrate` (merged): migration chain, prep wizard, Your KDE
+- Chain VM `test_migrate_chain.py` (Garuda fixture -> static samurai -> stick -> `--migrate auto`
+  -> Samurai + Your KDE -> rollback); `samurai-session` (settings-kde 0.1.0-7); OpenSnitch +
+  firewalld coexist. Toolbox wizard VM: `test_migrate_wizard.py` (on Samurai).
 
 ## History
+- 2026-12-06/07: ISO v0.0.1.272, desktopd 0.6.0, sleep masks were a QA helper, default browser +
+  passkeys released (git log, docs/qa/desktop-widgets).
 - Releases v0.0.1.113 … v0.0.1.225, laptop tests 2026-12-03/05 and repo release notes:
   `docs/releases/` and `git log`. Laptop rule: a bug found there is done when the fixed package
   is published.
