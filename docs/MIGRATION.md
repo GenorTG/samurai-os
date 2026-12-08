@@ -60,17 +60,59 @@ nodes. **B2** is for everything else.
    The installer's migration mode runs `samurai-session capture your-kde` as the user and
    `samurai-session default <answers desktop.default>` (SDDM `state.conf` preselection).
 
-### The prep wizard (toolbox page "Move to Samurai")
+### Samurai Migrate (the prep app) and the wizard
 
-A client of the CLI, nothing more: `migrate scan --json` (user, or `migrate-scan` through the
-helper for root-only state) → item checkboxes, desktop default, encryption (in-place only with a
-confirmed backup) → `migrate answers --out ~/samurai-migrate/answers.toml --desktop … --skip …
---add … [--encryption reencrypt-in-place --backup-confirmed]` → `migrate prep fetch --dir
-~/samurai-migrate` (signature + checksum) → `migrate prep disks --json` (removable/USB disks
-only, with the reason one is refused) → helper verb `migrate-usb` = `migrate prep usb --yes
---iso <*.iso> --answers <*.toml> --target </dev/disk>` (fixed field order, plain absolute
-paths, never `--force-fixed-disk` or an image file; the CLI still refuses mounted, small or
-fixed disks). Per-package keep/drop is CLI-only for now (`--drop-pkg/--keep-pkg`).
+The wizard is one QML page (`toolbox/gui/qml/pages/MigratePage.qml`), shipped twice:
+- in Samurai Toolbox ("Move to Samurai"), and
+- as **Samurai Migrate**, a standalone app for any Arch-based KDE system (Garuda first):
+  package `samurai-migrate` (depends only on Qt6/Kirigami/polkit from Arch; a static musl
+  `samurai` CLI and `migrate-helper` live in `/usr/lib/samurai-migrate/`; own polkit policy
+  `org.samurai.migrate.policy` and `.desktop` file), and a no-install tarball on each release
+  (`samurai-migrate-<ver>-x86_64.tar.gz`, in the signed `SHA256SUMS`; `./run`). No AppImage:
+  it would bundle ~150 MB of Qt/KF6 and still need the host's polkit agent and Plasma style.
+  As a user it elevates only the root scan and the stick write (pkexec + helper, `migrate-*`
+  verbs only); started as root (`sudo`/`pkexec`) it runs the CLI directly and finds the user's
+  Wayland/X11 session itself.
+
+A client of the CLI, nothing more, one step at a time: scan (`migrate scan --json`, or
+`migrate-scan` through the helper for root-only state) → items → **packages** (per package,
+defaults from the scan: `default_keep`, and a skipped service's packages follow it) → desktop
+and encryption → **what will NOT come over** (unticked items, unreadable/nested paths, packages
+left out) → save (`migrate answers … --drop-pkg/--keep-pkg …`) → `migrate prep fetch`
+(signature + checksum, resumable) → `migrate prep disks --json` (removable/USB disks only) →
+helper verb `migrate-usb` (fixed field order, plain absolute paths, never
+`--force-fixed-disk`) → done screen with the boot instructions.
+
+Package defaults (`answers::defaults`, `superseded_by_samurai`): distro packages as before,
+plus GRUB (`grub*`, `update-grub`, `os-prober*`), Garuda/zen kernels, `snapper-support`,
+`snapper-tools` and `ufw`/`gufw` are dropped: Samurai boots with Limine and the CachyOS
+kernels, snapshots itself and uses firewalld. Skipping `services.docker` / `podman` /
+`libvirt` drops their packages and their `/var/lib` data (`SERVICE_PACKAGES`, `SERVICE_DATA`)
+unless a package is kept by name.
+
+### Nothing left behind (`leftover.*`)
+
+The old root is read at install time, so state that lives only there would stay in
+`@old-<distro>`. The scan (live, and again on the read-only old root at install time,
+`leftover.rs`) lists every file under /etc, /opt, /usr/local, /var/lib, /var/www,
+/var/spool/cron, /usr/lib/systemd/{system,user}, /usr/lib/udev/rules.d, /srv and /root that no
+package owns (`pacman -Ql`) and that is not regenerated or carried by another item, grouped
+per service (`leftover.var-lib.<name>`), per app (`leftover.opt.<name>`) or per tree, with
+sizes. Everything is selected except caches/logs/tmp. Import copies what is missing to the
+same path, never over what the new system installed and never the old distro's boot, repo or
+PAM files; on the same btrfs the copy is a reflink. Directories the scan cannot read
+(`leftover.unreadable`) and nested subvolumes (`leftover.nested`) are listed on the review page.
+
+### The installer's migration screen
+
+With a `SAMURAI-MIG` stick the graphical installer opens on "Move <host> to Samurai OS":
+`samurai-install --migrate auto --preview-json` (root helper request `{"migrate":"preview"}`)
+reads the stick and the old system read-only, runs the disk check and prints the answers plus
+`samurai-disk preview --json`; nothing is written. The screen shows the disk before/after,
+kept / renamed / new subvolumes, the safety snapshots, the answers and the packages left out.
+Migrate is enabled only once the computer's name is typed; the helper then runs
+`samurai-install --migrate auto --yes --confirm-host <name>` and the engine compares the name
+again. Cancel returns to the normal wizard; no disk was touched (VM: `qemu-img compare`).
 
 ### Encryption during a migration (question 9)
 
@@ -240,3 +282,5 @@ A fresh node is set up later with `samurai openclaw node` (docs: `openclaw conne
 - [x] "Your KDE" session/profile copy (`samurai-session`, settings-kde 0.1.0-7; chain VM logs in to both)
 - [ ] `migrate adopt` (path A) + VM test on a source snapshot
 - [ ] packaging: samurai-tools depends on `age` (parent)
+- [x] Samurai Migrate app (package + tarball), step-by-step wizard with per-package choices and
+      the left-behind review; installer GUI migration screen; leftover scan (2026-12-08)

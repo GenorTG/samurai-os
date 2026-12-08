@@ -290,3 +290,19 @@ def test_only_read_only_operations_skip_authentication():
         assert defaults["allow_inactive"] == "no", action_id
         # never *_keep: a retained authorisation could be reused by another request
         assert defaults["allow_active"] == ("yes" if verb in READ_ONLY else "auth_admin"), action_id
+
+
+def test_samurai_migrate_policy_covers_only_migrate_verbs_with_a_password():
+    """Samurai Migrate's helper accepts only migrate-* verbs (SAMURAI_VERB_PREFIX); its policy
+    names exactly those, on its own helper path, each behind the administrator password."""
+    import re
+    text = (REPO / "toolbox" / "gui" / "data" / "org.samurai.migrate.policy").read_text()
+    actions = re.findall(r'<action id="org\.samurai\.migrate\.([a-z-]+)">(.*?)</action>', text, re.S)
+    assert sorted(a for a, _ in actions) == ["migrate-scan", "migrate-usb"]
+    for verb, body in actions:
+        assert "<allow_active>auth_admin</allow_active>" in body, verb
+        assert "<allow_any>no</allow_any>" in body and "<allow_inactive>no</allow_inactive>" in body
+        assert ">/usr/lib/samurai-migrate/migrate-helper<" in body, verb
+        assert f'exec.argv1">{verb}<' in body, verb
+    cmake = (REPO / "toolbox" / "gui" / "CMakeLists.txt").read_text()
+    assert 'SAMURAI_VERB_PREFIX="migrate-"' in cmake and "SAMURAI_CLI_BESIDE=1" in cmake
