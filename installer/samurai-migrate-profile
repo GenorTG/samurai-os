@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""samurai-migrate-profile: the install profile of a migration (docs/MIGRATION.md).
+
+  samurai-migrate-profile --answers answers.toml --old-root DIR --table FINGERPRINT \
+      [--default /usr/share/samurai/profile-default.toml] --out profile.toml
+
+Starts from the release default profile and fills in what the old system already decided:
+hostname, timezone, locale and keymap, the first user (name, shell, password hash: the
+keyrings in the kept /home unlock with the same password) and the `migrate` disk layout
+from the wizard's answers. The result goes through validate-profile.py like any profile.
+Thin glue (stdlib only): reads files of the old root mounted read-only, writes one file.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import pathlib
+import re
+import sys
+import tomllib
+
+HASH_RE = re.compile(r"^\$(6|y)\$[!-~]+$")
+SHELLS = {"bash", "fish", "zsh"}
+NEW_ESP_MIB = 2048
+
+
+def fail(msg: str) -> None:
+    print(f"samurai-migrate-profile: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def read(root: pathlib.Path, rel: str) -> str:
+    try:
+        return (root / rel).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def kv(text: str) -> dict[str, str]:
+    out = {}
+    for line in text.splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            out[k.strip()] = v.strip().strip('"')
+    return out
+
+
+def system_of(old: pathlib.Path) -> dict:
+    tz = "UTC"
+    try:
+        link = os.readlink(old / "etc/localtime")
+        if "zoneinfo/" in link:
+            tz = link.split("zoneinfo/", 1)[1]
+    except OSError:
+        pass
+    vc = kv(read(old, "etc/vconsole.conf"))
+    return {"hostname": read(old, "etc/hostname").strip() or "samurai",
+            "timezone": tz,
+            "locale": kv(read(old, "etc/locale.conf")).get("LANG", "en_US.UTF-8"),
+            "keyboard": vc.get("KEYMAP") or vc.get("XKBLAYOUT") or "us"}
+
+
+def user_of(old: pathlib.Path) -> dict:
+    shadow = {l.split(":")[0]: l.split(":")[1] for l in read(old, "etc/shadow").splitlines()
+              if l.count(":") >= 2}
+    for line in read(old, "etc/passwd").splitlines():
+        f = line.split(":")
+        if len(f) < 7 or not f[2].isdigit() or not 1000 <= int(f[2]) < 60000:
+            continue
+        user = {"name": f[0], "shell": pathlib.Path(f[6]).name, "groups": ["wheel"],
+                "root_locked": True}
+        if user["shell"] not in SHELLS:
+            user["shell"] = "bash"
+        if HASH_RE.match(shadow.get(f[0], "")):
+            user["password_hash"] = shadow[f[0]]
+        return user
+    fail("the old system has no user with a uid of 1000 or more")
+    return {}
+
+
+def disk_of(answers: dict, table: str) -> dict:
+    d = answers.get("disk", {})
+    if d.get("source") != "old-root":
+        fail("these answers are for a bundle migration (another disk or machine)")
+    parts = [{"action": "keep", "partuuid": d["root_partuuid"], "mount": "/"}]
+    may_destroy: list[str] = []
+    esp, esp_part = d.get("esp"), d.get("esp_partuuid", "")
+    if esp == "keep":
+        parts.append({"action": "keep", "partuuid": esp_part, "mount": "/boot"})
+    elif esp == "replace-swap":
+        may_destroy.append(esp_part)    # the swap partition: the only thing that is lost
+        parts += [{"action": "delete", "partuuid": esp_part},
+                  {"action": "create", "mount": "/boot", "filesystem": "fat32",
+                   "size_mib": NEW_ESP_MIB}]
+    else:
+        fail(f"no boot partition plan: {esp_part}")
+    return {"device": d["device"], "layout": "migrate",
+            "encryption": False, "table": table, "swap": "zram",
+            "old_prefix": d["old_prefix"],
+            "keep_subvolumes": [{"subvol": k["subvol"].lstrip("/"), "mount": k["mount"]}
+                                for k in d.get("keep", [])],
+            "may_destroy": may_destroy, "partitions": parts}
+
+
+# ------------------------------------------------------------------ a small TOML writer
+def _val(v: object) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, str):
+        return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if isinstance(v, list) and all(not isinstance(x, dict) for x in v):
+        return "[" + ", ".join(_val(x) for x in v) + "]"
+    raise TypeError(f"cannot write {v!r}")
+
+
+def dump(doc: dict) -> str:
+    out = []
+    for k, v in doc.items():
+        if not isinstance(v, (dict, list)) or (isinstance(v, list) and not any(isinstance(x, dict) for x in v)):
+            out.append(f"{k} = {_val(v)}")
+    for name, table in doc.items():
+        if not isinstance(table, dict):
+            continue
+        out.append(f"\n[{name}]")
+        arrays = []
+        for k, v in table.items():
+            if isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
+                arrays.append((k, v))
+            elif isinstance(v, dict):
+                fail(f"nested table {name}.{k} is not supported")
+            else:
+                out.append(f"{k} = {_val(v)}")
+        for k, items in arrays:
+            for item in items:
+                out.append(f"\n[[{name}.{k}]]")
+                out.extend(f"{ik} = {_val(iv)}" for ik, iv in item.items())
+    return "\n".join(out) + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--answers", required=True, type=pathlib.Path)
+    ap.add_argument("--old-root", required=True, type=pathlib.Path)
+    ap.add_argument("--table", required=True)
+    ap.add_argument("--default", type=pathlib.Path,
+                    default=pathlib.Path("/usr/share/samurai/profile-default.toml"))
+    ap.add_argument("--out", required=True, type=pathlib.Path)
+    a = ap.parse_args()
+    answers = tomllib.loads(a.answers.read_text())
+    if answers.get("format") != "samurai-migrate-answers/1":
+        fail("not a migration answers file")
+    profile = tomllib.loads(a.default.read_text())
+    profile["system"] = system_of(a.old_root)
+    profile["user"] = user_of(a.old_root)
+    profile["disk"] = disk_of(answers, a.table)
+    desktop = answers.get("desktop", {}).get("default", "samurai")
+    profile.setdefault("packages", {})["desktop"] = "kde"
+    # the old system's default browser is the installer's "Default browser" choice; the
+    # user's own mimeapps.list / kdeglobals stay untouched in the kept /home
+    browser = answers.get("apps", {}).get("default_browser")
+    if browser:
+        if not re.match(r"^[A-Za-z0-9_-]{1,40}$", browser):
+            fail(f"bad default browser in the answers: {browser!r}")
+        profile["packages"]["browsers"] = [browser]
+    if desktop not in ("samurai", "your-kde"):
+        fail(f"unknown desktop choice {desktop!r}")
+    fd = os.open(a.out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # holds a password hash
+    with os.fdopen(fd, "w") as f:
+        f.write("# generated by samurai-migrate-profile from the migration answers\n" + dump(profile))
+
+
+if __name__ == "__main__":
+    main()

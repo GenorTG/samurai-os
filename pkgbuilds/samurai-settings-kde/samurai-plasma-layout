@@ -160,6 +160,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.show:
         print(build_script(args.first_login))
         return 0
+    if os.environ.get("SAMURAI_SESSION") == "your-kde":
+        # the user's own desktop (samurai-session): its panels are never replaced; the autostart
+        # entry stays for the first Samurai session
+        print("Your KDE session: panels left as they are")
+        return 0
     if not wait_for_plasmashell():
         print("error: Plasma is not running (log into a Plasma session first)", file=sys.stderr)
         return 1

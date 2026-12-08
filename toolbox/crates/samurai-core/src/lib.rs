@@ -12,7 +12,9 @@ pub mod fix;
 pub mod health;
 pub mod hw;
 pub mod kernel;
+pub mod migrate;
 pub mod mirrors;
+pub mod openclaw;
 pub mod passkeys;
 pub mod security;
 pub mod status;
@@ -38,11 +40,13 @@ commands
   diag        diagnostics and the redacted support bundle: samurai diag --help
   clean       free disk space (preview first): samurai clean --help
   fix         targeted repairs: lock, keyring, dkms (samurai fix --help)
+  migrate     move an Arch-based system to Samurai: samurai migrate scan
   mirrors     show or refresh the Arch mirrorlist (samurai mirrors --help)
   boot        boot entries, menu timeout, kernel parameters (samurai boot --help)
   kernel      list, install, remove, choose the default (samurai kernel --help)
   hw          hardware and driver profiles: detect, list, apply (samurai hw --help)
   desktop     make the Samurai desktop the desktop, or put Plasma back: status/enable/disable
+  openclaw    make this machine an OpenClaw node: samurai openclaw node --help
   rec         record a console tab's commands as a script, service or timer (samurai rec --help)
   security    security state of this machine: samurai security status
   firewall    zones, ports and one-step presets (samurai firewall --help)
@@ -92,6 +96,10 @@ pub enum Action {
     Passkeys,
     /// `samurai welcome`: first steps on a new system.
     Welcome,
+    /// `samurai migrate`: scan/export/import for moving a system to Samurai.
+    Migrate,
+    /// `samurai openclaw node`: OpenClaw node host setup.
+    OpenClaw,
     Version,
     Help,
     Unknown(String),
@@ -150,6 +158,8 @@ pub fn parse(cmd: &str) -> Action {
         "browser" => Action::Browser,
         "passkeys" => Action::Passkeys,
         "welcome" => Action::Welcome,
+        "migrate" => Action::Migrate,
+        "openclaw" => Action::OpenClaw,
         "version" | "--version" | "-V" => Action::Version,
         "help" | "--help" | "-h" => Action::Help,
         other => Action::Unknown(other.to_string()),

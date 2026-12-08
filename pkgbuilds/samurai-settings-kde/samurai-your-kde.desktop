@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Your KDE
+Comment=KDE Plasma with the desktop you brought from your old system
+Exec=/usr/bin/samurai-session start your-kde
+TryExec=/usr/bin/startplasma-wayland
+DesktopNames=KDE
+X-KDE-PluginInfo-Version=6

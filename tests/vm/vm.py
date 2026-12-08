@@ -78,6 +78,9 @@ class VM:
         self.bios = bios             # legacy BIOS firmware (SeaBIOS) instead of UEFI
         self.display = display             # preferred guest resolution for graphical runs
         self.extra_args: list[str] = []   # further QEMU arguments (e.g. a hot-added device)
+        # firmware boot order of the main disk; needed once another device has a bootindex
+        # (OVMF then connects only the listed devices: the disk vanished, UEFI shell)
+        self.disk_bootindex: int | None = None
         # keep the firmware variables of the last start (boot entries, HibernateLocation)
         self.keep_vars = False
         # Secure Boot firmware (SMM) with a variable store that persists across VM objects:
@@ -123,7 +126,7 @@ class VM:
             "qemu-system-x86_64", "-machine", machine, "-cpu", "host",
             "-m", self.ram, "-smp", self.smp,
             *firmware,
-            "-drive", f"file={self.disk_path},if=virtio,format=qcow2",
+            *self._disk_args(),
             "-nic", "user,model=virtio-net-pci,id=net0",
             "-display", "none",
             "-serial", f"unix:{self.serial_sock},server=on,wait=off",
@@ -153,6 +156,12 @@ class VM:
                     "-tpmdev", "emulator,id=tpm0,chardev=chrtpm", "-device", "tpm-tis,tpmdev=tpm0"]
         # pylint: disable=consider-using-with
         self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+
+    def _disk_args(self) -> list[str]:
+        if self.disk_bootindex is None:
+            return ["-drive", f"file={self.disk_path},if=virtio,format=qcow2"]
+        return ["-drive", f"file={self.disk_path},if=none,id=disk0,format=qcow2",
+                "-device", f"virtio-blk-pci,drive=disk0,bootindex={self.disk_bootindex}"]
 
     def _start_swtpm(self) -> None:
         self.tpm_state.mkdir(parents=True, exist_ok=True)

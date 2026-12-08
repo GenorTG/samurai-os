@@ -186,6 +186,26 @@ elif a[:1] == ["apps"]:
                                  "pending_upgrades": []}))
     env = dict(os.environ, SAMURAI_APPS_FAKE_INDEX=str(index), SAMURAI_CATALOG_DIR=str(REPO / "catalog"))
     sys.exit(subprocess.run([sys.executable, str(REPO / "updates" / "samurai-apps"), *a[1:]], env=env).returncode)
+elif a[:2] == ["migrate", "scan"]:
+    item = lambda i, label, on=True, how="copy": {
+        "id": i, "category": i.split(".")[0], "label": label, "how": how, "paths": [],
+        "bytes": None, "secret": False, "default_on": on, "detail": []}
+    out({"format": "samurai-migrate-scan/1", "host": "stealth-dragon", "distro": "Garuda Linux",
+         "distro_id": "garuda", "distro_like": "arch", "kernel": "6.18", "bootloader": "limine",
+         "encryption": "none", "root_fs": "btrfs", "subvolumes": [], "volumes": [], "packages": [],
+         "items": [item("identity.ssh", "ssh host keys"), item("identity.tailscale", "Tailscale <b>state</b>"),
+                   item("apps.steam", "Steam libraries " + "very-long-name-" * 6),
+                   item("config.opensnitch", "OpenSnitch rules", on=False),
+                   item("info.disks", "disks", how="info")],
+         "adopt": [], "default_browser": "firefox.desktop",
+         "warnings": ["Docker is only visible to a scan as administrator"]})
+elif a[:3] == ["migrate", "prep", "disks"]:
+    out({"disks": [{"path": "/dev/sdb", "size": 16000000000, "model": "Stick", "tran": "usb",
+                    "refused": None},
+                   {"path": "/dev/sdc", "size": 2000000000, "model": "Old <i>stick</i>", "tran": "usb",
+                    "refused": "/dev/sdc is too small (3.7 GiB needed)"}]})
+elif a[:2] == ["migrate", "answers"]:
+    print("fake samurai:", " ".join(a))
 elif a[:1] == ["update"]:
     for i in range(1, 8):
         print(f"2026-11-26 stage {i}: working", file=sys.stderr)

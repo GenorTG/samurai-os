@@ -3,7 +3,7 @@
 # reduced effects, Baloo file names only, SDDM greeter, Konsole profile).
 pkgname=samurai-settings-kde
 pkgver=0.1.0
-pkgrel=6
+pkgrel=7
 pkgdesc="Samurai OS KDE Plasma defaults: theme, panel layout, monitor widgets, reduced effects"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -32,10 +32,13 @@ source=(
     logo.png
     wallpaper.jpg
     wallpaper-metadata.json
+    samurai-session
+    samurai-session.desktop
+    samurai-your-kde.desktop
 )
 sha256sums=(
     '881f0963ec5d15bc129718caca870d2983c57e9e79c34a4a0fec729128587272'
-    'd9151fb4c63684e11e83c50793f7a7ad2f6fbb545d4b2aaac3e3dfb81763c603'
+    '5c1ea5df4e49c5b77a6f96d8924cfb348ea7759dacb1247a8a09be0a62566a7c'
     '2a8d901f4a4de23379f10f91ff618bed3feb9882bfe562898a5e9988e33ea6d9'
     '6d6dde671fb07a77e3fd4ac0269a6cde6c97c12d948ba80d2991d682a0d076ef'
     'c8ebe6bc7d6dfd4ca82799b4f09fe0a4fa52d900d28932c75981c0a104a791b0'
@@ -44,7 +47,7 @@ sha256sums=(
     '96cd8f21697bb2e9dd7c75a9006b6afbfcf22215f9a52a30e29eedcb40b019d7'
     '67c39089aa44bb3f6b8c7574d7fafd88a9e36002f6e1a86f8fac96dd4e6480b6'
     'd78553ff05cc8e57ea2f08fc57ed0bc84fb65aee6d7106c2b6ced5c3b192c62e'
-    '2a654e5ff1d1a0fee192f414a5fa56f129d3cf8696fb870758491a06e94d8abc'
+    '5cefbf78633a1acdf3ab2975b06ef374961d662eb05126a049720feb6db318a6'
     '89380297996fa972c0d2eb4cd84ac9e01001eb182d0ab44d31f71193e805ca2f'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
     '3bf6c2d2d992c7d0346f87a78be44659b5de81a58ba9e8b272c1976f7898f382'
@@ -53,6 +56,9 @@ sha256sums=(
     'fe6e78da599354e29248cfab21f1a2e5e7cc02ef07d522ebac35645181986908'
     '07a45e9355ebd9a75e3b4f97294e91752957943fa7afcbfe9d4d0994bf826e7b'
     'cf427fafb20ee3d71239c8d469c5b5e99cb23c3b0a9bc0eae121a15ae37c8623'
+    '2de472824cf076a612deaff2518787ecca6123ef98600cea7a2336e8316a9589'
+    '5d2aa3ba207f04e82b0d9e3f3df9dcf855c0e9acf5b6a5d43c69a32223cf9eab'
+    '30b50502b5580bc21ac14e5fc8643069c6e7880525cc12b7260cc6940d7f99dc'
 )
 
 package() {
@@ -60,6 +66,10 @@ package() {
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm755 samurai-kde-defaults "$pkgdir/usr/bin/samurai-kde-defaults"
     install -Dm755 samurai-plasma-layout "$pkgdir/usr/bin/samurai-plasma-layout"
+    # two login sessions, "Samurai" and "Your KDE" (docs/MIGRATION.md): one Plasma, a desktop each
+    install -Dm755 samurai-session "$pkgdir/usr/bin/samurai-session"
+    install -Dm644 samurai-session.desktop "$pkgdir/usr/share/wayland-sessions/samurai.desktop"
+    install -Dm644 samurai-your-kde.desktop "$pkgdir/usr/share/wayland-sessions/samurai-your-kde.desktop"
     install -Dm644 samurai-plasma-layout.desktop \
         "$pkgdir/etc/skel/.config/autostart/samurai-plasma-layout.desktop"
     install -Dm644 Samurai.profile "$pkgdir/usr/share/konsole/Samurai.profile"

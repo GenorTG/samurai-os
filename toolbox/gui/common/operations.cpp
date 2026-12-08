@@ -140,7 +140,38 @@ bool pci_address(const std::string &s)
            });
 }
 
-enum class Arity { None, One, Many };
+/// Absolute path of plain characters, no `..`, ending in `suffix`: root reads it (migration USB).
+bool plain_path(const std::string &s, std::string_view suffix)
+{
+    constexpr std::string_view extra = "._-+@/";
+    return s.size() > suffix.size() && s.size() <= 255 && s.front() == '/'
+        && s.find("..") == std::string::npos && s.find("//") == std::string::npos
+        && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0
+        && std::all_of(s.begin(), s.end(), [&](char c) {
+               return alnum(c) || extra.find(c) != std::string_view::npos;
+           });
+}
+
+bool iso_path(const std::string &s) { return plain_path(s, ".iso"); }
+bool answers_path(const std::string &s) { return plain_path(s, ".toml"); }
+
+/// A whole disk node (`/dev/sdb`, `/dev/nvme1n1`); `samurai migrate prep usb` itself refuses
+/// anything not removable/USB, mounted or too small, and the GUI never passes --force-fixed-disk.
+bool disk_node(const std::string &s)
+{
+    constexpr std::string_view dev = "/dev/";
+    return s.size() > dev.size() && s.size() <= 24 && s.rfind(dev, 0) == 0
+        && std::all_of(s.begin() + dev.size(), s.end(),
+                       [](char c) { return lower(c) || digit(c); });
+}
+
+enum class Arity { None, One, Many, Fields };
+
+/// Arity::Fields: exactly one value per field, each written as `flag value`.
+struct Field {
+    std::string_view flag;
+    Validator valid;
+};
 
 struct Operation {
     std::string_view verb;
@@ -148,6 +179,7 @@ struct Operation {
     Validator valid;
     std::vector<std::string_view> before;  // fixed arguments before the user values
     std::vector<std::string_view> after;   // fixed arguments after them
+    std::vector<Field> fields = {};
 };
 
 const std::vector<Operation> &table()
@@ -158,6 +190,7 @@ const std::vector<Operation> &table()
         {"kernel-list", Arity::None, nullptr, {"kernel", "list", "--json"}, {}},
         {"boot-get", Arity::None, nullptr, {"boot", "get", "--json"}, {}},
         {"snap-list", Arity::None, nullptr, {"snap", "list", "--json"}, {}},
+        {"migrate-scan", Arity::None, nullptr, {"migrate", "scan", "--json", "--no-sizes"}, {}},
         {"gpu-unlock-status", Arity::None, nullptr,
          {"hw", "gpu-unlock", "status", "--json"}, {}},
         {"secureboot-status", Arity::None, nullptr,
@@ -205,6 +238,9 @@ const std::vector<Operation> &table()
         {"snap-delete", Arity::One, snapshot_id, {"snap", "delete"}, {}},
         // repairs
         {"fix-lock", Arity::None, nullptr, {"fix", "lock"}, {}},
+        // migration prep: write the stick (the CLI refuses fixed, mounted or small disks)
+        {"migrate-usb", Arity::Fields, nullptr, {"migrate", "prep", "usb", "--yes"}, {},
+         {{"--iso", iso_path}, {"--answers", answers_path}, {"--target", disk_node}}},
         {"fix-keyring", Arity::None, nullptr, {"fix", "keyring"}, {}},
         {"fix-keyring-reset", Arity::None, nullptr, {"fix", "keyring", "--reset", "--yes"}, {}},
         {"fix-dkms", Arity::None, nullptr, {"fix", "dkms"}, {}},
@@ -251,10 +287,24 @@ std::optional<std::vector<std::string>> build(const std::string &verb, const Arg
     }
     const bool count_ok = (op->arity == Arity::None && args.empty())
         || (op->arity == Arity::One && args.size() == 1)
-        || (op->arity == Arity::Many && !args.empty() && args.size() <= kMaxApps);
+        || (op->arity == Arity::Many && !args.empty() && args.size() <= kMaxApps)
+        || (op->arity == Arity::Fields && args.size() == op->fields.size());
     if (!count_ok) {
         error = verb + ": wrong number of arguments";
         return std::nullopt;
+    }
+    if (op->arity == Arity::Fields) {
+        Args out(op->before.begin(), op->before.end());
+        for (std::size_t i = 0; i < args.size(); ++i) {
+            if (args[i].find('\0') != std::string::npos || !op->fields[i].valid(args[i])) {
+                error = verb + ": argument not allowed";
+                return std::nullopt;
+            }
+            out.emplace_back(op->fields[i].flag);
+            out.push_back(args[i]);
+        }
+        out.insert(out.end(), op->after.begin(), op->after.end());
+        return out;
     }
     for (const auto &a : args) {
         // a NUL would truncate the argument at exec time

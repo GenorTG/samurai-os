@@ -310,6 +310,11 @@ QString Backend::newBundlePath() const
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"))));
 }
 
+QString Backend::migrateDir() const
+{
+    return QDir::home().filePath(QStringLiteral("samurai-migrate"));
+}
+
 QString Backend::folderUrl(const QString &path) const
 {
     return QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString();

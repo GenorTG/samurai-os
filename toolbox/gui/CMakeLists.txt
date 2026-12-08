@@ -34,6 +34,7 @@ set(qml_files
     qml/pages/HardwarePage.qml
     qml/pages/WebPage.qml
     qml/pages/WelcomePage.qml
+    qml/pages/MigratePage.qml
 )
 # one flat module: every file can name every other one without per-directory imports
 foreach(file IN LISTS qml_files)

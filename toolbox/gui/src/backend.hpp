@@ -62,6 +62,8 @@ public:
     Q_INVOKABLE void copy(const QString &text) const;
     /// A new file name in the home directory for a diagnostics bundle.
     Q_INVOKABLE QString newBundlePath() const;
+    /// Where the migration wizard keeps answers.toml and the downloaded ISO.
+    Q_INVOKABLE QString migrateDir() const;
     Q_INVOKABLE QString folderUrl(const QString &path) const;
 
 signals:

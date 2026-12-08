@@ -111,7 +111,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - `samurai-tools` is x86_64 since 0.4.0 (Rust CLI built in `build()`); build Rust only inside the archlinux container (`ci/build-repo.sh` installs `rust`). Its `.install` legacy cleanup cannot help first installs: pacman checks file conflicts before `pre_install`, so the installer passes `--overwrite` (see `SAMURAI_OWNED_OVERWRITE`).
 - `cargo fmt` rewraps macro calls and struct literals across lines: python/sed edits that match one-line text silently miss them (2026-11-24, three failed replaces in one session). After `cargo fmt`, grep the real text before scripting an edit, or edit with the native edit tool.
 - Limine boots the FIRST entry in `limine.conf`. Any code editing the menu must decide who is first (2026-11-25: removing the default kernel entry made a foreign entry the default; VM screendump showed the panic). When a VM reboot test hangs, take a QMP `screendump` before the timeout kills the VM: bootloader errors never reach the serial log.
-- Never `pkill -f <pattern>` from an exec command that contains the pattern: it kills its own shell. Stop the systemd unit instead.
+- Never `pkill -f <pattern>` (or a pgrep/kill loop over /proc/*/cmdline) from an exec command that contains the pattern: it kills its own shell. Stop the systemd unit, or kill the exact PID from a separate command.
 - A published package file name never changes bytes: pacman caches by name and verifies the db checksum; makepkg is not reproducible. `ci/build-repo.sh` reuses the stable file when contents match and fails with "bump pkgrel" when they differ (2026-11-26: a release nearly overwrote three unchanged base packages).
 - Toolbox GUI: any new privileged action goes into `toolbox/gui/common/operations.cpp` (validator + fixed
   argv) AND `data/org.samurai.toolbox.policy` (unit test enforces the pair); never `*_keep`, never a path
@@ -275,3 +275,11 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Publishing and mirrors (GitHub primary): `docs/MIRRORS-AND-PUBLISHING.md`. Never drop a package from stable that the released ISO still installs (`ci/legacy-packages.txt`).
 - VM GUI test on a loaded host: keys sent while the installer renders or runs the disk planner (synchronous on the UI thread after picking a disk) get lost or auto-repeated; the test waits. Moving the planner off the UI thread is still open.
 - ISO builds are heavy on this 6-core box (offline: xz mksquashfs, ~40 min on all cores); do not run two builds plus a VM when timing matters.
+- VM fixtures cached as a file (`migrate_garuda.build()`) must be built under `.part` and renamed on
+  success: a SIGKILLed build skips Python cleanup and left a half-installed disk every later run
+  reused (UEFI shell, 2026-12-07). A headless Firefox in a build chroot leaves processes no `kill -9` removes and
+  `places.sqlite` stays locked (3 builds): fixtures write the profile with sqlite3 instead.
+- VM fixtures built with `genfstab` inside a cloud-image builder: genfstab also lists the
+  builder's own active swaps (`/proc/swaps`), so the fixture inherits a `/swap/swapfile` line
+  (old system came up `degraded`, 2026-12-07). Filter swap lines. Test sticks/disks reused by
+  name must be recreated, not `truncate`d: the last run's bootable image boots first.

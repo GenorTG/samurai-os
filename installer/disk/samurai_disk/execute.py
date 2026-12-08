@@ -307,6 +307,62 @@ class Executor:
         return [s for s in wanted if s[1] == "/" or not any(
             s[1] == t or s[1].startswith(t + "/") for t in taken)]
 
+    def _migrate_subvolumes(self, root_device: str) -> list[tuple[str, str, int]]:
+        """Rename the old system's subvolumes aside, create Samurai's, keep the chosen ones."""
+        request = self.plan.request
+        kept = dict(request.keep_subvolumes)                 # subvol -> mount
+        kept_mounts = set(kept.values())
+        wanted = [s for s in self._subvolumes(set()) if s[1] not in kept_mounts]
+        top = self.target
+        self._mount(root_device, "/", "subvolid=5")
+        try:
+            present = {p.name for p in top.iterdir()}
+            renames = []
+            for name, _, _ in wanted:
+                if name in present and name not in kept:
+                    aside = request.old_prefix + ("" if name == "@" else "_" + name[1:])
+                    if aside in present:
+                        raise ApplyError(f"{aside} already exists: an earlier migration left it; "
+                                         "rename or delete it first")
+                    renames.append((name, aside))
+            for sub in kept:
+                if sub not in present:
+                    raise ApplyError(f"the subvolume {sub} to keep is not on this partition")
+            for name, aside in renames:
+                self.runner.run(["mv", "-T", str(top / name), str(top / aside)])
+            self.state.facts["SAMURAI_MIGRATE_OLD_ROOT"] = dict(renames).get("@", "")
+            self.state.facts["SAMURAI_MIGRATE_RENAMES"] = ",".join(f"{a}={b}" for a, b in renames)
+            for name, _, _ in wanted:
+                self.runner.run(["btrfs", "subvolume", "create", str(top / name)])
+        finally:
+            self.runner.run(["umount", str(top)])
+        return [*wanted, *((sub, mount, 0) for sub, mount in kept.items())]
+
+    def migrate_snapshots(self) -> None:
+        """Before ANY change: read-only snapshots of the old root and the kept subvolumes."""
+        root = self.plan.root
+        assert root is not None
+        node = f"/dev/disk/by-partuuid/{root.partuuid}"
+        top = self.target
+        self._mount(node, "/", "subvolid=5")
+        try:
+            present = {p.name for p in top.iterdir()}
+            wanted = ["@", *(sub for sub, _ in self.plan.request.keep_subvolumes)]
+            for sub in wanted:
+                if sub not in present:
+                    raise ApplyError(f"the subvolume {sub} is not on this partition")
+                name = "@migrate-safety" + ("" if sub == "@" else "_" + sub[1:])
+                if name in present:
+                    raise ApplyError(f"{name} already exists (an earlier attempt?): check it, "
+                                     "then delete it before migrating again")
+                self.runner.run(["btrfs", "subvolume", "snapshot", "-r", str(top / sub),
+                                 str(top / name)])
+                self.state.facts.setdefault("SAMURAI_MIGRATE_SNAPSHOTS", "")
+                self.state.facts["SAMURAI_MIGRATE_SNAPSHOTS"] += ("," if self.state.facts[
+                    "SAMURAI_MIGRATE_SNAPSHOTS"] else "") + name
+        finally:
+            self.runner.run(["umount", str(top)])
+
     def mount_all(self) -> None:
         root = self.plan.root
         assert root is not None
@@ -314,7 +370,11 @@ class Executor:
         others = [v for v in self.plan.volumes if v.mount not in ("", "/", "swap")]
         taken = {v.mount for v in others}
         mounts: list[tuple[str, str, str, int]] = []      # (mount, device, options, mode)
-        if root.filesystem == "btrfs":
+        if self.plan.request.layout == "migrate":
+            for name, mount, mode in self._migrate_subvolumes(root_device):
+                options = "noatime,discard=async" if name == "@vm" else BTRFS_OPTIONS
+                mounts.append((mount, root_device, f"subvol={name},{options}", mode))
+        elif root.filesystem == "btrfs":
             subvolumes = self._subvolumes(taken)
             self._mount(root_device, "/", "")
             for name, _, _ in subvolumes:
@@ -418,6 +478,8 @@ class Executor:
         self.state.facts.setdefault("SAMURAI_RESUME_LUKS_UUID", "")
 
     def apply(self) -> State:
+        if self.plan.request.layout == "migrate":
+            self.migrate_snapshots()
         self.backup_table()
         if self.plan.wipe or self.plan.new_table:
             self.erase()

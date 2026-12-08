@@ -572,6 +572,26 @@ def build(table: object, inventory: Inventory, context: Context,
     for entry in [*by_action["keep"], *by_action["resize"]]:
         builder.keep(entry)
     builder.create(by_action["create"])
+    if request.layout == "migrate":
+        root = plan.root
+        if root is None or root.partuuid not in {p.partuuid for p in disk.partitions}:
+            raise PlanError("the old system's partition must be on the target disk")
+        if root.filesystem != "btrfs":
+            raise PlanError("migration keeps a btrfs partition: this root holds "
+                            f"{root.filesystem}; reinstall with a migration bundle instead")
+        lost = {p.partuuid for p in plan.lost}
+        if lost != set(request.may_destroy):
+            unlisted = sorted(lost - set(request.may_destroy))
+            raise PlanError("migration refuses to touch partitions the answers do not list: "
+                            + (", ".join(p.path for p in plan.lost if p.partuuid in unlisted)
+                               or "the listed ones are not changed by this plan"))
+        if any(v.format and not v.new for v in plan.volumes):
+            raise PlanError("migration never formats an existing partition")
+        plan.changes.append("SNAPSHOT the old root and every kept subvolume read-only first "
+                            "(@migrate-safety*, no extra space on btrfs)")
+        plan.changes.append(f"RENAME  the old system's subvolumes to {request.old_prefix}* "
+                            "(kept, nothing deleted)")
+        plan.changes.append("CREATE  Samurai's subvolumes (@, @log, @cache, ...) beside them")
 
     plan.volumes.sort(key=lambda v: (v.mount != "/", v.mount.count("/"), v.mount))
     plan.create.sort(key=lambda n: n.start)
@@ -602,6 +622,8 @@ def build(table: object, inventory: Inventory, context: Context,
               and not any(p.partuuid in {v.partuuid for v in plan.volumes} for p in d.partitions)]
     if others:
         plan.keeps.append(f"Other disks: {', '.join(others)}")
+    plan.keeps.extend(f"subvolume {sub} mounted at {mount}"
+                      for sub, mount in request.keep_subvolumes)
     return plan
 
 

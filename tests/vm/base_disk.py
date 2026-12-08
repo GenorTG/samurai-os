@@ -16,10 +16,10 @@ USER = "samurai"
 DEAD_MIRROR = "https://offline.invalid/no-such-mirror"
 
 
-def default_profile(mirror, name: str) -> None:
+def default_profile(mirror, name: str, user: str = USER) -> None:
     """Serve the release default profile (desktop=kde, every default choice) as `name`."""
     default = (REPO / "installer" / "profile-default.toml").read_text()
-    new_user = (f'[user]\nname = "{USER}"\nshell = "fish"\ngroups = ["wheel"]\n'
+    new_user = (f'[user]\nname = "{user}"\nshell = "fish"\ngroups = ["wheel"]\n'
                 f'password_hash = "{password_hash()}"\n')
     profile = re.sub(r"\[user\].*?(?=\n\[|\Z)", new_user, default, flags=re.S)
     profile = profile.replace('arch_mirror = "auto"', f'arch_mirror = "{DEAD_MIRROR}"')
@@ -27,9 +27,9 @@ def default_profile(mirror, name: str) -> None:
     (mirror.dir / name).write_text(with_test_autokey(profile))
 
 
-def install(mirror, disk: pathlib.Path, name: str = "base") -> None:
+def install(mirror, disk: pathlib.Path, name: str = "base", user: str = USER) -> None:
     """Install the default system onto a new qcow2 at `disk` and power the VM off."""
-    default_profile(mirror, "profile-base.toml")
+    default_profile(mirror, "profile-base.toml", user)
     disk.parent.mkdir(parents=True, exist_ok=True)
     disk.unlink(missing_ok=True)
     subprocess.run(["qemu-img", "create", "-f", "qcow2", str(disk), "48G"], check=True)

@@ -62,7 +62,7 @@ mkdir -p "$bin_dir" "$lib_dir" "$profile_dir/airootfs/etc"
 # keeps Arch's stock config. Install the same repo set into the live ISO so
 # attended installs can resolve the CachyOS default kernel.
 cp -f "$repo_root/iso/pacman.conf" "$profile_dir/airootfs/etc/pacman.conf"
-for f in samurai-install samurai-postinstall samurai-profile-plan validate-profile.py; do
+for f in samurai-install samurai-postinstall samurai-profile-plan samurai-migrate-profile validate-profile.py; do
     cp -f "$repo_root/installer/$f" "$bin_dir/$f"
 done
 # the live medium's pacman downloader (XferCommand in pacman.conf)

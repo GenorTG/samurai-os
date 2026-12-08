@@ -3,6 +3,8 @@
 # the global theme is applied (users who picked another one keep it), the desktop wallpaper
 # is only changed after asking. Afterwards System Settings is in charge.
 set -u
+# the "Your KDE" session (samurai-session) is the user's own desktop: never restyled
+[ "${SAMURAI_SESSION:-}" = your-kde ] && exit 0
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 state="$config/samurai"
 wallpaper=/usr/share/wallpapers/Samurai/contents/images/3840x2160.jpg

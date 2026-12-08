@@ -1,0 +1,979 @@
+use super::model::*;
+use super::parse::*;
+use super::pkgmap::*;
+use std::collections::BTreeMap;
+
+#[test]
+fn lsblk_pairs_unescape_newlines() {
+    let f = lsblk_pairs(
+        r#"PATH="/dev/sda1" TYPE="part" FSTYPE="btrfs" MOUNTPOINTS="/\x0a/home" LABEL="my disk""#,
+    );
+    assert_eq!(f["PATH"], "/dev/sda1");
+    assert_eq!(f["MOUNTPOINTS"], "/\n/home");
+    assert_eq!(f["LABEL"], "my disk");
+}
+
+#[test]
+fn modified_backup_files_only_modified() {
+    let qii = "Name            : openssh\nVersion : 1\nBackup Files    : /etc/ssh/sshd_config [modified]\n                  /etc/ssh/ssh_config [unmodified]\nExtended Data : x\n\nName            : pacman\nBackup Files    : /etc/pacman.conf [modified]\n";
+    assert_eq!(
+        modified_backup_files(qii),
+        vec![
+            ("openssh".to_string(), "/etc/ssh/sshd_config".to_string()),
+            ("pacman".to_string(), "/etc/pacman.conf".to_string())
+        ]
+    );
+}
+
+#[test]
+fn steam_vdf_paths_and_acf() {
+    let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"/home/g/.local/share/Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"/mnt/games/SteamLibrary\"\n\t\t\"apps\" {}\n\t}\n}\n";
+    assert_eq!(
+        steam_library_paths(vdf),
+        vec!["/home/g/.local/share/Steam", "/mnt/games/SteamLibrary"]
+    );
+    assert_eq!(
+        acf_field("\t\"SizeOnDisk\"\t\t\"1234\"\n", "SizeOnDisk"),
+        Some("1234")
+    );
+}
+
+#[test]
+fn firefox_profiles_ini() {
+    let ini = "[Install4F96D1932A9F858E]\nDefault=abc.default-release\n[Profile0]\nName=default-release\nIsRelative=1\nPath=abc.default-release\n[Profile1]\nIsRelative=0\nPath=/data/ff\n[General]\nVersion=2\n";
+    assert_eq!(
+        firefox_profiles(ini),
+        vec![
+            ("abc.default-release".into(), true),
+            ("/data/ff".into(), false)
+        ]
+    );
+}
+
+#[test]
+fn port_and_hosts() {
+    assert_eq!(
+        port_flag("ExecStart=/x/venv/bin/python main.py --listen 0.0.0.0 --port 8189"),
+        Some(8189)
+    );
+    assert_eq!(port_flag("python main.py --port=7000"), Some(7000));
+    assert_eq!(port_flag("python main.py"), None);
+    assert_eq!(
+        ssh_hosts("Host pi5 fan-dragon\n  HostName x\nHost *\nhost gpu?\n"),
+        vec!["pi5", "fan-dragon"]
+    );
+}
+
+#[test]
+fn tailscale_plain_vs_sealed() {
+    assert!(tailscale_state_plain(b"  {\"_machinekey\""));
+    assert!(!tailscale_state_plain(b"tpmseal:abc"));
+}
+
+#[test]
+fn package_mapping() {
+    let idx = sync_index("core linux 6.1-1\nextra firefox 1\ncachyos-v3 linux-cachyos 1\nchaotic-aur brave-bin 1\nendeavouros eos-hooks 1\nendeavouros yay 1\nfooos foo-tool 1\nextra yay 99\n");
+    assert_eq!(idx["yay"], vec!["endeavouros", "extra"]);
+    let m: BTreeMap<String, Disposition> = map_all(
+        &[
+            "linux",
+            "firefox",
+            "linux-cachyos",
+            "brave-bin",
+            "eos-hooks",
+            "yay",
+            "foo-tool",
+            "my-aur-thing",
+            "cachyos-keyring",
+            "garuda-fish-config",
+        ]
+        .map(String::from),
+        &idx,
+    )
+    .into_iter()
+    .collect();
+    assert_eq!(
+        m["linux"],
+        Disposition::Keep {
+            repo: "core".into()
+        }
+    );
+    assert_eq!(
+        m["linux-cachyos"],
+        Disposition::Keep {
+            repo: "cachyos".into()
+        }
+    );
+    assert_eq!(m["brave-bin"], Disposition::Chaotic);
+    assert_eq!(m["eos-hooks"].kind(), "drop");
+    assert_eq!(m["yay"].kind(), "replace");
+    assert_eq!(
+        m["foo-tool"],
+        Disposition::Unmapped {
+            repo: "fooos".into()
+        }
+    );
+    assert_eq!(m["my-aur-thing"], Disposition::Aur);
+    assert_eq!(
+        m["cachyos-keyring"],
+        Disposition::Aur,
+        "not in the index here: kept by name, AUR fallback"
+    );
+    assert_eq!(m["garuda-fish-config"].kind(), "drop");
+}
+
+#[test]
+fn distro_repo_shadowing_and_metas() {
+    let idx = sync_index("garuda dracut 1\nextra dracut 1\ngaruda linux-garuda 1\ngaruda linux-garuda-headers 1\ngaruda printer-support 1\ngaruda grub-garuda 1\ngaruda beautyline 1\n");
+    let m: BTreeMap<String, Disposition> = map_all(
+        &[
+            "dracut",
+            "linux-garuda",
+            "linux-garuda-headers",
+            "printer-support",
+            "grub-garuda",
+            "beautyline",
+        ]
+        .map(String::from),
+        &idx,
+    )
+    .into_iter()
+    .collect();
+    assert_eq!(
+        m["dracut"],
+        Disposition::Keep {
+            repo: "extra".into()
+        }
+    );
+    assert!(matches!(
+        m["linux-garuda"],
+        Disposition::Replace {
+            with: "linux-cachyos",
+            ..
+        }
+    ));
+    assert!(matches!(
+        m["linux-garuda-headers"],
+        Disposition::Replace {
+            with: "linux-cachyos-headers",
+            ..
+        }
+    ));
+    assert_eq!(m["printer-support"].kind(), "drop");
+    assert!(matches!(
+        m["grub-garuda"],
+        Disposition::Replace { with: "limine", .. }
+    ));
+    assert_eq!(
+        m["beautyline"],
+        Disposition::Unmapped {
+            repo: "garuda".into()
+        }
+    );
+}
+
+#[test]
+fn adopt_verdicts() {
+    assert!(adopt_supported("endeavouros", "arch").is_ok());
+    assert!(adopt_supported("cachyos", "arch").is_ok());
+    assert!(adopt_supported("somearch", "arch").is_ok());
+    assert!(adopt_supported("manjaro", "arch").is_err());
+    assert!(adopt_supported("debian", "").is_err());
+}
+
+#[test]
+fn roles() {
+    assert_eq!(
+        super::scan::role_of("vfat", &["/boot".into()], "EFI System"),
+        "system"
+    );
+    assert_eq!(
+        super::scan::role_of("btrfs", &["/".into(), "/home".into()], ""),
+        "system"
+    );
+    assert_eq!(
+        super::scan::role_of("ext4", &["/mnt/games".into()], ""),
+        "data"
+    );
+    assert_eq!(super::scan::role_of("ntfs", &[], ""), "other");
+}
+
+#[test]
+fn comfyui_detection_never_enters_private_dirs() {
+    let d = std::env::temp_dir().join(format!("mig-comfy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let c = d.join("ai/ComfyUI");
+    for s in [
+        "comfy",
+        "custom_nodes/Impact",
+        "models/checkpoints",
+        "output/ComfyUI-nested/comfy",
+    ] {
+        std::fs::create_dir_all(c.join(s)).unwrap();
+    }
+    std::fs::write(c.join("main.py"), "").unwrap();
+    // a decoy checkout inside output/: found only if the walker entered output/
+    std::fs::write(c.join("output/ComfyUI-nested/main.py"), "").unwrap();
+    std::fs::create_dir_all(c.join("output/ComfyUI-nested/models")).unwrap();
+    let mut found = Vec::new();
+    super::scan::find_comfyui(&d, 4, &mut found);
+    assert_eq!(found, vec![c.clone()]);
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn json_escapes_and_shape() {
+    assert_eq!(jstr("a\"b\\\n"), "\"a\\\"b\\\\\\n\"");
+    let mut inv = Inventory {
+        host: "h".into(),
+        ..Default::default()
+    };
+    inv.adopt_blocker = Some("x".into());
+    let mut i = Item::new("identity.tailscale", "identity", "t", How::Copy);
+    i.secret = true;
+    inv.items.push(i);
+    let j = inventory_json(&inv);
+    let parsed = crate::security::json::parse(&j).expect("valid json");
+    assert_eq!(parsed.get("host").and_then(|v| v.text()), Some("h"));
+}
+
+// ---------------------------------------------------------------- export / import
+
+use super::bundle;
+use super::import;
+
+fn tdir(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("mig-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+#[test]
+fn select_only_skip_and_info() {
+    let mut a = Item::new("identity.tailscale", "identity", "t", How::Copy);
+    a.default_on = true;
+    let mut m = Item::new("identity.machine-id", "identity", "m", How::Copy);
+    m.default_on = false;
+    let info = Item::new("services.timers", "services", "i", How::Info);
+    let b = Item::new("apps.browser-firefox", "apps", "f", How::Copy);
+    let items = vec![a, m, info, b];
+    let ids = |v: Vec<&Item>| v.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        ids(bundle::select(&items, &[], &[])),
+        vec!["identity.tailscale", "apps.browser-firefox"]
+    );
+    assert_eq!(
+        ids(bundle::select(&items, &["identity".into()], &[])),
+        vec!["identity.tailscale", "identity.machine-id"]
+    );
+    assert_eq!(
+        ids(bundle::select(&items, &[], &["apps.browser".into()])),
+        vec!["identity.tailscale"]
+    );
+}
+
+#[test]
+fn kept_paths_are_component_wise() {
+    let keep = vec!["/home".to_string()];
+    assert!(bundle::under_kept("/home/g/.ssh", &keep));
+    assert!(!bundle::under_kept("/home2/x", &keep));
+    assert!(!bundle::under_kept("/etc/ssh", &keep));
+}
+
+#[test]
+fn manifest_roundtrip() {
+    let mut inv = Inventory {
+        host: "src".into(),
+        ..Default::default()
+    };
+    let mut i = Item::new("identity.ssh-host-keys", "identity", "k", How::Copy);
+    i.paths = vec!["/etc/ssh/ssh_host_ed25519_key".into()];
+    inv.items.push(i);
+    inv.packages = vec![
+        (
+            "vim".into(),
+            Disposition::Keep {
+                repo: "extra".into(),
+            },
+        ),
+        (
+            "yay-bin".into(),
+            Disposition::Replace {
+                with: "yay",
+                why: "x",
+            },
+        ),
+    ];
+    let plan = bundle::Plan {
+        items: vec![(
+            "identity.ssh-host-keys".into(),
+            vec!["/etc/ssh/ssh_host_ed25519_key".into()],
+            vec![],
+        )],
+    };
+    let text = bundle::manifest_json(&inv, &plan, &["/home".into()], "now");
+    let m = import::Manifest::parse(&text).expect("parses");
+    assert_eq!(m.selected(), vec!["identity.ssh-host-keys"]);
+    assert_eq!(
+        m.copied("identity.ssh-host-keys"),
+        vec!["/etc/ssh/ssh_host_ed25519_key"]
+    );
+    let (repo, aur, none) = import::wanted_packages(&m.packages());
+    assert_eq!(repo, vec!["vim", "yay"]);
+    assert!(aur.is_empty() && none.is_empty());
+    assert!(import::Manifest::parse("{\"format\":\"other\"}").is_err());
+}
+
+#[test]
+fn place_is_idempotent_and_respects_policy() {
+    let d = tdir("place");
+    let (src, dst) = (d.join("src"), d.join("dst"));
+    std::fs::create_dir_all(src.join("sub")).unwrap();
+    std::fs::write(src.join("a"), "new").unwrap();
+    std::fs::write(src.join("sub/b"), "b").unwrap();
+    std::os::unix::fs::PermissionsExt::set_mode(
+        &mut std::fs::metadata(src.join("a")).unwrap().permissions(),
+        0o600,
+    );
+    std::fs::set_permissions(
+        src.join("a"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o600),
+    )
+    .unwrap();
+    std::fs::create_dir_all(&dst).unwrap();
+    std::fs::write(dst.join("a"), "newer-on-target").unwrap();
+    // home policy: existing different file stays
+    let mut c = import::Counts::default();
+    import::place(&src, &dst, false, false, &mut c).unwrap();
+    assert_eq!((c.new, c.kept, c.replaced), (1, 1, 0));
+    assert_eq!(
+        std::fs::read_to_string(dst.join("a")).unwrap(),
+        "newer-on-target"
+    );
+    // dry run of the system policy changes nothing
+    let mut c = import::Counts::default();
+    import::place(&src, &dst, true, true, &mut c).unwrap();
+    assert_eq!((c.replaced, c.same), (1, 1));
+    assert_eq!(
+        std::fs::read_to_string(dst.join("a")).unwrap(),
+        "newer-on-target"
+    );
+    // system policy replaces and keeps the old one; mode preserved
+    let mut c = import::Counts::default();
+    import::place(&src, &dst, true, false, &mut c).unwrap();
+    assert_eq!(std::fs::read_to_string(dst.join("a")).unwrap(), "new");
+    assert_eq!(
+        std::fs::read_to_string(dst.join("a.pre-migrate")).unwrap(),
+        "newer-on-target"
+    );
+    use std::os::unix::fs::MetadataExt;
+    assert_eq!(
+        std::fs::metadata(dst.join("a")).unwrap().mode() & 0o777,
+        0o600
+    );
+    // second run: all identical
+    let mut c = import::Counts::default();
+    import::place(&src, &dst, true, false, &mut c).unwrap();
+    assert_eq!((c.new, c.replaced, c.same), (0, 0, 2));
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn fstab_keeps_only_present_data_mounts() {
+    let src = "UUID=r / btrfs subvol=/@ 0 0\nUUID=r /home btrfs subvol=/@home 0 0\nUUID=g /mnt/games ext4 defaults 0 2\nUUID=gone /mnt/old ext4 defaults 0 2\nUUID=s none swap defaults 0 0\ntmpfs /tmp tmpfs defaults 0 0\n";
+    let dst = "UUID=n / btrfs subvol=/@samurai 0 0\nUUID=r /home btrfs subvol=/@home 0 0\n";
+    let add = import::fstab_additions(src, dst, &|s| s != "UUID=gone");
+    assert_eq!(add, vec!["UUID=g /mnt/games ext4 defaults 0 2"]);
+    let again = format!("{dst}{}\n", add[0]);
+    assert!(import::fstab_additions(src, &again, &|s| s != "UUID=gone").is_empty());
+}
+
+#[test]
+fn users_merge_same_uid_password_groups() {
+    let sp = "root:x:0:0::/root:/bin/bash\ng:x:1000:1000::/home/g:/usr/bin/fish\n";
+    let ss = "root:!:1::::::\ng:$6$old:1::::::\n";
+    let sg = "root:x:0:\ng:x:1000:\nwheel:x:998:g\ndocker:x:970:g\ngarudaonly:x:901:g\n";
+    let dp = "root:x:0:0::/root:/bin/bash\n";
+    let ds = "root:!:1::::::\n";
+    let dg = "root:x:0:\nwheel:x:998:\ndocker:x:966:\n";
+    let m = import::merge_users([sp, ss, sg], [dp, ds, dg]);
+    assert!(m.changed);
+    assert!(m.passwd.contains("g:x:1000:1000::/home/g:/usr/bin/fish"));
+    assert!(m.shadow.contains("g:$6$old:"));
+    assert!(m.group.contains("g:x:1000:\n"));
+    assert!(m.group.contains("wheel:x:998:g"));
+    assert!(
+        m.group.contains("docker:x:966:g"),
+        "membership by group name, gid of the target"
+    );
+    assert!(!m.group.contains("garudaonly"));
+    let again = import::merge_users([sp, ss, sg], [&m.passwd, &m.shadow, &m.group]);
+    assert!(!again.changed, "idempotent: {:?}", again.notes);
+    // a different uid under the same name is never renumbered
+    let clash = import::merge_users([sp, ss, sg], ["g:x:1001:1001::/home/g:/bin/sh\n", "", ""]);
+    assert!(!clash.passwd.contains(":1000:"));
+}
+
+#[test]
+fn vdf_registration() {
+    let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"/home/g/.local/share/Steam\"\n\t}\n}\n";
+    let (new, n) = import::vdf_add_libraries(
+        vdf,
+        &[
+            "/home/g/.local/share/Steam".into(),
+            "/mnt/games/SteamLibrary".into(),
+        ],
+    );
+    assert_eq!(n, 1);
+    assert_eq!(
+        steam_library_paths(&new),
+        vec!["/home/g/.local/share/Steam", "/mnt/games/SteamLibrary"]
+    );
+    assert!(new.contains("\"1\""));
+    let (_, again) = import::vdf_add_libraries(&new, &["/mnt/games/SteamLibrary".into()]);
+    assert_eq!(again, 0);
+    let (fresh, n) = import::vdf_add_libraries("", &["/x".into()]);
+    assert_eq!(
+        (n, steam_library_paths(&fresh)),
+        (1, vec!["/x".to_string()])
+    );
+}
+
+#[test]
+fn import_order_and_etc_policy() {
+    let ids: Vec<String> = [
+        "apps.steam",
+        "services.system-enabled",
+        "packages.explicit",
+        "identity.user-ssh",
+        "config.users",
+        "identity.tailscale",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(
+        import::ordered(&ids),
+        vec![
+            "config.users",
+            // before any /etc copy: a copied package-owned file fails the transaction
+            "packages.explicit",
+            "identity.tailscale",
+            "identity.user-ssh",
+            "services.system-enabled",
+            "apps.steam"
+        ]
+    );
+    assert!(import::etc_takeover("/etc/bluetooth/main.conf"));
+    assert!(!import::etc_takeover("/etc/pacman.conf"));
+    assert!(!import::etc_takeover("/etc/garuda/garuda-update/config"));
+    assert!(!import::etc_takeover("/etc/pam.d/sddm"));
+}
+
+#[test]
+fn cli_args() {
+    use super::{parse_args, Cmd};
+    let a = |v: &[&str]| parse_args(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(
+        matches!(a(&["export", "--out", "/b.age", "--keep", "/home/", "--only", "identity,apps.steam"]), Ok(Cmd::Export(o)) if o.keep == vec!["/home"] && o.only.len() == 2)
+    );
+    assert!(a(&["export"]).is_err());
+    assert!(a(&["export", "--out", "x", "--keep", "rel"]).is_err());
+    assert!(
+        matches!(a(&["import", "/b.age", "--root", "/mnt", "--dry-run"]), Ok(Cmd::Import(o)) if o.dry_run && o.root == std::path::Path::new("/mnt"))
+    );
+    assert!(a(&["import"]).is_err());
+}
+
+#[test]
+fn answers_choices_apply_and_parse() {
+    use super::answers::*;
+    let mut ans = defaults(&Inventory::default());
+    ans.items = vec![
+        "identity.ssh".into(),
+        "identity.tailscale".into(),
+        "apps.steam".into(),
+    ];
+    ans.packages_keep = vec!["vim".into()];
+    let c = Choices {
+        desktop: Some("your-kde".into()),
+        skip: vec!["identity".into()],
+        add: vec!["apps.comfyui".into()],
+        drop_pkgs: vec!["vim".into()],
+        chaotic: Some(false),
+        ..Default::default()
+    };
+    apply(&mut ans, &c).unwrap();
+    assert_eq!(ans.items, vec!["apps.steam", "apps.comfyui"]);
+    assert_eq!(ans.default_desktop, "your-kde");
+    assert!(ans.packages_keep.is_empty() && ans.packages_drop == vec!["vim"]);
+    assert!(!ans.chaotic);
+    assert!(to_toml(&ans).contains("default = \"your-kde\""));
+    // reencryption only with a confirmed backup; unknown desktops refused
+    let enc = Choices {
+        encryption: Some(Encryption::ReencryptInPlace),
+        ..Default::default()
+    };
+    assert!(apply(&mut ans, &enc).is_err());
+    let enc = Choices {
+        backup_confirmed: true,
+        ..enc
+    };
+    apply(&mut ans, &enc).unwrap();
+    assert!(to_toml(&ans).contains("reencrypt-in-place"));
+    let bad = Choices {
+        desktop: Some("gnome".into()),
+        ..Default::default()
+    };
+    assert!(apply(&mut ans, &bad).is_err());
+    let a = |v: &[&str]| super::parse_args(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(
+        matches!(a(&["answers", "--desktop", "your-kde", "--skip", "a,b", "--out", "/x"]),
+        Ok(super::Cmd::Answers { out: Some(o), choices }) if o == "/x" && choices.skip == vec!["a", "b"])
+    );
+    assert!(a(&["answers", "--encryption", "luks"]).is_err());
+    assert!(a(&["answers", "--bogus"]).is_err());
+}
+
+#[test]
+fn answers_defaults_for_a_btrfs_machine() {
+    use super::answers::*;
+    let mut inv = Inventory {
+        host: "stealth-dragon".into(),
+        ..Default::default()
+    };
+    inv.subvolumes = vec![
+        ("/@".into(), "/".into()),
+        ("/@home".into(), "/home".into()),
+        ("/@log".into(), "/var/log".into()),
+        ("/".into(), "/run/media/g/qweqwe".into()),
+    ];
+    inv.distro_id = "garuda".into();
+    let on = |d: &str| d.to_string();
+    inv.volumes.push(Volume {
+        fstype: "btrfs".into(),
+        mounts: vec!["/".into()],
+        uuid: "5ad4".into(),
+        partuuid: "r".into(),
+        disk: on("/dev/nvme1n1"),
+        ..Default::default()
+    });
+    inv.volumes.push(Volume {
+        fstype: "vfat".into(),
+        esp: true,
+        size: 300 << 20,
+        partuuid: "e".into(),
+        disk: on("/dev/nvme1n1"),
+        ..Default::default()
+    });
+    inv.volumes.push(Volume {
+        fstype: "swap".into(),
+        size: 68 << 30,
+        partuuid: "s".into(),
+        disk: on("/dev/nvme1n1"),
+        ..Default::default()
+    });
+    inv.volumes.push(Volume {
+        fstype: "swap".into(),
+        size: 1 << 30,
+        partuuid: "other".into(),
+        disk: on("/dev/nvme0n1"),
+        ..Default::default()
+    });
+    inv.packages = vec![
+        (
+            "firefox".into(),
+            Disposition::Keep {
+                repo: "extra".into(),
+            },
+        ),
+        ("garuda-icons".into(), Disposition::Drop { why: "x" }),
+        ("brave-bin".into(), Disposition::Chaotic),
+    ];
+    let a = defaults(&inv);
+    assert_eq!(a.source, Source::OldRoot);
+    assert_eq!(
+        (a.device.as_str(), a.root_partuuid.as_str()),
+        ("/dev/nvme1n1", "r")
+    );
+    assert_eq!(
+        a.esp,
+        EspPlan::ReplaceSwap("s".into()),
+        "300 MiB ESP is too small: same-disk swap"
+    );
+    assert_eq!(a.old_prefix, "@old-garuda");
+    assert_eq!(a.old_root_subvol, "@");
+    assert_eq!(
+        a.keep_subvols,
+        vec![("/@home".to_string(), "/home".to_string())]
+    );
+    assert!(a.chaotic && a.packages_drop == vec!["garuda-icons"]);
+    let t = to_toml(&a);
+    assert!(
+        t.contains("source = \"old-root\"")
+            && t.contains("btrfs_uuid = \"5ad4\"")
+            && t.contains("subvol = \"/@home\"")
+            && t.contains("esp = \"replace-swap\"")
+    );
+}
+
+#[test]
+fn units_and_libraries() {
+    for u in [
+        "systemd-homed.service",
+        "systemd-boot-update.service",
+        "pacman-init.service",
+        "cloud-init-main.service",
+        "garuda-pacman-lock.service",
+        "getty@.service",
+        "reboot.target",
+        "machines.target",
+    ] {
+        assert!(import::unit_skipped(u), "{u}");
+    }
+    for u in [
+        "sshd.service",
+        "docker.service",
+        "tailscaled.service",
+        "fixture-daemon.service",
+    ] {
+        assert!(!import::unit_skipped(u), "{u}");
+    }
+    let d = tdir("steamlib");
+    std::fs::create_dir_all(d.join("client/steamapps")).unwrap();
+    assert!(!import::is_library(&d.join("client")));
+    std::fs::create_dir_all(d.join("lib/steamapps/common")).unwrap();
+    assert!(import::is_library(&d.join("lib")));
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn parents_take_the_ancestors_owner() {
+    use std::os::unix::fs::MetadataExt;
+    let d = tdir("parents");
+    import::make_parents(&d.join("home/.local/share/fish")).unwrap();
+    let me = std::fs::metadata(&d).unwrap().uid();
+    assert_eq!(
+        std::fs::metadata(d.join("home/.local/share"))
+            .unwrap()
+            .uid(),
+        me
+    );
+    assert!(d.join("home/.local/share/fish").is_dir());
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn prep_checks() {
+    use super::prep::*;
+    let sums = "aa  samurai-os-x-offline-x86_64.iso\nbb  samurai-os-x-online-x86_64.iso\ncc *samurai-os-x-offline-x86_64.iso.000\n";
+    assert_eq!(
+        expected_sum(sums, "samurai-os-x-online-x86_64.iso"),
+        Some("bb")
+    );
+    assert_eq!(
+        expected_sum(sums, "samurai-os-x-offline-x86_64.iso.000"),
+        Some("cc")
+    );
+    assert_eq!(expected_sum(sums, "other"), None);
+    let good =
+        format!("[GNUPG:] GOODSIG X\n[GNUPG:] VALIDSIG SUB 2026 0 4 0 1 10 00 {BUILD_KEY_FPR}\n");
+    assert!(signature_ok(&good));
+    assert!(!signature_ok(
+        "[GNUPG:] GOODSIG X\n[GNUPG:] VALIDSIG SUB 2026 0 4 0 1 10 00 0000\n"
+    ));
+    assert!(!signature_ok("[GNUPG:] BADSIG X\n"));
+    assert_eq!(part_start(1874591744), 3661824);
+    assert_eq!(part_mib(0), 64);
+    assert_eq!(part_mib(100 << 20), 132);
+    let api = r#"{"tag_name":"v1","assets":[{"name":"SHA256SUMS","browser_download_url":"https://x/S"}]}"#;
+    assert_eq!(
+        release_assets(api),
+        vec![("SHA256SUMS".to_string(), "https://x/S".to_string())]
+    );
+}
+
+#[test]
+fn embedded_build_key_matches_the_keyring_package() {
+    let pkg = include_str!("../../../../../pkgbuilds/samurai-keyring/build-key.txt");
+    assert_eq!(super::prep::BUILD_KEY, pkg);
+}
+
+#[test]
+fn prep_refuses_dangerous_targets() {
+    use super::prep::*;
+    let l = "PATH=\"/dev/sda\" TYPE=\"disk\" SIZE=\"500000000000\" RM=\"0\" TRAN=\"sata\" MOUNTPOINTS=\"\" MODEL=\"SSD\" PKNAME=\"\"\nPATH=\"/dev/sda1\" TYPE=\"part\" SIZE=\"1\" RM=\"0\" TRAN=\"\" MOUNTPOINTS=\"/\" MODEL=\"\" PKNAME=\"sda\"\nPATH=\"/dev/sdb\" TYPE=\"disk\" SIZE=\"16000000000\" RM=\"1\" TRAN=\"usb\" MOUNTPOINTS=\"\" MODEL=\"Stick\" PKNAME=\"\"\n";
+    let sda = device_from_lsblk(l, "/dev/sda").unwrap();
+    assert!(refuse(&sda, 1, true).unwrap().contains("mounted"));
+    let sdb = device_from_lsblk(l, "/dev/sdb").unwrap();
+    assert_eq!(refuse(&sdb, 2_000_000_000, false), None);
+    assert!(refuse(&sdb, 20_000_000_000, false)
+        .unwrap()
+        .contains("too small"));
+    assert!(
+        device_from_lsblk(l, "/dev/sda1").is_none(),
+        "a partition is never a target"
+    );
+    let mut fixed = sdb.clone();
+    fixed.removable = false;
+    fixed.tran = "nvme".into();
+    assert!(refuse(&fixed, 1, false).is_some());
+    assert_eq!(refuse(&fixed, 1, true), None);
+    // the wizard's disk list: fixed disks never appear, a stick carries its refusal
+    let devs = devices_from_lsblk(l);
+    assert_eq!(devs.len(), 2);
+    let j = disks_to_json(&devs, 2_000_000_000);
+    assert!(
+        !j.contains("/dev/sda\"") && j.contains("\"/dev/sdb\"") && j.contains("\"refused\": null")
+    );
+    assert!(disks_to_json(&devs, 20_000_000_000).contains("too small"));
+    assert!(j.contains("\"model\": \"Stick\""));
+}
+
+#[test]
+fn offline_manifest_from_an_old_root() {
+    let d = tdir("oldroot");
+    for (f, body) in [
+        (
+            "etc/os-release",
+            "ID=garuda\nPRETTY_NAME=\"Garuda Linux\"\n",
+        ),
+        ("etc/hostname", "stealth-dragon\n"),
+        ("etc/passwd", "g:x:1000:1000::/home/g:/usr/bin/fish\n"),
+        ("etc/ssh/ssh_host_ed25519_key", "k"),
+        ("etc/ssh/ssh_host_ed25519_key.pub", "p"),
+        ("var/lib/tailscale/tailscaled.state", "{}"),
+        ("etc/systemd/system/oobabooga.service", "[Service]\n"),
+        ("etc/machine-id", "abc\n"),
+    ] {
+        let p = d.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, body).unwrap();
+    }
+    std::fs::create_dir_all(d.join("etc/systemd/system/comfyui.service.d")).unwrap();
+    let text = super::offline::manifest(&d, &[], true);
+    let m = import::Manifest::parse(&text).expect("valid manifest");
+    let sel = m.selected();
+    assert!(
+        sel.contains(&"identity.tailscale".to_string())
+            && sel.contains(&"identity.machine-id".to_string())
+    );
+    assert_eq!(
+        m.copied("identity.tailscale"),
+        vec!["/var/lib/tailscale/tailscaled.state"]
+    );
+    assert!(m
+        .copied("identity.ssh-host-keys")
+        .contains(&"/etc/ssh/ssh_host_ed25519_key".to_string()));
+    assert_eq!(
+        m.copied("services.system-custom"),
+        vec![
+            "/etc/systemd/system/comfyui.service.d",
+            "/etc/systemd/system/oobabooga.service"
+        ]
+    );
+    assert!(
+        !sel.iter().any(|s| s.starts_with("apps.")),
+        "home stays in place: no home items"
+    );
+    let no_mid = super::offline::manifest(&d, &[], false);
+    assert!(!import::Manifest::parse(&no_mid)
+        .unwrap()
+        .selected()
+        .contains(&"identity.machine-id".to_string()));
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn old_system_way_back() {
+    use super::oldsys::*;
+    let r = parse_renames("@=@old-garuda,@log=@old-garuda_log,bad=x");
+    assert_eq!(
+        r,
+        vec![
+            ("@".into(), "@old-garuda".into()),
+            ("@log".into(), "@old-garuda_log".into())
+        ]
+    );
+    let fstab = "# c\nUUID=x / btrfs subvol=/@,noatime 0 0\nUUID=x /home btrfs subvol=/@home,noatime 0 0\nUUID=x /var/log btrfs subvol=@log 0 0\n";
+    let m = map_fstab(fstab, &r);
+    assert!(
+        m.contains("subvol=/@old-garuda,noatime")
+            && m.contains("subvol=/@home,")
+            && m.contains("subvol=@old-garuda_log")
+    );
+    assert_eq!(
+        old_cmdline("GRUB_CMDLINE_LINUX_DEFAULT='quiet splash rootflags=subvol=@ ibt=off'\n"),
+        "quiet splash ibt=off"
+    );
+    let k = old_kernels(
+        &[
+            "vmlinuz-linux-garuda",
+            "initramfs-linux-garuda.img",
+            "vmlinuz-linux-cachyos",
+            "amd-ucode.img",
+        ]
+        .map(String::from),
+    );
+    assert_eq!(
+        k,
+        vec![OldKernel {
+            name: "linux-garuda".into(),
+            initramfs: "initramfs-linux-garuda.img".into()
+        }]
+    );
+    let b = entry_block(
+        "Garuda Linux",
+        &k[0],
+        "old-garuda",
+        &["amd-ucode.img".into()],
+        "U",
+        "@old-garuda",
+        "quiet",
+    );
+    assert!(b.starts_with("/Old system: Garuda Linux (linux-garuda)\n"));
+    assert!(b.contains("cmdline: root=UUID=U rw rootflags=subvol=@old-garuda quiet"));
+    assert!(
+        b.find("amd-ucode").unwrap() < b.find("initramfs-linux-garuda").unwrap(),
+        "microcode first"
+    );
+    let conf = "timeout: 3\n\n/Samurai OS (linux)\n    path: boot():/vmlinuz-linux\n";
+    let once = with_old_entries(conf, std::slice::from_ref(&b));
+    assert!(
+        once.starts_with("timeout: 3\n\n/Samurai OS"),
+        "Samurai stays first"
+    );
+    assert_eq!(
+        with_old_entries(&once, std::slice::from_ref(&b)),
+        once,
+        "idempotent"
+    );
+    let back = rollback_conf(&once, "@old-garuda");
+    assert!(back.starts_with("timeout: 3\n\n/Old system"), "{back}");
+    assert!(back.contains("rootflags=subvol=@ quiet") && back.contains("/Samurai OS (linux)"));
+    let steps = rollback_plan(
+        &r,
+        &["@", "@log", "@home", "@old-garuda", "@old-garuda_log"].map(String::from),
+    )
+    .unwrap();
+    assert_eq!(
+        steps,
+        vec![
+            ("@".into(), "@samurai-rolled-back".into()),
+            ("@log".into(), "@samurai-rolled-back_log".into()),
+            ("@old-garuda".into(), "@".into()),
+            ("@old-garuda_log".into(), "@log".into())
+        ]
+    );
+    assert!(rollback_plan(&r, &["@".to_string()]).is_err());
+    let f = drop_missing(
+        "UUID=a / btrfs x 0 0\nUUID=gone none swap defaults 0 0\ntmpfs /tmp tmpfs d 0 0\n",
+        &|s| s != "UUID=gone",
+    );
+    assert_eq!(f, "UUID=a / btrfs x 0 0\n# removed by the Samurai OS migration (device gone): UUID=gone none swap defaults 0 0\ntmpfs /tmp tmpfs d 0 0\n");
+}
+
+#[test]
+fn exclusion_moves_aside_never_deletes() {
+    let d = tdir("exclude");
+    let me = format!(
+        "{}",
+        std::fs::metadata(&d)
+            .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
+            .unwrap()
+    );
+    std::fs::create_dir_all(d.join("etc")).unwrap();
+    std::fs::write(
+        d.join("etc/passwd"),
+        format!("g:x:{}:{}::/home/g:/bin/fish\n", 1000, 1000),
+    )
+    .unwrap();
+    let h = d.join("home/g");
+    std::fs::create_dir_all(h.join(".config/systemd/user/default.target.wants")).unwrap();
+    std::fs::create_dir_all(h.join(".openclaw/client")).unwrap();
+    std::fs::write(h.join(".openclaw/client/credentials.sqlite"), "id").unwrap();
+    std::fs::write(
+        h.join(".config/systemd/user/openclaw-node.service"),
+        "[Service]",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(
+        "../openclaw-node.service",
+        h.join(".config/systemd/user/default.target.wants/openclaw-node.service"),
+    )
+    .unwrap();
+    std::fs::write(h.join(".config/systemd/user/comfyui.service"), "[Service]").unwrap();
+    let dry = import::exclude(&d, "openclaw-node", true);
+    assert!(
+        matches!(dry, import::Outcome::Applied(ref t) if t.starts_with("would move 3")),
+        "{dry:?}"
+    );
+    assert!(h.join(".openclaw").exists());
+    let o = import::exclude(&d, "openclaw-node", false);
+    assert!(matches!(o, import::Outcome::Applied(_)), "{o:?}");
+    let ex = h.join(".local/share/samurai-migrate/excluded/openclaw-node");
+    assert_eq!(
+        std::fs::read_to_string(ex.join("home/.openclaw/client/credentials.sqlite")).unwrap(),
+        "id"
+    );
+    assert!(ex.join("systemd-user/openclaw-node.service").exists());
+    assert!(
+        !h.join(".openclaw").exists()
+            && !h
+                .join(".config/systemd/user/default.target.wants/openclaw-node.service")
+                .exists()
+    );
+    assert!(
+        h.join(".config/systemd/user/comfyui.service").exists(),
+        "other units untouched"
+    );
+    assert!(matches!(
+        import::exclude(&d, "openclaw-node", false),
+        import::Outcome::Already(_)
+    ));
+    let _ = me;
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn defaults_samba_syncthing() {
+    let mime = "[Added Associations]\nx-scheme-handler/https=chromium.desktop;\n[Default Applications]\nx-scheme-handler/http=brave-browser.desktop;\nx-scheme-handler/https=firefox.desktop;\n";
+    assert_eq!(
+        default_browser(mime, "").as_deref(),
+        Some("firefox.desktop")
+    );
+    assert_eq!(
+        default_browser(
+            "",
+            "[General]\nBrowserApplication=!vivaldi-stable.desktop\n"
+        )
+        .as_deref(),
+        Some("vivaldi-stable.desktop")
+    );
+    assert_eq!(default_browser("", ""), None);
+    assert_eq!(browser_catalog_id("firefox.desktop"), Some("firefox"));
+    assert_eq!(browser_catalog_id("brave-browser.desktop"), Some("brave"));
+    assert_eq!(browser_catalog_id("weird.desktop"), None);
+    let smb = "[global]\n workgroup = WG\n[homes]\n path = /home\n[media]\n path = /home/g/Media\n; path = /nope\n[Games]\npath=/mnt/games\n";
+    assert_eq!(
+        samba_shares(smb),
+        vec![
+            ("media".to_string(), "/home/g/Media".to_string()),
+            ("Games".to_string(), "/mnt/games".to_string())
+        ]
+    );
+    let xml = r#"<configuration><folder id="a" label="x" path="/home/g/Sync" type="sendreceive"></folder><folder path="/srv/a&amp;b" id="b"></folder></configuration>"#;
+    assert_eq!(syncthing_folders(xml), vec!["/home/g/Sync", "/srv/a&b"]);
+}
+
+#[test]
+fn stick_tools_are_checked_before_writing() {
+    use super::prep::missing_tools;
+    assert_eq!(missing_tools(&|_| true), "");
+    let m = missing_tools(&|p| p != "mkfs.fat" && p != "mcopy");
+    assert!(m.starts_with("missing mkfs.fat, mcopy:"), "{m}");
+    assert!(
+        m.contains("pacman -S dosfstools mtools") && m.contains("nothing was written"),
+        "{m}"
+    );
+}
