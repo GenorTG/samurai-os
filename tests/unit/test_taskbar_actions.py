@@ -21,9 +21,12 @@ def test_taskbar_actions_script_is_installed_beside_the_applet():
 
 def test_every_start_menu_verb_is_handled():
     verbs = {v.split()[0] for v in re.findall(r'actDetached\("([^"]+)"\)', QML.read_text())}
-    assert verbs >= {"files", "konsole", "toolbox", "settings", "lock", "suspend", "logout",
+    assert verbs >= {"files", "konsole", "toolbox", "systemsettings", "lock", "suspend", "logout",
                      "reboot", "shutdown"}, verbs
     script = ACTIONS.read_text()
+    labels = re.findall(r"^([a-z-]+)\)", script, flags=re.M)
+    dupes = sorted({l for l in labels if labels.count(l) > 1})
+    assert not dupes, f"actions.sh case labels used twice (the second never runs): {dupes}"
     handled = set(re.findall(r"^\s*([a-z-]+)\)", script, flags=re.M))
     assert verbs <= handled, f"actions.sh does not handle {sorted(verbs - handled)}"
 

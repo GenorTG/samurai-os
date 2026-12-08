@@ -63,7 +63,7 @@ PlasmoidItem {
         PlasmaExtras.MenuItem { text: "Files";            icon: "system-file-manager";      onClicked: root.actDetached("files") }
         PlasmaExtras.MenuItem { text: "Terminal";         icon: "utilities-terminal";       onClicked: root.actDetached("konsole") }
         PlasmaExtras.MenuItem { text: "Samurai Toolbox";  icon: "applications-system";      onClicked: root.actDetached("toolbox") }
-        PlasmaExtras.MenuItem { text: "System settings";  icon: "preferences-system";       onClicked: root.actDetached("settings") }
+        PlasmaExtras.MenuItem { text: "System settings";  icon: "preferences-system";       onClicked: root.actDetached("systemsettings") }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Lock screen";      icon: "system-lock-screen";       onClicked: root.actDetached("lock") }
         PlasmaExtras.MenuItem { text: "Sleep";            icon: "system-suspend";           onClicked: root.actDetached("suspend") }

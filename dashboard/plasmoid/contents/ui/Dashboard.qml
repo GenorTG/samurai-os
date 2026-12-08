@@ -201,11 +201,15 @@ Item {
             root.editMode = true
         } else if (request.action === "show" && request.pane) {
             // the strip's clock: open that widget full-size, add it when it is missing
-            const at = root.panes.findIndex((p) => p.type === request.pane)
-            if (at >= 0)
-                root.expanded = at
-            else
+            // zoomToIndex sizes the enlarged view; setting `expanded` alone left it blank
+            let at = root.panes.findIndex((p) => p.type === request.pane)
+            if (at < 0) {
                 root.addPane(request.pane)
+                root.editMode = false
+                at = root.panes.length - 1
+            }
+            if (at >= 0 && root.panes[at].type === request.pane)
+                root.zoomToIndex(at, false)
         } else if (request.action === "arrange") {
             root.editMode = !root.editMode
         } else if (request.action === "settings") {

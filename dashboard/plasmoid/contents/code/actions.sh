@@ -159,9 +159,9 @@ terminal)
 toolbox)
     app toolbox samurai-toolbox
     ;;
-settings)
+systemsettings)
     # the whole System Settings app (kcmshell6 kcm_landingpage was only the Quick Settings page)
-    app settings systemsettings
+    app systemsettings systemsettings
     ;;
 files)
     app files dolphin
