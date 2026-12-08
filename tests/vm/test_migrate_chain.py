@@ -300,6 +300,9 @@ def verify_migrated(disk: pathlib.Path, before: str) -> None:
                     f"cat /var/lib/fixture-svc/state.db; stat -c %a /var/lib/fixture-svc; "
                     f"cat /home/{U}/.config/fixture-messenger/session.json; "
                     "grep -E 'leftover' /var/lib/samurai/migrate/last-import.txt")
+        # bulk data is shared with the old root (reflink), never copied: ~0 exclusive bytes
+        du = sh(ga, "btrfs filesystem du -s --raw /opt/fixture-app/blob.bin | tail -1")
+        assert du.split()[0].isdigit() and int(du.split()[1]) < (1 << 20), f"blob.bin was copied: {du}"
         for want in ("fixture-app-ok", "fixture-tool-ok", "answer=42", "fixture-svc-state", "750",
                      "fixture-session-token"):
             assert want in lo, f"{want} missing after the migration: {lo}"

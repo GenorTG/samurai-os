@@ -119,6 +119,7 @@ su USER -c 'mkdir -p ~/.openclaw/client ~/.config/systemd/user/default.target.wa
 # state no package owns, only in the old root: the migration must carry it (leftover.*)
 install -d /opt/fixture-app/bin
 printf '#!/bin/sh\necho fixture-app-ok\n' > /opt/fixture-app/bin/fixture-app; chmod 755 /opt/fixture-app/bin/fixture-app
+head -c 67108864 /dev/urandom > /opt/fixture-app/blob.bin   # bulk data: must be shared, not copied
 printf '#!/bin/sh\necho fixture-tool-ok\n' > /usr/local/bin/fixture-tool; chmod 755 /usr/local/bin/fixture-tool
 printf 'answer=42\n' > /etc/fixture-new.conf
 install -d -m 750 /var/lib/fixture-svc; echo fixture-svc-state > /var/lib/fixture-svc/state.db

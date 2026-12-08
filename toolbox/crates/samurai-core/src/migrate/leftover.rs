@@ -102,6 +102,8 @@ const SKIP: &[&str] = &[
     "/var/lib/portables",
     "/var/lib/private",
     "/var/lib/snapper",
+    "/var/lib/garuda",
+    "/var/lib/plocate",
     // Samurai's own commands (a package must never start owning a path an install holds)
     "/usr/local/bin/samurai",
 ];

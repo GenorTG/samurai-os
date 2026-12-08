@@ -1,4 +1,70 @@
-# No-install migration test on a Garuda machine (stealth-dragon)
+# Migration test on stealth-dragon: the GUI route (and the CLI route)
+
+Goal: prove the whole prep chain on the real machine **without changing its disks**: Samurai
+Migrate (the app) scans, takes the choices, downloads and verifies the release, writes the
+stick; the stick boots; the installer's migration screen shows the summary; **Cancel**.
+Only the USB stick (`/dev/sdd`, 31 GiB) is overwritten. Commands on stealth-dragon are fish.
+
+## GUI route (Samurai Migrate)
+
+### 1. Get the app: either way works
+
+**A. No install** (nothing on the system changes):
+
+```fish
+cd ~/Downloads
+set R https://github.com/GenorTG/samurai-os/releases/latest/download
+curl -fLO $R/SHA256SUMS; curl -fLO $R/SHA256SUMS.sig
+curl -fLO $R/(curl -fsL $R/SHA256SUMS | string match -r 'samurai-migrate-\S+\.tar\.gz' | head -1)
+sha256sum -c --ignore-missing SHA256SUMS           # the tarball line must say OK
+gpg --verify SHA256SUMS.sig SHA256SUMS              # Samurai OS build key (docs/KEYS.md)
+tar -xzf samurai-migrate-*-x86_64.tar.gz
+./samurai-migrate/run                                # or: sudo ./samurai-migrate/run
+```
+
+**B. The package** (pulls only Qt6/Kirigami from Arch, no `[samurai]` repository):
+
+```fish
+curl -fLO https://repo.smart-samurai.pl/samurai/x86_64/(curl -fsL https://repo.smart-samurai.pl/samurai/x86_64/ | string match -r 'samurai-migrate-[0-9][^"]*-x86_64\.pkg\.tar\.zst' | tail -1)
+sudo pacman -U samurai-migrate-*.pkg.tar.zst
+samurai-migrate                                       # also in the app menu: "Samurai Migrate"
+```
+
+### 2. Click through (nothing on this PC changes)
+
+1. **This system**: "Garuda Linux on stealth-dragon · btrfs · grub". Press **Scan as
+   administrator** (password dialog): Tailscale, Docker, /var/lib/bluetooth etc. become visible.
+2. **What comes along**: untick `services.docker` and `services.libvirt` (no containers, no VMs);
+   tick `config.opensnitch`. The `leftover.*` rows are the state only `@` holds (see
+   stealth-dragon-inventory.md "Nothing left behind").
+3. **Packages**: 394 of 432 kept. GRUB, linux-garuda/zen, snapper-support, ufw and Garuda's own
+   packages are unticked; Docker/libvirt packages follow step 2.
+4. **Desktop and encryption**: **Your KDE**, keep the disk unencrypted.
+5. **Left behind**: read it; everything listed stays in `@old-garuda` (nothing is deleted).
+6. **Save the answers**: `~/samurai-migrate/answers.toml`.
+7. **Samurai OS image**: **Download and verify** (newest GitHub release, signature + checksum).
+8. **USB stick**: pick `/dev/sdd` (the 31 GiB stick; disks inside the PC are never offered),
+   **Write the stick…** → **Erase and write** → password → "The stick is ready".
+
+### 3. Boot the stick, read the summary, cancel
+
+1. Reboot, pick the stick in the firmware boot menu. The live Plasma desktop starts; connect
+   the network.
+2. Start **Install Samurai OS** from the desktop. The installer finds `SAMURAI-MIG` and opens
+   on **Move stealth-dragon to Samurai OS**: the disk now/after, the subvolumes (`@home`,
+   `@root`, `@srv` KEPT; `@` RENAMED to `@old-garuda`; `@samurai` NEW), the safety snapshots
+   (`@migrate-safety*`), your answers and the packages left out. Photograph it.
+   Check: nvme0n1 absent; the swap partition is the only thing that becomes the new ESP.
+3. Press **Cancel**. The welcome page says "Migration cancelled: nothing was written to any
+   disk". Close the installer, `sudo poweroff`, remove the stick, boot Garuda, check
+   `sudo btrfs subvolume list /` and `systemctl --failed` are as before.
+
+Proven in VMs first: `tests/vm/test_migrate_app.py` (app on the Garuda-shaped VM, tarball +
+package + root run + click-through) and `tests/vm/test_migrate_installer_gui.py` (cancel: the
+disk image is byte-identical afterwards; confirm: the full chain checks pass).
+
+## CLI route (no GUI)
+
 
 Goal: prove the prep chain on the real machine **without installing anything and without
 changing its disks**: a static `samurai` binary in `~/.cache`, the wizard (CLI), release
@@ -8,27 +74,14 @@ summary, and **cancelling** at the confirmation. Only the USB stick is overwritt
 Built from branch `merge-migrate` (main + migrate, 2026-12-08). Commands for stealth-dragon
 use fish syntax; the stick device must be read off `prep disks`, never guessed.
 
-## What runs where, and why the CLI route
+### What runs where
 
-The toolbox GUI route ("Move to Samurai" page) does **not** run here without installing:
+The CLI route is the same backend the app uses (the app only calls `samurai … --json` and the
+helper verbs `migrate-scan` / `migrate-usb`): use it when no display is available, or to
+compare. The terminal installer (`sudo samurai-install` on the live medium) shows the same
+summary as text and asks for the computer's name.
 
-- the release binary has fixed paths: CLI `/usr/local/bin/samurai`, helper
-  `/usr/lib/samurai/gui-helper` via `/usr/bin/pkexec` (`toolbox/gui/src/backend.hpp:30-32`);
-  the `--cli`/`--pkexec` overrides exist only in `SAMURAI_GUI_DEVTOOLS` test builds
-  (`toolbox/gui/src/main.cpp:68-90`);
-- writing the stick goes through the polkit action `org.samurai.toolbox.migrate-usb`
-  (`toolbox/gui/data/org.samurai.toolbox.policy`), which exists only once the package put the
-  policy file in `/usr/share/polkit-1/actions`;
-- the package depends on `samurai-tools`, which depends on `samurai-upstream`, `sbctl`, … from
-  `[samurai]` (`pkgbuilds/samurai-toolbox-gui/PKGBUILD`, `pkgbuilds/samurai-tools/PKGBUILD`);
-- the GUI click-through (`tests/vm/test_migrate_wizard.py`) was proven on an installed Samurai
-  system, never on Garuda.
-
-So the GUI needs `pacman -U` of two packages plus the `[samurai]` repo on Garuda, i.e. it is an
-install. The CLI is the same code path (the GUI only calls `samurai … --json` and the helper
-verbs `migrate-scan` / `migrate-usb` with the same arguments), so the no-install test uses it.
-
-## Inputs (prepared on genorbox1)
+### Inputs (prepared on genorbox1)
 
 | File | sha256 |
 |------|--------|
@@ -40,7 +93,7 @@ that ISO's installer has no migration mode (no `SAMURAI-MIG` detection), so step
 download path but the stick in step 5 is written from the merged online ISO copied over.
 After the release, use the fetched ISO for both.
 
-## 1. Copy the binary and the ISO (genorbox1, bash)
+### 1. Copy the binary and the ISO (genorbox1, bash)
 
 ```bash
 cd ~/projects/samurai-os-migrate
@@ -50,7 +103,7 @@ scp .tmp/samurai-static-merge stealth-dragon:.cache/samurai-test/samurai
 scp "$ISO" stealth-dragon:.cache/samurai-test/iso/
 ```
 
-## 2. Check them (stealth-dragon, fish)
+### 2. Check them (stealth-dragon, fish)
 
 ```fish
 cd ~/.cache/samurai-test
@@ -63,7 +116,7 @@ which dd sfdisk mkfs.fat mcopy gpg   # prep usb refuses before writing anything 
 If `mkfs.fat` or `mcopy` is missing, that is a real finding for a stock Garuda: note it, then
 `sudo pacman -S dosfstools mtools` is the only package change this test allows (ask Genor first).
 
-## 3. Wizard: scan and answers (read-only on the system)
+### 3. Wizard: scan and answers (read-only on the system)
 
 ```fish
 cd ~/.cache/samurai-test
@@ -81,7 +134,7 @@ Check in `answers.toml`: `format = "samurai-migrate-answers/1"`, `host = "stealt
 `old_root = "@"`. No secret values anywhere (`grep -i -E 'key|pass|token' answers.toml`
 shows only names/paths).
 
-## 4. Fetch + verify the published release
+### 4. Fetch + verify the published release
 
 ```fish
 cd ~/.cache/samurai-test
@@ -93,7 +146,7 @@ Expected: exit 0, the verified ISO path printed, and the ISO, `SHA256SUMS`,
 `SHA256SUMS.sig` in `fetch/`.
 A bad signature or checksum deletes the download and says so; nothing is kept.
 
-## 5. Write the stick
+### 5. Write the stick
 
 ```fish
 cd ~/.cache/samurai-test
@@ -107,7 +160,7 @@ sync
 lsblk -o NAME,SIZE,LABEL,FSTYPE $DEV     # ISO partitions + a FAT partition labelled SAMURAI-MIG
 ```
 
-## 6. Boot it and read the pre-flight summary
+### 6. Boot it and read the pre-flight summary
 
 1. Reboot, pick the stick in the firmware boot menu. The live Plasma desktop starts.
 2. Connect the network (the online installer checks a package server before the summary).
@@ -132,7 +185,7 @@ lsblk -o NAME,SIZE,LABEL,FSTYPE $DEV     # ISO partitions + a FAT partition labe
    (old system stays bootable), nothing LOST except what the answers say, `nvme0n1` absent.
    Also `cat /var/log/samurai/install.log` (`migration: stealth-dragon, btrfs …` line).
 
-## 7. CANCEL
+### 7. CANCEL
 
 At `Type the computer's name`: press **Enter** (empty answer). Expected:
 
@@ -143,7 +196,7 @@ aborted: the name did not match; nothing was changed
 Then `sudo poweroff`, remove the stick, boot Garuda. Check it is untouched:
 `findmnt /`, `sudo btrfs subvolume list /` (same list as before), `systemctl --failed`.
 
-## Stop conditions
+### Stop conditions
 
 Stop and report (do not retry with other flags) if: `prep disks` offers a non-USB disk,
 `prep usb` targets anything but the stick, the preview lists a LOST item the answers do not

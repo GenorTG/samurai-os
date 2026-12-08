@@ -136,3 +136,56 @@ Tailscale state encryption, Docker/libvirt sizes, NM secrets, sshd_config conten
 11. Desktop: keep his KDE config untouched (default) or apply Samurai's desktop/settings?
 12. Firewall: keep opensnitchd only, or also enable Samurai's firewalld preset? (ufw has rules but is disabled)
 13. Downtime window for stealth-dragon (OpenClaw node, ComfyUI, Sunshine, Syncthing, Samba)? Full VM rehearsal first.
+
+## Nothing left behind: state only the old root holds (scan 2026-12-08, no sudo)
+
+`samurai migrate scan` (branch build, static binary in `~/.cache/samurai-test`, as `genortg`,
+read-only) now lists every file in `@` that no package owns and a new install does not
+regenerate (`leftover.*`, `toolbox/crates/samurai-core/src/migrate/leftover.rs`). The installer
+copies the selected groups from the read-only old root to the same paths; on the same btrfs the
+copy is a reflink (`copy_file_range`), so even the big groups take no extra space.
+
+| Group | Size | Default | What |
+|---|---|---|---|
+| `leftover.etc` | 103 KiB, 112 files | on | own /etc files: NetworkManager conf.d, X11 keyboard/touchpad, … |
+| `leftover.udev` | 4 rules | on | 8BitDo autosuspend, I/O schedulers, uinput, Xbox controllers |
+| `leftover.usr-local.bin` / `.lib` / `.include` / `.share` | 72 MiB / 4.3 GiB / 1.5 MiB / 23 KiB | on | cpucap-set, git-lfs, git-xet, HiGHS (lib + headers), … |
+| `leftover.opt.android-sdk` | 4.1 GiB | on | Android SDK parts outside the package |
+| `leftover.opt.discord`, `leftover.opt.ventoy` | small | on | app state beside the packaged files |
+| `leftover.var-lib.libvirt` | 128 GiB | follows `services.libvirt` | VM images (`win11tiny`): Genor chose no VMs, so it stays behind |
+| `leftover.var-lib.waydroid` | 2.9 GiB | on | Waydroid images and LXC config |
+| `leftover.var-lib.samba` | 1.3 MiB | on | Samba share/account databases (with `config.samba`) |
+| `leftover.var-lib.systemd` | 4 KiB | on | `linger` (user services that run without a login), credential secret |
+| `leftover.var-lib.{alsa,colord,fwupd,passim,preload,power-profiles-daemon,plymouth,boltd,btrfs,…}` | small | on | device and service state |
+| `leftover.var-lib.lastlog` | 12 KiB | off | a log |
+| `leftover.unreadable` | 20 dirs | — | needs the root scan: /var/lib/bluetooth (pairings), docker, containerd, iwd, fprint, hostapd, libvirt/qemu, plasmalogin, /etc/openvpn/{client,server}, /etc/cni, … |
+
+Packages left out by default (38 of 432): Garuda's own (`garuda-*`, `*-support`, `*-meta`,
+`powersave-tweaks`), and what Samurai replaces: `grub`, `grub-btrfs`, `grub-garuda`,
+`grub-theme-garuda-dr460nized`, `update-grub`, `os-prober-btrfs`, `linux-garuda(-headers)`,
+`linux-zen(-headers)`, `snapper-support`, `snapper-tools`, `ufw`. Skipping Docker or libvirt in
+the wizard also drops their packages and their `/var/lib` data (`answers::SERVICE_PACKAGES`,
+`leftover::SERVICE_DATA`).
+
+The full scan (Genor runs it; read-only, the JSON stays on the machine):
+
+```fish
+cd ~/.cache/samurai-test; and sudo ./samurai-mig migrate scan --out scan-full.json
+```
+
+## Acceptance criteria → how each is carried (Genor, 2026-12-08)
+
+"VM" = proven by the Garuda chain (`tests/vm/test_migrate_chain.py`, fixture v4) or the
+B2 bundle test (`test_migrate.py`); "no" = not proven in a VM yet.
+
+| Criterion | How it is carried | VM |
+|---|---|---|
+| All custom configs | `config.etc-modified` (changed package files), `leftover.etc` (new /etc files), `leftover.udev`, `leftover.cron`; dotfiles are in the kept `@home` | yes: `/etc/fixture-new.conf`, sample data |
+| Custom services and servers (ComfyUI, …) | `services.system-custom` / `services.user-custom` (unit files), `services.system-enabled` (re-enabled), `leftover.var-lib.<service>` (their state), `leftover.units` (units dropped into /usr/lib), `apps.comfyui-*` (venv check, data in `@home`) | services yes (`fixture-daemon`, `fixture-svc` with /var/lib state); ComfyUI no |
+| AI tools and profiles | home installs (pip/uv/npm/cargo, models) are in `@home`; `/usr/local` and `/opt` installs via `leftover.usr-local.*` / `leftover.opt.*`; service state under /var/lib (e.g. Ollama) via `leftover.var-lib.*` | yes: `/usr/local/bin/fixture-tool`, `/opt/fixture-app` |
+| Installed programs | `packages.explicit` (Arch/CachyOS kept by name, Chaotic-AUR, AUR rebuilt with yay after the first boot), `packages.flatpak`, `/opt` apps and AppImages (paths kept) | pacman yes (firefox, opensnitch, tailscale); AUR/Flatpak no |
+| Messaging apps still logged in | profiles in the kept `@home`; `identity.keyring` + `identity.kwallet` with the same login password (Chromium-based apps decrypt their cookies with it) | file level yes (`~/.config/fixture-messenger` token); a real app login no |
+| Every file at the same path | `@home`, `@root`, `@srv` kept and mounted at the same paths; old-root state copied to the same paths (reflink); the old root stays bootable as `@old-garuda` | yes: sample data sha256-identical, leftovers in place, reflink checked (`btrfs fi du`) |
+| Same username / password / credentials | `config.users` (same uid, same hash), `identity.ssh-host-keys`, `identity.user-ssh`, `identity.gnupg`, `identity.password-store`, keyring, kwallet | yes: password hash and sshd host key identical |
+| Same Tailscale identity, login, name, IP | `identity.tailscale`: `tailscaled.state` copied byte for byte (stealth-dragon's is not TPM-sealed), tailscaled enabled; the old system must not run with the same state | state file identical yes; a real tailnet login no |
+| Gaming apps logged in, games working | Steam (`~/.local/share/Steam`, 25 games) and Heroic/Lutris live in `@home`; `apps.steam` registers library folders, `apps.steam-client` keeps the login | Steam library registration yes (`test_migrate.py`); a real game start no |
