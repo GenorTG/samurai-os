@@ -123,7 +123,10 @@ Kirigami.ScrollablePage {
     /// `samurai migrate answers` arguments for the current choices.
     function answersArgs() {
         const skip = choosable.filter(i => i.default_on && !isOn(i)).map(i => i.id)
-        const add = choosable.filter(i => !i.default_on && isOn(i)).map(i => i.id)
+        // `answers` runs as the user and scans again: after a scan as administrator every chosen
+        // item is named, or what only root can read (service state under /var/lib, network
+        // secrets) silently drops out of the stick's answers (VM run 15)
+        const add = choosable.filter(i => isOn(i) && (!i.default_on || scannedAsRoot)).map(i => i.id)
         const drop = packages.filter(p => pkgDefault(p) && !pkgOn(p)).map(p => p.name)
         const keep = packages.filter(p => !pkgDefault(p) && pkgOn(p)).map(p => p.name)
         let a = ["migrate", "answers", "--out", answersPath, "--desktop", desktop]

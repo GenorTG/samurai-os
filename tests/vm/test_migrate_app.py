@@ -52,7 +52,27 @@ def _file(var: str) -> pathlib.Path:
     return pathlib.Path(path)
 
 
+A11Y = "/usr/local/bin/atspi-press"
+
+
 class GarudaDesktop(Desktop):
+    """KWin on the Garuda fixture never takes the QEMU tablet (evdev gets the events, KWin lists
+    the device, the cursor never moves: runs 10-14, docs in HANDOFF). Buttons are therefore
+    pressed through AT-SPI, the app's own accessibility interface; screen text is still read
+    by OCR and every step still leaves a screenshot."""
+
+    def a11y(self, *args: str) -> str:
+        quoted = " ".join(shlex.quote(a) for a in args)
+        return sh(self.ga, f"{ENV} {A11Y} samurai-migrate {quoted} 2>&1; echo A11Y-RC=$?", 120)
+
+    def click(self, phrase: str, index: int = 0, timeout: float = 60) -> None:  # type: ignore[override]
+        self.wait_text(phrase, timeout)          # the control is on screen, as a person sees it
+        out = self.a11y("press", phrase, str(index))
+        if "A11Y-RC=0" not in out:
+            print(self.a11y("dump"))
+            raise AssertionError(f"could not press {phrase!r}: {out}")
+        time.sleep(1)
+
     def authenticate(self, name: str = "auth") -> None:
         self.wait_text("Authentication is required", timeout=90)
         time.sleep(1.5)
@@ -65,7 +85,6 @@ class GarudaDesktop(Desktop):
         focused yet can be spent on focusing it (as in test_migrate_wizard)."""
         for _ in range(tries):
             self.click(label)
-            self.vm.move(1, 799)
             try:
                 self.wait_text(expect, wait)
                 return
@@ -77,10 +96,13 @@ class GarudaDesktop(Desktop):
         raise AssertionError(f"{label!r} never led to {expect!r}")
 
     def next(self) -> None:
-        self.vm.move(1, 799)
-        time.sleep(1)
         self.click("Next", index=0)
         time.sleep(2)
+
+    def confirm(self, label: str) -> None:
+        """The dialog's button: the last control with that name (the page's own comes first)."""
+        self.wait_text("Cancel")
+        self.click(label, index=-1)
 
 
 def plasma(ga) -> None:
@@ -113,7 +135,10 @@ def test_samurai_migrate_app(mirror):
     # came first and the pointer never moved on screen (run 10: cursor parked mid-screen)
     vm = VM("migrate-app", disk=str(disk), ram="6144", smp="4")
     vm.keep_vars = True
-    vm.extra_args += ["-device", "qemu-xhci,id=stickbus",
+    # vmport off: Garuda's kernel turns on the VMware VMMouse, which then takes QEMU's absolute
+    # events and the tablet KWin reads gets none (run 13: tablet present, cursor never moved)
+    vm.extra_args += ["-machine", "vmport=off",
+                      "-device", "qemu-xhci,id=stickbus",
                       "-device", "usb-tablet,bus=stickbus.0",
                       "-drive", f"if=none,id=stick,format=raw,file={stick}",
                       "-device", "usb-storage,bus=stickbus.0,drive=stick,removable=on"]
@@ -167,7 +192,12 @@ def test_samurai_migrate_app(mirror):
                "/usr/share/applications/samurai-migrate.desktop")
 
         # ---------------------------------------------- 3. the wizard, clicked through
-        sh(ga, f"{ENV} systemd-run --user --collect --unit={UNIT} /usr/bin/samurai-migrate; sleep 5; "
+        # (AT-SPI: the accessibility bus is part of any Plasma install; the press helper is
+        # test-only and lives outside the package's paths)
+        push(ga, pathlib.Path(__file__).with_name("atspi_press.py"), A11Y, "755")
+        sh(ga, "pacman -Q at-spi2-core || pacman -S --noconfirm --needed at-spi2-core", 600)
+        sh(ga, f"{ENV} systemd-run --user --collect --unit={UNIT} "
+               "--setenv=QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 /usr/bin/samurai-migrate; sleep 5; "
                f"{ENV} systemctl --user is-active {UNIT}")
         d.wait_text("This system", 120)
         d.wait_text("garuda-src", 120)
@@ -203,7 +233,11 @@ def test_samurai_migrate_app(mirror):
             (mirror.dir / name).unlink(missing_ok=True)
             subprocess.run(["cp", "--reflink=auto", iso_local, str(mirror.dir / name)], check=True)
             sh(ga, f"{ENV} curl -fsS http://10.0.2.2:8966/{shlex.quote(name)} -o {DIR}/{shlex.quote(name)}", 1800)
-            d.click_at(*d.wait_text("path of a verified")[0])
+            d.wait_text("path of a verified")
+            out = d.a11y("focus", "path of a verified")
+            if "A11Y-RC=0" not in out:
+                print(d.a11y("dump"))
+                raise AssertionError(out)
             vm.type_text(f"{DIR}/{name}")
         else:
             d.click("Download and verify")
