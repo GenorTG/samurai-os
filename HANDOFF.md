@@ -28,7 +28,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 ## 2026-12-08: click audit on the laptop, desktop-kde 0.1.0-17 + passkeys 0.1.0-6
 - Dead buttons fixed: whole start menu (actions.sh missing for the taskbar), System settings,
   Switch user (Plasma 6.8), Hibernate visibility, strip clock; passkey notifications never expired.
-  Table: docs/qa/desktop-widgets section 2026-12-08. Pending: lid close -> sleep (needs Genor).
+  Table: docs/qa/desktop-widgets section 2026-12-08. Pending: lid close -> sleep: laptop unreachable at 09:2x (tailscale no reply, likely asleep);
+  hand-test or re-run the logind/PowerDevil config + journal check when it is back.
 
 ## 2026-12-07: sleep masks were our QA helper; default browser + passkeys released
 - Laptop masks came from `/tmp/nosleep.sh` (QA), not the installer; reverted. Guard: test_suspend.
