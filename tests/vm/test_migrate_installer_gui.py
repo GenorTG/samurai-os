@@ -104,7 +104,12 @@ def test_installer_gui_migration(mirror):
             except (OSError, TimeoutError, KeyError, RuntimeError):
                 pass
             ga.close()
-            vm.proc.wait(timeout=180)
+            try:
+                vm.proc.wait(timeout=180)
+            except subprocess.TimeoutExpired:
+                # the live session can hold the poweroff; nothing of the disk is mounted
+                # (asserted above), so pulling the plug cannot write to it
+                print("live system did not power off in 180 s: stopping the VM", flush=True)
         finally:
             vm.stop()
         cmp = subprocess.run(["qemu-img", "compare", str(disk), str(live_disk)], capture_output=True, text=True)
