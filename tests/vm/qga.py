@@ -80,6 +80,10 @@ class GuestAgent:
         deadline = time.time() + timeout
         while True:
             s = self._call("guest-exec-status", pid=pid)
+            if "error" in s:
+                # e.g. right after a resume the agent restarted and forgot the pid: callers
+                # that reconnect catch RuntimeError (a KeyError escaped them, 2026-12-08)
+                raise RuntimeError(f"guest-exec-status rejected: {s['error']}")
             st = s["return"]
             if st.get("exited"):
                 out = base64.b64decode(st.get("out-data", "") or b"").decode("utf-8", "replace")

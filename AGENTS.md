@@ -172,6 +172,9 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - VM tests run a branch's installer on a released ISO with `SAMURAI_TEST_OVERLAY=1` (no ISO build).
 - Live-only files live in `/usr/lib/samurai-installer/`: `samurai-install` copies every
   `/usr/local/bin/samurai-*` into the installed system.
+- QGA replies can be `{"error": …}` (agent restarted after a resume forgets exec pids): `qga.py`
+  raises RuntimeError for them so reconnect loops retry; never index `["return"]` unchecked
+  (test_suspend KeyError, 2026-12-08).
 - VM tests must keep draining the serial socket: with nobody reading, the guest blocks on the serial
   console (PID 1 hung in `tty_wait_until_sent` mid-reboot, `systemctl` timing out).
 - Plasma autologin needs `DisplayServer=wayland` in SDDM: with the default X11 server, stopping it right
