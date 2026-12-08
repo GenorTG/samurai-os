@@ -357,3 +357,31 @@ Pending laptop re-test (laptop offline from 2026-12-07 16:10, Genor travelling):
 | webauthn.io, Chromium 158: register + sign in (QR offered beside it), user samuraiqa-cr1207 | "Success!", "You're logged in!" (`wa-cr3.png`, `wa-cr4.png`) |
 Still pending (needs hardware, not the laptop alone): physical security key, phone QR scan with a
 phone, installer browser/passkeys step on real hardware (comes with the next ISO).
+
+## 2026-12-08 real-input click audit (laptop, ~/qa tools), fixed in desktop-kde 0.1.0-17 / passkeys 0.1.0-6
+Shots: `samurai-shots/s1208/`. Execute-type items (Sleep, Hibernate, Log out/Restart/Shut down) opened
+and cancelled only; Game mode and Toolbox install/remove/run buttons not clicked (they change the system).
+| Button | Result |
+|---|---|
+| Start menu: every item (Files, Terminal, Toolbox, System settings, Lock, Sleep, Log out, Restart, Shut down) | **fixed**: actions.sh was not installed beside the taskbar applet, so no item did anything. Now: Files/Terminal/Toolbox open, Lock locks, dialogs open + Cancel |
+| Start menu / strip ≡: System settings | **fixed**: opened only kcmshell Quick Settings, then the new verb was shadowed by an existing `settings)` case. Now `systemsettings` opens the app |
+| Start menu: Search | works (Dolphin found and launched) |
+| Strip ≡: Network, Bluetooth, Sound, Displays, Samurai Toolbox | work |
+| Strip power: Lock, Log out/Restart/Shut down dialogs | work (Cancel/Esc closes) |
+| Strip power: Switch user | **fixed**: org.kde.screensaver.SwitchUser no longer exists in Plasma 6.8; now SDDM Seat.SwitchToGreeter (greeter shown, switched back) |
+| Strip power: Hibernate | **fixed**: hidden because logind answers "challenge"; now shown (hibernate=true, 32 GiB swapfile). Not executed |
+| Strip power: Sleep | same actions.sh suspend Genor verified 07:46; not executed |
+| Strip clock | **fixed**: clockRequested had no handler; now zooms the Clock widget (first try showed a blank view: fixed with zoomToIndex) |
+| Strip volume / + menu / Arrange | work (volume toggles mute) |
+| Strip battery | display only (no click action) |
+| Tray: Messenger, WhatsApp, clipboard, Bluetooth, volume, brightness, network, status | work |
+| Passkey notifications | **fixed**: critical urgency kept every sign-in notification on screen forever; now normal + transient, expire 60 s/15 s |
+| Gaming: Steam store, Big Picture, Friends, Downloads, Heroic (both), Proton, FPS overlay, Pair | work (earlier "nothing" = windows covering the widget) |
+| Sandbox: Open (project picker -> bwrap shell), Run isolation check | work |
+| Clock calendar arrows, Messaging rows (WhatsApp, Vesktop, Messenger, Thunderbird), Do not disturb | work |
+| Services tabs + refresh, Logs tabs | work |
+| Toolbox: all 11 pages | render |
+| Lid close -> sleep (PowerDevil) | **pending**: needs Genor to close the lid |
+Tests: `tests/unit/test_taskbar_actions.py` (actions.sh shipped for the taskbar, every verb handled, no
+duplicate case labels, every strip signal has a handler, switch user + hibernate checks).
+Reverted at the end: volume muted again, Caprine restarted, DND off, FPS overlay off, test apps closed.
