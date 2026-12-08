@@ -6,7 +6,7 @@
 # The build driver stages toolbox/ beside this file (ci/build-packages.sh).
 pkgname=samurai-migrate
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Samurai Migrate: prepare a USB stick that moves an Arch-based system to Samurai OS, keeping your files"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
