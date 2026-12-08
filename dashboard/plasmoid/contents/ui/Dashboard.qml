@@ -199,6 +199,13 @@ Item {
         } else if (request.action === "add" && request.pane) {
             root.addPane(request.pane)
             root.editMode = true
+        } else if (request.action === "show" && request.pane) {
+            // the strip's clock: open that widget full-size, add it when it is missing
+            const at = root.panes.findIndex((p) => p.type === request.pane)
+            if (at >= 0)
+                root.expanded = at
+            else
+                root.addPane(request.pane)
         } else if (request.action === "arrange") {
             root.editMode = !root.editMode
         } else if (request.action === "settings") {

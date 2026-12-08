@@ -102,13 +102,12 @@ fn notify(body: &str, urgent: bool) {
         .args([
             "--app-name=Passkeys",
             "--icon=security-high",
-            "--expire-time=60000",
         ])
-        .args(if urgent {
-            ["--urgency=critical"]
-        } else {
-            ["--urgency=normal"]
-        })
+        // never "critical": Plasma keeps critical notifications forever and ignores the expiry,
+        // so every sign-in left one on screen (laptop QA 2026-12-08). Transient: no history.
+        .args(["--urgency=normal", "--hint=boolean:transient:true"])
+        // a sign-in prompt stays while the password dialog can be open; a refusal is shorter
+        .arg(if urgent { "--expire-time=60000" } else { "--expire-time=15000" })
         .args(["Passkey", body])
         .stdin(Stdio::null())
         .stdout(Stdio::null())

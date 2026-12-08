@@ -466,7 +466,7 @@ Rectangle {
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Samurai update"; icon: "system-software-update"; onClicked: root.actDetached("update") }
         PlasmaExtras.MenuItem { text: "Samurai Toolbox"; icon: "applications-system"; onClicked: root.actDetached("toolbox") }
-        PlasmaExtras.MenuItem { text: "System settings"; icon: "preferences-system"; onClicked: root.actDetached("kcm kcm_landingpage") }
+        PlasmaExtras.MenuItem { text: "System settings"; icon: "preferences-system"; onClicked: root.actDetached("settings") }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Leave the Samurai desktop"; icon: "go-home"; onClicked: root.disableRequested() }
     }

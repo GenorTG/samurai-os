@@ -59,7 +59,11 @@ lock)
     loginctl lock-session 2>/dev/null || loginctl lock-sessions 2>/dev/null
     ;;
 switchuser)
-    dbus_call org.kde.ScreenSaver /ScreenSaver org.kde.screensaver.SwitchUser
+    # Plasma 6.8 has no org.kde.screensaver.SwitchUser any more (the button did nothing,
+    # laptop QA 2026-12-08): ask the display manager for its greeter, the session stays.
+    busctl --system call org.freedesktop.DisplayManager /org/freedesktop/DisplayManager/Seat0 \
+        org.freedesktop.DisplayManager.Seat SwitchToGreeter >/dev/null 2>&1 \
+        || dbus_call org.kde.ScreenSaver /ScreenSaver org.kde.screensaver.SwitchUser
     ;;
 desktop)
     # Leave the Samurai desktop. `samurai` may not be on plasmashell's PATH, so try the
@@ -105,7 +109,7 @@ hibernate)
 can-hibernate)
     # prints yes/no; hibernation needs swap at least the size of RAM and logind's consent
     busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanHibernate 2>/dev/null \
-        | grep -q '"yes"' && echo yes || echo no
+        | grep -qE '"(yes|challenge)"' && echo yes || echo no   # challenge = allowed after a password
     ;;
 showdesktop)
     # The same toggle as Meta+D, so the shortcut and the button never disagree.
@@ -119,6 +123,12 @@ pane)
     case $2 in '*' | [a-z]*) ;; *) exit 2 ;; esac
     case $2 in *[!a-z*-]*) exit 2 ;; esac
     printf '{"action":"add","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
+    ;;
+show)
+    # open a widget full-size (the strip's clock opens the Clock widget)
+    case ${2:-} in [a-z]*) ;; *) exit 2 ;; esac
+    case $2 in *[!a-z-]*) exit 2 ;; esac
+    printf '{"action":"show","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
     ;;
 settings)
     printf '{"action":"settings","index":%s,"at":%s}\n' "${2:-0}" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
@@ -148,6 +158,10 @@ terminal)
     ;;
 toolbox)
     app toolbox samurai-toolbox
+    ;;
+settings)
+    # the whole System Settings app (kcmshell6 kcm_landingpage was only the Quick Settings page)
+    app settings systemsettings
     ;;
 files)
     app files dolphin
