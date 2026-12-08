@@ -145,12 +145,17 @@ def test_installer_gui_migration(mirror):
                        INSTALL_TIMEOUT + 120)
         d.shot("migrate-installer-15-finished")
         assert "MIGRATED" in out, out
+        # the engine has unmounted the target ("install complete; unmounting"); sync anyway
+        chain.sh(ga, "sync; findmnt -rno TARGET,SOURCE | grep -E '^/mnt|vda' || echo NO-TARGET-MOUNTS")
         try:
-            ga.exec("sync; systemctl poweroff", check=False, timeout=20)
+            ga.exec("systemctl poweroff", check=False, timeout=20)
         except (OSError, TimeoutError, KeyError, RuntimeError):
             pass
         ga.close()
-        vm.proc.wait(timeout=180)
+        try:
+            vm.proc.wait(timeout=180)
+        except subprocess.TimeoutExpired:
+            print("live system did not power off in 180 s: stopping the VM", flush=True)
     finally:
         vm.stop()
     chain.verify_migrated(disk, before)
