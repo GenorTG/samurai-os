@@ -21,6 +21,8 @@ ApplicationWindow {
     property int index: 0
     property string welcomeMessage: ""
     property bool confirmed: false
+    // a stick prepared by Samurai Migrate: the migration screen comes first
+    property bool migrating: installer.migrationAvailable
 
     readonly property var pages: [
         { id: "welcome", group: "Start", file: "Welcome", title: "Welcome", hint: "Check this computer before you start" },
@@ -408,6 +410,27 @@ ApplicationWindow {
                     enabled: window.blocker === "" && window.confirmed
                     onClicked: window.install()
                 }
+            }
+        }
+    }
+
+    // ---- migration mode (SAMURAI-MIG): its own screen over the wizard until cancelled
+    Loader {
+        id: migrateLoader
+        anchors.fill: parent
+        z: 10
+        active: window.migrating && window.wizard
+        source: "pages/Migrate.qml"
+        Connections {
+            target: migrateLoader.item
+            ignoreUnknownSignals: true
+            function onCancelled() {
+                window.migrating = false
+                window.welcomeMessage = "Migration cancelled: nothing was written to any disk."
+            }
+            function onStarted() {
+                window.go(window.summaryIndex + 1)
+                installer.startMigration(migrateLoader.item.typed)
             }
         }
     }

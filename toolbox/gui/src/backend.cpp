@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <pwd.h>
+
 #include "../common/operations.hpp"
 
 namespace {
@@ -67,6 +69,13 @@ Backend::Invocation Backend::privilegedInvocation(const QString &verb,
     std::string error;
     if (!samurai::ops::build(verb.toStdString(), toStd(args), error)) {
         return {{}, {}, QString::fromStdString(error)};
+    }
+    if (m_programs.direct) {
+        QStringList argv;
+        for (const auto &a : *samurai::ops::build(verb.toStdString(), toStd(args), error)) {
+            argv << QString::fromStdString(a);
+        }
+        return {m_programs.cli, argv, {}};
     }
     QStringList argv{QStringLiteral("--disable-internal-agent"), m_programs.helper, verb};
     argv += args;
@@ -312,6 +321,17 @@ QString Backend::newBundlePath() const
 
 QString Backend::migrateDir() const
 {
+    // started as root through sudo/pkexec: the files belong in the person's own home
+    for (const char *var : {"SUDO_UID", "PKEXEC_UID"}) {
+        bool ok = false;
+        const uint uid = qEnvironmentVariable(var).toUInt(&ok);
+        if (ok && uid != 0) {
+            if (const passwd *pw = getpwuid(uid); pw && pw->pw_dir) {
+                return QDir(QString::fromLocal8Bit(pw->pw_dir))
+                    .filePath(QStringLiteral("samurai-migrate"));
+            }
+        }
+    }
     return QDir::home().filePath(QStringLiteral("samurai-migrate"));
 }
 

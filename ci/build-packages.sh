@@ -73,6 +73,13 @@ for src in /src/pkgbuilds/*/; do
         pacman -S --noconfirm --needed cmake ninja qt6-base qt6-declarative >/dev/null
         cp -a /src/toolbox/gui "$pkg/gui"
     fi
+    if [ "$pkg" = samurai-migrate ]; then
+        # Qt app + a static (musl) samurai CLI beside it: installs on any Arch-based distro
+        pacman -S --noconfirm --needed cmake ninja qt6-base qt6-declarative rust rust-musl musl >/dev/null
+        cp -a /src/toolbox/gui "$pkg/gui"
+        mkdir -p "$pkg/toolbox"
+        tar -C /src/toolbox --exclude=target --exclude=./gui -cf - . | tar -C "$pkg/toolbox" -xf -
+    fi
     if [ "$pkg" = whatsie ]; then
         pacman -S --noconfirm --needed git cmake qt6-base qt6-declarative qt6-location qt6-svg \
             qt6-tools qt6-webchannel qt6-webengine >/dev/null

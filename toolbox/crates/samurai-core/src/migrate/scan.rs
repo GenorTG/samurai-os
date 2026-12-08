@@ -124,6 +124,8 @@ pub fn scan(ctx: &Ctx) -> Inventory {
     services(ctx, &mut inv);
     identity(ctx, &mut inv);
     apps(ctx, &mut inv);
+    // nothing left behind: what no package owns on the root file system
+    inv.items.extend(super::leftover::scan(Path::new("/")));
     inv
 }
 

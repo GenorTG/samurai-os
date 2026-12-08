@@ -455,3 +455,28 @@ def test_default_browser_follows_the_chosen_browsers():
     assert "default_browser" not in m.profile_tables(c)["packages"]
     back = m.from_toml('version = 1\n[packages]\ndesktop = "kde"\nbrowsers = ["firefox", "ungoogledChromium"]\ndefault_browser = "ungoogledChromium"\n')
     assert back.default_browser == "ungoogledChromium"
+
+
+# ------------------------------------------------------------------ migration requests
+def test_migration_requests_map_to_fixed_engine_commands():
+    assert helper.parse_migrate(json.dumps({"profile": "", "passphrase": ""})) is None
+    assert helper.parse_migrate('{"migrate": "preview"}') == ("preview", "")
+    assert helper.parse_migrate('{"migrate": "run", "host": "stealth-dragon"}') == ("run", "stealth-dragon")
+    assert helper.migrate_argv("preview", "", "/b") == ["/b", "--migrate", "auto", "--preview-json"]
+    assert helper.migrate_argv("run", "h1", "/b") == ["/b", "--migrate", "auto", "--yes",
+                                                      "--confirm-host", "h1"]
+
+
+@pytest.mark.parametrize("raw", [
+    '{"migrate": "run"}',                                   # no name: never --yes alone
+    '{"migrate": "run", "host": ""}',
+    '{"migrate": "run", "host": "a b"}',
+    '{"migrate": "run", "host": "--profile=/x"}',           # no option smuggling
+    '{"migrate": "run", "host": "-yes"}',
+    '{"migrate": "run", "host": "h", "profile": "x"}',
+    '{"migrate": "preview", "host": "h"}',
+    '{"migrate": "wipe"}',
+])
+def test_bad_migration_requests_are_refused(raw):
+    with pytest.raises(ValueError):
+        helper.parse_migrate(raw)

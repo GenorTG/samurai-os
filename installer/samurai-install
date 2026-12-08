@@ -497,12 +497,18 @@ while [ $# -gt 0 ]; do
         --disk) DISK_OVERRIDE="${2:?}"; shift 2 ;;
         --yes) ASSUME_YES=1; shift ;;
         --migrate) MIGRATE_SRC="${2:?}"; shift 2 ;;
+        # graphical installer: print the migration summary as JSON and stop before any write
+        --preview-json) PREVIEW_ONLY=1; shift ;;
+        # graphical installer: the computer's name the user typed (required with --yes)
+        --confirm-host) CONFIRM_HOST="${2?}"; shift 2 ;;
         *) die "unknown argument: $1" ;;
     esac
 done
 
 ### migration mode (docs/MIGRATION.md): answers from the prepared stick, state from the old root
 MIGRATE_SRC=${MIGRATE_SRC:-}
+PREVIEW_ONLY=${PREVIEW_ONLY:-0}
+CONFIRM_HOST=${CONFIRM_HOST-__unset__}
 MIG_DIR=$RUNDIR/migrate
 MIG_OLD=$RUNDIR/old-root
 if [ -z "$MIGRATE_SRC" ] && [ -z "$PROFILE" ] && blkid -L SAMURAI-MIG >/dev/null 2>&1; then
@@ -512,6 +518,9 @@ if [ -n "$MIGRATE_SRC" ]; then
     [ -z "$PROFILE" ] || die "--migrate builds its own profile: do not pass --profile"
     mkdir -p "$MIG_DIR" "$MIG_OLD"
     chmod 700 "$MIG_DIR" "$MIG_OLD"
+    # a previous preview or attempt may have left them mounted
+    mountpoint -q "$MIG_OLD" && umount "$MIG_OLD"
+    mountpoint -q "$MIG_DIR" && umount "$MIG_DIR"
     if [ "$MIGRATE_SRC" = auto ]; then
         mig_dev=$(blkid -L SAMURAI-MIG) || die "no SAMURAI-MIG partition found"
         mount -o ro "$mig_dev" "$MIG_DIR" || die "cannot mount the migration partition $mig_dev"
@@ -654,7 +663,45 @@ if [ -n "$MIGRATE_SRC" ]; then
     # data safety (Genor's first requirement): show exactly what is kept, renamed and lost,
     # and make the user type the machine's name. Nothing has been written yet.
     "$DISKTOOL" preview "$PROFILE" 2>&1 | TLOG "$LOG" || true
-    if [ "$ASSUME_YES" -ne 1 ]; then
+    if [ "$PREVIEW_ONLY" -eq 1 ]; then
+        # one line the graphical installer parses; nothing has been written
+        printf 'SAMURAI-MIGRATE-PREVIEW '
+        python3 - "$MIG_ANSWERS" <("$DISKTOOL" preview "$PROFILE" --json || true) <<'PY'
+import json, sys, tomllib
+a = tomllib.load(open(sys.argv[1], "rb"))
+try:
+    disk = json.load(open(sys.argv[2]))
+except ValueError:
+    disk = {"error": "the disk preview failed"}
+d, items, pk = a.get("disk", {}), a.get("items", {}), a.get("packages", {})
+keep = d.get("keep", [])
+print(json.dumps({
+    "host": a.get("host", ""),
+    "device": d.get("device", ""),
+    "old_root": d.get("old_root", "@"),
+    "old_prefix": d.get("old_prefix", ""),
+    "new_root": d.get("new_root", "@samurai"),
+    "esp": d.get("esp", ""),
+    "encryption": d.get("encryption", "none"),
+    "keep": keep,
+    "snapshots": ["@migrate-safety"] + ["@migrate-safety_" + k.get("subvol", "").strip("/@").replace("/", "_") for k in keep],
+    "items": items.get("selected", []),
+    "exclude": items.get("exclude", []),
+    "packages_keep": len(pk.get("keep", [])),
+    "packages_drop": pk.get("drop", []),
+    "chaotic": pk.get("chaotic", False),
+    "desktop": a.get("desktop", {}).get("default", "samurai"),
+    "disk": disk,
+}))
+PY
+        umount "$MIG_DIR" 2>/dev/null || true
+        log "migration preview shown; nothing was written"
+        exit 0
+    fi
+    if [ "$CONFIRM_HOST" != __unset__ ]; then
+        # the graphical installer asked for the name; checked here again, not only in the GUI
+        [ "$CONFIRM_HOST" = "$MIG_HOST" ] || die "aborted: the name did not match; nothing was changed"
+    elif [ "$ASSUME_YES" -ne 1 ]; then
         "$DISKTOOL" preview "$PROFILE"
         echo
         echo "Your files stay where they are. Read-only snapshots of the old system and of every"
@@ -662,6 +709,8 @@ if [ -n "$MIGRATE_SRC" ]; then
         read -r -p "Type the computer's name ($MIG_HOST) to migrate it: " answer
         [ "$answer" = "$MIG_HOST" ] || die "aborted: the name did not match; nothing was changed"
     fi
+elif [ "$PREVIEW_ONLY" -eq 1 ]; then
+    die "--preview-json needs a migration (SAMURAI-MIG stick or --migrate DIR)"
 elif [ "$ASSUME_YES" -ne 1 ]; then
     read -r -p "Proceed? [yes/no] " answer
     [ "$answer" = "yes" ] || die "aborted by user"
@@ -1027,7 +1076,7 @@ if [ -n "$MIGRATE_SRC" ]; then
 import sys, tomllib
 a = tomllib.load(open(sys.argv[1], "rb"))
 items = a.get("items", {}).get("selected", [])
-print(",".join(i for i in items if i.startswith(("config.", "identity.", "services.", "packages."))))
+print(",".join(i for i in items if i.startswith(("config.", "identity.", "services.", "packages.", "leftover."))))
 PY
 )
     MIG_MID=""

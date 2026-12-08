@@ -1,0 +1,50 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Samurai Migrate: the standalone migration wizard (docs/MIGRATION.md). It installs on any
+# Arch-based KDE distro (Garuda, EndeavourOS, CachyOS, Arch): only Qt6/Kirigami from Arch's
+# repositories, never a [samurai] system package. Its backend is a static (musl) build of the
+# `samurai` CLI in /usr/lib/samurai-migrate, so it never conflicts with samurai-tools.
+# The build driver stages toolbox/ beside this file (ci/build-packages.sh).
+pkgname=samurai-migrate
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Samurai Migrate: prepare a USB stick that moves an Arch-based system to Samurai OS, keeping your files"
+arch=(x86_64)
+url="https://github.com/GenorTG/samurai-os"
+license=('PolyForm-Noncommercial-1.0.0')
+depends=(
+    breeze-icons
+    gcc-libs
+    glibc
+    kirigami
+    polkit               # pkexec runs the helper for the root scan and the stick write
+    qqc2-desktop-style
+    qt6-base
+    qt6-declarative
+    # what `samurai migrate prep` runs (it refuses before writing when one is missing)
+    curl
+    dosfstools
+    gnupg
+    mtools
+    util-linux
+)
+makedepends=(cmake ninja rust rust-musl musl)
+options=(!debug !lto)
+optdepends=('polkit-kde-agent: password dialog in Plasma (part of plasma-desktop)')
+source=(LICENSE)
+sha256sums=('1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017')
+
+build() {
+    cd "$startdir/toolbox"
+    CARGO_TARGET_DIR="$srcdir/target" cargo build --release --locked --offline \
+        --target x86_64-unknown-linux-musl -p samurai-cli
+    cmake -S "$startdir/gui" -B "$srcdir/build" -G Ninja -DSAMURAI_APP=migrate \
+        -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr
+    cmake --build "$srcdir/build"
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+    install -Dm755 "$srcdir/target/x86_64-unknown-linux-musl/release/samurai" \
+        "$pkgdir/usr/lib/samurai-migrate/samurai"
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

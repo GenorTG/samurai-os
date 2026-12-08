@@ -486,6 +486,69 @@ fn cli_args() {
 }
 
 #[test]
+fn answers_drop_superseded_and_skipped_service_packages() {
+    use super::answers::*;
+    let keep = |r: &str| Disposition::Keep { repo: r.into() };
+    let inv = Inventory {
+        packages: [
+            ("grub", keep("core")),
+            ("grub-btrfs", keep("extra")),
+            ("linux-zen", keep("extra")),
+            ("linux-garuda-headers", Disposition::Chaotic),
+            ("snapper-support", Disposition::Chaotic),
+            ("ufw", keep("extra")),
+            ("linux-cachyos", keep("cachyos")),
+            ("docker", keep("extra")),
+            ("docker-compose", keep("extra")),
+            ("qemu-full", keep("extra")),
+            ("vim", keep("extra")),
+        ]
+        .into_iter()
+        .map(|(n, d)| (n.to_string(), d))
+        .collect(),
+        ..Default::default()
+    };
+    let mut ans = defaults(&inv);
+    assert_eq!(
+        ans.packages_keep,
+        vec![
+            "linux-cachyos",
+            "docker",
+            "docker-compose",
+            "qemu-full",
+            "vim"
+        ]
+    );
+    for p in [
+        "grub",
+        "grub-btrfs",
+        "linux-zen",
+        "linux-garuda-headers",
+        "snapper-support",
+        "ufw",
+    ] {
+        assert!(ans.packages_drop.iter().any(|d| d == p), "{p}");
+    }
+    ans.items = vec!["services.docker".into(), "services.libvirt".into()];
+    let c = Choices {
+        skip: vec!["services.docker".into()],
+        keep_pkgs: vec!["docker-compose".into()],
+        ..Default::default()
+    };
+    apply(&mut ans, &c).unwrap();
+    // docker goes with its service, an explicit --keep-pkg wins, libvirt (still on) keeps qemu
+    assert!(ans.packages_drop.iter().any(|d| d == "docker"));
+    assert!(ans.packages_keep.iter().any(|d| d == "docker-compose"));
+    assert!(ans.packages_keep.iter().any(|d| d == "qemu-full"));
+    let c = Choices {
+        skip: vec!["services.libvirt".into()],
+        ..Default::default()
+    };
+    apply(&mut ans, &c).unwrap();
+    assert!(ans.packages_drop.iter().any(|d| d == "qemu-full"));
+}
+
+#[test]
 fn answers_choices_apply_and_parse() {
     use super::answers::*;
     let mut ans = defaults(&Inventory::default());
@@ -976,4 +1039,66 @@ fn stick_tools_are_checked_before_writing() {
         m.contains("pacman -S dosfstools mtools") && m.contains("nothing was written"),
         "{m}"
     );
+}
+
+#[test]
+fn leftover_finds_unowned_state_grouped() {
+    use super::leftover;
+    let d = std::env::temp_dir().join(format!("mig-leftover-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let files = [
+        "opt/myapp/bin/run", // wholly unowned app: one entry
+        "opt/myapp/lib/x.so",
+        "opt/pkgapp/owned", // a package's /opt dir with one extra file
+        "opt/pkgapp/extra.conf",
+        "usr/local/bin/tool",
+        "usr/local/bin/samurai",   // our own command: never carried
+        "etc/myservice.conf",      // new /etc file nobody owns
+        "etc/pacman.conf",         // owned
+        "etc/pacman.d/mirrorlist", // regenerated
+        "var/lib/myservice/db.sqlite",
+        "var/lib/pacman/local/x",
+        "var/lib/docker/image/x",
+        "var/lib/foo-cache/blob",
+        "usr/lib/systemd/system/mine.service",
+    ];
+    for f in files {
+        let p = d.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"12345").unwrap();
+    }
+    let ql = "pacman /etc/pacman.conf\npkgapp /opt/pkgapp/\npkgapp /opt/pkgapp/owned\nfs /usr/local/bin/\nfs /etc/\nfs /opt/\nfs /var/lib/\n";
+    let found = leftover::find(&d, ql);
+    let paths: Vec<&str> = found.paths.iter().map(|(p, _)| p.as_str()).collect();
+    assert!(paths.contains(&"/opt/myapp"), "{paths:?}");
+    assert!(paths.contains(&"/opt/pkgapp/extra.conf"));
+    assert!(!paths.iter().any(|p| p.starts_with("/opt/pkgapp/owned")));
+    assert!(paths.contains(&"/usr/local/bin/tool"));
+    assert!(!paths.contains(&"/usr/local/bin/samurai"));
+    assert!(paths.contains(&"/etc/myservice.conf"));
+    assert!(!paths.iter().any(|p| p.starts_with("/etc/pacman")));
+    assert!(paths.contains(&"/var/lib/myservice"));
+    assert!(!paths.iter().any(|p| p.starts_with("/var/lib/pacman")));
+    let items = leftover::items(&found);
+    let get = |id: &str| items.iter().find(|i| i.id == id);
+    assert_eq!(get("leftover.opt.myapp").unwrap().bytes, Some(10));
+    assert!(get("leftover.var-lib.myservice").unwrap().default_on);
+    assert!(!get("leftover.var-lib.foo-cache").unwrap().default_on);
+    assert!(get("leftover.units").is_some() && get("leftover.etc").is_some());
+    assert!(get("leftover.var-lib.docker").is_some());
+    // skipping Docker leaves its /var/lib data behind too
+    use super::answers::*;
+    let mut ans = defaults(&Inventory::default());
+    ans.items = vec![
+        "services.docker".into(),
+        "leftover.var-lib.docker".into(),
+        "leftover.etc".into(),
+    ];
+    let c = Choices {
+        skip: vec!["services.docker".into()],
+        ..Default::default()
+    };
+    apply(&mut ans, &c).unwrap();
+    assert_eq!(ans.items, vec!["leftover.etc"]);
+    let _ = std::fs::remove_dir_all(&d);
 }

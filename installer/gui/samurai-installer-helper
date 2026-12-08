@@ -6,6 +6,11 @@ program takes no arguments. It reads one JSON request on the first line of stdin
 
     {"profile": "<install-profile.toml>", "passphrase": "<LUKS passphrase or empty>"}
 
+or, for a migration (a SAMURAI-MIG stick is present):
+
+    {"migrate": "preview"}              summary as JSON, nothing is written
+    {"migrate": "run", "host": "<name>"}  the migration, after the typed computer name
+
 Later lines answer a paused download (``retry`` or ``abort``); they are written to the
 answer file samurai-install watches. A closed stdin counts as ``abort``: with the wizard
 gone nobody is left to ask.
@@ -89,6 +94,35 @@ def parse_request(raw: str) -> tuple[str, str]:
     return profile, passphrase
 
 
+HOST_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.")
+
+
+def parse_migrate(raw: str) -> tuple[str, str] | None:
+    """("preview"|"run", host) for a migration request, None for an install request."""
+    if len(raw) > MAX_REQUEST:
+        raise ValueError("request too large")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or "migrate" not in data:
+        return None
+    mode = data["migrate"]
+    if mode == "preview" and set(data) == {"migrate"}:
+        return "preview", ""
+    if mode == "run" and set(data) == {"migrate", "host"}:
+        host = data["host"]
+        if not isinstance(host, str) or not 0 < len(host) <= 64 or not set(host) <= HOST_CHARS \
+                or host.startswith("-"):
+            raise ValueError("the computer's name is not a host name")
+        return "run", host
+    raise ValueError("a migration request is {migrate: preview} or {migrate: run, host}")
+
+
+def migrate_argv(mode: str, host: str, backend: str = BACKEND) -> list[str]:
+    """The fixed engine command for a migration request (answers come from the stick)."""
+    if mode == "preview":
+        return [backend, "--migrate", "auto", "--preview-json"]
+    return [backend, "--migrate", "auto", "--yes", "--confirm-host", host]
+
+
 def write_private(path: pathlib.Path, text: str) -> None:
     """A new file only root can read (the profile carries the password hash)."""
     path.unlink(missing_ok=True)
@@ -139,13 +173,14 @@ def relay_answers(stream: typing.IO[bytes], path: pathlib.Path = ANSWER) -> None
         pass     # the backend keeps waiting; a restart of the live system ends it
 
 
-def run_backend(profile_path: pathlib.Path, passphrase: str, out: Output,
+def run_backend(profile_path: pathlib.Path | None, passphrase: str, out: Output,
                 backend: str = BACKEND, log: pathlib.Path = LOG,
-                wrapper: tuple[str, ...] = ()) -> int:
+                wrapper: tuple[str, ...] = (), argv: list[str] | None = None) -> int:
     start = log.stat().st_size if log.exists() else 0
     done = threading.Event()
+    command = argv or [backend, "--profile", str(profile_path), "--yes"]
     process = subprocess.Popen(
-        [*wrapper, backend, "--profile", str(profile_path), "--yes"], stdin=subprocess.PIPE,
+        [*wrapper, *command], stdin=subprocess.PIPE,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ENVIRONMENT,
         # its own session: a signal to the wizard's session never kills a half install.
         # umask 022 like a root shell: the backend creates directories of the new system
@@ -176,11 +211,29 @@ def main() -> int:
     # unbuffered: the thread that later waits on it must not hold a lock of sys.stdin
     # when the interpreter shuts down (that aborts a finished install with a crash)
     stdin = open(0, "rb", buffering=0, closefd=False)
+    raw = stdin.readline(MAX_REQUEST + 1).decode("utf-8")
     try:
-        profile, passphrase = parse_request(stdin.readline(MAX_REQUEST + 1).decode("utf-8"))
+        migrate = parse_migrate(raw)
+        if migrate is None:
+            profile, passphrase = parse_request(raw)
     except (ValueError, tomllib.TOMLDecodeError) as e:
         return refuse(f"bad request: {e}")
     RUNDIR.mkdir(mode=0o700, exist_ok=True)
+    if migrate is not None:
+        with open(RUNDIR / "lock", "w", encoding="utf-8") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return refuse("an installation is already running")
+            out = Output()
+            mode, host = migrate
+            if mode == "run":
+                threading.Thread(target=relay_answers, args=(stdin,), daemon=True).start()
+            # a preview writes nothing: no inhibitor needed, and no log follower noise
+            status = run_backend(None, "", out, argv=migrate_argv(mode, host),
+                                 wrapper=INHIBIT if mode == "run" else ())
+            out.line(f"samurai-installer-helper: exit {status}")
+            return status
     with open(RUNDIR / "lock", "w", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

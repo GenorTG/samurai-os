@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Samurai Migrate
+GenericName=Move to Samurai OS
+Comment=Prepare a USB stick that moves this system to Samurai OS, keeping your files
+Exec=samurai-migrate
+Icon=drive-removable-media
+Terminal=false
+Categories=System;
+Keywords=samurai;migrate;install;usb;
+StartupNotify=true
+StartupWMClass=samurai-migrate

@@ -628,6 +628,15 @@ pub fn apply_item(cx: &Ctx, id: &str) -> Outcome {
         "services.system-enabled" => enable_units(cx),
         "apps.steam" => steam(cx),
         _ if id.starts_with("apps.comfyui") => comfyui(cx, id),
+        // unowned files of the old root: what is missing, never over what the new system has,
+        // never the old distro's boot, repository or PAM files
+        _ if id.starts_with("leftover.") => {
+            let take: Vec<String> = copied
+                .into_iter()
+                .filter(|p| !p.starts_with("/etc/") || etc_takeover(p))
+                .collect();
+            cx.files(&take, false).map(|c| c.outcome(cx.dry))
+        }
         "services.docker" | "services.podman" => Ok(Outcome::Already(
             "data stays on its drive; the service is re-enabled with the other units".into(),
         )),
@@ -1285,11 +1294,12 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
                     old.display()
                 ));
             }
-            let all: Vec<String> = Vec::new();
+            // the answers' items (--only) are exact ids: a non-default one (a log group the
+            // user ticked) must be in the manifest too
             (
                 old.clone(),
                 Rm(None),
-                super::offline::manifest(old, &all, opts.keep_machine_id),
+                super::offline::manifest(old, &opts.only, opts.keep_machine_id),
             )
         }
         None => {

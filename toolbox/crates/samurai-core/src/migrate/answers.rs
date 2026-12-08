@@ -115,6 +115,7 @@ pub fn defaults(inv: &Inventory) -> Answers {
     for (n, d) in &inv.packages {
         match d {
             Disposition::Drop { .. } | Disposition::Unmapped { .. } => drop.push(n.clone()),
+            _ if superseded_by_samurai(n) => drop.push(n.clone()),
             _ => keep.push(n.clone()),
         }
     }
@@ -161,6 +162,58 @@ pub fn defaults(inv: &Inventory) -> Answers {
             .and_then(super::parse::browser_catalog_id)
             .map(str::to_string),
     }
+}
+
+/// Packages a Samurai install replaces whatever repository they come from: Samurai boots with
+/// Limine and the CachyOS kernels and takes snapshots itself, and firewalld is its firewall.
+/// Kept, they would install a second boot loader, kernel or firewall (stealth-dragon, 2026-12-08).
+pub fn superseded_by_samurai(name: &str) -> bool {
+    matches!(
+        name,
+        "grub" | "update-grub" | "snapper-support" | "snapper-tools" | "ufw" | "gufw"
+    ) || name.starts_with("grub-")
+        || name.starts_with("os-prober")
+        || name.starts_with("linux-garuda")
+        || name.starts_with("linux-zen")
+}
+
+/// Packages that only serve a service item: skipping the item drops them too, unless the user
+/// keeps one by name (`--keep-pkg`). (item id, exact names, name prefixes)
+const SERVICE_PACKAGES: &[(&str, &[&str], &[&str])] = &[
+    (
+        "services.docker",
+        &[
+            "docker",
+            "containerd",
+            "nvidia-container-toolkit",
+            "lazydocker",
+        ],
+        &["docker-"],
+    ),
+    ("services.podman", &["podman", "buildah"], &["podman-"]),
+    (
+        "services.libvirt",
+        &[
+            "libvirt",
+            "virt-manager",
+            "virt-viewer",
+            "virt-install",
+            "edk2-ovmf",
+        ],
+        &["qemu-", "libvirt-"],
+    ),
+];
+
+fn serves(name: &str, exact: &[&str], prefixes: &[&str]) -> bool {
+    exact.contains(&name) || prefixes.iter().any(|p| name.starts_with(p))
+}
+
+/// The service item a package belongs to: dropped with it when that item is skipped.
+pub fn service_of(name: &str) -> Option<&'static str> {
+    SERVICE_PACKAGES
+        .iter()
+        .find(|(_, exact, prefixes)| serves(name, exact, prefixes))
+        .map(|(item, _, _)| *item)
 }
 
 /// The wizard's choices on top of [`defaults`] (`samurai migrate answers --desktop … --skip …`).
@@ -210,6 +263,33 @@ pub fn apply(a: &mut Answers, c: &Choices) -> Result<(), String> {
     for i in &c.add {
         if !a.items.contains(i) {
             a.items.push(i.clone());
+        }
+    }
+    // a skipped service takes its packages along ("Docker packages kept while Docker is skipped")
+    for (item, exact, prefixes) in SERVICE_PACKAGES {
+        let skipped =
+            c.skip.iter().any(|p| matches_id(item, p)) && !a.items.iter().any(|i| i == item);
+        if !skipped {
+            continue;
+        }
+        // its data under /var/lib stays behind as well
+        if let Some((_, data)) = super::leftover::SERVICE_DATA
+            .iter()
+            .find(|(i, _)| i == item)
+        {
+            a.items.retain(|i| !data.contains(&i.as_str()));
+        }
+        let gone: Vec<String> = a
+            .packages_keep
+            .iter()
+            .filter(|p| serves(p, exact, prefixes))
+            .cloned()
+            .collect();
+        a.packages_keep.retain(|p| !gone.contains(p));
+        for p in gone {
+            if !a.packages_drop.contains(&p) {
+                a.packages_drop.push(p);
+            }
         }
     }
     for p in &c.drop_pkgs {

@@ -30,6 +30,9 @@ public:
         QString cli = QStringLiteral("/usr/local/bin/samurai");
         QString pkexec = QStringLiteral("/usr/bin/pkexec");
         QString helper = QStringLiteral("/usr/lib/samurai/gui-helper");
+        /// Already root (Samurai Migrate started with sudo/pkexec): privileged steps run the CLI
+        /// itself with the same validated argument vector, no pkexec in between.
+        bool direct = false;
     };
 
     explicit Backend(Programs programs, QObject *parent = nullptr);

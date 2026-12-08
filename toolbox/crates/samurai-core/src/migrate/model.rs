@@ -158,7 +158,15 @@ pub fn inventory_json(inv: &Inventory) -> String {
             Disposition::Drop { why } => format!(",\"why\":{}", jstr(why)),
             _ => String::new(),
         };
-        format!("{{\"name\":{},\"map\":{}{extra}}}", jstr(n), jstr(d.kind()))
+        // the answers' starting point for this package (answers::defaults), for the wizard
+        let keep = !matches!(d, Disposition::Drop { .. } | Disposition::Unmapped { .. })
+            && !super::answers::superseded_by_samurai(n);
+        format!(
+            "{{\"name\":{},\"map\":{}{extra},\"default_keep\":{keep},\"service\":{}}}",
+            jstr(n),
+            jstr(d.kind()),
+            super::answers::service_of(n).map_or("null".to_string(), jstr)
+        )
     });
     let subs = jlist(&inv.subvolumes, |(s, m)| {
         format!("{{\"subvol\":{},\"mount\":{}}}", jstr(s), jstr(m))

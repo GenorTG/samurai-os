@@ -261,6 +261,7 @@ pub fn inventory(old: &Path, keep_machine_id: bool) -> Inventory {
     if !fp.detail.is_empty() {
         inv.items.push(fp);
     }
+    inv.items.extend(super::leftover::scan(old));
     inv
 }
 

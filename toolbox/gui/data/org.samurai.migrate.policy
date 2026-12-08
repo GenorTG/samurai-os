@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Samurai Migrate: one action per operation of /usr/lib/samurai-migrate/migrate-helper
+     (migrate-* verbs of toolbox/gui/common/operations.cpp). Both need the administrator
+     password; nothing keeps an authorisation. -->
+<policyconfig>
+  <vendor>Samurai OS</vendor>
+  <vendor_url>https://github.com/GenorTG/samurai-os</vendor_url>
+  <action id="org.samurai.migrate.migrate-scan">
+    <description>Scan this system for the move to Samurai OS</description>
+    <message>Authentication is required to read root-only state for the migration scan</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai-migrate/migrate-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">migrate-scan</annotate>
+  </action>
+  <action id="org.samurai.migrate.migrate-usb">
+    <description>Write the Samurai OS migration USB stick</description>
+    <message>Authentication is required to erase and write the USB stick</message>
+    <icon_name>drive-removable-media</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai-migrate/migrate-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">migrate-usb</annotate>
+  </action>
+</policyconfig>

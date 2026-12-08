@@ -14,6 +14,7 @@ from .progress import PAUSED_LABEL, WAITING_LABEL, Progress
 
 HELPER_COMMAND = ("sudo", "-n", "/usr/lib/samurai-installer/samurai-installer-helper")
 EXIT_MARKER = "samurai-installer-helper: exit "
+PREVIEW_MARKER = "SAMURAI-MIGRATE-PREVIEW "
 RESCUE_TERMINAL = "/usr/lib/samurai-installer/rescue-terminal"
 NETWORK_SETTINGS = ("kcmshell6", ("kcm_networkmanagement",))
 POLL_ONLINE_MS, POLL_OFFLINE_MS = 5000, 2000
@@ -35,6 +36,7 @@ class Backend(QObject):
     stateChanged = Signal()
     choicesReset = Signal()
     revisionChanged = Signal()   # any choice or secret changed: page checks re-run
+    migrationChanged = Signal()
 
     def __init__(self, tools: engine.Tools, facts: dict | None = None,
                  helper: tuple[str, ...] = HELPER_COMMAND, parent: QObject | None = None):
@@ -62,6 +64,10 @@ class Backend(QObject):
         self._exit_status: int | None = None
         self._process: QProcess | None = None
         self._checker: QProcess | None = None
+        self._migration: dict = {}
+        self._migration_state = ""     # "" | loading | ready | error
+        self._migration_error = ""
+        self._previewer: QProcess | None = None
         self.onlineChanged.connect(self._touch)
         self.disksChanged.connect(self._touch)
         self._last_output = time.monotonic()
@@ -574,6 +580,80 @@ class Backend(QObject):
     def logText(self) -> str:
         return "\n".join(self._log)
 
+    # ------------------------------------------------------------ migration (SAMURAI-MIG stick)
+    @Property(bool, constant=True)
+    def migrationAvailable(self) -> bool:
+        return bool(self._facts.get("migration"))
+
+    @Property("QVariantMap", notify=migrationChanged)
+    def migration(self) -> dict:
+        return self._migration
+
+    @Property(str, notify=migrationChanged)
+    def migrationState(self) -> str:
+        return self._migration_state
+
+    @Property(str, notify=migrationChanged)
+    def migrationError(self) -> str:
+        return self._migration_error
+
+    @Slot()
+    def loadMigration(self) -> None:
+        """Ask the engine for the migration summary. It reads the stick and the old system
+        read-only and runs the disk check; nothing is written."""
+        if self._migration_state == "loading" or self._state == "running":
+            return
+        self._migration_state, self._migration_error = "loading", ""
+        self.migrationChanged.emit()
+        process = QProcess(self)
+        process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        process.finished.connect(lambda code, _s: self._previewed(process, code))
+        process.errorOccurred.connect(
+            lambda e: e == QProcess.ProcessError.FailedToStart and self._previewed(process, -1))
+        self._previewer = process
+        process.start(self._helper[0], list(self._helper[1:]))
+        process.write(json.dumps({"migrate": "preview"}).encode() + b"\n")
+        process.closeWriteChannel()
+
+    def _previewed(self, process: QProcess, code: int) -> None:
+        if self._previewer is not process:
+            return
+        self._previewer = None
+        text = bytes(process.readAll().data()).decode("utf-8", "replace")
+        found = None
+        for line in text.splitlines():
+            if line.startswith(PREVIEW_MARKER):
+                try:
+                    found = json.loads(line.removeprefix(PREVIEW_MARKER))
+                except ValueError:
+                    found = None
+        if code == 0 and isinstance(found, dict):
+            self._migration, self._migration_state = found, "ready"
+        else:
+            reasons = [l.removeprefix("FATAL: ") for l in text.splitlines()
+                       if l.startswith(("FATAL", "ERROR", "error:"))]
+            self._migration_state = "error"
+            self._migration_error = (reasons[-1] if reasons else
+                                     f"The migration summary could not be read (exit {code}).")
+        process.deleteLater()
+        self.migrationChanged.emit()
+
+    @Slot(str, result=str)
+    def migrationNameError(self, typed: str) -> str:
+        host = str(self._migration.get("host", ""))
+        if not host:
+            return "The summary is not loaded."
+        return "" if typed == host else f"Type {host} exactly to continue."
+
+    @Slot(str)
+    def startMigration(self, typed: str) -> None:
+        if self._state in ("running", "done") or self._migration_state != "ready":
+            return
+        if problem := self.migrationNameError(typed):
+            self._fail(problem)
+            return
+        self._launch(json.dumps({"migrate": "run", "host": typed}).encode())
+
     @Slot()
     def startInstall(self) -> None:
         if self._state in ("running", "done"):
@@ -598,6 +678,10 @@ class Backend(QObject):
             "profile": model.to_toml(self._model, password_hash),
             "passphrase": self._passphrase[0] if self._model.encryption else "",
         }).encode()
+        self._launch(request)
+
+    def _launch(self, request: bytes) -> None:
+        """Start the root helper with one request line; its output drives the progress."""
         self._progress, self._log, self._buffer, self._exit_status = Progress(), [], b"", None
         process = QProcess(self)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
@@ -720,6 +804,7 @@ def gather_facts(tools: engine.Tools) -> dict:
         "probe": probe,
         "probeError": probe_error,
         "gpus": system.list_gpus(),
+        "migration": system.migration_stick(),
         "timezones": system.timezones(),
         "timezone": system.current_timezone(),
         "locales": system.locales(),

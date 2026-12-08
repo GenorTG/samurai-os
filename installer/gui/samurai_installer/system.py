@@ -212,6 +212,11 @@ def xkb_for(keymap: str) -> tuple[str, str] | None:
     return (keymap, "") if (XKB_SYMBOLS / keymap).is_file() else None
 
 
+def migration_stick() -> str:
+    """The SAMURAI-MIG partition of a stick prepared by Samurai Migrate, "" when none."""
+    return run(["blkid", "-L", "SAMURAI-MIG"]).strip()
+
+
 def iso_flavor() -> str:
     try:
         value = FLAVOR_FILE.read_text().strip()

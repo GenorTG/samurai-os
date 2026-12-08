@@ -13,6 +13,8 @@
 # --verified FILE  markdown body of the notes' "Verified" section: what was really
 #           tested for THIS release, and what was not. Required by --publish: the
 #           script holds no verification claim of its own.
+# --app FILE       Samurai Migrate's no-install tarball (ci/build-migrate-app.sh): copied into
+#           dist/, listed in SHA256SUMS (so the signature covers it) and uploaded.
 # --new FILE       markdown body of the "New in this release" section (left out
 #           when not given).
 # --sign    signs SHA256SUMS with the signing subkey in $GNUPGHOME (default
@@ -26,14 +28,15 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 online="${1:?online ISO path}"; offline="${2:?offline ISO path}"; shift 2
-publish=0; sign=0; verified_file=""; new_file=""
+publish=0; sign=0; verified_file=""; new_file=""; app_file=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --publish) publish=1 ;;
         --sign) sign=1 ;;
         --verified) verified_file="${2:?--verified needs a file}"; shift ;;
         --new) new_file="${2:?--new needs a file}"; shift ;;
-        *) echo "error: unknown argument $1 (--sign | --publish | --verified FILE | --new FILE)" >&2; exit 2 ;;
+        --app) app_file="$(realpath "${2:?--app needs a file}")"; shift ;;
+        *) echo "error: unknown argument $1 (--sign | --publish | --verified FILE | --new FILE | --app FILE)" >&2; exit 2 ;;
     esac
     shift
 done
@@ -70,6 +73,10 @@ fi
 mkdir -p "$dist"
 rm -f "$dist"/*
 cp --reflink=auto "$online" "$dist/"
+if [ -n "$app_file" ]; then
+    case "$(basename "$app_file")" in samurai-migrate-*-x86_64.tar.gz) ;; *) echo "error: $app_file is not a Samurai Migrate tarball" >&2; exit 2 ;; esac
+    cp "$app_file" "$dist/"
+fi
 off_name="$(basename "$offline")"
 on_name="$(basename "$online")"
 split -b "$part_size" -d -a 3 --numeric-suffixes=1 "$offline" "$dist/$off_name."
@@ -80,6 +87,9 @@ split -b "$part_size" -d -a 3 --numeric-suffixes=1 "$offline" "$dist/$off_name."
     # before joining and the full ISO after
     sha256sum "$offline" | sed "s|  .*|  $off_name|" > SHA256SUMS
     sha256sum "$on_name" "$off_name".[0-9][0-9][0-9] >> SHA256SUMS
+    for app in samurai-migrate-*-x86_64.tar.gz; do
+        [ -f "$app" ] && sha256sum "$app" >> SHA256SUMS
+    done
     # self-check: the parts must rejoin to the exact original
     joined="$(cat "$off_name".[0-9][0-9][0-9] | sha256sum | cut -d' ' -f1)"
     grep -q "^$joined  $off_name\$" SHA256SUMS ||
@@ -190,6 +200,7 @@ if [ "$publish" -eq 1 ]; then
     assets=("$dist"/SHA256SUMS)
     [ -f "$dist/SHA256SUMS.sig" ] && assets+=("$dist/SHA256SUMS.sig")
     assets+=("$dist"/*.iso "$dist"/*.iso.[0-9][0-9][0-9])
+    for app in "$dist"/samurai-migrate-*-x86_64.tar.gz; do [ -f "$app" ] && assets+=("$app"); done
     # one asset per call: a failed multi-GB upload retries alone
     for f in "${assets[@]}"; do
         ok=0
