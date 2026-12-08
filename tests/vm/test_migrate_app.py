@@ -109,9 +109,12 @@ def test_samurai_migrate_app(mirror):
     subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", "-b", str(migrate_garuda.build().resolve()),
                     "-F", "qcow2", str(disk)], check=True)
     subprocess.run(["truncate", "-s", "8G", str(stick)], check=True)
-    vm = VM("migrate-app", disk=str(disk), ram="6144", smp="4", pointer=True)
+    # one xHCI for the tablet and the stick: with `pointer=True` a second, unnamed controller
+    # came first and the pointer never moved on screen (run 10: cursor parked mid-screen)
+    vm = VM("migrate-app", disk=str(disk), ram="6144", smp="4")
     vm.keep_vars = True
     vm.extra_args += ["-device", "qemu-xhci,id=stickbus",
+                      "-device", "usb-tablet,bus=stickbus.0",
                       "-drive", f"if=none,id=stick,format=raw,file={stick}",
                       "-device", "usb-storage,bus=stickbus.0,drive=stick,removable=on"]
     vm.start()
@@ -121,6 +124,7 @@ def test_samurai_migrate_app(mirror):
         ga = vm.qga(timeout=900)
         plasma(ga)
         d = GarudaDesktop(vm, ga)
+        print(sh(ga, "grep -B1 -A4 -i tablet /proc/bus/input/devices"))
         print(d.roomier_screen())
         d.shot("migrate-app-00-garuda-desktop")
 

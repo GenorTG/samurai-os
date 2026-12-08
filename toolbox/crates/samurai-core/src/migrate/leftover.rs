@@ -333,13 +333,14 @@ pub fn items(found: &Found) -> Vec<Item> {
     out
 }
 
-/// `pacman -Ql` of the system at `root`.
+/// `pacman -Ql` of the system at `root`, paths as that system sees them (`/opt/...`).
+///
+/// Only `--dbpath`: with `--root X` pacman prints `X/opt/...`, nothing matched an owned path and
+/// the installer's scan of the old root saw every file as unowned (`leftover.opt` instead of
+/// `leftover.opt.<app>`, so the stick's answers selected an id the install never had).
 pub fn pacman_ql(root: &Path) -> String {
-    let (r, db) = (
-        root.display().to_string(),
-        root.join("var/lib/pacman").display().to_string(),
-    );
-    super::scan::run(&["pacman", "--root", &r, "--dbpath", &db, "-Ql"]).unwrap_or_default()
+    let db = root.join("var/lib/pacman").display().to_string();
+    super::scan::run(&["pacman", "--dbpath", &db, "-Ql"]).unwrap_or_default()
 }
 
 pub fn scan(root: &Path) -> Vec<Item> {
