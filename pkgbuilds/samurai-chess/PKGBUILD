@@ -3,7 +3,7 @@
 # the same as samurai-desktopd: ci/build-packages.sh copies /src/chess into "$pkg/chess".
 pkgname=samurai-chess
 pkgver=0.1.0
-pkgrel=12
+pkgrel=13
 pkgdesc="Samurai desktop Chess backend: rules, Stockfish bots 400-3000, move classification, review"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
