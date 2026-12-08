@@ -37,7 +37,9 @@ LIVE_ENV = ("runuser -u live -- env XDG_RUNTIME_DIR=/run/user/$(id -u live) WAYL
 
 
 def live_machine(disk: pathlib.Path, stick: pathlib.Path) -> VM:
-    vm = VM("migrate-installer-gui", disk=str(disk), ram="6144", smp="4", graphical=True)
+    # the chain's VM name: the same firmware variables (the Samurai boot entry the install
+    # writes) carry over to verify_migrated, like a real machine's NVRAM
+    vm = VM("migrate-chain", disk=str(disk), ram="6144", smp="4", graphical=True)
     vm.keep_vars = True
     vm.disk_bootindex = 1
     vm.extra_args += ["-device", "qemu-xhci,id=xhci", "-drive", f"if=none,id=stick,format=raw,file={stick}",
