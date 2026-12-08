@@ -10,6 +10,37 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## PAUSED 2026-12-08 ~16:20 (Genor needs the CPU): exact resume point
+Done this session (main, pushed):
+- Fix: install-time leftover scan used `pacman --root X -Ql` (paths come out `X/...`): every old-root
+  file looked unowned, `/opt/<app>` state never carried. Now `--dbpath` only (leftover.rs).
+- Fix: GUI `answers` (runs as user, rescans) dropped root-only items after "Scan as administrator";
+  MigratePage now `--add`s every chosen item after an admin scan.
+- Published stable + testing + mirror synced: samurai-tools 0.4.0-51, samurai-migrate 0.1.0-3,
+  toolbox-gui 0.1.0-31, chwd 28, desktopd 11, chess 15, stockfish 14, passkeys 9, whatsie 25.
+- Tarball: `build/mig-app/samurai-migrate-0.1.0-3-x86_64.tar.gz` (sha256 d1d8f1a5…4290).
+- Installer GUI confirm PASSED (`.tmp/mig/vm-confirm-16.log`: leftover.opt.fixture-app copied,
+  blob.bin 64 MiB 0 exclusive (reflink), OLD-DATA-OK, BACK-DATA-OK, ROLLBACK-OK,
+  MIGRATE-GUI-CONFIRM-OK, 1 passed in 26:37) with static `.tmp/samurai-static-fix`.
+- App click-through: KWin on the Garuda fixture ignores the QEMU tablet (gotcha); the test now
+  presses via AT-SPI (`tests/vm/atspi_press.py`). Run 15 reached Save (exposed the answers bug),
+  run 16 passed Save + answers asserts then died on a deleted ISO; run 17 = last state, see
+  `.tmp/mig/vm-app-17.log`.
+Next, in order:
+1. Run 17 passed scan(admin)/items/packages/Your KDE/left-behind/Save/answers asserts, then
+   failed at the ISO path field: its AT-SPI name is '' (role `text`), not the placeholder. Fix:
+   `Accessible.name: "Path of a verified image"` on the `isoPath` TextField in MigratePage.qml
+   (a real a11y gain; needs migrate/toolbox-gui pkgrel bump + republish) or, test-only, focus the
+   empty-named `text` node. Then rerun `rm -f .vm/mig-app-migrate-app-VARS.fd;
+   SAMURAI_TEST_MIGRATE_ISO=$(ls $PWD/build/iso-merge-online/*.iso) TESTS=app RUN_SUFFIX=-18 bash .tmp/mig/vm.sh`.
+   Shots: ~/.openclaw/workspace/samurai-shots/toolbox/mig-app-migrate-app-*.png.
+2. ISOs: `build/iso-rel-online/work` is root-owned (left by a killed build): remove with
+   `docker run --rm -v $PWD/build:/b archlinux rm -rf /b/iso-rel-online /b/iso-rel-offline`, then
+   `bash .tmp/mig/isos.sh` (online then offline, ~25+40 min, background exec).
+3. `ci/release-iso.sh <online.iso> <offline.iso> --app build/mig-app/samurai-migrate-0.1.0-3-x86_64.tar.gz --sign --publish`
+   -> release URL + sha256.
+4. docs/migration/STEALTH-DRAGON-TEST.md GUI route: put the released tag URLs + sha256 in.
+
 ## Now (2026-12-08 pm): visual migration — Samurai Migrate app + installer migration screen
 - Pushed to main (4af420b+). Repo published stable + testing: samurai-tools 0.4.0-49,
   samurai-toolbox-gui 0.1.0-30, **samurai-migrate 0.1.0-2** (new), compiled bumps (chwd 27,

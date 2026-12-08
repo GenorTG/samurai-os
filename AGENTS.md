@@ -289,3 +289,13 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   builder's own active swaps (`/proc/swaps`), so the fixture inherits a `/swap/swapfile` line
   (old system came up `degraded`, 2026-12-07). Filter swap lines. Test sticks/disks reused by
   name must be recreated, not `truncate`d: the last run's bootable image boots first.
+- `pacman --root X -Ql` prints `X/...` paths: list another root's files with `--dbpath X/var/lib/pacman`
+  only. With `--root` every old-root file looked unowned and the installer's leftover ids
+  (`leftover.opt`) missed the stick's (`leftover.opt.<app>`): /opt state silently stayed behind (2026-12-08).
+- Samurai Migrate's `answers` runs as the user and scans again: anything only an admin scan sees must be
+  passed by id (`--add`), or it drops out of the stick's answers (2026-12-08, VM run 15).
+- Garuda VM fixture: KWin never takes the QEMU tablet (evdev gets events, KWin lists the device, cursor
+  never moves; bus/vmport changes did not help). GUI tests there press controls via AT-SPI
+  (`tests/vm/atspi_press.py`, app started with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`); keyboard works.
+- A kept `*-VARS.fd` whose boot entries name devices the VM no longer has lands in the UEFI shell:
+  delete the VARS when a test's device list changes (2026-12-08).
