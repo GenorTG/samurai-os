@@ -60,6 +60,19 @@ class GarudaDesktop(Desktop):
         self.vm.type_text(PASSWORD)
         self.vm.key("ret")
 
+    def press(self, label: str, expect: str, tries: int = 3, wait: float = 25) -> None:
+        """Click `label` until `expect` shows: the first click into a window that is not
+        focused yet can be spent on focusing it (as in test_migrate_wizard)."""
+        for _ in range(tries):
+            self.click(label)
+            self.vm.move(1, 799)
+            try:
+                self.wait_text(expect, wait)
+                return
+            except AssertionError:
+                continue
+        raise AssertionError(f"{label!r} never led to {expect!r}")
+
     def next(self) -> None:
         self.vm.move(1, 799)
         time.sleep(1)
@@ -152,7 +165,7 @@ def test_samurai_migrate_app(mirror):
         d.wait_text("This system", 120)
         d.wait_text("garuda-src", 120)
         d.shot("migrate-app-10-scan-user")
-        d.click("Scan as administrator")
+        d.press("Scan as administrator", "Authentication is required")
         d.authenticate("migrate-app-11-auth-scan")
         d.wait_text("Scanned as administrator", 300)
         d.shot("migrate-app-12-scan-admin")
@@ -197,8 +210,7 @@ def test_samurai_migrate_app(mirror):
         assert dev and d.find(dev), f"stick {dev} not shown"
         assert not d.find("/dev/vda"), "the system disk was offered"
         d.shot("migrate-app-19-stick")
-        d.click("Write the stick")
-        d.wait_text("Erase and write", 60)
+        d.press("Write the stick", "Erase and write")
         d.shot("migrate-app-20-erase-confirm")
         d.confirm("Erase and write")
         d.authenticate("migrate-app-21-auth-write")
