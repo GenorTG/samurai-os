@@ -31,6 +31,9 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Never start `ci/build-repo.sh` with `&` inside an agent exec: the call returns and kills it mid-run,
+  leaving a signature for a package that the next run rebuilds -> "bad signature on <pkg>" (2026-12-08).
+  Use a background exec; after a killed run, delete that package's .pkg.tar.zst+.sig before rebuilding.
 - Keep a test machine awake with `systemd-inhibit --what=sleep:idle` held for the session, never
   `systemctl mask sleep.target` or kwriteconfig edits to powerdevilrc: a QA helper (`/tmp/nosleep.sh`,
   2026-12-04) left the laptop's sleep targets masked and idle-suspend off for days, read as an
