@@ -229,6 +229,8 @@ def push_branch_installer(ga, gui: bool = False) -> None:
     repo = pathlib.Path(__file__).resolve().parents[2]
     for f in ("samurai-migrate-profile", "samurai-install", "validate-profile.py"):
         push(ga, repo / "installer" / f, f"/usr/local/bin/{f}")
+    push(ga, repo / "installer" / "disk" / "samurai_disk" / "run.py",
+         "/usr/lib/samurai-installer/disk/samurai_disk/run.py", "644")
     if gui:
         g = repo / "installer" / "gui"
         for f in ("samurai-installer-helper", "samurai_installer/backend.py",

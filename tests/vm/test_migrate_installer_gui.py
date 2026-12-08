@@ -67,7 +67,7 @@ def open_installer(vm: VM) -> tuple[object, Desktop]:
 def summary(d: Desktop) -> None:
     """The migration screen with everything the user must see before typing the name."""
     d.wait_text(f"Move {HOST} to Samurai OS", 120)
-    d.wait_text("Type the computer", 300)          # ready: the preview has answered
+    d.wait_text("to migrate it", 300)          # ready: the preview has answered
     d.shot("migrate-installer-10-summary")
     for phrase in ("RENAMED", "Safety snapshots", "migrate-safety", "Your answers", "KEPT"):
         assert d.find(phrase) or d.wait_text(phrase, 30), f"{phrase!r} not on the migration screen"
@@ -127,6 +127,11 @@ def test_installer_gui_migration(mirror):
         d.click("Migrate", index=-1)
         d.wait_text("Installing", 120)
         d.shot("migrate-installer-14-installing")
+        started = chain.sh(ga, "for i in $(seq 90); do grep -q 'starting: --migrate auto --yes --confirm-host' "
+                               "/var/log/samurai/install.log && echo ENGINE-STARTED && break; sleep 2; done; "
+                               "pgrep -af 'samurai-install|installer-helper'; tail -5 /var/log/samurai/install.log; "
+                               "journalctl -b --no-pager -t sudo | tail -5", 300)
+        assert "ENGINE-STARTED" in started, started
         out = chain.sh(ga, f"for i in $(seq {INSTALL_TIMEOUT // 10}); do grep -q 'install complete; unmounting' "
                            "/var/log/samurai/install.log && ! pgrep -f '[s]amurai-install --migrate' >/dev/null && "
                            "echo MIGRATED && break; pgrep -f '[s]amurai-install --migrate' >/dev/null || "

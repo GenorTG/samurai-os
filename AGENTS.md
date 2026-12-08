@@ -31,6 +31,9 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- VM OCR (`toolbox_gui.Desktop.find`) matches whole words after stripping punctuation: a
+  phrase that ends inside a word ("Type the computer" vs "computer's") never matches. Pick
+  phrases on word boundaries (2026-12-08).
 - Never start `ci/build-repo.sh` with `&` inside an agent exec: the call returns and kills it mid-run,
   leaving a signature for a package that the next run rebuilds -> "bad signature on <pkg>" (2026-12-08).
   Use a background exec; after a killed run, delete that package's .pkg.tar.zst+.sig before rebuilding.

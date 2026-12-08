@@ -5,6 +5,7 @@ import contextlib
 import pathlib
 import subprocess
 import tempfile
+import time
 from typing import Callable, Iterator
 
 
@@ -45,6 +46,22 @@ class Runner:
             raise CommandError(argv, done.returncode, done.stderr.decode("utf-8", "replace"))
         return done.stdout.decode("utf-8", "replace")
 
+    def _release(self, directory: str, tries: int = 10) -> None:
+        """Unmount a read-only probe mount. In the live Plasma session a desktop service can
+        look into a fresh mount for a moment ("target is busy", migration VM 2026-12-08):
+        retry, then detach it lazily. It was mounted read-only, so nothing is lost."""
+        for attempt in range(tries):
+            try:
+                self.run(["umount", directory])
+                return
+            except CommandError as e:
+                if "busy" not in e.output or attempt == tries - 1:
+                    break
+                time.sleep(1)
+        with contextlib.suppress(CommandError):
+            self.log("probe mount still busy: " + self.run(["fuser", "-vm", directory], ok=(0, 1)).strip())
+        self.run(["umount", "-l", directory])
+
     @contextlib.contextmanager
     def read_only_mount(self, node: str, fstype: str) -> Iterator[pathlib.Path]:
         """``node`` mounted read-only in a private directory, always unmounted again."""
@@ -54,7 +71,7 @@ class Runner:
             try:
                 yield pathlib.Path(directory)
             finally:
-                self.run(["umount", directory])
+                self._release(directory)
         finally:
             with contextlib.suppress(OSError):
                 pathlib.Path(directory).rmdir()

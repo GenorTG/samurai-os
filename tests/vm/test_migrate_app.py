@@ -31,7 +31,7 @@ import time
 import pytest
 
 import migrate_garuda
-from test_migrate_chain import push, sh
+from test_migrate_chain import drain, push, sh
 from toolbox_gui import SHOTS, Desktop
 from vm import VM, WORK
 
@@ -98,6 +98,7 @@ def test_samurai_migrate_app(mirror):
     vm.start()
     try:
         vm.serial_connect()
+        drain(vm)     # the old system logs to ttyS0: an unread serial port blocks its boot
         ga = vm.qga(timeout=900)
         plasma(ga)
         d = GarudaDesktop(vm, ga)
