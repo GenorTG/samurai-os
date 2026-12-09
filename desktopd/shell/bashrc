@@ -25,6 +25,9 @@ __samurai_json() {
 __samurai_last=$(HISTTIMEFORMAT= history 1 | sed -E 's/^ *([0-9]+).*/\1/')
 __samurai_precmd() {
     local st=$? num cmd
+    # mouse reporting off at every prompt: a program that turned it on and died, or an ssh
+    # session that dropped, leaves it on and every wheel turn or pointer move is typed here
+    printf '\033[?1000l\033[?1002l\033[?1003l\033[?1005l\033[?1006l\033[?1015l'
     printf '\033]133;D;%s\007' "$st"
     printf '\033]7;file://%s%s\007' "${HOSTNAME:-localhost}" "$PWD"
     if [ -e "$__samurai_state/$SAMURAI_TAB.recording" ]; then

@@ -26,6 +26,8 @@ __samurai_preexec() {
 }
 __samurai_precmd() {
     local st=$?
+    # mouse reporting off at every prompt (left on by a program that died or a dropped ssh)
+    printf '\033[?1000l\033[?1002l\033[?1003l\033[?1005l\033[?1006l\033[?1015l'
     printf '\033]133;D;%s\007' $st
     printf '\033]7;file://%s%s\007' ${HOST:-localhost} $PWD
     if [[ -n $__samurai_cmd && -e $__samurai_state/$SAMURAI_TAB.recording ]]; then

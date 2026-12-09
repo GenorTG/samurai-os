@@ -10,6 +10,9 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## Bench laptop
+- bench laptop: idle dim/screen-off/auto-suspend/auto-lock OFF on purpose (Genor 2026-12-09, powerdevilrc + kscreenlockerrc, backups *.bak-bench-20261209). Not a QA leftover: never revert.
+
 ## 2026-12-09 morning: online release LIVE
 - <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.326> (latest): online ISO sha256
   64486c7700c958af2bb8022efec7ae423381af2ff606b38e72707931b93d1057, app tarball 0.1.0-3 d1d8f1a5…4290,

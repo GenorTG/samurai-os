@@ -299,3 +299,5 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   (`tests/vm/atspi_press.py`, app started with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`); keyboard works.
 - A kept `*-VARS.fd` whose boot entries name devices the VM no longer has lands in the UEFI shell:
   delete the VARS when a test's device list changes (2026-12-08).
+- Console tmux: with `mouse off`, tmux mirrors a pane's mouse-reporting mode to QMLTermWidget and forwards every event into the pane, so a mode left on by a dead program / dropped ssh types `^[[<35;..M` into the shell. Keep `mouse on` + the per-prompt mode reset (bashrc, .zshrc, samurai-console.fish, console.sh command loop); `tests/unit/test_console_mouse.py` drives a real tmux (2026-12-09).
+- bench laptop (100.94.186.122): idle timers off on purpose (Genor 2026-12-09); not a QA leftover, do not revert. powerdevilrc AC/Battery/LowBattery AutoSuspendAction=0, TurnOffDisplayWhenIdle/DimDisplayWhenIdle=false, kscreenlockerrc Autolock=false (backups `*.bak-bench-20261209`). Lid-close sleep and manual Sleep stay; no systemd masks.

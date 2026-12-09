@@ -96,6 +96,16 @@ fi
 # A window carrying its own `window-size manual` (any earlier resize-window does that) stays
 # pinned at that size forever, so per-window overrides are cleared too.
 "$tmux_bin" -L samurai-desktop start-server \; set -gw window-size largest \; set -gw aggressive-resize on >/dev/null 2>&1
+# Mouse: tmux owns it. With `mouse off` tmux copies a pane's mouse-reporting mode to the
+# terminal widget and hands every event to the pane, so a mode left on (a program that died,
+# a dropped ssh) typed `^[[<35;..M` into the shell on every pointer move (2026-12-09).
+# `mouse on`: the wheel scrolls tmux's scrollback (copy mode), a drag selects and copies to
+# the clipboard, and only a program that asked for the mouse (htop, vim) gets events. The
+# shells reset a stale mode at every prompt; the command loop below does it when a command ends.
+"$tmux_bin" -L samurai-desktop set -g mouse on \; set -s set-clipboard on >/dev/null 2>&1
+if command -v wl-copy >/dev/null 2>&1; then
+    "$tmux_bin" -L samurai-desktop set -s copy-command wl-copy >/dev/null 2>&1
+fi
 for w in $("$tmux_bin" -L samurai-desktop list-windows -a -F '#{window_id}' 2>/dev/null); do
     "$tmux_bin" -L samurai-desktop set -wu -t "$w" window-size >/dev/null 2>&1
 done
@@ -172,6 +182,8 @@ session_script=$state_dir/$id.sh
             printf '%s\n' "$*"
         fi
         printf 'rc=$?\n'
+        # a dropped ssh or a crashed full-screen program leaves mouse reporting on
+        printf "printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1005l\\033[?1006l\\033[?1015l'\n"
         case "$*" in
         ssh\ * | *" ssh "* | *"/ssh "*) remote=" This is NOT a session on the remote machine." ;;
         *) remote="" ;;

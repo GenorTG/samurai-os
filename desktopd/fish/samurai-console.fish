@@ -25,5 +25,8 @@ end
 # the directory for tmux (pane_path) and terminals that read OSC 7; fish 4 sends the OSC 133
 # prompt marks itself
 function __samurai_osc7 --on-event fish_prompt
+    # mouse reporting off at every prompt: a program that turned it on and died, or an ssh
+    # session that dropped, leaves it on and every wheel turn or pointer move is typed here
+    printf '\e[?1000l\e[?1002l\e[?1003l\e[?1005l\e[?1006l\e[?1015l'
     printf '\e]7;file://%s%s\a' (prompt_hostname) (string escape --style=url -- $PWD | string replace -a '%2F' /)
 end
