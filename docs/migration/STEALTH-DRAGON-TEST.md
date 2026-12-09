@@ -7,13 +7,25 @@ Only the USB stick (`/dev/sdd`, 31 GiB) is overwritten. Commands on stealth-drag
 
 ## GUI route (Samurai Migrate)
 
+Release: **v0.0.1.326** <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.326>, the first
+release whose installer has the migration mode (v0.0.1.272 and older have none). Its assets:
+
+| File | sha256 |
+|------|--------|
+| [`samurai-os-2026.12.09-online-x86_64.iso`](https://github.com/GenorTG/samurai-os/releases/download/v0.0.1.326/samurai-os-2026.12.09-online-x86_64.iso) | `64486c7700c958af2bb8022efec7ae423381af2ff606b38e72707931b93d1057` |
+| [`samurai-migrate-0.1.0-4-x86_64.tar.gz`](https://github.com/GenorTG/samurai-os/releases/download/v0.0.1.326/samurai-migrate-0.1.0-4-x86_64.tar.gz) | see `SHA256SUMS` (signed) |
+| offline ISO (split, `.001`…) | see `SHA256SUMS` |
+
+`SHA256SUMS` and `SHA256SUMS.sig` are on the same page; the app's **Download and verify** takes
+the latest release's online ISO and refuses it unless the signature and checksum match.
+
 ### 1. Get the app: either way works
 
 **A. No install** (nothing on the system changes):
 
 ```fish
 cd ~/Downloads
-set R https://github.com/GenorTG/samurai-os/releases/latest/download
+set R https://github.com/GenorTG/samurai-os/releases/download/v0.0.1.326
 curl -fLO $R/SHA256SUMS; curl -fLO $R/SHA256SUMS.sig
 curl -fLO $R/(curl -fsL $R/SHA256SUMS | string match -r 'samurai-migrate-\S+\.tar\.gz' | head -1)
 sha256sum -c --ignore-missing SHA256SUMS           # the tarball line must say OK

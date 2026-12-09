@@ -413,6 +413,8 @@ class VM:
                 self.key("shift", char.lower())
             elif char in plain:
                 self.key(plain[char])
+            elif char == "_":            # x86_64 in ISO file names
+                self.key("shift", "minus")
             else:
                 raise ValueError(f"type_text cannot type {char!r}")
 
