@@ -9,7 +9,7 @@
 # Turned on per user by `samurai passkeys setup` (TPM 2.0 required); nothing runs before.
 pkgname=samurai-passkeys
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 _lp_commit=f439d57dc9bb404187c6112c74118ae5b858b5e2      # linux-passkey, 2026-11-11
 _opensk_commit=af63209d857b93f342a297e7560e78c2b6915497   # pinned by linux-passkey's flake
 pkgdesc="Passkeys in the TPM for Firefox and Chromium, confirmed with your password (linux-passkey + polkit)"

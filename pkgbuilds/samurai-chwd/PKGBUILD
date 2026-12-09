@@ -9,7 +9,7 @@
 # its first install, which is a partial upgrade. Samurai never does that.
 pkgname=samurai-chwd
 pkgver=1.25.0
-pkgrel=28
+pkgrel=29
 pkgdesc="CachyOS hardware detection tool (chwd) without profiles, no database sync on install"
 arch=(x86_64)
 url="https://github.com/CachyOS/chwd"

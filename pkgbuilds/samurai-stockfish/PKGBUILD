@@ -7,7 +7,7 @@
 # machine (ARCH=native).
 pkgname=samurai-stockfish
 pkgver=19
-pkgrel=14
+pkgrel=15
 pkgdesc="Stockfish chess engine for the Samurai desktop (generic and AVX2 builds)"
 arch=(x86_64)
 url="https://stockfishchess.org/"
