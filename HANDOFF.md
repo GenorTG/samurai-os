@@ -10,6 +10,15 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## Console mouse fix (2026-12-09): committed, NOT released (waiting for Genor's OK)
+- Cause seen on the laptop: the Local tab's tmux client was dead (no process on its pty, `tmux list-clients`
+  empty). NativeTerminal.qml only set started=false onFinished, so the widget stayed in the client's
+  alternate screen with no reader: the wheel became Up/Down keys and the idle tty echoed `^[[A^[[B`.
+  Fix d8aed0a: reattach on finish (400 ms, max 3 within 10 s). Also 9e92d0f: tmux `mouse on` + DECSET resets.
+- Release (needs OK, AGENTS ad859c1): full `ci/build-repo.sh` (compiled bumps 63f484b, ~25 min) ->
+  publish -> sync; laptop `pacman -Syu` (desktop-kde 0.1.0-20), restart plasmashell, kill the tab's tmux
+  client and check it reattaches; wheel/htop/vim checks; `pacman -Qkk`. Stopped build left no partial packages.
+
 ## Bench laptop
 - bench laptop: idle dim/screen-off/auto-suspend/auto-lock OFF on purpose (Genor 2026-12-09, powerdevilrc + kscreenlockerrc, backups *.bak-bench-20261209). Not a QA leftover: never revert.
 
