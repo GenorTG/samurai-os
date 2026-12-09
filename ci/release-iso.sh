@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Package built ISOs as a GitHub release (spec 08: installers).
 #
-# Usage: ci/release-iso.sh <online.iso> <offline.iso> [--sign] [--publish]
+# Usage: ci/release-iso.sh <online.iso> <offline.iso|-> [--sign] [--publish]
+#   offline `-`: online ISO only (the offline one is added later with a rerun AT THE SAME
+#   COMMIT, e.g. from `git worktree add <dir> v<VERSION>`: the tag must point at HEAD)
 #                           [--verified FILE] [--new FILE]
 #
 # Writes dist/<tag>/:
@@ -60,12 +62,13 @@ part_size=$((1900 * 1024 * 1024))
 asset_limit=$((2 * 1024 * 1024 * 1024))
 
 for f in "$online" "$offline"; do
+    [ "$f" = - ] && continue
     [ -f "$f" ] || { echo "error: missing ISO $f" >&2; exit 2; }
 done
 # the checksum step runs inside dist/: relative paths must not break there
-online="$(realpath "$online")"; offline="$(realpath "$offline")"
+online="$(realpath "$online")"; [ "$offline" = - ] || offline="$(realpath "$offline")"
 case "$(basename "$online")" in *-online-x86_64.iso) ;; *) echo "error: $online is not an online ISO" >&2; exit 2 ;; esac
-case "$(basename "$offline")" in *-offline-x86_64.iso) ;; *) echo "error: $offline is not an offline ISO" >&2; exit 2 ;; esac
+[ "$offline" = - ] || case "$(basename "$offline")" in *-offline-x86_64.iso) ;; *) echo "error: $offline is not an offline ISO" >&2; exit 2 ;; esac
 if [ "$(stat -c %s "$online")" -ge "$asset_limit" ]; then
     echo "error: online ISO exceeds the 2 GiB release asset limit" >&2; exit 2
 fi
@@ -77,23 +80,30 @@ if [ -n "$app_file" ]; then
     case "$(basename "$app_file")" in samurai-migrate-*-x86_64.tar.gz) ;; *) echo "error: $app_file is not a Samurai Migrate tarball" >&2; exit 2 ;; esac
     cp "$app_file" "$dist/"
 fi
-off_name="$(basename "$offline")"
 on_name="$(basename "$online")"
-split -b "$part_size" -d -a 3 --numeric-suffixes=1 "$offline" "$dist/$off_name."
+off_name=""
+[ "$offline" = - ] || off_name="$(basename "$offline")"
+[ -z "$off_name" ] || split -b "$part_size" -d -a 3 --numeric-suffixes=1 "$offline" "$dist/$off_name."
 
 (
     cd "$dist"
     # the joined ISO's sum first: `sha256sum -c --ignore-missing` checks parts
     # before joining and the full ISO after
-    sha256sum "$offline" | sed "s|  .*|  $off_name|" > SHA256SUMS
-    sha256sum "$on_name" "$off_name".[0-9][0-9][0-9] >> SHA256SUMS
+    : > SHA256SUMS
+    if [ -n "$off_name" ]; then
+        sha256sum "$offline" | sed "s|  .*|  $off_name|" > SHA256SUMS
+        sha256sum "$off_name".[0-9][0-9][0-9] >> SHA256SUMS
+    fi
+    sha256sum "$on_name" >> SHA256SUMS
     for app in samurai-migrate-*-x86_64.tar.gz; do
         [ -f "$app" ] && sha256sum "$app" >> SHA256SUMS
     done
     # self-check: the parts must rejoin to the exact original
-    joined="$(cat "$off_name".[0-9][0-9][0-9] | sha256sum | cut -d' ' -f1)"
-    grep -q "^$joined  $off_name\$" SHA256SUMS ||
-        { echo "error: split parts do not rejoin to the offline ISO" >&2; exit 1; }
+    if [ -n "$off_name" ]; then
+        joined="$(cat "$off_name".[0-9][0-9][0-9] | sha256sum | cut -d' ' -f1)"
+        grep -q "^$joined  $off_name\$" SHA256SUMS ||
+            { echo "error: split parts do not rejoin to the offline ISO" >&2; exit 1; }
+    fi
     # and the checksum file must be usable the way the notes tell users to use it
     sha256sum -c --quiet --ignore-missing SHA256SUMS
 )
@@ -116,7 +126,21 @@ if [ "$sign" -eq 1 ]; then
     echo "==> SHA256SUMS signed by subkey $subkey (verifies with the shipped keyring)"
 fi
 
-parts=$(cd "$dist" && ls "$off_name".[0-9][0-9][0-9] | wc -l)
+offline_block="
+The offline ISO (no network needed during install) follows in this release shortly."
+if [ -n "$off_name" ]; then
+    parts=$(cd "$dist" && ls "$off_name".[0-9][0-9][0-9] | wc -l)
+    offline_block="| **Offline** (full) | \`$off_name\` in $parts parts ($(du -h "$offline" | cut -f1)) | not needed: KDE, kernels and GPU drivers are on the ISO |
+
+GitHub limits release files to 2 GiB, so the offline ISO is split. Download every
+\`$off_name.0NN\` part and \`SHA256SUMS\` into one folder, then:
+
+\`\`\`sh
+sha256sum -c --ignore-missing SHA256SUMS          # parts
+cat $off_name.0* > $off_name
+sha256sum -c --ignore-missing SHA256SUMS          # joined ISO
+\`\`\`"
+fi
 if [ "$sign" -eq 1 ]; then
     verify_block="\`SHA256SUMS\` is signed with the Samurai OS build key. To check the signature, import
 the public key that ships in the [\`samurai-keyring\` package](https://github.com/GenorTG/samurai-os/blob/main/pkgbuilds/samurai-keyring/build-key.txt)
@@ -145,16 +169,7 @@ LUKS2 + btrfs, staged updates with snapshots and a rescue rollback.
 | Installer | File | Network during install |
 |-----------|------|------------------------|
 | **Online** (netinstall) | \`$on_name\` ($(du -h "$online" | cut -f1)) | required: pulls current packages |
-| **Offline** (full) | \`$off_name\` in $parts parts ($(du -h "$offline" | cut -f1)) | not needed: KDE, kernels and GPU drivers are on the ISO |
-
-GitHub limits release files to 2 GiB, so the offline ISO is split. Download every
-\`$off_name.0NN\` part and \`SHA256SUMS\` into one folder, then:
-
-\`\`\`sh
-sha256sum -c --ignore-missing SHA256SUMS          # parts
-cat $off_name.0* > $off_name
-sha256sum -c --ignore-missing SHA256SUMS          # joined ISO
-\`\`\`
+$offline_block
 
 $verify_block
 
@@ -199,7 +214,8 @@ if [ "$publish" -eq 1 ]; then
     fi
     assets=("$dist"/SHA256SUMS)
     [ -f "$dist/SHA256SUMS.sig" ] && assets+=("$dist/SHA256SUMS.sig")
-    assets+=("$dist"/*.iso "$dist"/*.iso.[0-9][0-9][0-9])
+    assets+=("$dist"/*.iso)
+    for part in "$dist"/*.iso.[0-9][0-9][0-9]; do [ -f "$part" ] && assets+=("$part"); done
     for app in "$dist"/samurai-migrate-*-x86_64.tar.gz; do [ -f "$app" ] && assets+=("$app"); done
     # one asset per call: a failed multi-GB upload retries alone
     for f in "${assets[@]}"; do
