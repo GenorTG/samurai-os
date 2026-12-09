@@ -13,8 +13,8 @@ release whose installer has the migration mode (v0.0.1.272 and older have none).
 | File | sha256 |
 |------|--------|
 | [`samurai-os-2026.12.09-online-x86_64.iso`](https://github.com/GenorTG/samurai-os/releases/download/v0.0.1.326/samurai-os-2026.12.09-online-x86_64.iso) | `64486c7700c958af2bb8022efec7ae423381af2ff606b38e72707931b93d1057` |
-| [`samurai-migrate-0.1.0-4-x86_64.tar.gz`](https://github.com/GenorTG/samurai-os/releases/download/v0.0.1.326/samurai-migrate-0.1.0-4-x86_64.tar.gz) | see `SHA256SUMS` (signed) |
-| offline ISO (split, `.001`…) | see `SHA256SUMS` |
+| [`samurai-migrate-0.1.0-3-x86_64.tar.gz`](https://github.com/GenorTG/samurai-os/releases/download/v0.0.1.326/samurai-migrate-0.1.0-3-x86_64.tar.gz) | `d1d8f1a5903b45859be6be68c5442ccc2cc0def470df86c24c93323ff4714290` |
+| `samurai-os-2026.12.09-offline-x86_64.iso` (joined from `.001`…`.005`, 7.8 GB) | `469817dadef72fae36698d08d548ebd0e30173522581ccd8f9163a15819348f0` |
 
 `SHA256SUMS` and `SHA256SUMS.sig` are on the same page; the app's **Download and verify** takes
 the latest release's online ISO and refuses it unless the signature and checksum match.

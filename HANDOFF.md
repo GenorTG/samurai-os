@@ -22,17 +22,18 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 ## Bench laptop
 - bench laptop: idle dim/screen-off/auto-suspend/auto-lock OFF on purpose (Genor 2026-12-09, powerdevilrc + kscreenlockerrc, backups *.bak-bench-20261209). Not a QA leftover: never revert.
 
-## 2026-12-09 morning: online release LIVE
-- <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.326> (latest): online ISO sha256
-  64486c7700c958af2bb8022efec7ae423381af2ff606b38e72707931b93d1057, app tarball 0.1.0-3 d1d8f1a5…4290,
-  SHA256SUMS signed. Smoke: release ISO's own installer, cancel -> MIGRATE-GUI-CANCEL-OK, images identical.
-- Offline ISO building -> `build/iso-rel-offline` (log `.tmp/mig/iso-offline.log`). Add it to the SAME
-  release from the tag commit: `git worktree add /tmp/rel326 v0.0.1.326 && cd /tmp/rel326 &&
-  ci/release-iso.sh <online> <offline> --app <tarball> --sign --publish --verified ... --new ...`
-  (notes: `.tmp/rel/*.md`).
-- Then: Accessible.name fix is committed (5c0fb81) but not packaged: bump samurai-migrate +
-  toolbox-gui (ci/bump-compiled.sh), repo build/publish/sync, rebuild tarball, rerun app test (run 18),
-  update docs/migration/STEALTH-DRAGON-TEST.md with v0.0.1.326 URLs.
+## 2026-12-09: release v0.0.1.326 complete (migration mode)
+- <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.326>, latest, 9 assets verified, SHA256SUMS signed.
+  Online `64486c77…1057`, offline (5 parts) `469817da…48f0`, app tarball 0.1.0-3 `d1d8f1a5…4290`.
+- Smoke: release online ISO's own installer, cancel at the migration screen: images identical.
+- App click-through VM run 20 PASSED through stick writing (`MIGRATE-APP-OK`), with an unsigned
+  samurai-migrate built from main (Accessible.name on the ISO field, 5c0fb81).
+- Published samurai-migrate 0.1.0-4 does NOT contain the a11y name (another session's build; run 18
+  proved it). Waiting for Genor's OK (heavy-build rule): full `ci/build-repo.sh` with
+  `ci/bump-compiled.sh`, publish + mirror sync, then `ci/build-migrate-app.sh` and swap the release
+  tarball (rerun release-iso from `git worktree add <dir> v0.0.1.326`, delete the old asset). Cosmetic
+  for users: the field only lacked a screen-reader name.
+- STEALTH-DRAGON-TEST.md names v0.0.1.326 assets + sha256.
 
 ## PAUSED 2026-12-08 ~16:20 (Genor needs the CPU): exact resume point
 Done this session (main, pushed):
