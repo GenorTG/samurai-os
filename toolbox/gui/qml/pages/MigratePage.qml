@@ -530,6 +530,7 @@ Kirigami.ScrollablePage {
                 }
                 QQC2.TextField {
                     objectName: "isoPath"
+                    Accessible.name: "Path of a verified image"
                     Layout.fillWidth: true
                     placeholderText: "or the path of a verified .iso"
                     text: page.isoPath

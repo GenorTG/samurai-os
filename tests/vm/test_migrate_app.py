@@ -234,7 +234,7 @@ def test_samurai_migrate_app(mirror):
             subprocess.run(["cp", "--reflink=auto", iso_local, str(mirror.dir / name)], check=True)
             sh(ga, f"{ENV} curl -fsS http://10.0.2.2:8966/{shlex.quote(name)} -o {DIR}/{shlex.quote(name)}", 1800)
             d.wait_text("path of a verified")
-            out = d.a11y("focus", "path of a verified")
+            out = d.a11y("focus", "Path of a verified image")
             if "A11Y-RC=0" not in out:
                 print(d.a11y("dump"))
                 raise AssertionError(out)
