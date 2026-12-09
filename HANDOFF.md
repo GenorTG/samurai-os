@@ -10,6 +10,18 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-09 morning: online release LIVE
+- <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.326> (latest): online ISO sha256
+  64486c7700c958af2bb8022efec7ae423381af2ff606b38e72707931b93d1057, app tarball 0.1.0-3 d1d8f1a5…4290,
+  SHA256SUMS signed. Smoke: release ISO's own installer, cancel -> MIGRATE-GUI-CANCEL-OK, images identical.
+- Offline ISO building -> `build/iso-rel-offline` (log `.tmp/mig/iso-offline.log`). Add it to the SAME
+  release from the tag commit: `git worktree add /tmp/rel326 v0.0.1.326 && cd /tmp/rel326 &&
+  ci/release-iso.sh <online> <offline> --app <tarball> --sign --publish --verified ... --new ...`
+  (notes: `.tmp/rel/*.md`).
+- Then: Accessible.name fix is committed (5c0fb81) but not packaged: bump samurai-migrate +
+  toolbox-gui (ci/bump-compiled.sh), repo build/publish/sync, rebuild tarball, rerun app test (run 18),
+  update docs/migration/STEALTH-DRAGON-TEST.md with v0.0.1.326 URLs.
+
 ## PAUSED 2026-12-08 ~16:20 (Genor needs the CPU): exact resume point
 Done this session (main, pushed):
 - Fix: install-time leftover scan used `pacman --root X -Ql` (paths come out `X/...`): every old-root
