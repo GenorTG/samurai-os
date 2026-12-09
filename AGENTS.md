@@ -27,6 +27,10 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Every feature needs a VM test before it counts as done (spec 11).
 - Creating or pushing to public GitHub repos, generating the real signing key, and any install on
   real hardware need Genor's explicit OK.
+- Heavy builds need Genor's OK first (Genor 2026-12-09): ISO builds (`ci/build-iso.sh`, online or
+  offline), full repo rebuilds (`ci/build-repo.sh`), and system updates on genorbox1 eat the box's
+  CPU/RAM for long stretches. Ask in one line (what, why, ~how long) and wait. Unit tests, cargo
+  checks and single-package builds don't need it. An OK covers that one build, not later ones.
 - VM disks live in `.vm/` (git-ignored). Clean overlays and old ISOs after test runs.
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
