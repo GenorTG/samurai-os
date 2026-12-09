@@ -69,7 +69,27 @@ Item {
         session: QMLTermSession {
             id: termSession
             initialWorkingDirectory: "$HOME"
-            onFinished: root.started = false
+            // The tmux client ended (server restarted, client killed, shell exited): the
+            // widget stays in the client's alternate screen with no reader, so every wheel
+            // turn became Up/Down and the idle tty echoed `^[[A^[[B` (2026-12-09). Reattach.
+            onFinished: {
+                root.started = false
+                root.restarts = (Date.now() - root.lastRestart < 10000) ? root.restarts + 1 : 0
+                if (root.active && root.restarts < 3)
+                    reattach.restart()
+            }
+        }
+    }
+
+    property int restarts: 0
+    property double lastRestart: 0
+    Timer {
+        id: reattach
+        interval: 400
+        onTriggered: {
+            root.lastRestart = Date.now()
+            termSession.clearScreen()
+            root.start()
         }
     }
 
