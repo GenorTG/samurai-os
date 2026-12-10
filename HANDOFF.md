@@ -13,15 +13,19 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## 2026-12-10: released (Genor's OK) — laptop check BLOCKED on sudo password
-- Full repo build EXIT=0, published stable (68 assets) + testing (72), mirror synced: desktop-kde 0.1.0-20,
-  samurai-migrate 0.1.0-5 (a11y name verified in the binary), toolbox-gui 0.1.0-33, whatsie 6.2.0-27, compiled bumps.
-- Release v0.0.1.326: app tarball 0.1.0-3 replaced by 0.1.0-5 (sha256 647e4c62…1188), SHA256SUMS re-signed
-  (subkey 9849CC7F…, verifies with the shipped keyring), old asset deleted. STEALTH-DRAGON-TEST.md updated.
-- Laptop still on desktop-kde 0.1.0-17 / tools 0.4.0-45: needs `sudo pacman -Syu --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`,
-  then the console checks below. Nothing was changed on the laptop.
+## 2026-12-10: released (Genor's OK) + bench laptop verified
+- Full repo build EXIT=0, published stable (68) + testing (72), mirror synced: desktop-kde 0.1.0-20,
+  samurai-migrate 0.1.0-5 (a11y name), toolbox-gui 0.1.0-33, whatsie 6.2.0-27, compiled bumps.
+- Release v0.0.1.326: app tarball now 0.1.0-5 (sha256 647e4c62…1188), SHA256SUMS re-signed, old asset deleted.
+- Bench laptop upgraded (pacman -Syu --overwrite plasmoids, RC=0): desktop-kde 0.1.0-20, tools 0.4.0-53;
+  plasmashell restarted, no QML errors; no-idle settings intact (AutoSuspendAction=0, Autolock=false).
+- Console checks with real input (ydotool + KWin cursorPos feedback; ydotool rel moves are accelerated):
+  wheel-up -> tmux copy-mode scroll=20; killed tab client 401260 -> reattached 402601 within 0.5 s, wheel
+  works after; htop sets mouse_any_flag=1 and gets clicks; 0 `^[[` lines in 300 lines of scrollback.
+  Shots: ~/.openclaw/workspace/samurai-shots/s1210/. vim/vi/nvim are not installed on the laptop: untested.
+- pacman -Qkk: no samurai package altered; only Arch noise (/boot perms, os-release, vlc plugins.dat, edited /etc backups).
 
-## Console mouse fix (2026-12-09): released 2026-12-10, laptop verification pending
+## Console mouse fix (2026-12-09): released + laptop-verified 2026-12-10
 - Cause seen on the laptop: the Local tab's tmux client was dead (no process on its pty, `tmux list-clients`
   empty). NativeTerminal.qml only set started=false onFinished, so the widget stayed in the client's
   alternate screen with no reader: the wheel became Up/Down keys and the idle tty echoed `^[[A^[[B`.
