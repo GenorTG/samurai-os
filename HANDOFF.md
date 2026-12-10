@@ -7,10 +7,21 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 ### Releasing the repo
 - Bump `pkgrel` of every package whose sources changed; `ci/bump-compiled.sh` for compiled ones
   (they never reproduce bytes). `SAMURAI_PUBLISHED_URL=https://repo.smart-samurai.pl/samurai/x86_64
-  ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` -> `~/samurai-mirror/bin/sync.py`.
+  ci/build-repo.sh` -> `ci/publish-repo.sh build/repo x86_64` (and `x86_64-testing`) ->
+  `python3 ~/samurai-mirror/bin/sync.py --keyring ~/samurai-mirror/bin/build-key.txt ~/samurai-mirror/www`.
+- Bench laptop: `ssh -i ~/.ssh/samurai-laptop samurai@100.94.186.122` (fish; wrap in `bash -c`). sudo needs
+  the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## Console mouse fix (2026-12-09): committed, NOT released (waiting for Genor's OK)
+## 2026-12-10: released (Genor's OK) — laptop check BLOCKED on sudo password
+- Full repo build EXIT=0, published stable (68 assets) + testing (72), mirror synced: desktop-kde 0.1.0-20,
+  samurai-migrate 0.1.0-5 (a11y name verified in the binary), toolbox-gui 0.1.0-33, whatsie 6.2.0-27, compiled bumps.
+- Release v0.0.1.326: app tarball 0.1.0-3 replaced by 0.1.0-5 (sha256 647e4c62…1188), SHA256SUMS re-signed
+  (subkey 9849CC7F…, verifies with the shipped keyring), old asset deleted. STEALTH-DRAGON-TEST.md updated.
+- Laptop still on desktop-kde 0.1.0-17 / tools 0.4.0-45: needs `sudo pacman -Syu --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`,
+  then the console checks below. Nothing was changed on the laptop.
+
+## Console mouse fix (2026-12-09): released 2026-12-10, laptop verification pending
 - Cause seen on the laptop: the Local tab's tmux client was dead (no process on its pty, `tmux list-clients`
   empty). NativeTerminal.qml only set started=false onFinished, so the widget stayed in the client's
   alternate screen with no reader: the wheel became Up/Down keys and the idle tty echoed `^[[A^[[B`.
