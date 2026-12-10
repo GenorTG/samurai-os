@@ -95,7 +95,7 @@ def cli_args(stdout: str) -> list[str]:
     (["browser-system", "firefox.desktop"], ["browser", "default", "firefox.desktop", "--system"]),
     (["passkeys-setup"], ["passkeys", "setup", "--yes"]),
     (["passkeys-status"], ["passkeys", "status", "--json"]),
-    (["migrate-scan"], ["migrate", "scan", "--json", "--no-sizes"]),
+    (["migrate-scan"], ["migrate", "scan", "--json"]),
     (["migrate-usb", "/home/g/Downloads/samurai/samurai-os-online.iso", "/home/g/.cache/a.toml",
       "/dev/sdb"],
      ["migrate", "prep", "usb", "--yes", "--iso", "/home/g/Downloads/samurai/samurai-os-online.iso",

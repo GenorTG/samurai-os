@@ -92,32 +92,94 @@ Kirigami.ScrollablePage {
         return n
     }
 
+    // started as administrator (sudo/pkexec) the app has one scan: the full one
+    readonly property bool appIsRoot: win.runningAsRoot === true
+    property bool scanAsRoot: false
+
+    // a scan is a task: its progress (stderr) streams into the log shown on the first step,
+    // its JSON report (stdout) is captured and handed to scanned()
     function scan(asRoot) {
         scanning = true
-        const done = (code, out, err) => {
+        scanAsRoot = asRoot
+        errorText = ""
+        const step = asRoot
+            ? { title: "Scan this system as administrator", verb: "migrate-scan", args: [], capture: true }
+            : { title: "Scan this system as " + (inventory ? inventory.host : "you"),
+                cli: ["migrate", "scan", "--json"], capture: true }
+        if (!Backend.start("migrate-scan", [step])) {
             scanning = false
-            const data = win.parse(out)
-            errorText = data ? "" : "Scan failed: " + err.trim()
-            if (data) {
-                inventory = data
-                scannedAsRoot = asRoot
-                picked = {}
-                pkgPicked = {}
-                answersSaved = ""
-                if (startStep > 0) {
-                    step = startStep
-                    startStep = 0
-                    if (step === 7) {
-                        reloadDisks()
-                    }
-                }
+            errorText = "Another task is still running."
+        }
+    }
+    function scanned(code, out) {
+        scanning = false
+        const data = code === 0 ? win.parse(out) : null
+        errorText = data ? ""
+            : code === 126 ? "The administrator password was not given: nothing was scanned."
+            : "The scan failed (exit code " + code + "): see the log below."
+        if (!data) {
+            return
+        }
+        inventory = data
+        scannedAsRoot = scanAsRoot
+        picked = {}
+        pkgPicked = {}
+        answersSaved = ""
+        if (startStep > 0) {
+            step = startStep
+            startStep = 0
+            if (step === 7) {
+                reloadDisks()
             }
         }
-        if (asRoot) {
-            win.readSystem("migrate-scan", null, done)
-        } else {
-            Backend.query(["migrate", "scan", "--json", "--no-sizes"], done)
+    }
+
+    // ---------------------------------------------------------------- presentation helpers
+    readonly property var categoryOrder: ["apps", "services", "identity", "system config",
+        "packages", "left behind"]
+    readonly property var categoryTitle: ({
+        "apps": "Apps and their data",
+        "services": "Services, containers and VMs",
+        "identity": "Identity: users, keys, logins, Tailscale",
+        "system config": "System configuration",
+        "packages": "Installed software",
+        "left behind": "Files outside your home that no package owns (/opt, /usr/local, /var/lib, /etc)"
+    })
+    // info items that are only notes, not something that moves
+    readonly property var noteIds: ["services.timers", "services.listening", "apps.default-apps",
+        "leftover.unreadable", "leftover.nested"]
+    function howText(item) {
+        switch (item.how) {
+        case "copy": return "copied into the new system"
+        case "keep-in-place": return "stays where it is, nothing copied"
+        default: return page.noteIds.includes(item.id) ? "for your information"
+                                                       : "comes along with your home folder"
         }
+    }
+    function categoriesOf(items) {
+        const seen = []
+        for (const c of categoryOrder.concat(items.map(i => i.category))) {
+            if (!seen.includes(c) && items.some(i => i.category === c)) {
+                seen.push(c)
+            }
+        }
+        return seen
+    }
+    // what the item list shows: every choosable item and the informational ones that move with
+    // the home (chat apps, CLI tools); pure notes are shown too, unticked-looking
+    readonly property var listed: inventory ? inventory.items.filter(i =>
+        i.how !== "info" || !(i.id === "leftover.unreadable" || i.id === "leftover.nested")) : []
+    readonly property var pkgGroups: [
+        { map: "keep", title: "Official Arch repositories", how: "installed again from Samurai's mirrors" },
+        { map: "chaotic", title: "Chaotic-AUR", how: "installed again, prebuilt" },
+        { map: "aur", title: "AUR", how: "rebuilt with yay after the first boot" },
+        { map: "replace", title: "Replaced by a Samurai package", how: "Samurai's equivalent is installed instead" },
+        { map: "drop", title: "Left out by default", how: "distro tools Samurai replaces; tick to keep" },
+        { map: "unmapped", title: "Unknown repository", how: "not found in any repository Samurai uses" }
+    ]
+    readonly property var flatpaks: {
+        const f = inventory ? inventory.items.find(i => i.id === "packages.flatpak") : undefined
+        return f ? f.detail.map(l => l.split("\t")[0]) : []
     }
 
     /// `samurai migrate answers` arguments for the current choices.
@@ -191,12 +253,15 @@ Kirigami.ScrollablePage {
             }
         }
     ]
-    Component.onCompleted: scan(false)
+    // no scan until the user asks for one; tests that open on a later step scan right away
+    Component.onCompleted: if (startStep > 0) scan(appIsRoot)
 
     Connections {
         target: Backend
         function onFinished(tag, exitCode, output) {
-            if (tag === "migrate-answers" && exitCode === 0) {
+            if (tag === "migrate-scan") {
+                page.scanned(exitCode, output)
+            } else if (tag === "migrate-answers" && exitCode === 0) {
                 page.answersSaved = page.answersPath
             } else if (tag === "migrate-fetch" && exitCode === 0) {
                 const m = /verified: (\S+\.iso)/.exec(output)
@@ -213,8 +278,71 @@ Kirigami.ScrollablePage {
         }
     }
 
+    // one item of the scan, with everything the scan knows about it
+    component ItemBlock: QQC2.Frame {
+        id: block
+        required property var item
+        property bool all: false
+        readonly property bool choosable: item.how !== "info"
+        readonly property var lines: item.detail.concat(
+            item.paths.filter(p => !item.detail.some(d => d.includes(p))).map(p => "folder: " + p))
+        Layout.fillWidth: true
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 2
+            RowLayout {
+                Layout.fillWidth: true
+                QQC2.CheckBox {
+                    objectName: "item:" + block.item.id
+                    visible: block.choosable
+                    checked: block.choosable && page.isOn(block.item)
+                    onToggled: page.setOn(block.item, checked)
+                }
+                Kirigami.Icon {
+                    visible: !block.choosable
+                    source: page.noteIds.includes(block.item.id) ? "documentinfo" : "checkmark"
+                    implicitWidth: Kirigami.Units.iconSizes.small
+                    implicitHeight: Kirigami.Units.iconSizes.small
+                }
+                Plain {
+                    Layout.fillWidth: true
+                    font.bold: true
+                    wrapMode: Text.Wrap
+                    text: block.item.label
+                        + (block.item.bytes ? "  ·  " + page.win.humanBytes(block.item.bytes) : "")
+                }
+            }
+            Plain {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                wrapMode: Text.Wrap
+                opacity: 0.75
+                text: page.howText(block.item) + (block.item.secret ? "  ·  holds logins or keys" : "")
+            }
+            Repeater {
+                model: block.all ? block.lines : block.lines.slice(0, 6)
+                Plain {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                    wrapMode: Text.Wrap
+                    font.family: "monospace"
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    text: "• " + modelData
+                }
+            }
+            QQC2.Button {
+                visible: block.lines.length > 6
+                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                flat: true
+                text: block.all ? "Show less" : "Show all " + block.lines.length
+                onClicked: block.all = !block.all
+            }
+        }
+    }
+
     PageBody {
-        loading: page.scanning
+        loading: false
         errorText: page.errorText
 
         // ------------------------------------------------------------ where we are
@@ -262,11 +390,39 @@ Kirigami.ScrollablePage {
                     + " · " + page.inventory.packages.length + " packages" : ""
             }
             Plain {
-                visible: page.inventory !== null
-                text: page.scannedAsRoot ? "Scanned as administrator."
-                    : "Scanned as you. Scan as administrator to include Tailscale, Docker and "
-                      + "network secrets."
+                visible: page.inventory === null && !page.scanning
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "First the app looks at this computer: installed software, your services, "
+                    + "apps and their data, logins and keys, disks. It only reads, and you can "
+                    + "watch what it finds below. It takes a minute or two (folder sizes).\n\n"
+                    + (page.appIsRoot
+                       ? "The app runs as administrator, so the scan sees everything."
+                       : "Scan as administrator (recommended) to also see Tailscale, Docker, "
+                         + "service data under /var/lib and saved Wi-Fi/VPN passwords. "
+                         + "\"Scan as you\" needs no password but misses those.")
+            }
+            Plain {
+                visible: page.inventory !== null && !page.scanning
+                text: page.scannedAsRoot ? "Scanned as administrator: everything was visible."
+                    : "Scanned as you: Tailscale, Docker, /var/lib service data and network "
+                      + "secrets were not visible. Scan as administrator to include them."
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
                 opacity: 0.8
+            }
+            Plain {
+                visible: page.inventory !== null && !page.scanning
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: {
+                    if (!page.inventory) return ""
+                    const cats = page.categoriesOf(page.listed)
+                    return "Found: " + cats.map(c => page.listed.filter(i => i.category === c).length
+                        + " × " + c).join(" · ") + " · " + page.packages.length + " packages"
+                        + (page.flatpaks.length ? " + " + page.flatpaks.length + " Flatpaks" : "")
+                        + ". Next shows every item."
+                }
             }
             Repeater {
                 model: page.inventory ? page.inventory.warnings : []
@@ -279,17 +435,54 @@ Kirigami.ScrollablePage {
                 }
             }
             RowLayout {
+                spacing: Kirigami.Units.largeSpacing
                 QQC2.Button {
-                    text: "Scan as administrator"
-                    icon.name: "dialog-password"
-                    enabled: !page.scanning
+                    objectName: "scanRoot"
+                    text: page.appIsRoot
+                        ? (page.inventory ? "Scan again" : "Start the scan")
+                        : (page.inventory && page.scannedAsRoot ? "Scan again as administrator"
+                                                                 : "Scan as administrator (recommended)")
+                    icon.name: page.appIsRoot ? "system-search" : "dialog-password"
+                    enabled: !page.scanning && !Backend.busy
                     onClicked: page.scan(true)
                 }
                 QQC2.Button {
-                    text: "Scan again"
-                    icon.name: "view-refresh"
-                    enabled: !page.scanning
+                    objectName: "scanUser"
+                    visible: !page.appIsRoot
+                    text: page.inventory && !page.scannedAsRoot ? "Scan again as you" : "Scan as you"
+                    icon.name: "system-search"
+                    enabled: !page.scanning && !Backend.busy
                     onClicked: page.scan(false)
+                }
+                QQC2.BusyIndicator {
+                    visible: page.scanning
+                    running: visible
+                    implicitHeight: Kirigami.Units.iconSizes.medium
+                }
+            }
+            // live progress: what the scan is looking at and what it found
+            QQC2.Frame {
+                visible: page.scanning || (Backend.log.count > 0 && page.step === 0)
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 16
+                ListView {
+                    id: scanLog
+                    anchors.fill: parent
+                    clip: true
+                    model: Backend.log
+                    boundsBehavior: Flickable.StopAtBounds
+                    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                    onCountChanged: Qt.callLater(scanLog.positionViewAtEnd)
+                    delegate: QQC2.Label {
+                        required property string line
+                        width: scanLog.width - Kirigami.Units.gridUnit
+                        text: line
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.family: "monospace"
+                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        font.bold: line.startsWith("»")
+                    }
                 }
             }
         }
@@ -300,27 +493,34 @@ Kirigami.ScrollablePage {
             visible: page.step === 1
 
             Plain {
-                text: "Ticked items move to Samurai. Big data (Steam, ComfyUI, Docker, VM disks) "
-                    + "stays where it is and is only registered again."
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "Everything the scan found, grouped. Ticked items move to Samurai. Your "
+                    + "home folder is kept as it is, so everything inside it (chat logins, "
+                    + "games, ComfyUI, tools in ~/.local) is at the same path afterwards. Big "
+                    + "data (Steam libraries, ComfyUI models, Docker, VM disks) is never copied."
                 opacity: 0.8
             }
             Repeater {
-                model: page.step === 1 ? page.choosable : []
-                // a CheckBox label would render markup from the scan: the text is a Plain beside it
-                RowLayout {
-                    id: row
-                    required property var modelData
+                model: page.step === 1 ? page.categoriesOf(page.listed) : []
+                ColumnLayout {
+                    id: group
+                    required property string modelData
                     Layout.fillWidth: true
-                    QQC2.CheckBox {
-                        objectName: "item:" + row.modelData.id
-                        checked: page.isOn(row.modelData)
-                        onToggled: page.setOn(row.modelData, checked)
-                    }
-                    Plain {
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Heading {
+                        level: 4
+                        text: (page.categoryTitle[group.modelData] || group.modelData)
                         Layout.fillWidth: true
-                        text: row.modelData.label + "  (" + row.modelData.id + ")"
-                            + (row.modelData.bytes ? " · " + page.win.humanBytes(row.modelData.bytes) : "")
                         wrapMode: Text.Wrap
+                    }
+                    Repeater {
+                        model: page.listed.filter(i => i.category === group.modelData)
+                        ItemBlock {
+                            required property var modelData
+                            item: modelData
+                        }
                     }
                 }
             }
@@ -353,26 +553,74 @@ Kirigami.ScrollablePage {
                 }
             }
             Repeater {
-                model: page.step === 2
-                    ? page.packages.filter(p => page.pkgFilter === "" || p.name.includes(page.pkgFilter))
-                    : []
-                RowLayout {
-                    id: prow
+                model: page.step === 2 ? page.pkgGroups.filter(g => page.packages.some(p => p.map === g.map)) : []
+                ColumnLayout {
+                    id: pgroup
                     required property var modelData
+                    readonly property var members: page.packages.filter(p => p.map === pgroup.modelData.map
+                        && (page.pkgFilter === "" || p.name.includes(page.pkgFilter)))
+                    readonly property int total: page.packages.filter(p => p.map === pgroup.modelData.map).length
+                    property bool open: true
                     Layout.fillWidth: true
-                    QQC2.CheckBox {
-                        objectName: "pkg:" + prow.modelData.name
-                        checked: page.pkgOn(prow.modelData)
-                        onToggled: page.setPkg(prow.modelData, checked)
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    visible: members.length > 0
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Kirigami.Heading {
+                            level: 4
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: pgroup.modelData.title + " — " + pgroup.total + " packages, "
+                                + pgroup.members.filter(p => page.pkgOn(p)).length + " kept"
+                        }
+                        QQC2.Button {
+                            flat: true
+                            text: pgroup.open ? "Hide" : "Show all"
+                            onClicked: pgroup.open = !pgroup.open
+                        }
                     }
                     Plain {
-                        Layout.fillWidth: true
-                        text: prow.modelData.name + "  ·  " + prow.modelData.map
-                            + (prow.modelData.with ? " → " + prow.modelData.with : "")
-                            + (prow.modelData.service && !page.itemOn(prow.modelData.service)
-                               ? "  ·  " + prow.modelData.service + " skipped" : "")
-                        elide: Text.ElideRight
+                        text: pgroup.modelData.how
+                        opacity: 0.75
                     }
+                    Flow {
+                        visible: pgroup.open
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        Repeater {
+                            model: pgroup.open ? pgroup.members : []
+                            QQC2.CheckBox {
+                                id: pbox
+                                required property var modelData
+                                objectName: "pkg:" + modelData.name
+                                // plain text: names come from the scan
+                                text: modelData.name
+                                    + (modelData.with ? " → " + modelData.with : "")
+                                    + (modelData.service && !page.itemOn(modelData.service)
+                                       ? " (" + modelData.service + " skipped)" : "")
+                                checked: page.pkgOn(modelData)
+                                onToggled: page.setPkg(modelData, checked)
+                                QQC2.ToolTip.visible: hovered && !!modelData.why
+                                QQC2.ToolTip.text: modelData.why || ""
+                            }
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+                visible: page.flatpaks.length > 0
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.largeSpacing
+                Kirigami.Heading {
+                    level: 4
+                    text: "Flatpak apps — " + page.flatpaks.length + " (installed again; their data in ~/.var stays)"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                Plain {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: page.flatpaks.join(", ")
                 }
             }
         }
@@ -439,15 +687,9 @@ Kirigami.ScrollablePage {
             }
             Repeater {
                 model: page.step === 4 ? page.notComing : []
-                Plain {
+                ItemBlock {
                     required property var modelData
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: "• " + modelData.label + "  (" + modelData.id + ")"
-                        + (modelData.bytes ? " · " + page.win.humanBytes(modelData.bytes) : "")
-                        + (modelData.how === "info" && modelData.detail.length > 0
-                           ? "\n    " + modelData.detail.slice(0, 6).join("\n    ")
-                             + (modelData.detail.length > 6 ? "\n    …" : "") : "")
+                    item: modelData
                 }
             }
             Plain {

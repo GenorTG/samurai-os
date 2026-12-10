@@ -117,16 +117,93 @@ fn lines(s: Option<String>) -> Vec<String> {
 
 pub fn scan(ctx: &Ctx) -> Inventory {
     let mut inv = Inventory::default();
-    system(&mut inv);
-    volumes(&mut inv);
-    packages(&mut inv);
-    config(ctx, &mut inv);
-    services(ctx, &mut inv);
-    identity(ctx, &mut inv);
-    apps(ctx, &mut inv);
+    // progress goes to stderr, one line per phase and per thing found: the wizard streams it
+    // into its log while stdout carries only the JSON report
+    let mut shown = 0;
+    let mut phase = |inv: &mut Inventory, name: &str, f: &dyn Fn(&mut Inventory)| {
+        eprintln!("» {name}…");
+        f(inv);
+        for it in &inv.items[shown..] {
+            let size = it.bytes.filter(|b| *b > 0).map(parse::human);
+            eprintln!(
+                "   found: {}{}",
+                it.label,
+                size.map(|s| format!(" ({s})")).unwrap_or_default()
+            );
+        }
+        shown = inv.items.len();
+    };
+    phase(&mut inv, "system, boot loader and kernel", &|i| system(i));
+    eprintln!(
+        "   {} · {} · boot: {}",
+        inv.distro, inv.host, inv.bootloader
+    );
+    phase(&mut inv, "disks and btrfs subvolumes", &|i| volumes(i));
+    phase(&mut inv, "installed packages", &|i| packages(i));
+    eprintln!("   {} explicitly installed packages", inv.packages.len());
+    phase(&mut inv, "system configuration (/etc)", &|i| config(ctx, i));
+    phase(&mut inv, "services, timers, containers, VMs", &|i| {
+        services(ctx, i)
+    });
+    phase(
+        &mut inv,
+        "identity: users, SSH, keyrings, Tailscale",
+        &|i| identity(ctx, i),
+    );
+    phase(
+        &mut inv,
+        "apps: browsers, Steam, ComfyUI, chat, CLI tools (sizes take a while)",
+        &|i| apps(ctx, i),
+    );
     // nothing left behind: what no package owns on the root file system
-    inv.items.extend(super::leftover::scan(Path::new("/")));
+    phase(
+        &mut inv,
+        "files on / that no package owns (/opt, /usr/local, /var/lib, /etc)",
+        &|i| i.items.extend(super::leftover::scan(Path::new("/"))),
+    );
+    eprintln!("» scan finished: {} items", inv.items.len());
     inv
+}
+
+/// `name — Description — runs: ExecStart` for a unit file (or `name (override)` for a drop-in).
+pub fn unit_summary(p: &Path) -> String {
+    let name = p
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    if p.is_dir() {
+        let files: Vec<String> = files_in(p)
+            .iter()
+            .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        return format!(
+            "{} — override of the packaged unit ({})",
+            name.trim_end_matches(".d"),
+            files.join(", ")
+        );
+    }
+    let text = read(p);
+    let field = |k: &str| {
+        text.lines()
+            .map(str::trim)
+            .find_map(|l| l.strip_prefix(k))
+            .map(|v| v.trim_start_matches(['=', ' ']).trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+    let mut s = name;
+    if let Some(d) = field("Description") {
+        s.push_str(&format!(" — {d}"));
+    }
+    if let Some(e) = field("ExecStart") {
+        let e = e.trim_start_matches(['-', '@', '+', '!']).to_string();
+        let short: String = e.chars().take(140).collect();
+        s.push_str(&format!(
+            " — runs: {short}{}",
+            if e.chars().count() > 140 { "…" } else { "" }
+        ));
+    }
+    s
 }
 
 // ---------------------------------------------------------------- system
@@ -541,6 +618,7 @@ fn services(ctx: &Ctx, inv: &mut Inventory) {
         How::Copy,
     );
     it.paths = custom.iter().map(|p| p.display().to_string()).collect();
+    it.detail = custom.iter().map(|p| unit_summary(p)).collect();
     it.bytes = size_of(ctx, &custom);
     inv.items.push(it);
     let udir = ctx.home.join(".config/systemd/user");
@@ -552,6 +630,7 @@ fn services(ctx: &Ctx, inv: &mut Inventory) {
         How::Copy,
     );
     it.paths = ucustom.iter().map(|p| p.display().to_string()).collect();
+    it.detail = ucustom.iter().map(|p| unit_summary(p)).collect();
     // enabled user units are the symlinks in *.wants/ below this directory
     if let Ok(rd) = fs::read_dir(&udir) {
         for e in rd
@@ -935,6 +1014,8 @@ fn apps(ctx: &Ctx, inv: &mut Inventory) {
     steam(ctx, inv);
     shared_services(ctx, inv);
     comfyui(ctx, inv);
+    super::apps::chat_apps(&ctx.home, inv);
+    super::apps::cli_tools(&ctx.home, inv);
 }
 
 /// Not part of `apps.dotfiles`: own items (browsers, Steam, keyrings) or regenerable.
@@ -1219,19 +1300,34 @@ fn comfyui(ctx: &Ctx, inv: &mut Inventory) {
             How::Keep,
         );
         it.paths = vec![d.clone()];
-        for v in ["venv", ".venv", "env"] {
-            if dir.join(v).join("pyvenv.cfg").is_file() {
-                let cfg = read(dir.join(v).join("pyvenv.cfg"));
-                let ver = cfg
-                    .lines()
-                    .find(|l| l.starts_with("version"))
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
+        // the install folder and its parent (`~/ComfyUI/{ComfyUI,venv}` layouts)
+        let roots: Vec<&Path> = std::iter::once(dir.as_path()).chain(dir.parent()).collect();
+        let mut venv_found = false;
+        for r in &roots {
+            // any child folder that is a virtual environment (venv, .venv, comfy-env, …)
+            let mut venvs: Vec<PathBuf> = fs::read_dir(r)
+                .map(|rd| rd.flatten().map(|e| e.path()).collect())
+                .unwrap_or_default();
+            venvs.retain(|v| v.join("pyvenv.cfg").is_file());
+            venvs.sort();
+            for venv in venvs {
+                venv_found = true;
+                let py = super::apps::venv_summary(&venv);
                 it.detail.push(format!(
-                    "venv {v} ({ver}): rebuilt on Samurai if its Python differs"
+                    "Python environment {}: {py} (stays in place, used as is)",
+                    venv.display()
                 ));
+                if !it.paths.contains(&venv.display().to_string()) && !venv.starts_with(dir) {
+                    it.paths.push(venv.display().to_string());
+                }
             }
+        }
+        if !venv_found {
+            it.detail
+                .push("no Python virtual environment found next to it (system Python?)".into());
+        }
+        if let Some(g) = super::apps::git_summary(dir) {
+            it.detail.push(format!("git: {g}"));
         }
         let models = dir.join("models");
         if let Ok(rd) = fs::read_dir(&models) {
@@ -1244,7 +1340,9 @@ fn comfyui(ctx: &Ctx, inv: &mut Inventory) {
                     0
                 };
                 total += s;
-                if s > 0 {
+                if !ctx.sizes {
+                    kinds.push(e.file_name().to_string_lossy().into_owned());
+                } else if s > 0 {
                     kinds.push(format!(
                         "{} {}",
                         e.file_name().to_string_lossy(),
@@ -1252,7 +1350,7 @@ fn comfyui(ctx: &Ctx, inv: &mut Inventory) {
                     ));
                 }
             }
-            it.bytes = Some(total);
+            it.bytes = ctx.sizes.then_some(total);
             it.detail.push(format!(
                 "models: {}",
                 if kinds.is_empty() {
@@ -1281,16 +1379,29 @@ fn comfyui(ctx: &Ctx, inv: &mut Inventory) {
                 nodes.join(" ")
             ));
         }
+        let home = ctx.home.display().to_string();
         for u in &unit_files {
-            let text = read(u);
-            if text.contains(&d) {
+            // units name it as an absolute path, `%h/…` or `~/…`
+            let text = read(u)
+                .replace("%h", &home)
+                .replace("~/", &format!("{home}/"));
+            let parent = dir.parent().map(|p| p.display().to_string());
+            let names_it = text.contains(&d)
+                || parent.as_ref().is_some_and(|p| {
+                    p != &home
+                        && text.lines().any(|l| {
+                            (l.starts_with("ExecStart") || l.starts_with("WorkingDirectory"))
+                                && l.contains(p.as_str())
+                        })
+                });
+            if names_it {
                 let port = text
                     .lines()
                     .filter(|l| l.trim_start().starts_with("ExecStart"))
                     .find_map(parse::port_flag)
                     .unwrap_or(8188);
                 it.detail.push(format!(
-                    "unit {} port {port}",
+                    "started by service {} on port {port} (service carried with your units)",
                     u.file_name().unwrap_or_default().to_string_lossy()
                 ));
             }

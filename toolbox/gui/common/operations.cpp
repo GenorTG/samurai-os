@@ -190,7 +190,7 @@ const std::vector<Operation> &table()
         {"kernel-list", Arity::None, nullptr, {"kernel", "list", "--json"}, {}},
         {"boot-get", Arity::None, nullptr, {"boot", "get", "--json"}, {}},
         {"snap-list", Arity::None, nullptr, {"snap", "list", "--json"}, {}},
-        {"migrate-scan", Arity::None, nullptr, {"migrate", "scan", "--json", "--no-sizes"}, {}},
+        {"migrate-scan", Arity::None, nullptr, {"migrate", "scan", "--json"}, {}},
         {"gpu-unlock-status", Arity::None, nullptr,
          {"hw", "gpu-unlock", "status", "--json"}, {}},
         {"secureboot-status", Arity::None, nullptr,

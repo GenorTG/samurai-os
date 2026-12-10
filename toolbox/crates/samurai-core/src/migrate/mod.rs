@@ -3,6 +3,7 @@
 //! `import` applies a bundle on the new system, idempotently and item by item.
 
 pub mod answers;
+pub mod apps;
 pub mod bundle;
 pub mod import;
 pub mod leftover;

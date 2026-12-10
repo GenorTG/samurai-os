@@ -15,7 +15,7 @@
 # --verified FILE  markdown body of the notes' "Verified" section: what was really
 #           tested for THIS release, and what was not. Required by --publish: the
 #           script holds no verification claim of its own.
-# --app FILE       Samurai Migrate's no-install tarball (ci/build-migrate-app.sh): copied into
+# --app FILE       Samurai Migrate's one-file app, .run (ci/build-migrate-app.sh): copied into
 #           dist/, listed in SHA256SUMS (so the signature covers it) and uploaded.
 # --new FILE       markdown body of the "New in this release" section (left out
 #           when not given).
@@ -77,7 +77,7 @@ mkdir -p "$dist"
 rm -f "$dist"/*
 cp --reflink=auto "$online" "$dist/"
 if [ -n "$app_file" ]; then
-    case "$(basename "$app_file")" in samurai-migrate-*-x86_64.tar.gz) ;; *) echo "error: $app_file is not a Samurai Migrate tarball" >&2; exit 2 ;; esac
+    case "$(basename "$app_file")" in samurai-migrate-*-x86_64.run|samurai-migrate-*-x86_64.tar.gz) ;; *) echo "error: $app_file is not a Samurai Migrate app file" >&2; exit 2 ;; esac
     cp "$app_file" "$dist/"
 fi
 on_name="$(basename "$online")"
@@ -95,7 +95,7 @@ off_name=""
         sha256sum "$off_name".[0-9][0-9][0-9] >> SHA256SUMS
     fi
     sha256sum "$on_name" >> SHA256SUMS
-    for app in samurai-migrate-*-x86_64.tar.gz; do
+    for app in samurai-migrate-*-x86_64.run samurai-migrate-*-x86_64.tar.gz; do
         [ -f "$app" ] && sha256sum "$app" >> SHA256SUMS
     done
     # self-check: the parts must rejoin to the exact original
@@ -216,7 +216,7 @@ if [ "$publish" -eq 1 ]; then
     [ -f "$dist/SHA256SUMS.sig" ] && assets+=("$dist/SHA256SUMS.sig")
     assets+=("$dist"/*.iso)
     for part in "$dist"/*.iso.[0-9][0-9][0-9]; do [ -f "$part" ] && assets+=("$part"); done
-    for app in "$dist"/samurai-migrate-*-x86_64.tar.gz; do [ -f "$app" ] && assets+=("$app"); done
+    for app in "$dist"/samurai-migrate-*-x86_64.run "$dist"/samurai-migrate-*-x86_64.tar.gz; do [ -f "$app" ] && assets+=("$app"); done
     # one asset per call: a failed multi-GB upload retries alone
     for f in "${assets[@]}"; do
         ok=0

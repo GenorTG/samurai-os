@@ -1102,3 +1102,81 @@ fn leftover_finds_unowned_state_grouped() {
     assert_eq!(ans.items, vec!["leftover.etc"]);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+// ---------------------------------------------------------------- wizard detail (apps.rs)
+
+fn scratch(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("mig-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+#[test]
+fn venv_summary_names_python_and_key_packages() {
+    let d = scratch("venv");
+    let sp = d.join("lib/python3.12/site-packages");
+    for p in [
+        "torch-2.8.0.dist-info",
+        "numpy-2.1.0.dist-info",
+        "xformers-0.0.30.dist-info",
+    ] {
+        std::fs::create_dir_all(sp.join(p)).unwrap();
+    }
+    std::fs::write(d.join("pyvenv.cfg"), "home = /usr/bin\nversion = 3.12.7\n").unwrap();
+    let s = super::apps::venv_summary(&d);
+    assert_eq!(
+        s,
+        "Python 3.12.7, 3 packages (torch 2.8.0, xformers 0.0.30)"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn cli_tools_and_chat_apps_are_listed_by_name() {
+    let home = scratch("clihome");
+    for p in [".local/bin/yt-dlp", ".cargo/bin/ripgrep"] {
+        std::fs::create_dir_all(home.join(p).parent().unwrap()).unwrap();
+        std::fs::write(home.join(p), "").unwrap();
+    }
+    std::fs::create_dir_all(home.join(".local/share/pipx/venvs/httpie")).unwrap();
+    std::fs::create_dir_all(home.join(".config/vesktop")).unwrap();
+    std::fs::create_dir_all(home.join(".var/app/org.signal.Signal")).unwrap();
+    let mut inv = Inventory::default();
+    super::apps::cli_tools(&home, &mut inv);
+    super::apps::chat_apps(&home, &mut inv);
+    let cli = inv.items.iter().find(|i| i.id == "apps.cli-tools").unwrap();
+    assert!(cli.detail.contains(&"~/.local/bin (1): yt-dlp".to_string()));
+    assert!(cli
+        .detail
+        .contains(&"cargo install (1): ripgrep".to_string()));
+    assert!(cli.detail.contains(&"pipx (1): httpie".to_string()));
+    assert_eq!(cli.how, How::Info);
+    let chat = inv.items.iter().find(|i| i.id == "apps.chat").unwrap();
+    assert!(chat.detail[0].starts_with("Vesktop (Discord) \u{2014} "));
+    assert!(chat.detail[1].starts_with("Signal \u{2014} "));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn unit_summary_shows_description_and_command() {
+    let d = scratch("units");
+    let u = d.join("comfyui.service");
+    std::fs::write(
+        &u,
+        "[Unit]\nDescription=ComfyUI server\n[Service]\nExecStart=-%h/ComfyUI/venv/bin/python main.py --port 8188\n",
+    )
+    .unwrap();
+    assert_eq!(
+        super::scan::unit_summary(&u),
+        "comfyui.service \u{2014} ComfyUI server \u{2014} runs: %h/ComfyUI/venv/bin/python main.py --port 8188"
+    );
+    let dropin = d.join("tailscaled.service.d");
+    std::fs::create_dir_all(&dropin).unwrap();
+    std::fs::write(dropin.join("override.conf"), "").unwrap();
+    assert_eq!(
+        super::scan::unit_summary(&dropin),
+        "tailscaled.service \u{2014} override of the packaged unit (override.conf)"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
