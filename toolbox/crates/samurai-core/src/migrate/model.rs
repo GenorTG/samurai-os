@@ -38,6 +38,8 @@ pub struct Item {
     pub default_on: bool,
     /// Extra lines (never secret values).
     pub detail: Vec<String>,
+    /// Conflict check per entry (`conflicts::classify`), filled after the scan.
+    pub flags: Vec<super::conflicts::Flag>,
 }
 
 impl Item {
@@ -52,6 +54,7 @@ impl Item {
             secret: false,
             default_on: how != How::Info,
             detail: Vec::new(),
+            flags: Vec::new(),
         }
     }
 }
@@ -125,7 +128,7 @@ fn jopt(v: Option<u64>) -> String {
 
 pub fn item_json(i: &Item) -> String {
     format!(
-        "{{\"id\":{},\"category\":{},\"label\":{},\"how\":{},\"paths\":{},\"bytes\":{},\"secret\":{},\"default_on\":{},\"detail\":{}}}",
+        "{{\"id\":{},\"category\":{},\"label\":{},\"how\":{},\"paths\":{},\"bytes\":{},\"secret\":{},\"default_on\":{},\"detail\":{},\"flags\":{}}}",
         jstr(&i.id),
         jstr(i.category),
         jstr(&i.label),
@@ -135,6 +138,14 @@ pub fn item_json(i: &Item) -> String {
         i.secret,
         i.default_on,
         jlist(&i.detail, |d| jstr(d)),
+        jlist(&i.flags, |f| format!(
+            "{{\"entry\":{},\"key\":{},\"level\":{},\"area\":{},\"reason\":{}}}",
+            jstr(&f.entry),
+            jstr(&super::conflicts::omit_key(&i.id, &f.entry)),
+            jstr(f.level.as_str()),
+            jstr(f.area),
+            jstr(f.reason)
+        )),
     )
 }
 
@@ -262,6 +273,26 @@ pub fn inventory_text(inv: &Inventory) -> String {
         ));
         for d in &i.detail {
             o.push_str(&format!("        {d}\n"));
+        }
+    }
+    let mut flagged: Vec<(&Item, &super::conflicts::Flag)> = inv
+        .items
+        .iter()
+        .flat_map(|i| i.flags.iter().map(move |f| (i, f)))
+        .collect();
+    if !flagged.is_empty() {
+        flagged.sort_by_key(|(i, f)| (f.level, f.area, i.id.clone(), f.entry.clone()));
+        o.push_str("\nPossible conflicts with the new system\n");
+        o.push_str("  (base/conflict entries are left out by default; review entries are kept)\n");
+        for (i, f) in flagged {
+            o.push_str(&format!(
+                "  {:<8} {:<9} {}:{}\n           {}\n",
+                f.level.as_str(),
+                f.area,
+                i.id,
+                f.entry,
+                f.reason
+            ));
         }
     }
     if !inv.warnings.is_empty() {

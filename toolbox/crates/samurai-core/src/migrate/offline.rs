@@ -284,5 +284,5 @@ pub fn manifest(old: &Path, selected: &[String], keep_machine_id: bool) -> Strin
             })
             .collect(),
     };
-    bundle::manifest_json(&inv, &plan, &[], "install-time")
+    bundle::manifest_json(&inv, &plan, &[], &[], "install-time")
 }

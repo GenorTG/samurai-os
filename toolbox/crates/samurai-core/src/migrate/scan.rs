@@ -161,7 +161,14 @@ pub fn scan(ctx: &Ctx) -> Inventory {
         "files on / that no package owns (/opt, /usr/local, /var/lib, /etc)",
         &|i| i.items.extend(super::leftover::scan(Path::new("/"))),
     );
-    eprintln!("» scan finished: {} items", inv.items.len());
+    // conflict check: per-entry flags plus home overrides of the base audio/session setup
+    inv.items.extend(super::conflicts::home_item(&ctx.home));
+    super::conflicts::flag_items(&mut inv.items);
+    let n: usize = inv.items.iter().map(|i| i.flags.len()).sum();
+    eprintln!(
+        "» scan finished: {} items, {n} entries flagged",
+        inv.items.len()
+    );
     inv
 }
 

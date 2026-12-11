@@ -305,3 +305,12 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   delete the VARS when a test's device list changes (2026-12-08).
 - Console tmux: with `mouse off`, tmux mirrors a pane's mouse-reporting mode to QMLTermWidget and forwards every event into the pane, so a mode left on by a dead program / dropped ssh types `^[[<35;..M` into the shell. Keep `mouse on` + the per-prompt mode reset (bashrc, .zshrc, samurai-console.fish, console.sh command loop); `tests/unit/test_console_mouse.py` drives a real tmux (2026-12-09).
 - bench laptop (100.94.186.122): idle timers off on purpose (Genor 2026-12-09); not a QA leftover, do not revert. powerdevilrc AC/Battery/LowBattery AutoSuspendAction=0, TurnOffDisplayWhenIdle/DimDisplayWhenIdle=false, kscreenlockerrc Autolock=false (backups `*.bak-bench-20261209`). Lid-close sleep and manual Sleep stay; no systemd masks.
+- Migrate entry omits (`<item-id>:<entry>`, entry = unit name for `services.system-enabled`, else a path; a
+  directory key covers everything below it): pass one `--omit` per key, never comma-join (paths hold commas).
+  The stick's offline manifest carries no omit list: the installer must read `[items].omit` from the answers
+  and pass it to `import`, or every left-out entry comes back. Base/conflict levels live in
+  `migrate/conflicts.rs`; review entries are kept (2026-12-11).
+- genorbox1 has no cargo: fmt/clippy/test run in `archlinux:base-devel` (`.tmp/cargo-fmt.sh` pattern: copy the
+  tree, `cargo fmt`, copy formatted sources back). A host `cargo ... | grep` "passing" silently means nothing ran.
+- Migrate app screenshots: `--step N --grab f.png --grab-after 25000`, `--open-entries` opens every item's
+  entry ticks, `-qwindowgeometry WxH` makes the offscreen window tall enough to capture them.

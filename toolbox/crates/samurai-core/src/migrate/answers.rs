@@ -67,6 +67,8 @@ pub struct Answers {
     pub exclude: Vec<String>,
     /// catalog id of the old default browser: the installer's "Default browser" choice
     pub default_browser: Option<String>,
+    /// entries left out of selected items: `<item-id>:<entry>` (a path, or a unit name)
+    pub omit: Vec<String>,
 }
 
 fn system_subvol(mount: &str) -> bool {
@@ -161,6 +163,18 @@ pub fn defaults(inv: &Inventory) -> Answers {
             .as_deref()
             .and_then(super::parse::browser_catalog_id)
             .map(str::to_string),
+        // conservative: whatever Samurai sets up itself or would fight with stays behind
+        // (it is still on the old root); review entries are kept
+        omit: inv
+            .items
+            .iter()
+            .flat_map(|i| {
+                i.flags
+                    .iter()
+                    .filter(|f| f.level.omitted_by_default())
+                    .map(|f| super::conflicts::omit_key(&i.id, &f.entry))
+            })
+            .collect(),
     }
 }
 
@@ -231,6 +245,10 @@ pub struct Choices {
     pub exclude: Vec<String>,
     /// the user confirmed a backup of irreplaceable data (required for reencryption)
     pub backup_confirmed: bool,
+    /// entries to leave out (`<item-id>:<entry>`)
+    pub omit: Vec<String>,
+    /// entries to keep although the conflict check omits them by default
+    pub keep_entry: Vec<String>,
 }
 
 pub fn parse_encryption(v: &str) -> Result<Encryption, String> {
@@ -312,7 +330,26 @@ pub fn apply(a: &mut Answers, c: &Choices) -> Result<(), String> {
             a.exclude.push(e.clone());
         }
     }
+    for k in c.omit.iter().chain(&c.keep_entry) {
+        valid_omit_key(k)?;
+    }
+    a.omit.retain(|k| !c.keep_entry.contains(k));
+    for k in &c.omit {
+        if !a.omit.contains(k) && !c.keep_entry.contains(k) {
+            a.omit.push(k.clone());
+        }
+    }
     Ok(())
+}
+
+/// `<item-id>:<entry>`, one line, no NUL (the installer passes each one as an argument).
+pub fn valid_omit_key(k: &str) -> Result<(), String> {
+    match k.split_once(':') {
+        Some((id, e)) if !id.is_empty() && !e.is_empty() && !k.contains(['\n', '\0']) => Ok(()),
+        _ => Err(format!(
+            "entry key must be <item-id>:<entry> on one line, not {k:?}"
+        )),
+    }
 }
 
 fn q(s: &str) -> String {
@@ -363,10 +400,11 @@ pub fn to_toml(a: &Answers) -> String {
         ));
     }
     o.push_str(&format!(
-        "\n[items]\nselected = {}\nkeep_machine_id = {}\nexclude = {}\n",
+        "\n[items]\nselected = {}\nkeep_machine_id = {}\nexclude = {}\nomit = {}\n",
         list(&a.items),
         a.keep_machine_id,
-        list(&a.exclude)
+        list(&a.exclude),
+        list(&a.omit)
     ));
     o.push_str(&format!(
         "\n[packages]\nchaotic = {}\nkeep = {}\ndrop = {}\n",

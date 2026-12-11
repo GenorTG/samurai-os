@@ -20,6 +20,8 @@ Kirigami.ScrollablePage {
     property int step: 0
     // tests/screenshots: jump here once the first scan has answered
     property int startStep: 0
+    // screenshots (--open-entries): items start opened on their entries
+    property bool openEntries: false
 
     property var inventory: null
     property bool scanning: false
@@ -27,6 +29,8 @@ Kirigami.ScrollablePage {
     property string errorText: ""
     // item id -> checked, for items whose state differs from the scan's default
     property var picked: ({})
+    // entry key (`<item-id>:<path or unit>`) -> kept, where it differs from the conflict check
+    property var entryPicked: ({})
     // package name -> kept, where it differs from the default
     property var pkgPicked: ({})
     property string pkgFilter: ""
@@ -55,6 +59,91 @@ Kirigami.ScrollablePage {
         }
         picked = p
         answersSaved = ""
+    }
+    // ---- entries inside an item: unit names for enabled units, paths for everything else
+    function entriesOf(item) {
+        return item.id === "services.system-enabled" ? item.detail : item.paths
+    }
+    function entryKey(item, entry) {
+        return item.id + ":" + entry
+    }
+    function flagOf(item, entry) {
+        return (item.flags || []).find(f => f.entry === entry)
+    }
+    // base and conflict entries start unticked (the old root keeps them anyway)
+    function entryDefault(item, entry) {
+        const f = flagOf(item, entry)
+        return !f || f.level === "review"
+    }
+    function entryOn(item, entry) {
+        const k = entryKey(item, entry)
+        return entryPicked[k] !== undefined ? entryPicked[k] : entryDefault(item, entry)
+    }
+    function setEntry(item, entry, on) {
+        const p = Object.assign({}, entryPicked)
+        const k = entryKey(item, entry)
+        if (on === entryDefault(item, entry)) {
+            delete p[k]
+        } else {
+            p[k] = on
+        }
+        entryPicked = p
+        answersSaved = ""
+    }
+    function keptEntries(item) {
+        return entriesOf(item).filter(e => entryOn(item, e)).length
+    }
+    // an item opens into per-entry ticks when it has several entries or any flag
+    function expandable(item) {
+        return item.how !== "info" && item.id !== "packages.explicit"
+            && item.id !== "packages.flatpak"
+            && (entriesOf(item).length > 1 || (item.flags || []).length > 0)
+    }
+    function areaOf(item, entry) {
+        const f = flagOf(item, entry)
+        return f ? f.area : "other"
+    }
+    function areasOf(item) {
+        const seen = []
+        for (const e of entriesOf(item)) {
+            const a = areaOf(item, e)
+            if (!seen.includes(a)) seen.push(a)
+        }
+        // flagged areas first, the unflagged rest last
+        return seen.filter(a => a !== "other").concat(seen.includes("other") ? ["other"] : [])
+    }
+    readonly property var levelText: ({
+        "conflict": "conflict", "base": "Samurai sets this up", "review": "review" })
+    function levelColor(level) {
+        return level === "conflict" ? Kirigami.Theme.negativeTextColor
+             : level === "base" ? Kirigami.Theme.neutralTextColor
+             : Kirigami.Theme.linkColor
+    }
+    // every flag of the scan, with its item: the conflict check summary
+    readonly property var allFlags: {
+        const out = []
+        if (!inventory) return out
+        for (const i of inventory.items) {
+            for (const f of (i.flags || [])) {
+                out.push({ item: i, flag: f })
+            }
+        }
+        return out
+    }
+    // the summary: one row per area, the areas with conflicts first
+    readonly property var areaSummary: {
+        const by = {}
+        for (const x of allFlags) {
+            const a = by[x.flag.area] || (by[x.flag.area] = { area: x.flag.area, conflict: 0, base: 0, review: 0, names: [] })
+            a[x.flag.level] += 1
+            const name = x.flag.entry.split("/").pop()
+            if (!a.names.includes(name)) a.names.push(name)
+        }
+        return Object.values(by).sort((p, q) => (q.conflict - p.conflict) || (q.base - p.base)
+                                                  || p.area.localeCompare(q.area))
+    }
+    function flagCount(level) {
+        return allFlags.filter(x => x.flag.level === level).length
     }
     function itemOn(id) {
         const item = choosable.find(i => i.id === id)
@@ -123,6 +212,7 @@ Kirigami.ScrollablePage {
         inventory = data
         scannedAsRoot = scanAsRoot
         picked = {}
+        entryPicked = {}
         pkgPicked = {}
         answersSaved = ""
         if (startStep > 0) {
@@ -204,6 +294,19 @@ Kirigami.ScrollablePage {
         if (keep.length > 0) {
             a.push("--keep-pkg", keep.join(","))
         }
+        // entries: every left-out entry is named (a scan as user may not see a root-only one,
+        // and its default would then be "kept"); entries kept against the check are named too.
+        // One flag per key: paths may hold commas.
+        for (const i of choosable.filter(i => isOn(i))) {
+            for (const e of entriesOf(i)) {
+                const on = entryOn(i, e)
+                if (!on) {
+                    a.push("--omit", entryKey(i, e))
+                } else if (!entryDefault(i, e)) {
+                    a.push("--keep-entry", entryKey(i, e))
+                }
+            }
+        }
         a.push("--encryption", encrypt ? "reencrypt-in-place" : "none")
         if (encrypt && backupConfirmed) {
             a.push("--backup-confirmed")
@@ -283,7 +386,10 @@ Kirigami.ScrollablePage {
         id: block
         required property var item
         property bool all: false
+        property bool open: page.openEntries
         readonly property bool choosable: item.how !== "info"
+        readonly property bool split: page.expandable(item)
+        readonly property int total: page.entriesOf(item).length
         readonly property var lines: item.detail.concat(
             item.paths.filter(p => !item.detail.some(d => d.includes(p))).map(p => "folder: " + p))
         Layout.fillWidth: true
@@ -318,9 +424,115 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
                 opacity: 0.75
                 text: page.howText(block.item) + (block.item.secret ? "  ·  holds logins or keys" : "")
+                    + (block.split && block.choosable
+                       ? "  ·  " + page.keptEntries(block.item) + " of " + block.total + " kept" : "")
+            }
+            // info items with flags (home overrides): advice only, nothing is moved
+            Repeater {
+                model: block.choosable ? [] : (block.item.flags || [])
+                EntryNote {
+                    required property var modelData
+                    flag: modelData
+                    Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                }
+            }
+            QQC2.Button {
+                objectName: "entries:" + block.item.id
+                visible: block.split && block.choosable
+                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                flat: true
+                icon.name: block.open ? "go-down" : "go-next"
+                text: (block.open ? "Hide the " : "Choose from the ") + block.total + " entries"
+                    + ((block.item.flags || []).length
+                       ? "  ·  " + block.item.flags.length + " flagged" : "")
+                Accessible.name: text
+                onClicked: block.open = !block.open
+            }
+            // per-entry ticks, grouped by area, each group with its own tick
+            Repeater {
+                model: block.split && block.open && block.choosable ? page.areasOf(block.item) : []
+                QQC2.Frame {
+                    id: areaBox
+                    required property string modelData
+                    readonly property var entries: page.entriesOf(block.item)
+                        .filter(e => page.areaOf(block.item, e) === areaBox.modelData)
+                    readonly property int on: entries.filter(e => page.entryOn(block.item, e)).length
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: Kirigami.Units.smallSpacing
+                        QQC2.CheckBox {
+                            objectName: "area:" + block.item.id + ":" + areaBox.modelData
+                            font.bold: true
+                            text: areaBox.modelData + "  (" + areaBox.on + " of "
+                                + areaBox.entries.length + " kept)"
+                            tristate: true
+                            checkState: areaBox.on === 0 ? Qt.Unchecked
+                                : areaBox.on === areaBox.entries.length ? Qt.Checked
+                                : Qt.PartiallyChecked
+                            nextCheckState: () => areaBox.on === areaBox.entries.length
+                                ? Qt.Unchecked : Qt.Checked
+                            onClicked: {
+                                const want = areaBox.on !== areaBox.entries.length
+                                for (const e of areaBox.entries) {
+                                    page.setEntry(block.item, e, want)
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: areaBox.entries
+                            Rectangle {
+                                id: entryRow
+                                required property string modelData
+                                readonly property var flag: page.flagOf(block.item, modelData)
+                                Layout.fillWidth: true
+                                Layout.leftMargin: Kirigami.Units.gridUnit
+                                implicitHeight: entryCol.implicitHeight + Kirigami.Units.smallSpacing * 2
+                                radius: 4
+                                color: Qt.alpha(Kirigami.Theme.textColor, 0.05)
+                                ColumnLayout {
+                                    id: entryCol
+                                    anchors.fill: parent
+                                    anchors.margins: Kirigami.Units.smallSpacing
+                                    spacing: 0
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        QQC2.CheckBox {
+                                            objectName: "entry:" + page.entryKey(block.item, entryRow.modelData)
+                                            Accessible.name: entryRow.modelData
+                                            checked: page.entryOn(block.item, entryRow.modelData)
+                                            onToggled: page.setEntry(block.item, entryRow.modelData, checked)
+                                        }
+                                        Plain {
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.WrapAnywhere
+                                            font.family: "monospace"
+                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            text: entryRow.modelData
+                                        }
+                                        LevelBadge {
+                                            visible: entryRow.flag !== undefined
+                                            level: entryRow.flag ? entryRow.flag.level : ""
+                                        }
+                                    }
+                                    Plain {
+                                        visible: entryRow.flag !== undefined
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                                        wrapMode: Text.Wrap
+                                        opacity: 0.8
+                                        text: entryRow.flag ? entryRow.flag.reason : ""
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Repeater {
-                model: block.all ? block.lines : block.lines.slice(0, 6)
+                model: block.split ? [] : (block.all ? block.lines : block.lines.slice(0, 6))
                 Plain {
                     required property string modelData
                     Layout.fillWidth: true
@@ -332,12 +544,47 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC2.Button {
-                visible: block.lines.length > 6
+                visible: !block.split && block.lines.length > 6
                 Layout.leftMargin: Kirigami.Units.gridUnit * 2
                 flat: true
                 text: block.all ? "Show less" : "Show all " + block.lines.length
                 onClicked: block.all = !block.all
             }
+        }
+    }
+
+    // own badge: the migrate app's QML module ships no components/Badge.qml
+    component LevelBadge: Rectangle {
+        id: lb
+        property string level
+        property string text: page.levelText[level] || level
+        implicitWidth: lbText.implicitWidth + Kirigami.Units.largeSpacing * 2
+        implicitHeight: lbText.implicitHeight + Kirigami.Units.smallSpacing
+        radius: height / 2
+        color: Qt.alpha(page.levelColor(level), 0.15)
+        border.color: Qt.alpha(page.levelColor(level), 0.7)
+        QQC2.Label {
+            id: lbText
+            anchors.centerIn: parent
+            text: lb.text
+            textFormat: Text.PlainText
+            font: Kirigami.Theme.smallFont
+        }
+    }
+    // one flagged entry, read-only (summary card, home overrides)
+    component EntryNote: RowLayout {
+        property var flag
+        property string itemId: ""
+        Layout.fillWidth: true
+        LevelBadge {
+            level: parent.flag.level
+            Layout.alignment: Qt.AlignTop
+        }
+        Plain {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: parent.flag.area + " · " + parent.flag.entry
+                + (parent.itemId ? "  (" + parent.itemId + ")" : "") + "\n" + parent.flag.reason
         }
     }
 
@@ -500,6 +747,89 @@ Kirigami.ScrollablePage {
                     + "games, ComfyUI, tools in ~/.local) is at the same path afterwards. Big "
                     + "data (Steam libraries, ComfyUI models, Docker, VM disks) is never copied."
                 opacity: 0.8
+            }
+            // conflict check: what would collide with what Samurai sets up itself
+            QQC2.Frame {
+                objectName: "conflictCheck"
+                visible: page.allFlags.length > 0
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.largeSpacing
+                property bool all: page.openEntries
+                id: conflictBox
+                readonly property var order: ({ "conflict": 0, "base": 1, "review": 2 })
+                readonly property var sorted: page.allFlags.slice().sort((p, q) =>
+                    (order[p.flag.level] - order[q.flag.level]) || p.flag.area.localeCompare(q.flag.area))
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Heading {
+                        level: 4
+                        text: "Conflict check"
+                    }
+                    Plain {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: page.flagCount("conflict") + " conflict · "
+                            + page.flagCount("base") + " set up by Samurai · "
+                            + page.flagCount("review") + " to review. Conflicts and what Samurai sets "
+                            + "up itself (sound, login screen, network, boot, power, firewall) are "
+                            + "left out by default; they stay on the old system, one boot entry "
+                            + "away. Open an item below to tick single entries back in."
+                        opacity: 0.85
+                    }
+                    // one row per area: counts by level and the names involved
+                    Repeater {
+                        model: page.areaSummary
+                        Rectangle {
+                            id: areaRow
+                            required property var modelData
+                            Layout.fillWidth: true
+                            implicitHeight: areaLine.implicitHeight + Kirigami.Units.smallSpacing * 2
+                            radius: 4
+                            color: Qt.alpha(Kirigami.Theme.textColor, 0.05)
+                            RowLayout {
+                                id: areaLine
+                                anchors.fill: parent
+                                anchors.margins: Kirigami.Units.smallSpacing
+                                QQC2.Label {
+                                    text: areaRow.modelData.area
+                                    font.bold: true
+                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 5
+                                }
+                                Repeater {
+                                    model: ["conflict", "base", "review"].filter(l => areaRow.modelData[l] > 0)
+                                    LevelBadge {
+                                        required property string modelData
+                                        level: modelData
+                                        text: areaRow.modelData[modelData] + " " + page.levelText[modelData]
+                                    }
+                                }
+                                Plain {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    opacity: 0.75
+                                    text: areaRow.modelData.names.join(", ")
+                                }
+                            }
+                        }
+                    }
+                    QQC2.Button {
+                        objectName: "conflictEntries"
+                        flat: true
+                        icon.name: conflictBox.all ? "go-down" : "go-next"
+                        text: (conflictBox.all ? "Hide" : "Show") + " every flagged entry and why ("
+                            + conflictBox.sorted.length + ")"
+                        onClicked: conflictBox.all = !conflictBox.all
+                    }
+                    Repeater {
+                        model: conflictBox.all ? conflictBox.sorted : []
+                        EntryNote {
+                            required property var modelData
+                            flag: modelData.flag
+                            itemId: modelData.item.id
+                        }
+                    }
+                }
             }
             Repeater {
                 model: page.step === 1 ? page.categoriesOf(page.listed) : []

@@ -5,6 +5,7 @@
 pub mod answers;
 pub mod apps;
 pub mod bundle;
+pub mod conflicts;
 pub mod import;
 pub mod leftover;
 pub mod model;
@@ -24,11 +25,12 @@ commands
                                read-only inventory of this system: disks, packages, services,
                                identity (Tailscale, ssh), browsers, Steam, ComfyUI
   export --out FILE [--recipient KEY|--passphrase] [--keep PATH]... [--only IDS] [--skip IDS]
-         [--dry-run]           write the encrypted bundle of small state (root). Paths below a
+         [--omit KEY]... [--dry-run]
+                               write the encrypted bundle of small state (root). Paths below a
                                --keep tree (a drive or subvolume the reinstall keeps) are not
                                copied, only recorded
-  import BUNDLE [--identity FILE] [--root DIR] [--only IDS] [--skip IDS] [--aur] [--dry-run]
-  import --from-root OLD [--keep-machine-id] [--root DIR] [--only IDS] [--skip IDS] [--dry-run]
+  import BUNDLE [--identity FILE] [--root DIR] [--only IDS] [--skip IDS] [--omit KEY]... [--aur] [--dry-run]
+  import --from-root OLD [--keep-machine-id] [--root DIR] [--only IDS] [--skip IDS] [--omit KEY]... [--dry-run]
                                installer, same-disk btrfs: read the old root (mounted read-only)
                                instead of a bundle
                                apply a bundle item by item (root); --root applies to an
@@ -47,12 +49,15 @@ commands
                                installer: keep the renamed old system bootable from Limine
   answers [--out FILE] [--desktop samurai|your-kde] [--encryption none|reencrypt-in-place
           --backup-confirmed] [--skip IDS] [--add IDS] [--drop-pkg P,..] [--keep-pkg P,..]
-          [--chaotic|--no-chaotic] [--exclude NAMES]
+          [--chaotic|--no-chaotic] [--exclude NAMES] [--omit KEY]... [--keep-entry KEY]...
                                the wizard's answers.toml for this machine (no secrets): the
                                defaults plus the given choices
   help                         this text
 
 IDS: comma separated item ids or prefixes (identity, apps.steam, ...), as shown by scan.
+KEY: one entry of an item, <item-id>:<path or unit> (config.etc-modified:/etc/pipewire/x.conf),
+     one per flag (paths may hold commas). answers omits the conflict check's base and
+     conflict entries by default; --keep-entry takes one back.
 
 Run scan with sudo to see root-only state (Tailscale encryption, Docker, NM secrets);
 secrets are listed by path, size and public fingerprint only.
@@ -104,6 +109,7 @@ fn parse_export(args: &[String]) -> Result<Cmd, String> {
         keep: vec![],
         encrypt: bundle::Encrypt::Passphrase,
         dry_run: false,
+        omit: vec![],
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -120,6 +126,7 @@ fn parse_export(args: &[String]) -> Result<Cmd, String> {
             }
             "--only" => o.only = ids(value(&mut it, a)?),
             "--skip" => o.skip = ids(value(&mut it, a)?),
+            "--omit" => o.omit.push(omit_key(&mut it, a)?),
             "--dry-run" => o.dry_run = true,
             x => return Err(format!("export: unknown option {x}")),
         }
@@ -128,6 +135,13 @@ fn parse_export(args: &[String]) -> Result<Cmd, String> {
         return Err("export needs --out FILE".into());
     }
     Ok(Cmd::Export(o))
+}
+
+/// one `<item-id>:<entry>` per flag: never comma-split, a path may hold commas
+fn omit_key(it: &mut std::slice::Iter<'_, String>, flag: &str) -> Result<String, String> {
+    let k = value(it, flag)?;
+    answers::valid_omit_key(k).map_err(|e| format!("{flag}: {e}"))?;
+    Ok(k.clone())
 }
 
 fn parse_import(args: &[String]) -> Result<Cmd, String> {
@@ -142,6 +156,7 @@ fn parse_import(args: &[String]) -> Result<Cmd, String> {
         from_root: None,
         keep_machine_id: false,
         exclude: vec![],
+        omit: vec![],
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -150,6 +165,7 @@ fn parse_import(args: &[String]) -> Result<Cmd, String> {
             "--root" => o.root = value(&mut it, a)?.into(),
             "--only" => o.only = ids(value(&mut it, a)?),
             "--skip" => o.skip = ids(value(&mut it, a)?),
+            "--omit" => o.omit.push(omit_key(&mut it, a)?),
             "--dry-run" => o.dry_run = true,
             "--aur" => o.aur = true,
             "--from-root" => o.from_root = Some(value(&mut it, a)?.into()),
@@ -346,6 +362,8 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
                     "--chaotic" => c.chaotic = Some(true),
                     "--no-chaotic" => c.chaotic = Some(false),
                     "--exclude" => c.exclude.extend(ids(value(&mut it, a)?)),
+                    "--omit" => c.omit.push(omit_key(&mut it, a)?),
+                    "--keep-entry" => c.keep_entry.push(omit_key(&mut it, a)?),
                     x => return Err(format!("answers: unknown option {x}")),
                 }
             }

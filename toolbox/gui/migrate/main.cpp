@@ -130,7 +130,9 @@ int main(int argc, char **argv)
     // tests and screenshots: open on this wizard step once the scan has answered
     const QCommandLineOption step(QStringLiteral("step"), {}, QStringLiteral("n"),
                                   QStringLiteral("0"));
-    parser.addOptions({grab, grabAfter, step});
+    // screenshots: items open on their per-entry ticks
+    const QCommandLineOption openEntries(QStringLiteral("open-entries"));
+    parser.addOptions({grab, grabAfter, step, openEntries});
     parser.process(app);
 
     // the CLI and the helper live beside the binary: /usr/lib/samurai-migrate or the unpacked folder
@@ -152,7 +154,8 @@ int main(int argc, char **argv)
     QQmlApplicationEngine engine;
     engine.setNetworkAccessManagerFactory(&noNetwork);
     engine.setInitialProperties({{QStringLiteral("runningAsRoot"), programs.direct},
-                                 {QStringLiteral("startStep"), parser.value(step).toInt()}});
+                                 {QStringLiteral("startStep"), parser.value(step).toInt()},
+                                 {QStringLiteral("openEntries"), parser.isSet(openEntries)}});
     engine.loadFromModule("org.samurai.migrate", "MigrateApp");
     if (engine.rootObjects().isEmpty()) {
         return 1;

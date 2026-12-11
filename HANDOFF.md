@@ -13,6 +13,18 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-11: migrate entry-level ticks + conflict check (not released)
+- `migrate/conflicts.rs`: path/unit rules by area (audio, display, gpu, network, boot, systemd, power,
+  firewall, distro, shell, security), levels conflict/base (left out by default) and review (kept, flagged).
+  Item JSON carries `flags`; `scan` text has a "Possible conflicts" section; `home.base-overrides` info item.
+- Omit keys `<item>:<entry>` flow answers `[items].omit` -> CLI `--omit/--keep-entry` -> manifest -> import
+  (units dropped from enable list too). Both installer copies pass `[items].omit` as repeated `--omit`.
+- GUI: conflict check card (one row per area + all flagged entries), per-item "N of M kept", accordion
+  per-entry ticks grouped by area with tri-state area tick. `--open-entries` = screenshot hook.
+- Verified: 306 samurai-core tests, clippy clean, real scan in an Arch container, shots in
+  ~/.openclaw/workspace/samurai-shots/mig-groups/. Test .run: build/mig-groups/ (pkgrel 6 unpublished; bump
+  pkgrel before a release). Not yet VM-tested end to end (install with omit list): next step.
+
 ## 2026-12-10: released (Genor's OK) + bench laptop verified
 - Full repo build EXIT=0, published stable (68) + testing (72), mirror synced: desktop-kde 0.1.0-20,
   samurai-migrate 0.1.0-5 (a11y name), toolbox-gui 0.1.0-33, whatsie 6.2.0-27, compiled bumps.

@@ -32,6 +32,8 @@ pub struct ImportOpts {
     pub keep_machine_id: bool,
     /// things on kept drives the new system must not take over (`openclaw-node`)
     pub exclude: Vec<String>,
+    /// entries left out of their items (`<item-id>:<entry>`)
+    pub omit: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +67,8 @@ impl Outcome {
 
 pub struct Manifest {
     pub json: Json,
+    /// entries left out (`<item-id>:<entry>`): the manifest's own list plus `import --omit`
+    pub omit: Vec<String>,
 }
 
 fn texts(j: Option<&Json>) -> Vec<String> {
@@ -83,7 +87,21 @@ impl Manifest {
         if json.get("format").and_then(Json::text) != Some(FORMAT) {
             return Err(format!("not a {FORMAT} manifest"));
         }
-        Ok(Manifest { json })
+        let omit = texts(json.get("omit"));
+        Ok(Manifest { json, omit })
+    }
+    pub fn with_omit(mut self, extra: &[String]) -> Manifest {
+        for k in extra {
+            if !self.omit.contains(k) {
+                self.omit.push(k.clone());
+            }
+        }
+        self
+    }
+    fn keep_entries(&self, id: &str, v: Vec<String>) -> Vec<String> {
+        v.into_iter()
+            .filter(|e| !super::bundle::omitted(&self.omit, id, e))
+            .collect()
     }
     fn inv(&self) -> Option<&Json> {
         self.json.get("inventory")
@@ -95,12 +113,13 @@ impl Manifest {
             .unwrap_or_default()
     }
     pub fn copied(&self, id: &str) -> Vec<String> {
-        texts(
+        let v = texts(
             self.json
                 .get("selected")
                 .and_then(|s| s.get(id))
                 .and_then(|i| i.get("copied")),
-        )
+        );
+        self.keep_entries(id, v)
     }
     pub fn item(&self, id: &str) -> Option<&Json> {
         match self.inv()?.get("items")? {
@@ -111,10 +130,10 @@ impl Manifest {
         }
     }
     pub fn item_paths(&self, id: &str) -> Vec<String> {
-        texts(self.item(id).and_then(|i| i.get("paths")))
+        self.keep_entries(id, texts(self.item(id).and_then(|i| i.get("paths"))))
     }
     pub fn item_detail(&self, id: &str) -> Vec<String> {
-        texts(self.item(id).and_then(|i| i.get("detail")))
+        self.keep_entries(id, texts(self.item(id).and_then(|i| i.get("detail"))))
     }
     /// (name, map kind, replacement)
     pub fn packages(&self) -> Vec<(String, String, String)> {
@@ -1313,7 +1332,7 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
             (stage, rm, text)
         }
     };
-    let m = Manifest::parse(&manifest)?;
+    let m = Manifest::parse(&manifest)?.with_omit(&opts.omit);
     let pick = |id: &str| {
         let hit = |l: &[String]| {
             l.iter().any(|p| {

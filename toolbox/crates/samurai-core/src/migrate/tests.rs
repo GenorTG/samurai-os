@@ -312,7 +312,7 @@ fn manifest_roundtrip() {
             vec![],
         )],
     };
-    let text = bundle::manifest_json(&inv, &plan, &["/home".into()], "now");
+    let text = bundle::manifest_json(&inv, &plan, &["/home".into()], &[], "now");
     let m = import::Manifest::parse(&text).expect("parses");
     assert_eq!(m.selected(), vec!["identity.ssh-host-keys"]);
     assert_eq!(
@@ -1178,5 +1178,307 @@ fn unit_summary_shows_description_and_command() {
         super::scan::unit_summary(&dropin),
         "tailscaled.service \u{2014} override of the packaged unit (override.conf)"
     );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+// ------------------------------------------------------------ conflict check + entry omit
+
+#[test]
+fn conflicts_classify_paths() {
+    use super::conflicts::{classify, Level};
+    let lv = |id: &str, e: &str| classify(id, e).map(|f| (f.level, f.area));
+    let etc = "config.etc-modified";
+    assert_eq!(
+        lv(etc, "/etc/pipewire/pipewire.conf"),
+        Some((Level::Base, "audio"))
+    );
+    assert_eq!(lv(etc, "/etc/wireplumber"), Some((Level::Base, "audio")));
+    assert_eq!(lv(etc, "/etc/asound.conf"), Some((Level::Base, "audio")));
+    // a sibling name is not "below" the rule's path
+    assert_eq!(lv(etc, "/etc/pipewire-extra.conf"), None);
+    assert_eq!(
+        lv(etc, "/etc/sddm.conf.d/kde_settings.conf"),
+        Some((Level::Base, "display"))
+    );
+    assert_eq!(
+        lv(etc, "/etc/lightdm/lightdm.conf"),
+        Some((Level::Conflict, "display"))
+    );
+    assert_eq!(
+        lv(etc, "/etc/X11/xorg.conf.d/20-nvidia.conf"),
+        Some((Level::Base, "gpu"))
+    );
+    assert_eq!(
+        lv(etc, "/etc/X11/xorg.conf.d/00-keyboard.conf"),
+        Some((Level::Review, "display"))
+    );
+    assert_eq!(
+        lv(etc, "/etc/modprobe.d/nvidia.conf"),
+        Some((Level::Base, "gpu"))
+    );
+    assert_eq!(
+        lv(etc, "/etc/modprobe.d/blacklist.conf"),
+        Some((Level::Review, "boot"))
+    );
+    assert_eq!(
+        lv(etc, "/etc/NetworkManager/conf.d/wifi_backend.conf"),
+        Some((Level::Base, "network"))
+    );
+    assert_eq!(lv(etc, "/etc/tlp.conf"), Some((Level::Conflict, "power")));
+    assert_eq!(
+        lv(etc, "/etc/systemd/journald.conf"),
+        Some((Level::Base, "systemd"))
+    );
+    assert_eq!(
+        lv(etc, "/etc/systemd/logind.conf"),
+        Some((Level::Review, "systemd"))
+    );
+    assert_eq!(
+        lv(etc, "/etc/ufw/ufw.conf"),
+        Some((Level::Conflict, "firewall"))
+    );
+    assert_eq!(lv(etc, "/etc/sudoers"), Some((Level::Review, "security")));
+    // ETC_NEVER files say "never taken over"
+    assert_eq!(lv(etc, "/etc/hostname"), Some((Level::Base, "distro")));
+    // a unit override in /etc/systemd/system is judged by its unit
+    assert_eq!(
+        lv(
+            "services.system-custom",
+            "/etc/systemd/system/tlp.service.d"
+        ),
+        Some((Level::Conflict, "power"))
+    );
+    // plain user files and unflagged items
+    assert_eq!(lv(etc, "/etc/samba/smb.conf"), None);
+    assert_eq!(
+        lv("identity.ssh-host-keys", "/etc/ssh/ssh_host_ed25519_key"),
+        None
+    );
+    assert_eq!(
+        lv(
+            "config.networkmanager",
+            "/etc/NetworkManager/system-connections/x"
+        ),
+        None
+    );
+}
+
+#[test]
+fn conflicts_classify_units() {
+    use super::conflicts::{classify, Level};
+    let lv = |u: &str| classify("services.system-enabled", u).map(|f| f.level);
+    assert_eq!(lv("pulseaudio.service"), Some(Level::Conflict));
+    assert_eq!(lv("sddm.service"), Some(Level::Base));
+    assert_eq!(lv("lightdm.service"), Some(Level::Conflict));
+    assert_eq!(lv("NetworkManager.service"), Some(Level::Base));
+    assert_eq!(lv("NetworkManager-dispatcher.service"), Some(Level::Base));
+    assert_eq!(lv("iwd.service"), Some(Level::Conflict));
+    assert_eq!(lv("tlp.service"), Some(Level::Conflict));
+    assert_eq!(lv("firewalld.service"), Some(Level::Base));
+    assert_eq!(lv("ufw.service"), Some(Level::Conflict));
+    assert_eq!(lv("ananicy-cpp.service"), Some(Level::Base));
+    assert_eq!(lv("earlyoom.service"), Some(Level::Conflict));
+    assert_eq!(lv("thermald.service"), Some(Level::Review));
+    // `ly` must not swallow other names
+    assert_eq!(lv("lyrics.service"), None);
+    // the import's own skip list shows as base
+    assert_eq!(lv("systemd-timesyncd.service"), Some(Level::Base));
+    assert_eq!(lv("garuda-update.timer"), Some(Level::Base));
+    assert_eq!(lv("docker.service"), None);
+    assert_eq!(lv("tailscaled.service"), None);
+}
+
+#[test]
+fn conflicts_home_item() {
+    let d = std::env::temp_dir().join(format!("samurai-home-flags-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join(".config/wireplumber")).unwrap();
+    std::fs::write(d.join(".asoundrc"), "x").unwrap();
+    let it = super::conflicts::home_item(&d).expect("item");
+    assert_eq!(it.id, "home.base-overrides");
+    assert_eq!(it.how, How::Info);
+    assert_eq!(it.flags.len(), 2);
+    let empty = d.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    assert!(super::conflicts::home_item(&empty).is_none());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+fn flagged_inventory() -> Inventory {
+    let mut etc = Item::new("config.etc-modified", "config", "etc", How::Copy);
+    etc.paths = vec![
+        "/etc/pipewire/pipewire.conf".into(),
+        "/etc/samba/smb.conf".into(),
+        "/etc/sudoers".into(),
+    ];
+    let mut en = Item::new("services.system-enabled", "services", "units", How::Copy);
+    en.detail = vec!["tlp.service".into(), "docker.service".into()];
+    let mut inv = Inventory {
+        items: vec![etc, en],
+        ..Default::default()
+    };
+    super::conflicts::flag_items(&mut inv.items);
+    inv
+}
+
+#[test]
+fn answers_omit_defaults_and_choices() {
+    use super::answers::*;
+    let inv = flagged_inventory();
+    let mut a = defaults(&inv);
+    assert_eq!(
+        a.omit,
+        vec![
+            "config.etc-modified:/etc/pipewire/pipewire.conf".to_string(),
+            "services.system-enabled:tlp.service".to_string()
+        ]
+    );
+    // json carries flags with their keys
+    let j = item_json(&inv.items[0]);
+    assert!(
+        j.contains("\"key\":\"config.etc-modified:/etc/pipewire/pipewire.conf\""),
+        "{j}"
+    );
+    assert!(j.contains("\"level\":\"review\""), "{j}");
+    let c = Choices {
+        keep_entry: vec!["services.system-enabled:tlp.service".into()],
+        omit: vec!["config.etc-modified:/etc/a,b.conf".into()],
+        ..Default::default()
+    };
+    apply(&mut a, &c).unwrap();
+    assert_eq!(
+        a.omit,
+        vec![
+            "config.etc-modified:/etc/pipewire/pipewire.conf".to_string(),
+            "config.etc-modified:/etc/a,b.conf".to_string()
+        ]
+    );
+    let t = to_toml(&a);
+    assert!(
+        t.contains("omit = [\"config.etc-modified:/etc/pipewire/pipewire.conf\", \"config.etc-modified:/etc/a,b.conf\"]"),
+        "{t}"
+    );
+    let bad = Choices {
+        omit: vec!["nocolon".into()],
+        ..Default::default()
+    };
+    assert!(apply(&mut a, &bad).is_err());
+    let nl = Choices {
+        omit: vec!["a:b\nc".into()],
+        ..Default::default()
+    };
+    assert!(apply(&mut a, &nl).is_err());
+}
+
+#[test]
+fn cli_omit_is_repeatable_and_never_comma_split() {
+    let args: Vec<String> = [
+        "answers",
+        "--omit",
+        "config.etc-modified:/etc/a,b",
+        "--omit",
+        "x:y",
+        "--keep-entry",
+        "s:t",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    match super::parse_args(&args).unwrap() {
+        super::Cmd::Answers { choices, .. } => {
+            assert_eq!(
+                choices.omit,
+                vec!["config.etc-modified:/etc/a,b".to_string(), "x:y".into()]
+            );
+            assert_eq!(choices.keep_entry, vec!["s:t".to_string()]);
+        }
+        o => panic!("{o:?}"),
+    }
+    let imp: Vec<String> = [
+        "import",
+        "--from-root",
+        "/old",
+        "--omit",
+        "a:b",
+        "--omit",
+        "c:d",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    match super::parse_args(&imp).unwrap() {
+        super::Cmd::Import(o) => assert_eq!(o.omit, vec!["a:b".to_string(), "c:d".into()]),
+        o => panic!("{o:?}"),
+    }
+    let bad: Vec<String> = ["answers", "--omit", "nocolon"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert!(super::parse_args(&bad).is_err());
+}
+
+#[test]
+fn manifest_omit_filters_copied_and_units() {
+    let inv = flagged_inventory();
+    let plan = bundle::Plan {
+        items: vec![
+            (
+                "config.etc-modified".into(),
+                vec![
+                    "/etc/pipewire/pipewire.conf".into(),
+                    "/etc/samba/smb.conf".into(),
+                ],
+                vec![],
+            ),
+            ("services.system-enabled".into(), vec![], vec![]),
+        ],
+    };
+    let omit = vec!["services.system-enabled:tlp.service".to_string()];
+    let text = bundle::manifest_json(&inv, &plan, &[], &omit, "now");
+    let m = import::Manifest::parse(&text)
+        .unwrap()
+        .with_omit(&["config.etc-modified:/etc/pipewire".to_string()]);
+    // a directory key leaves everything below it out
+    assert_eq!(
+        m.copied("config.etc-modified"),
+        vec!["/etc/samba/smb.conf".to_string()]
+    );
+    assert_eq!(
+        m.item_detail("services.system-enabled"),
+        vec!["docker.service".to_string()]
+    );
+    // another item's same-named entry is untouched
+    assert!(!bundle::omitted(
+        &omit,
+        "services.user-enabled",
+        "tlp.service"
+    ));
+}
+
+#[test]
+fn export_plan_honours_omit() {
+    let d = std::env::temp_dir().join(format!("samurai-plan-omit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let (a, b) = (d.join("a.conf"), d.join("b.conf"));
+    std::fs::write(&a, "1").unwrap();
+    std::fs::write(&b, "2").unwrap();
+    let mut it = Item::new("config.etc-modified", "config", "etc", How::Copy);
+    it.paths = vec![a.display().to_string(), b.display().to_string()];
+    let inv = Inventory {
+        items: vec![it],
+        ..Default::default()
+    };
+    let opts = bundle::ExportOpts {
+        out: "/x".into(),
+        only: vec![],
+        skip: vec![],
+        keep: vec![],
+        encrypt: bundle::Encrypt::Passphrase,
+        dry_run: true,
+        omit: vec![format!("config.etc-modified:{}", a.display())],
+    };
+    let p = bundle::plan(&inv, &opts, &d);
+    assert_eq!(p.items[0].1, vec![b.display().to_string()]);
     let _ = std::fs::remove_dir_all(&d);
 }

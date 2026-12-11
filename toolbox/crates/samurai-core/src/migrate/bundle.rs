@@ -50,6 +50,8 @@ pub struct ExportOpts {
     pub keep: Vec<String>,
     pub encrypt: Encrypt,
     pub dry_run: bool,
+    /// entries left out of their items (`<item-id>:<entry>`)
+    pub omit: Vec<String>,
 }
 
 /// Items the export takes: `--only` wins, else every default-on copy/keep item minus `--skip`.
@@ -107,6 +109,7 @@ pub fn plan(inv: &Inventory, opts: &ExportOpts, home: &Path) -> Plan {
             let (kept, copied): (Vec<String>, Vec<String>) = item_files(i, home)
                 .into_iter()
                 .filter(|p| Path::new(p).exists() || fs::symlink_metadata(p).is_ok())
+                .filter(|p| !omitted(&opts.omit, &i.id, p))
                 .partition(|p| under_kept(p, &opts.keep));
             (i.id.clone(), copied, kept)
         })
@@ -114,7 +117,24 @@ pub fn plan(inv: &Inventory, opts: &ExportOpts, home: &Path) -> Plan {
     Plan { items }
 }
 
-pub fn manifest_json(inv: &Inventory, plan: &Plan, keep: &[String], created: &str) -> String {
+/// The entry (or a directory above it) is left out of the item.
+pub fn omitted(omit: &[String], id: &str, entry: &str) -> bool {
+    omit.iter().any(|k| {
+        k.strip_prefix(id)
+            .and_then(|r| r.strip_prefix(':'))
+            .is_some_and(|e| entry == e || (e.starts_with('/') && Path::new(entry).starts_with(e)))
+    })
+}
+
+/// `omit` travels in the manifest so the import leaves the same entries out (units of
+/// `services.system-enabled` are filtered there, they have no files).
+pub fn manifest_json(
+    inv: &Inventory,
+    plan: &Plan,
+    keep: &[String],
+    omit: &[String],
+    created: &str,
+) -> String {
     let copied = plan
         .items
         .iter()
@@ -129,10 +149,11 @@ pub fn manifest_json(inv: &Inventory, plan: &Plan, keep: &[String], created: &st
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"format\":{},\"created\":{},\"keep\":[{}],\"selected\":{{{copied}}},\"inventory\":{}}}\n",
+        "{{\"format\":{},\"created\":{},\"keep\":[{}],\"omit\":[{}],\"selected\":{{{copied}}},\"inventory\":{}}}\n",
         jstr(FORMAT),
         jstr(created),
         keep.iter().map(|p| jstr(p)).collect::<Vec<_>>().join(","),
+        omit.iter().map(|p| jstr(p)).collect::<Vec<_>>().join(","),
         inventory_json(inv).trim_end()
     )
 }
@@ -164,7 +185,7 @@ pub fn write(inv: &Inventory, plan: &Plan, opts: &ExportOpts) -> Result<u64, Str
     let created = scan::run(&["date", "-u", "+%Y-%m-%dT%H:%M:%SZ"]).unwrap_or_default();
     fs::write(
         stage.join("manifest.json"),
-        manifest_json(inv, plan, &opts.keep, created.trim()),
+        manifest_json(inv, plan, &opts.keep, &opts.omit, created.trim()),
     )
     .map_err(|e| e.to_string())?;
     let mut list = Vec::new();

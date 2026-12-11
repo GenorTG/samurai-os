@@ -1086,6 +1086,21 @@ PY
     MIG_EXCLUDE=$(python3 -c 'import sys,tomllib; print(",".join(tomllib.load(open(sys.argv[1],"rb")).get("items",{}).get("exclude",[])))' "$MIG_ANSWERS")
     [[ $MIG_EXCLUDE =~ ^[a-z,-]*$ ]] || die "bad exclude list in the answers"
     [ -n "$MIG_EXCLUDE" ] && MIG_ONLY+=(--exclude "$MIG_EXCLUDE")
+    # entries left out of selected items (conflict check / per-entry ticks): one --omit each,
+    # never comma-joined (paths may hold commas); NUL-separated so any other byte survives
+    MIG_OMIT_RAW=$(mktemp)
+    python3 - "$MIG_ANSWERS" >"$MIG_OMIT_RAW" <<'PY2' || die "bad omit list in the answers"
+import sys, tomllib
+omit = tomllib.load(open(sys.argv[1], "rb")).get("items", {}).get("omit", [])
+for k in omit:
+    if not isinstance(k, str) or "\n" in k or "\0" in k or ":" not in k or k.startswith(":"):
+        sys.exit(1)
+    sys.stdout.write(k + "\0")
+PY2
+    mapfile -d '' -t MIG_OMIT <"$MIG_OMIT_RAW"
+    rm -f "$MIG_OMIT_RAW"
+    for k in "${MIG_OMIT[@]}"; do MIG_ONLY+=(--omit "$k"); done
+    [ "${#MIG_OMIT[@]}" -gt 0 ] && log "migration: ${#MIG_OMIT[@]} entries left out (answers [items].omit)"
     log "migration: importing from the old root"
     # the import's package item is `pacman --sysroot=/mnt`: its hooks (snap-pac, mkinitcpio)
     # need the API file systems in the target (snap-pac died on /proc/1/root, Garuda chain
