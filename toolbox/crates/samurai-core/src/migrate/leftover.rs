@@ -319,7 +319,11 @@ pub fn find(root: &Path, pacman_ql: &str) -> Found {
         let orphan = ORPHAN_CHECK
             .iter()
             .find(|(d, _)| p == *d || p.starts_with(&format!("{d}/")));
-        let tiny = (p.starts_with("/var/lib/") || p.starts_with("/opt/")) && b < TINY;
+        // only a whole service or app directory: a small file inside a real app stays
+        // (Android SDK licenses, Ventoy's ini)
+        let top = (p.starts_with("/var/lib/") && p.matches('/').count() == 3)
+            || (p.starts_with("/opt/") && p.matches('/').count() == 2);
+        let tiny = top && b < TINY;
         match orphan {
             Some((_, pkg)) if !installed.contains(pkg) && !installed.is_empty() => {
                 out.dropped.push(format!(
