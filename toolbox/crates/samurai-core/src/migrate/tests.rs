@@ -1085,21 +1085,14 @@ fn leftover_finds_unowned_state_grouped() {
     assert!(get("leftover.var-lib.myservice").unwrap().default_on);
     assert!(!get("leftover.var-lib.foo-cache").unwrap().default_on);
     assert!(get("leftover.units").is_some() && get("leftover.etc").is_some());
-    assert!(get("leftover.var-lib.docker").is_some());
-    // skipping Docker leaves its /var/lib data behind too
-    use super::answers::*;
-    let mut ans = defaults(&Inventory::default());
-    ans.items = vec![
-        "services.docker".into(),
-        "leftover.var-lib.docker".into(),
-        "leftover.etc".into(),
-    ];
-    let c = Choices {
-        skip: vec!["services.docker".into()],
-        ..Default::default()
-    };
-    apply(&mut ans, &c).unwrap();
-    assert_eq!(ans.items, vec!["leftover.etc"]);
+    // container layers are never copied: they stay in the old root, named in one info row
+    assert!(get("leftover.var-lib.docker").is_none());
+    let stays = get("leftover.stays").unwrap();
+    assert!(stays
+        .detail
+        .iter()
+        .any(|d| d.starts_with("/var/lib/docker")));
+    assert!(!stays.default_on || stays.how == How::Info);
     let _ = std::fs::remove_dir_all(&d);
 }
 

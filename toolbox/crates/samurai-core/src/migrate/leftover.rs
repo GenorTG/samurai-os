@@ -121,6 +121,7 @@ const SKIP: &[&str] = &[
     "/var/lib/plasmalogin",
     "/var/lib/btrfs",
     "/var/lib/libuuid",
+    "/var/lib/misc",
     // Samurai's own commands (a package must never start owning a path an install holds)
     "/usr/local/bin/samurai",
 ];
@@ -132,15 +133,23 @@ fn scratch(group: &str) -> bool {
         .any(|w| group.rsplit('.').next().unwrap_or(group).contains(w))
 }
 
-/// Service data that follows its service item (skipping Docker leaves /var/lib/docker behind).
-pub const SERVICE_DATA: &[(&str, &[&str])] = &[
-    (
-        "services.docker",
-        &["leftover.var-lib.docker", "leftover.var-lib.containerd"],
-    ),
-    ("services.podman", &["leftover.var-lib.containers"]),
-    ("services.libvirt", &["leftover.var-lib.libvirt"]),
+/// Storage that is never byte-copied: container layers (overlayfs whiteouts, hardlinks, mounts),
+/// and VM disk images. They stay in the old root (`@old-<distro>`), listed in `leftover.stays`.
+pub const STAYS: &[&str] = &[
+    "/var/lib/docker",
+    "/var/lib/containerd",
+    "/var/lib/containers",
+    "/var/lib/libvirt/images",
 ];
+
+fn stays(p: &str) -> bool {
+    STAYS
+        .iter()
+        .any(|s| p == *s || p.starts_with(&format!("{s}/")))
+}
+
+/// Service data that follows its service item (skipping Docker leaves /var/lib/docker behind).
+pub const SERVICE_DATA: &[(&str, &[&str])] = &[("services.libvirt", &["leftover.var-lib.libvirt"])];
 
 fn skipped(p: &str) -> bool {
     SKIP.iter()
@@ -230,6 +239,8 @@ pub struct Found {
     pub nested: Vec<String>,
     /// not listed as items, but named in `leftover.hidden`: empty, tiny or orphaned state
     pub dropped: Vec<String>,
+    /// big storage that stays in the old root (container layers, VM disks), with its size
+    pub stays: Vec<(String, u64)>,
 }
 
 /// Service state whose package is gone: nothing would use it on the new system.
@@ -331,6 +342,7 @@ pub fn find(root: &Path, pacman_ql: &str) -> Found {
                 ));
             }
             _ if tiny => out.dropped.push(format!("{p}: empty or under 1 KiB")),
+            _ if stays(&p) => out.stays.push((p, b)),
             _ => kept.push((p, b)),
         }
     }
@@ -380,6 +392,21 @@ pub fn items(found: &Found) -> Vec<Item> {
             How::Info,
         );
         it.detail = found.dropped.clone();
+        out.push(it);
+    }
+    if !found.stays.is_empty() {
+        let mut it = Item::new(
+            "leftover.stays",
+            "left behind",
+            "container layers and VM disks (stay in the old root; pull images again, copy disks by hand)",
+            How::Info,
+        );
+        it.bytes = Some(found.stays.iter().map(|s| s.1).sum());
+        it.detail = found
+            .stays
+            .iter()
+            .map(|(p, b)| format!("{p} ({})", super::parse::human(*b)))
+            .collect();
         out.push(it);
     }
     if !found.nested.is_empty() {
