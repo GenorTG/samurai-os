@@ -527,6 +527,38 @@ fn item_mut<'a>(inv: &'a mut Inventory, id: &str) -> Option<&'a mut Item> {
     inv.items.iter_mut().find(|i| i.id == id)
 }
 
+/// Files nothing owns: one tick per path. Run after the leftover items exist (the scan adds them
+/// after `enrich`).
+pub fn leftover_parts(inv: &mut Inventory) {
+    // "other /etc files" are judged like modified ones
+    for it in inv
+        .items
+        .iter_mut()
+        .filter(|i| i.id.starts_with("leftover.") && i.how == super::model::How::Copy)
+        .filter(|i| i.paths.len() > 1)
+    {
+        let id = it.id.clone();
+        let group = if id == "leftover.etc" {
+            "other /etc files".to_string()
+        } else {
+            it.label.clone()
+        };
+        let parts = it
+            .paths
+            .iter()
+            .map(|p| match super::conflicts::classify(&id, p) {
+                Some(f) => Part::new(p.as_str(), p.as_str(), f.area).note(format!(
+                    "{}: {}",
+                    f.level.as_str(),
+                    f.reason
+                )),
+                None => Part::new(p.as_str(), p.as_str(), &group),
+            })
+            .collect();
+        it.set_parts(parts);
+    }
+}
+
 /// Add the parts of the items the scan built whole, and the new part-only items.
 pub fn enrich(ctx: &Ctx, inv: &mut Inventory) {
     let udir = ctx.home.join(".config/systemd/user");
@@ -613,33 +645,6 @@ pub fn enrich(ctx: &Ctx, inv: &mut Inventory) {
         if parts.len() > 1 {
             it.set_parts(parts);
         }
-    }
-    // files nothing owns: one tick per path ("other /etc files" are judged like modified ones)
-    for it in inv
-        .items
-        .iter_mut()
-        .filter(|i| i.id.starts_with("leftover.") && i.how == super::model::How::Copy)
-        .filter(|i| i.paths.len() > 1)
-    {
-        let id = it.id.clone();
-        let group = if id == "leftover.etc" {
-            "other /etc files".to_string()
-        } else {
-            it.label.clone()
-        };
-        let parts = it
-            .paths
-            .iter()
-            .map(|p| match super::conflicts::classify(&id, p) {
-                Some(f) => Part::new(p.as_str(), p.as_str(), f.area).note(format!(
-                    "{}: {}",
-                    f.level.as_str(),
-                    f.reason
-                )),
-                None => Part::new(p.as_str(), p.as_str(), &group),
-            })
-            .collect();
-        it.set_parts(parts);
     }
     for it in inv
         .items

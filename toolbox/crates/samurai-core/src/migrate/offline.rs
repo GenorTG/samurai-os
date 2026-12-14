@@ -262,6 +262,7 @@ pub fn inventory(old: &Path, keep_machine_id: bool) -> Inventory {
         inv.items.push(fp);
     }
     inv.items.extend(super::leftover::scan(old));
+    super::parts::leftover_parts(&mut inv);
     inv
 }
 

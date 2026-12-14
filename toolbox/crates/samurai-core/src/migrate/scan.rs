@@ -190,7 +190,10 @@ pub fn scan(ctx: &Ctx) -> Inventory {
     phase(
         &mut inv,
         "files on / that no package owns (/opt, /usr/local, /var/lib, /etc)",
-        &|i| i.items.extend(super::leftover::scan(Path::new("/"))),
+        &|i| {
+            i.items.extend(super::leftover::scan(Path::new("/")));
+            super::parts::leftover_parts(i);
+        },
     );
     // conflict check: per-entry flags plus home overrides of the base audio/session setup
     inv.items.extend(super::conflicts::home_item(&ctx.home));
