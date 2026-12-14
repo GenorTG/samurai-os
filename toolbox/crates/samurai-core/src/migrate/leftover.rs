@@ -142,7 +142,12 @@ pub const STAYS: &[&str] = &[
     "/var/lib/libvirt/images",
 ];
 
+/// Docker volumes are plain directories holding the containers' own data (databases, uploads):
+/// they are copied, unlike the layers beside them.
 fn stays(p: &str) -> bool {
+    if p == "/var/lib/docker/volumes" || p.starts_with("/var/lib/docker/volumes/") {
+        return false;
+    }
     STAYS
         .iter()
         .any(|s| p == *s || p.starts_with(&format!("{s}/")))

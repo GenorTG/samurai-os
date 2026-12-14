@@ -1059,6 +1059,7 @@ fn leftover_finds_unowned_state_grouped() {
         "var/lib/myservice/db.sqlite",
         "var/lib/pacman/local/x",
         "var/lib/docker/image/x",
+        "var/lib/docker/volumes/db/_data/f",
         "var/lib/foo-cache/blob",
         "usr/lib/systemd/system/mine.service",
     ];
@@ -1067,7 +1068,7 @@ fn leftover_finds_unowned_state_grouped() {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, vec![b'x'; 2048]).unwrap();
     }
-    let ql = "pacman /etc/pacman.conf\npkgapp /opt/pkgapp/\npkgapp /opt/pkgapp/owned\nfs /usr/local/bin/\nfs /etc/\nfs /opt/\nfs /var/lib/\n";
+    let ql = "pacman /etc/pacman.conf\npkgapp /opt/pkgapp/\npkgapp /opt/pkgapp/owned\nfs /usr/local/bin/\nfs /etc/\nfs /opt/\nfs /var/lib/\ndocker /var/lib/docker/\n";
     let found = leftover::find(&d, ql);
     let paths: Vec<&str> = found.paths.iter().map(|(p, _)| p.as_str()).collect();
     assert!(paths.contains(&"/opt/myapp"), "{paths:?}");
@@ -1085,8 +1086,13 @@ fn leftover_finds_unowned_state_grouped() {
     assert!(get("leftover.var-lib.myservice").unwrap().default_on);
     assert!(!get("leftover.var-lib.foo-cache").unwrap().default_on);
     assert!(get("leftover.units").is_some() && get("leftover.etc").is_some());
-    // container layers are never copied: they stay in the old root, named in one info row
-    assert!(get("leftover.var-lib.docker").is_none());
+    // container layers are never copied: they stay in the old root, named in one info row;
+    // volumes are copied
+    let dv = get("leftover.var-lib.docker").unwrap();
+    assert!(dv
+        .paths
+        .iter()
+        .all(|p| p.starts_with("/var/lib/docker/volumes")));
     let stays = get("leftover.stays").unwrap();
     assert!(stays
         .detail

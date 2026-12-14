@@ -829,7 +829,7 @@ pub fn apply_item(cx: &Ctx, id: &str) -> Outcome {
             cx.files(&take, false).map(|c| c.outcome(cx.dry))
         }
         "services.docker" | "services.podman" => Ok(Outcome::Already(format!(
-            "data stays on its drive; the service is re-enabled with the other units{}",
+            "images and layers stay in the old root (pull again); volumes are copied by the leftover item; the service is re-enabled with the other units{}",
             left_out_note(cx, id)
         ))),
         // tools in the kept home: nothing moves, the plan names what it keeps and what it leaves out
