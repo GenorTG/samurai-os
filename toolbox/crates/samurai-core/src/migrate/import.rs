@@ -9,7 +9,8 @@
 use super::bundle::FORMAT;
 use super::pkgmap::{self, Disposition};
 use crate::security::json::{self, Json};
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -212,6 +213,60 @@ impl Counts {
     }
 }
 
+/// Numeric ids that differ between the old system and the target for the same account name.
+/// Service accounts (git, deluge, libvirt-qemu, docker's group...) get their uid/gid from the
+/// installing distro, so the same name is a different number on a fresh install: a copied file
+/// keeps its owner by *name*, never by the old number.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct IdMap {
+    pub uid: HashMap<u32, u32>,
+    pub gid: HashMap<u32, u32>,
+}
+
+fn name_ids(text: &str) -> Vec<(String, u32)> {
+    text.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            Some((f.first()?.to_string(), f.get(2)?.parse().ok()?))
+        })
+        .collect()
+}
+
+fn id_pairs(old: &str, new: &str) -> HashMap<u32, u32> {
+    let target: HashMap<String, u32> = name_ids(new).into_iter().collect();
+    name_ids(old)
+        .into_iter()
+        .filter_map(|(n, o)| target.get(&n).filter(|t| **t != o).map(|t| (o, *t)))
+        .collect()
+}
+
+/// The remap from the old system's passwd/group to the target's (same account name).
+pub fn id_map(old_passwd: &str, old_group: &str, new_passwd: &str, new_group: &str) -> IdMap {
+    IdMap {
+        uid: id_pairs(old_passwd, new_passwd),
+        gid: id_pairs(old_group, new_group),
+    }
+}
+
+thread_local! {
+    static IDS: RefCell<IdMap> = RefCell::new(IdMap::default());
+}
+
+fn set_ids(m: IdMap) {
+    IDS.with(|c| *c.borrow_mut() = m);
+}
+
+/// (uid, gid) as the target knows them.
+fn owner_of(uid: u32, gid: u32) -> (u32, u32) {
+    IDS.with(|c| {
+        let c = c.borrow();
+        (
+            c.uid.get(&uid).copied().unwrap_or(uid),
+            c.gid.get(&gid).copied().unwrap_or(gid),
+        )
+    })
+}
+
 fn same_content(a: &Path, b: &Path) -> bool {
     match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
         (Ok(ma), Ok(mb)) => {
@@ -220,7 +275,7 @@ fn same_content(a: &Path, b: &Path) -> bool {
             }
             ma.len() == mb.len()
                 && ma.mode() & 0o7777 == mb.mode() & 0o7777
-                && ma.uid() == mb.uid()
+                && owner_of(ma.uid(), 0).0 == mb.uid()
                 && fs::read(a).ok() == fs::read(b).ok()
         }
         _ => false,
@@ -247,7 +302,8 @@ fn copy_one(src: &Path, dst: &Path) -> std::io::Result<()> {
         std::io::copy(&mut fs::File::open(src)?, &mut out)?;
         fs::set_permissions(&tmp, fs::Permissions::from_mode(m.mode() & 0o7777))?;
     }
-    let _ = std::os::unix::fs::lchown(&tmp, Some(m.uid()), Some(m.gid()));
+    let (u, g) = owner_of(m.uid(), m.gid());
+    let _ = std::os::unix::fs::lchown(&tmp, Some(u), Some(g));
     match fs::rename(&tmp, dst) {
         // a bind-mounted file (/etc/hostname in a container) cannot be replaced, only rewritten
         Err(e) if e.raw_os_error() == Some(16) && !m.file_type().is_symlink() => {
@@ -298,7 +354,8 @@ pub fn place(
             }
             fs::create_dir(dst)?;
             fs::set_permissions(dst, fs::Permissions::from_mode(m.mode() & 0o7777))?;
-            let _ = std::os::unix::fs::lchown(dst, Some(m.uid()), Some(m.gid()));
+            let (u, g) = owner_of(m.uid(), m.gid());
+            let _ = std::os::unix::fs::lchown(dst, Some(u), Some(g));
         }
         let mut names: Vec<_> = fs::read_dir(src)?
             .flatten()
@@ -391,11 +448,96 @@ pub struct UserMerge {
 /// Bring the source's human users (uid 1000-59999) into the target files: same name and uid,
 /// same password hash (the keyrings unlock with it), primary group and memberships in groups
 /// the target has. A same-name user with another uid is reported, never renumbered.
+/// System accounts (uid 1-999) that can log in or run a login shell (a `git` user with
+/// git-shell, a service shell) and that the target does not have: no package will create them,
+/// so the data they own would be orphaned. They get the old uid when it is free, else the
+/// highest free system uid; their group likewise. Accounts the target already has are left
+/// alone (the file copy maps their ownership by name). Nologin accounts belong to packages.
+#[allow(clippy::too_many_arguments)]
+fn carry_service_accounts(
+    sp: &[(String, String)],
+    ss: &[(String, String)],
+    sg: &[(String, String)],
+    dp: &mut Vec<(String, String)>,
+    ds: &mut Vec<(String, String)>,
+    dg: &mut Vec<(String, String)>,
+    notes: &mut Vec<String>,
+    changed: &mut bool,
+) {
+    let ids = |v: &[(String, String)]| -> Vec<u32> {
+        v.iter()
+            .filter_map(|(_, l)| l.split(':').nth(2)?.parse().ok())
+            .collect()
+    };
+    let free = |taken: Vec<u32>, want: u32| -> u32 {
+        if !taken.contains(&want) {
+            return want;
+        }
+        (100..1000)
+            .rev()
+            .find(|n| !taken.contains(n))
+            .unwrap_or(want)
+    };
+    for (name, line) in sp {
+        let f: Vec<&str> = line.split(':').collect();
+        let Some(uid) = f.get(2).and_then(|u| u.parse::<u32>().ok()) else {
+            continue;
+        };
+        let shell = f.get(6).copied().unwrap_or("");
+        let login = !(shell.is_empty() || shell.ends_with("/nologin") || shell.ends_with("/false"));
+        if !(1..1000).contains(&uid) || !login || dp.iter().any(|(n, _)| n == name) {
+            continue;
+        }
+        let new_uid = free(ids(dp), uid);
+        // its primary group, by name
+        let old_gid: u32 = f.get(3).and_then(|g| g.parse().ok()).unwrap_or(uid);
+        let gname = sg
+            .iter()
+            .find(|(_, l)| l.split(':').nth(2).and_then(|g| g.parse::<u32>().ok()) == Some(old_gid))
+            .map(|(n, _)| n.clone());
+        let new_gid = match gname.as_ref().and_then(|g| dg.iter().find(|(n, _)| n == g)) {
+            Some((_, l)) => l
+                .split(':')
+                .nth(2)
+                .and_then(|g| g.parse().ok())
+                .unwrap_or(new_uid),
+            None => {
+                let gid = free(ids(dg), old_gid);
+                if let Some(g) = &gname {
+                    dg.push((g.clone(), format!("{g}:x:{gid}:")));
+                }
+                gid
+            }
+        };
+        let mut nf: Vec<String> = f.iter().map(|x| x.to_string()).collect();
+        nf[2] = new_uid.to_string();
+        nf[3] = new_gid.to_string();
+        dp.push((name.clone(), nf.join(":")));
+        if let Some((_, sl)) = ss.iter().find(|(n, _)| n == name) {
+            ds.push((name.clone(), sl.clone()));
+        }
+        notes.push(format!(
+            "{name}: service account added (uid {new_uid}, was {uid})"
+        ));
+        *changed = true;
+    }
+}
+
 pub fn merge_users(src: [&str; 3], dst: [&str; 3]) -> UserMerge {
     let (sp, ss, sg) = (colon_map(src[0]), colon_map(src[1]), colon_map(src[2]));
     let (mut dp, mut ds, mut dg) = (colon_map(dst[0]), colon_map(dst[1]), colon_map(dst[2]));
     let mut notes = Vec::new();
     let mut changed = false;
+    carry_service_accounts(
+        &sp,
+        &ss,
+        &sg,
+        &mut dp,
+        &mut ds,
+        &mut dg,
+        &mut notes,
+        &mut changed,
+    );
     for (name, line) in &sp {
         let f: Vec<&str> = line.split(':').collect();
         let Some(uid) = f.get(2).and_then(|u| u.parse::<u32>().ok()) else {
@@ -621,6 +763,13 @@ impl Ctx<'_> {
     }
     fn files(&self, paths: &[String], overwrite: bool) -> Result<Counts, String> {
         let mut c = Counts::default();
+        let rd = |b: &Path, f: &str| fs::read_to_string(b.join("etc").join(f)).unwrap_or_default();
+        set_ids(id_map(
+            &rd(self.stage, "passwd"),
+            &rd(self.stage, "group"),
+            &rd(self.root, "passwd"),
+            &rd(self.root, "group"),
+        ));
         for p in paths {
             let src = rooted(self.stage, p);
             if fs::symlink_metadata(&src).is_err() {

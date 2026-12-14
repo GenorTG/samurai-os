@@ -1955,3 +1955,33 @@ fn export_plan_honours_part_omit_and_manifest_names_left_out() {
     );
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn service_account_with_shell_is_carried_and_ownership_follows_the_name() {
+    let sp = "root:x:0:0::/root:/bin/bash\ngit:x:960:960:git:/:/usr/bin/git-shell\ndeluge:x:947:947::/srv/deluge:/usr/bin/nologin\ng:x:1000:1000::/home/g:/bin/bash\n";
+    let sg = "git:x:960:\ndeluge:x:947:\ng:x:1000:\n";
+    let dp = "root:x:0:0::/root:/bin/bash\nsys:x:960:960::/:/usr/bin/nologin\n";
+    let dg = "sys:x:960:\n";
+    let m = import::merge_users([sp, "", sg], [dp, "", dg]);
+    assert!(
+        m.passwd.contains("git:x:999:"),
+        "uid 960 taken, next free: {}",
+        m.passwd
+    );
+    assert!(
+        !m.passwd.contains("deluge"),
+        "nologin accounts belong to their package"
+    );
+    let again = import::merge_users([sp, "", sg], [&m.passwd, "", &m.group]);
+    assert!(!again.changed, "{:?}", again.notes);
+    let map = import::id_map(
+        sp,
+        sg,
+        "git:x:999:999::/:/usr/bin/git-shell\ndeluge:x:955:955::/:/bin/nologin\n",
+        "git:x:999:\ndeluge:x:955:\n",
+    );
+    assert_eq!(map.uid.get(&960), Some(&999));
+    assert_eq!(map.uid.get(&947), Some(&955));
+    assert_eq!(map.gid.get(&947), Some(&955));
+    assert!(!map.uid.contains_key(&1000));
+}

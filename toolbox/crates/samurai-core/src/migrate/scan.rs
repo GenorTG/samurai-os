@@ -974,6 +974,33 @@ fn identity(ctx: &Ctx, inv: &mut Inventory) {
     it.default_on = false;
     it.detail.push("off by default: a reinstall normally gets a new one; turn on to keep DHCP leases and journal continuity".into());
     inv.items.push(it);
+    // lingering users keep their user services (timers, servers) running without a login
+    let linger: Vec<String> = fs::read_dir("/var/lib/systemd/linger")
+        .map(|d| {
+            d.flatten()
+                .map(|e| {
+                    format!(
+                        "/var/lib/systemd/linger/{}",
+                        e.file_name().to_string_lossy()
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if !linger.is_empty() {
+        let mut it = Item::new(
+            "identity.linger",
+            "identity",
+            "user lingering (their user services keep running without a login)",
+            How::Copy,
+        );
+        it.detail = linger
+            .iter()
+            .map(|p| p.rsplit('/').next().unwrap_or("").to_string())
+            .collect();
+        it.paths = linger;
+        inv.items.push(it);
+    }
 }
 
 // ---------------------------------------------------------------- apps
