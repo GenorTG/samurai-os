@@ -23,7 +23,15 @@ pub struct Ctx {
 
 impl Ctx {
     pub fn from_env() -> Ctx {
-        let sudo_user = std::env::var("SUDO_USER").ok().filter(|u| !u.is_empty());
+        // The account the scan is for: `sudo` sets SUDO_USER; the GUI's pkexec helper clears the
+        // environment and passes only PKEXEC_UID (HOME is /root there), so resolve that too.
+        let sudo_user = std::env::var("SUDO_USER")
+            .ok()
+            .filter(|u| !u.is_empty() && u != "root")
+            .or_else(|| {
+                let uid = std::env::var("PKEXEC_UID").ok()?;
+                passwd_user_of_uid(&uid)
+            });
         let user = sudo_user
             .clone()
             .or_else(|| std::env::var("USER").ok())
@@ -38,6 +46,16 @@ impl Ctx {
             sizes: true,
         }
     }
+}
+
+fn passwd_user_of_uid(uid: &str) -> Option<String> {
+    fs::read_to_string("/etc/passwd")
+        .ok()?
+        .lines()
+        .find_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            (f.len() > 5 && f[2] == uid && f[0] != "root").then(|| f[0].to_string())
+        })
 }
 
 fn passwd_home(user: &str) -> Option<PathBuf> {
@@ -117,6 +135,19 @@ fn lines(s: Option<String>) -> Vec<String> {
 
 pub fn scan(ctx: &Ctx) -> Inventory {
     let mut inv = Inventory::default();
+    let root = std::fs::metadata("/proc/self")
+        .map(|m| std::os::unix::fs::MetadataExt::uid(&m) == 0)
+        .unwrap_or(false);
+    eprintln!(
+        "» scanning for user '{}', home {} ({})",
+        ctx.user,
+        ctx.home.display(),
+        if root {
+            "as administrator"
+        } else {
+            "as this user: root-only parts are skipped"
+        }
+    );
     // progress goes to stderr, one line per phase and per thing found: the wizard streams it
     // into its log while stdout carries only the JSON report
     let mut shown = 0;
@@ -410,14 +441,31 @@ fn config(ctx: &Ctx, inv: &mut Inventory) {
         "/etc files you changed (pacman backup files marked modified)",
         How::Copy,
     );
-    it.paths = modified
+    // identity, boot and packaging files of the old distro are never taken over, and libvirt's
+    // nwfilter XMLs are package defaults it rewrites: listed on an info item, not tickable
+    let (mine, theirs): (Vec<String>, Vec<String>) = modified
         .iter()
         .map(|(_, p)| format!("/{}", p.trim_start_matches('/')))
-        .collect();
+        .partition(|p| super::import::etc_takeover(p) && !p.starts_with("/etc/libvirt/nwfilter/"));
     it.detail = modified
         .iter()
+        .filter(|(_, p)| mine.contains(&format!("/{}", p.trim_start_matches('/'))))
         .map(|(k, p)| format!("{p}  ({k})"))
         .collect();
+    it.paths = mine;
+    if !theirs.is_empty() {
+        let mut info = Item::new(
+            "config.etc-distro",
+            "system config",
+            format!(
+                "{} modified /etc files never taken over (old distro's own, or package defaults)",
+                theirs.len()
+            ),
+            How::Info,
+        );
+        info.detail = theirs;
+        inv.items.push(info);
+    }
     it.secret = it
         .paths
         .iter()

@@ -504,6 +504,25 @@ pub fn comfy_parts(ctx: &Ctx, dir: &Path, venvs: &[PathBuf], services: &[PathBuf
 
 // ---------------------------------------------------------------- the post-pass
 
+/// A part for an /etc path or unit name: group = the conflict area (audio, network…) or a plain
+/// bucket; note = why it is flagged.
+fn etc_part(entry: &str, item: &str) -> Part {
+    match super::conflicts::classify(item, entry) {
+        Some(f) => {
+            Part::new(entry, entry, f.area).note(format!("{}: {}", f.level.as_str(), f.reason))
+        }
+        None => Part::new(
+            entry,
+            entry,
+            if item == "services.system-enabled" {
+                "other services"
+            } else {
+                "other /etc files"
+            },
+        ),
+    }
+}
+
 fn item_mut<'a>(inv: &'a mut Inventory, id: &str) -> Option<&'a mut Item> {
     inv.items.iter_mut().find(|i| i.id == id)
 }
@@ -530,6 +549,23 @@ pub fn enrich(ctx: &Ctx, inv: &mut Inventory) {
     if let Some(it) = item_mut(inv, "services.system-custom") {
         let files: Vec<PathBuf> = it.paths.iter().map(PathBuf::from).collect();
         let parts = unit_parts(ctx, &files);
+        it.set_parts(parts);
+    }
+    // one tick per modified /etc file, filed by what it configures; per enabled unit likewise
+    if let Some(it) = item_mut(inv, "config.etc-modified") {
+        let parts = it
+            .paths
+            .iter()
+            .map(|p| etc_part(p, "config.etc-modified"))
+            .collect();
+        it.set_parts(parts);
+    }
+    if let Some(it) = item_mut(inv, "services.system-enabled") {
+        let parts = it
+            .detail
+            .iter()
+            .map(|u| etc_part(u, "services.system-enabled"))
+            .collect();
         it.set_parts(parts);
     }
     if let Some(it) = item_mut(inv, "config.networkmanager") {

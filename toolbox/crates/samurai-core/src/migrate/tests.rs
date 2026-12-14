@@ -1065,7 +1065,7 @@ fn leftover_finds_unowned_state_grouped() {
     for f in files {
         let p = d.join(f);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(&p, b"12345").unwrap();
+        std::fs::write(&p, vec![b'x'; 2048]).unwrap();
     }
     let ql = "pacman /etc/pacman.conf\npkgapp /opt/pkgapp/\npkgapp /opt/pkgapp/owned\nfs /usr/local/bin/\nfs /etc/\nfs /opt/\nfs /var/lib/\n";
     let found = leftover::find(&d, ql);
@@ -1081,7 +1081,7 @@ fn leftover_finds_unowned_state_grouped() {
     assert!(!paths.iter().any(|p| p.starts_with("/var/lib/pacman")));
     let items = leftover::items(&found);
     let get = |id: &str| items.iter().find(|i| i.id == id);
-    assert_eq!(get("leftover.opt.myapp").unwrap().bytes, Some(10));
+    assert_eq!(get("leftover.opt.myapp").unwrap().bytes, Some(4096));
     assert!(get("leftover.var-lib.myservice").unwrap().default_on);
     assert!(!get("leftover.var-lib.foo-cache").unwrap().default_on);
     assert!(get("leftover.units").is_some() && get("leftover.etc").is_some());
@@ -1100,6 +1100,44 @@ fn leftover_finds_unowned_state_grouped() {
     };
     apply(&mut ans, &c).unwrap();
     assert_eq!(ans.items, vec!["leftover.etc"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn leftover_hides_tiny_empty_and_orphaned_state() {
+    use super::leftover;
+    let d = std::env::temp_dir().join(format!("mig-hidden-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    for (f, n) in [
+        ("var/lib/real/db", 4096usize),
+        ("var/lib/stub/x", 1),
+        ("var/lib/waydroid/data", 4096),
+        ("var/lib/iwd/net.psk", 4096),
+        ("opt/tiny/x", 861),
+    ] {
+        let p = d.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, vec![b'x'; n]).unwrap();
+    }
+    std::fs::create_dir_all(d.join("var/lib/emptydir")).unwrap();
+    let found = leftover::find(&d, "fs /var/lib/\nfs /opt/\nsomepkg /usr/bin/x\n");
+    let paths: Vec<&str> = found.paths.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(paths, vec!["/var/lib/real"], "{paths:?}");
+    let hidden = found.dropped.join("\n");
+    assert!(
+        hidden.contains("/var/lib/stub") && hidden.contains("/var/lib/emptydir"),
+        "{hidden}"
+    );
+    assert!(
+        hidden.contains("waydroid") && hidden.contains("/opt/tiny"),
+        "{hidden}"
+    );
+    assert!(
+        !hidden.contains("iwd"),
+        "iwd is skipped, not hidden: {hidden}"
+    );
+    let items = leftover::items(&found);
+    assert!(items.iter().any(|i| i.id == "leftover.hidden"));
     let _ = std::fs::remove_dir_all(&d);
 }
 
