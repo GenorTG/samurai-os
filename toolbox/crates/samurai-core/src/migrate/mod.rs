@@ -12,6 +12,7 @@ pub mod model;
 pub mod offline;
 pub mod oldsys;
 pub mod parse;
+pub mod parts;
 pub mod pkgmap;
 pub mod prep;
 pub mod scan;

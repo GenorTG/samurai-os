@@ -993,27 +993,11 @@ fn apps(ctx: &Ctx, inv: &mut Inventory) {
     let mut it = Item::new(
         "apps.dotfiles",
         "apps",
-        "~/.config and ~/.local/share (minus browsers, Steam and caches)",
+        "~/.config and ~/.local/share, one part per folder (minus browsers, Steam, chat apps, fonts, themes, autostart, units and caches)",
         How::Copy,
     );
-    it.paths = [".config", ".local/share"]
-        .iter()
-        .map(|r| ctx.home.join(r).display().to_string())
-        .collect();
     it.bytes = size_of(ctx, &dot);
-    let mut biggest: Vec<(u64, String)> = Vec::new();
-    if ctx.sizes {
-        for p in &dot {
-            if let (Some(b), Ok(rel)) = (du(&[p]), p.strip_prefix(&ctx.home)) {
-                biggest.push((b, rel.display().to_string()));
-            }
-        }
-    }
-    biggest.sort_by(|a, b| b.cmp(a));
-    for (b, p) in biggest.iter().take(8) {
-        it.detail
-            .push(format!("largest: ~/{p} {}", parse::human(*b)));
-    }
+    it.set_parts(super::parts::dotfile_parts(ctx, &dot));
     it.secret = true;
     it.detail
         .push("skipped by export: Steam, browser dirs (own items), Trash, baloo, caches".into());
@@ -1021,8 +1005,10 @@ fn apps(ctx: &Ctx, inv: &mut Inventory) {
     steam(ctx, inv);
     shared_services(ctx, inv);
     comfyui(ctx, inv);
-    super::apps::chat_apps(&ctx.home, inv);
-    super::apps::cli_tools(&ctx.home, inv);
+    super::apps::chat_apps(&ctx.home, ctx.sizes, inv);
+    super::apps::cli_tools(&ctx.home, ctx.sizes, inv);
+    // parts of the items built whole elsewhere, and the part-only items (fonts, themes, cron…)
+    super::parts::enrich(ctx, inv);
 }
 
 /// Not part of `apps.dotfiles`: own items (browsers, Steam, keyrings) or regenerable.
@@ -1044,8 +1030,25 @@ pub const DOTFILE_EXCLUDE: &[&str] = &[
     ".config/thorium",
 ];
 
+/// Folders other items own (one owner each: fonts, themes, autostart; units are `services.*`).
+const DOTFILE_OWNED: &[&str] = &[
+    ".config/autostart",
+    ".local/share/fonts",
+    ".local/share/icons",
+    ".local/share/themes",
+    ".local/share/color-schemes",
+    ".local/share/aurorae",
+];
+
+/// Folders carried child by child: (folder, children another item owns).
+const DOTFILE_SPLIT: &[(&str, &[&str])] = &[
+    (".config/systemd", &["user"]),
+    (".local/share/plasma", &["desktoptheme", "look-and-feel"]),
+];
+
 /// Top-level children of ~/.config and ~/.local/share that `apps.dotfiles` carries.
 pub fn dotfile_paths(home: &Path) -> Vec<PathBuf> {
+    let chat = super::apps::chat_rels();
     let mut v = Vec::new();
     for base in [".config", ".local/share"] {
         for c in files_in(&home.join(base)) {
@@ -1053,7 +1056,19 @@ pub fn dotfile_paths(home: &Path) -> Vec<PathBuf> {
                 .strip_prefix(home)
                 .map(|r| r.display().to_string())
                 .unwrap_or_default();
-            if !DOTFILE_EXCLUDE.contains(&rel.as_str()) {
+            if DOTFILE_EXCLUDE.contains(&rel.as_str())
+                || DOTFILE_OWNED.contains(&rel.as_str())
+                || chat.contains(&rel.as_str())
+            {
+                continue;
+            }
+            if let Some((_, owned)) = DOTFILE_SPLIT.iter().find(|(r, _)| *r == rel) {
+                v.extend(
+                    files_in(&c)
+                        .into_iter()
+                        .filter(|k| !owned.contains(&super::parts::fname(k).as_str())),
+                );
+            } else {
                 v.push(c);
             }
         }
@@ -1202,6 +1217,7 @@ fn steam(ctx: &Ctx, inv: &mut Inventory) {
         ));
     }
     it.bytes = Some(total);
+    it.parts = super::parts::steam_parts(&libs, &|p| read(p));
     let mut cfg = Item::new(
         "apps.steam-client",
         "apps",
@@ -1217,6 +1233,31 @@ fn steam(ctx: &Ctx, inv: &mut Inventory) {
         .collect();
     let cfg_paths: Vec<PathBuf> = cfg.paths.iter().map(PathBuf::from).collect();
     cfg.bytes = size_of(ctx, &cfg_paths);
+    // the client folders, and each Steam user's data and compatibility tool separately
+    let mut cparts = Vec::new();
+    for rel in ["config", "userdata", "compatibilitytools.d"] {
+        let d = root.join(rel);
+        if rel == "config" {
+            if exists(&d) {
+                cparts.push(
+                    super::model::Part::new(
+                        d.display().to_string(),
+                        "config (login, library list)",
+                        "client",
+                    )
+                    .sized(size_of(ctx, std::slice::from_ref(&d))),
+                );
+            }
+        } else {
+            let group = if rel == "userdata" {
+                "accounts (userdata)"
+            } else {
+                "compatibility tools"
+            };
+            cparts.extend(super::parts::child_parts(ctx, &d, group, &|_| false));
+        }
+    }
+    cfg.set_parts(cparts);
     inv.items.push(it);
     inv.items.push(cfg);
 }
@@ -1310,6 +1351,8 @@ fn comfyui(ctx: &Ctx, inv: &mut Inventory) {
         // the install folder and its parent (`~/ComfyUI/{ComfyUI,venv}` layouts)
         let roots: Vec<&Path> = std::iter::once(dir.as_path()).chain(dir.parent()).collect();
         let mut venv_found = false;
+        let mut venv_list: Vec<PathBuf> = Vec::new();
+        let mut service_list: Vec<PathBuf> = Vec::new();
         for r in &roots {
             // any child folder that is a virtual environment (venv, .venv, comfy-env, …)
             let mut venvs: Vec<PathBuf> = fs::read_dir(r)
@@ -1319,6 +1362,7 @@ fn comfyui(ctx: &Ctx, inv: &mut Inventory) {
             venvs.sort();
             for venv in venvs {
                 venv_found = true;
+                venv_list.push(venv.clone());
                 let py = super::apps::venv_summary(&venv);
                 it.detail.push(format!(
                     "Python environment {}: {py} (stays in place, used as is)",
@@ -1402,6 +1446,7 @@ fn comfyui(ctx: &Ctx, inv: &mut Inventory) {
                         })
                 });
             if names_it {
+                service_list.push(u.clone());
                 let port = text
                     .lines()
                     .filter(|l| l.trim_start().starts_with("ExecStart"))
@@ -1413,6 +1458,7 @@ fn comfyui(ctx: &Ctx, inv: &mut Inventory) {
                 ));
             }
         }
+        it.parts = super::parts::comfy_parts(ctx, dir, &venv_list, &service_list);
         let on_root = on_root_mount(dir);
         if on_root {
             it.detail.push(

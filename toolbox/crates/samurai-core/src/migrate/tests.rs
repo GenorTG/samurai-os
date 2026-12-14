@@ -1143,24 +1143,52 @@ fn cli_tools_and_chat_apps_are_listed_by_name() {
     std::fs::create_dir_all(home.join(".config/vesktop")).unwrap();
     std::fs::create_dir_all(home.join(".var/app/org.signal.Signal")).unwrap();
     let mut inv = Inventory::default();
-    super::apps::cli_tools(&home, &mut inv);
-    super::apps::chat_apps(&home, &mut inv);
-    let cli = inv.items.iter().find(|i| i.id == "apps.cli-tools").unwrap();
-    assert!(cli.detail.contains(&"~/.local/bin (1): yt-dlp".to_string()));
-    assert!(cli
-        .detail
-        .contains(&"cargo install (1): ripgrep".to_string()));
-    assert!(cli.detail.contains(&"pipx (1): httpie".to_string()));
-    assert_eq!(cli.how, How::Info);
-    let chat = inv.items.iter().find(|i| i.id == "apps.chat").unwrap();
-    assert!(chat.detail[0].starts_with("Vesktop (Discord) \u{2014} "));
-    assert!(chat.detail[1].starts_with("Signal \u{2014} "));
+    super::apps::cli_tools(&home, false, &mut inv);
+    super::apps::chat_apps(&home, false, &mut inv);
+    // one item per source, one part per tool
+    let cli = inv
+        .items
+        .iter()
+        .find(|i| i.id == "apps.cli-local-bin")
+        .unwrap();
+    assert_eq!(cli.how, How::Keep);
+    assert_eq!(cli.parts[0].label, "yt-dlp");
+    assert_eq!(
+        cli.parts[0].entry,
+        home.join(".local/bin/yt-dlp").display().to_string()
+    );
+    let cargo = inv
+        .items
+        .iter()
+        .find(|i| i.id == "apps.cli-cargo-install")
+        .unwrap();
+    assert_eq!(cargo.parts[0].label, "ripgrep");
+    let pipx = inv.items.iter().find(|i| i.id == "apps.cli-pipx").unwrap();
+    assert_eq!(pipx.parts[0].label, "httpie");
+    // one item per chat app, its folders are the parts
+    let vesk = inv
+        .items
+        .iter()
+        .find(|i| i.id == "apps.chat-vesktop-discord")
+        .unwrap();
+    assert_eq!(vesk.how, How::Copy);
+    assert_eq!(vesk.parts[0].label, "~/.config/vesktop");
+    assert_eq!(
+        vesk.paths,
+        vec![home.join(".config/vesktop").display().to_string()]
+    );
+    let sig = inv
+        .items
+        .iter()
+        .find(|i| i.id == "apps.chat-signal")
+        .unwrap();
+    assert_eq!(sig.parts[0].group, "Flatpak data");
     let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
 fn unit_summary_shows_description_and_command() {
-    let d = scratch("units");
+    let d = scratch("pt-units");
     let u = d.join("comfyui.service");
     std::fs::write(
         &u,
@@ -1481,4 +1509,411 @@ fn export_plan_honours_omit() {
     let p = bundle::plan(&inv, &opts, &d);
     assert_eq!(p.items[0].1, vec![b.display().to_string()]);
     let _ = std::fs::remove_dir_all(&d);
+}
+
+fn ctx_for(home: &std::path::Path) -> super::scan::Ctx {
+    super::scan::Ctx {
+        home: home.to_path_buf(),
+        user: "t".into(),
+        sizes: false,
+    }
+}
+
+fn touch(p: &std::path::Path) {
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, "x").unwrap();
+}
+
+#[test]
+fn dotfiles_are_listed_per_folder_and_other_owners_keep_theirs() {
+    let home = scratch("pt-dots");
+    for f in [
+        ".config/kitty/kitty.conf",
+        ".config/pipewire/pipewire.conf",
+        ".config/discord/Local Storage/x",
+        ".config/autostart/a.desktop",
+        ".config/systemd/user/x.service",
+        ".config/systemd/other/y",
+        ".local/share/fonts/f.ttf",
+        ".local/share/plasma/plasmoids/p/metadata.json",
+        ".local/share/plasma/desktoptheme/t/metadata.json",
+        ".local/share/nvim/shada",
+    ] {
+        touch(&home.join(f));
+    }
+    let rel: Vec<String> = super::scan::dotfile_paths(&home)
+        .iter()
+        .map(|p| p.strip_prefix(&home).unwrap().display().to_string())
+        .collect();
+    for want in [
+        ".config/kitty",
+        ".config/pipewire",
+        ".config/systemd/other",
+        ".local/share/plasma/plasmoids",
+        ".local/share/nvim",
+    ] {
+        assert!(rel.contains(&want.to_string()), "{want} missing in {rel:?}");
+    }
+    for gone in [
+        ".config/discord",
+        ".config/autostart",
+        ".config/systemd",
+        ".config/systemd/user",
+        ".local/share/fonts",
+        ".local/share/plasma/desktoptheme",
+    ] {
+        assert!(
+            !rel.contains(&gone.to_string()),
+            "{gone} must belong to another item"
+        );
+    }
+    let parts = super::parts::dotfile_parts(&ctx_for(&home), &super::scan::dotfile_paths(&home));
+    let pw = parts
+        .iter()
+        .find(|p| p.label == "~/.config/pipewire")
+        .unwrap();
+    assert!(pw.note.contains("kept whole"), "{}", pw.note);
+    assert_eq!(pw.group, "~/.config");
+    assert_eq!(
+        parts
+            .iter()
+            .find(|p| p.label == "~/.local/share/nvim")
+            .unwrap()
+            .group,
+        "~/.local/share"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn one_path_one_decision_across_user_items_but_not_etc() {
+    let omit = vec!["apps.chat-discord:/home/g/.config/discord".to_string()];
+    assert!(bundle::omitted(
+        &omit,
+        "apps.dotfiles",
+        "/home/g/.config/discord"
+    ));
+    assert!(bundle::omitted(
+        &omit,
+        "apps.dotfiles",
+        "/home/g/.config/discord/x/y"
+    ));
+    assert!(!bundle::omitted(
+        &omit,
+        "apps.dotfiles",
+        "/home/g/.config/discord2"
+    ));
+    // /etc items and identity keep their own keys
+    assert!(!bundle::omitted(
+        &omit,
+        "config.etc-modified",
+        "/home/g/.config/discord"
+    ));
+    let etc = vec!["config.etc-modified:/etc/hosts".to_string()];
+    assert!(!bundle::omitted(&etc, "leftover.etc-x", "/etc/hosts"));
+    // names (no slash) never cross items
+    let name = vec!["apps.cli-pipx:pip:foo".to_string()];
+    assert!(bundle::omitted(&name, "apps.cli-pipx", "pip:foo"));
+    assert!(!bundle::omitted(&name, "apps.cli-cargo", "pip:foo"));
+}
+
+#[test]
+fn set_parts_makes_a_copy_item_carry_exactly_its_parts() {
+    let mut it = Item::new("identity.user-ssh", "identity", "ssh", How::Copy);
+    it.paths = vec!["/home/g/.ssh".into()];
+    it.set_parts(vec![
+        Part::new("/home/g/.ssh/id_ed25519", "id", "private keys"),
+        Part::new("/home/g/.ssh/config", "config", "config and access"),
+    ]);
+    assert_eq!(
+        it.paths,
+        vec!["/home/g/.ssh/id_ed25519", "/home/g/.ssh/config"]
+    );
+    // no parts found (unreadable folder): the item keeps its folder path
+    let mut it = Item::new("config.networkmanager", "c", "nm", How::Copy);
+    it.paths = vec!["/etc/NetworkManager/system-connections".into()];
+    it.set_parts(vec![]);
+    assert_eq!(it.paths.len(), 1);
+    // a Keep item keeps its registered paths
+    let mut k = Item::new("apps.steam", "apps", "s", How::Keep);
+    k.paths = vec!["/lib".into()];
+    k.set_parts(vec![Part::new("/lib/g", "g", "games")]);
+    assert_eq!(k.paths, vec!["/lib"]);
+    // JSON carries the parts with their omit key
+    let j = item_json(&k);
+    assert!(
+        j.contains("\"parts\":[{\"entry\":\"/lib/g\",\"key\":\"apps.steam:/lib/g\""),
+        "{j}"
+    );
+}
+
+#[test]
+fn browser_ssh_and_gnupg_parts() {
+    let home = scratch("pt-keys");
+    for f in [
+        ".mozilla/firefox/abc.default/prefs.js",
+        ".mozilla/firefox/def.work/prefs.js",
+        ".mozilla/firefox/profiles.ini",
+        ".config/chromium/Default/Preferences",
+        ".config/chromium/Profile 1/Preferences",
+        ".config/chromium/Local State",
+        ".ssh/id_ed25519",
+        ".ssh/id_ed25519.pub",
+        ".ssh/config",
+        ".ssh/known_hosts",
+        ".gnupg/pubring.kbx",
+        ".gnupg/private-keys-v1.d/k.key",
+        ".gnupg/S.gpg-agent",
+        ".gnupg/gpg.conf",
+    ] {
+        touch(&home.join(f));
+    }
+    let ctx = ctx_for(&home);
+    let ff = super::parts::browser_parts(&ctx, &home.join(".mozilla/firefox"));
+    let profiles: Vec<&str> = ff
+        .iter()
+        .filter(|p| p.group == "profiles")
+        .map(|p| p.label.as_str())
+        .collect();
+    assert_eq!(profiles, vec!["abc.default", "def.work"]);
+    assert!(ff
+        .iter()
+        .any(|p| p.label == "profiles.ini" && p.group == "browser-wide files"));
+    let ch = super::parts::browser_parts(&ctx, &home.join(".config/chromium"));
+    assert_eq!(ch.iter().filter(|p| p.group == "profiles").count(), 2);
+    let ssh = super::parts::ssh_parts(&home.join(".ssh"), &|_| "SHA256:fp".into());
+    let g = |n: &str| {
+        ssh.iter()
+            .find(|p| p.label.starts_with(n))
+            .unwrap()
+            .group
+            .clone()
+    };
+    assert_eq!(g("id_ed25519.pub"), "public keys");
+    assert!(ssh.iter().any(|p| p.label == "id_ed25519.pub SHA256:fp"));
+    assert_eq!(g("config"), "config and access");
+    assert_eq!(g("known_hosts"), "known hosts");
+    assert_eq!(
+        ssh.iter().find(|p| p.label == "id_ed25519").unwrap().group,
+        "private keys"
+    );
+    let gpg = super::parts::gnupg_parts(&ctx, &home.join(".gnupg"));
+    assert!(
+        gpg.iter().all(|p| !p.label.starts_with("S.")),
+        "sockets are never carried"
+    );
+    assert_eq!(
+        gpg.iter()
+            .find(|p| p.label == "private-keys-v1.d")
+            .unwrap()
+            .group,
+        "private keys"
+    );
+    assert_eq!(
+        gpg.iter().find(|p| p.label == "gpg.conf").unwrap().group,
+        "config"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn comfy_and_steam_parts_never_open_private_dirs() {
+    let home = scratch("pt-comfy");
+    let dir = home.join("ComfyUI");
+    for f in [
+        "main.py",
+        "comfy/x.py",
+        "models/checkpoints/m.safetensors",
+        "models/loras/l.safetensors",
+        "custom_nodes/node-a/__init__.py",
+        "custom_nodes/__pycache__/x",
+        "extra_model_paths.yaml",
+        "user/default/workflows/secret.json",
+        "input/photo.png",
+        "output/out.png",
+    ] {
+        touch(&dir.join(f));
+    }
+    touch(&home.join("venv/pyvenv.cfg"));
+    let unit = home.join(".config/systemd/user/comfy.service");
+    touch(&unit);
+    let ctx = ctx_for(&home);
+    let parts = super::parts::comfy_parts(
+        &ctx,
+        &dir,
+        &[home.join("venv")],
+        std::slice::from_ref(&unit),
+    );
+    let groups: Vec<&str> = parts.iter().map(|p| p.group.as_str()).collect();
+    for g in [
+        "install folder",
+        "Python environment",
+        "config",
+        "models",
+        "custom nodes",
+        "service",
+    ] {
+        assert!(groups.contains(&g), "{g} in {groups:?}");
+    }
+    assert_eq!(parts.iter().filter(|p| p.group == "models").count(), 2);
+    assert_eq!(
+        parts.iter().filter(|p| p.group == "custom nodes").count(),
+        1
+    );
+    for p in &parts {
+        for private in ["/user", "/input", "/output", "/temp"] {
+            assert!(
+                !p.entry.contains(&format!("ComfyUI{private}")),
+                "{}",
+                p.entry
+            );
+        }
+    }
+    // steam: a library part and one part per game, grouped by library
+    let lib = home.join("SteamLibrary");
+    std::fs::create_dir_all(lib.join("steamapps/common/Game One")).unwrap();
+    std::fs::write(
+        lib.join("steamapps/appmanifest_10.acf"),
+        "\"AppState\"\n{\n\t\"name\"\t\t\"Game One\"\n\t\"installdir\"\t\t\"Game One\"\n\t\"SizeOnDisk\"\t\t\"1000\"\n}\n",
+    )
+    .unwrap();
+    let l = lib.display().to_string();
+    let sp = super::parts::steam_parts(std::slice::from_ref(&l), &|p| {
+        std::fs::read_to_string(p).unwrap_or_default()
+    });
+    assert_eq!(sp[0].group, "libraries");
+    assert_eq!(sp[1].label, "Game One");
+    assert_eq!(sp[1].bytes, Some(1000));
+    assert_eq!(sp[1].group, format!("games in {l}"));
+    // a library left out takes its games with it (path prefix), a single game goes alone
+    let omit = vec![format!("apps.steam:{l}")];
+    assert!(bundle::omitted(&omit, "apps.steam", &sp[1].entry));
+    let one = vec![format!("apps.steam:{}", sp[1].entry)];
+    assert!(bundle::omitted(&one, "apps.steam", &sp[1].entry));
+    assert!(!bundle::omitted(&one, "apps.steam", &l));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn new_part_items_fonts_themes_autostart() {
+    let home = scratch("pt-own");
+    for f in [
+        ".local/share/fonts/Inter/Inter.ttf",
+        ".fonts/old.ttf",
+        ".local/share/icons/Papirus/index.theme",
+        ".themes/Nord/index.theme",
+        ".local/share/color-schemes/Dark.colors",
+        ".config/autostart/x.desktop",
+    ] {
+        touch(&home.join(f));
+    }
+    std::fs::write(
+        home.join(".config/autostart/x.desktop"),
+        "[Desktop Entry]\nName=Ex App\n",
+    )
+    .unwrap();
+    let ctx = ctx_for(&home);
+    let fonts = super::parts::fonts(&ctx).unwrap();
+    assert_eq!(fonts.how, How::Copy);
+    assert_eq!(fonts.parts.len(), 2);
+    assert_eq!(fonts.paths.len(), 2);
+    let themes = super::parts::themes(&ctx).unwrap();
+    assert_eq!(themes.parts.len(), 3);
+    let auto = super::parts::autostart(&ctx).unwrap();
+    assert_eq!(auto.parts[0].label, "Ex App (x.desktop)");
+    assert!(super::parts::fonts(&ctx_for(&scratch("pt-empty"))).is_none());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn nm_parts_read_name_and_type_never_secrets() {
+    let d = scratch("pt-nm");
+    std::fs::write(
+        d.join("home.nmconnection"),
+        "[connection]\nid=Home WiFi\ntype=802-11-wireless\n[wifi-security]\npsk=hunter2\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("work.nmconnection"),
+        "[connection]\nid=Work\ntype=wireguard\n",
+    )
+    .unwrap();
+    let parts = super::parts::nm_parts(&d);
+    let j: String = parts
+        .iter()
+        .map(|p| format!("{}|{}|{};", p.label, p.group, p.note))
+        .collect();
+    assert_eq!(j, "Home WiFi|Wi-Fi|;Work|VPN|;");
+    assert!(!j.contains("hunter2"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn flatpak_container_and_unit_parts() {
+    let fp = super::parts::flatpak_parts(&["org.a.App\tsystem".into(), "org.b.App\tuser".into()]);
+    assert_eq!(fp[1].entry, "org.b.App");
+    assert_eq!(fp[1].group, "user installation");
+    let c = super::parts::container_parts(&["web nginx:1 running".into()]);
+    assert_eq!(c[0].entry, "web");
+    assert_eq!(c[0].label, "web (nginx:1, running)");
+    let d = scratch("pt-units");
+    touch(&d.join("a.service"));
+    touch(&d.join("a.timer"));
+    std::fs::create_dir_all(d.join("b.service.d")).unwrap();
+    std::fs::create_dir_all(d.join("default.target.wants")).unwrap();
+    std::os::unix::fs::symlink(
+        d.join("a.service"),
+        d.join("default.target.wants/a.service"),
+    )
+    .unwrap();
+    let ctx = ctx_for(&d);
+    let files = vec![
+        d.join("a.service"),
+        d.join("a.timer"),
+        d.join("b.service.d"),
+    ];
+    let parts = super::parts::unit_parts(&ctx, &files);
+    let groups: Vec<&str> = parts.iter().map(|p| p.group.as_str()).collect();
+    assert_eq!(groups, vec!["services", "timers", "overrides (drop-ins)"]);
+    let w = super::parts::wants_links(&d);
+    assert_eq!(w[0].group, "enabled at login");
+    assert_eq!(w[0].label, "a.service (default.target)");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn export_plan_honours_part_omit_and_manifest_names_left_out() {
+    let home = scratch("pt-planparts");
+    touch(&home.join(".mozilla/firefox/a.default/prefs.js"));
+    touch(&home.join(".mozilla/firefox/b.work/prefs.js"));
+    let ctx = ctx_for(&home);
+    let dir = home.join(".mozilla/firefox");
+    let mut it = Item::new("apps.browser-firefox", "apps", "Firefox", How::Copy);
+    it.paths = vec![dir.display().to_string()];
+    it.set_parts(super::parts::browser_parts(&ctx, &dir));
+    let work = home.join(".mozilla/firefox/b.work").display().to_string();
+    let inv = Inventory {
+        items: vec![it],
+        ..Default::default()
+    };
+    let opts = bundle::ExportOpts {
+        out: "/x".into(),
+        only: vec![],
+        skip: vec![],
+        keep: vec![],
+        encrypt: bundle::Encrypt::Passphrase,
+        dry_run: true,
+        omit: vec![format!("apps.browser-firefox:{work}")],
+    };
+    let p = bundle::plan(&inv, &opts, &home);
+    assert_eq!(p.items[0].1.len(), 1, "{:?}", p.items[0].1);
+    assert!(p.items[0].1[0].ends_with("a.default"));
+    let text = bundle::manifest_json(&inv, &p, &[], &opts.omit, "now");
+    let m = import::Manifest::parse(&text).unwrap();
+    assert_eq!(m.parts("apps.browser-firefox").len(), 2);
+    assert_eq!(
+        m.left_out("apps.browser-firefox"),
+        vec!["b.work".to_string()]
+    );
+    let _ = std::fs::remove_dir_all(&home);
 }

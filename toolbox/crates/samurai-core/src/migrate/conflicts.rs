@@ -571,5 +571,9 @@ pub fn home_item(home: &std::path::Path) -> Option<super::model::Item> {
             reason: advice,
         });
     }
+    it.detail.push(
+        "Your home subvolume is kept whole, so these cannot be left behind by a tick: rename the folder or file after the move if something misbehaves."
+            .into(),
+    );
     (!it.paths.is_empty()).then_some(it)
 }

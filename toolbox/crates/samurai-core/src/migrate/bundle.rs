@@ -117,12 +117,23 @@ pub fn plan(inv: &Inventory, opts: &ExportOpts, home: &Path) -> Plan {
     Plan { items }
 }
 
+/// Items about the user's own apps, units and files share one namespace for path entries: one
+/// path, one decision (`apps.chat-discord:~/.config/discord` also leaves it out of
+/// `apps.dotfiles`). /etc items and everything else keep their own keys.
+fn user_item(id: &str) -> bool {
+    ["apps.", "services.", "home."]
+        .iter()
+        .any(|p| id.starts_with(p))
+}
+
 /// The entry (or a directory above it) is left out of the item.
 pub fn omitted(omit: &[String], id: &str, entry: &str) -> bool {
     omit.iter().any(|k| {
-        k.strip_prefix(id)
-            .and_then(|r| r.strip_prefix(':'))
-            .is_some_and(|e| entry == e || (e.starts_with('/') && Path::new(entry).starts_with(e)))
+        let Some((kid, e)) = k.split_once(':') else {
+            return false;
+        };
+        let same = kid == id || (e.starts_with('/') && user_item(kid) && user_item(id));
+        same && (entry == e || (e.starts_with('/') && Path::new(entry).starts_with(e)))
     })
 }
 

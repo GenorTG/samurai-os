@@ -61,8 +61,24 @@ Kirigami.ScrollablePage {
         answersSaved = ""
     }
     // ---- entries inside an item: unit names for enabled units, paths for everything else
+    function hasParts(item) {
+        return (item.parts || []).length > 0
+    }
     function entriesOf(item) {
+        if (hasParts(item)) return item.parts.map(p => p.entry)
         return item.id === "services.system-enabled" ? item.detail : item.paths
+    }
+    function partOf(item, entry) {
+        return (item.parts || []).find(p => p.entry === entry)
+    }
+    // a path entry is left out when an entry above it in the same item is (its folder, its library)
+    function ancestorOff(item, entry) {
+        if (!hasParts(item) || entry.charAt(0) !== "/") return false
+        return item.parts.some(p => p.entry !== entry && p.entry.charAt(0) === "/"
+            && entry.startsWith(p.entry + "/") && !ownOn(item, p.entry))
+    }
+    function entryEffective(item, entry) {
+        return ownOn(item, entry) && !ancestorOff(item, entry)
     }
     function entryKey(item, entry) {
         return item.id + ":" + entry
@@ -75,9 +91,12 @@ Kirigami.ScrollablePage {
         const f = flagOf(item, entry)
         return !f || f.level === "review"
     }
-    function entryOn(item, entry) {
+    function ownOn(item, entry) {
         const k = entryKey(item, entry)
         return entryPicked[k] !== undefined ? entryPicked[k] : entryDefault(item, entry)
+    }
+    function entryOn(item, entry) {
+        return ownOn(item, entry)
     }
     function setEntry(item, entry, on) {
         const p = Object.assign({}, entryPicked)
@@ -91,17 +110,29 @@ Kirigami.ScrollablePage {
         answersSaved = ""
     }
     function keptEntries(item) {
-        return entriesOf(item).filter(e => entryOn(item, e)).length
+        return entriesOf(item).filter(e => entryEffective(item, e)).length
     }
     // an item opens into per-entry ticks when it has several entries or any flag
     function expandable(item) {
         return item.how !== "info" && item.id !== "packages.explicit"
             && item.id !== "packages.flatpak"
-            && (entriesOf(item).length > 1 || (item.flags || []).length > 0)
+            && (entriesOf(item).length > 1 || (item.flags || []).length > 0 || hasParts(item))
+    }
+    // items that open into parts still show the detail lines that are not just their parts again
+    function detailBesidesParts(item) {
+        return ["apps.comfyui", "apps.steam", "services.cron", "services.libvirt"]
+            .some(p => item.id.startsWith(p))
+            ? item.detail : []
     }
     function areaOf(item, entry) {
         const f = flagOf(item, entry)
-        return f ? f.area : "other"
+        if (f) return f.area
+        const p = partOf(item, entry)
+        return p ? p.group : "other"
+    }
+    function partLabel(item, entry) {
+        const p = partOf(item, entry)
+        return p ? p.label : entry
     }
     function areasOf(item) {
         const seen = []
@@ -109,8 +140,10 @@ Kirigami.ScrollablePage {
             const a = areaOf(item, e)
             if (!seen.includes(a)) seen.push(a)
         }
-        // flagged areas first, the unflagged rest last
-        return seen.filter(a => a !== "other").concat(seen.includes("other") ? ["other"] : [])
+        // flagged areas first (parts keep their scan order), the unflagged rest last
+        const flagged = seen.filter(a => (item.flags || []).some(f => f.area === a))
+        const rest = seen.filter(a => !flagged.includes(a) && a !== "other")
+        return flagged.concat(rest, seen.includes("other") ? ["other"] : [])
     }
     readonly property var levelText: ({
         "conflict": "conflict", "base": "Samurai sets this up", "review": "review" })
@@ -427,6 +460,24 @@ Kirigami.ScrollablePage {
                     + (block.split && block.choosable
                        ? "  ·  " + page.keptEntries(block.item) + " of " + block.total + " kept" : "")
             }
+            Plain {
+                visible: block.choosable && block.split && block.item.how === "keep-in-place"
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                wrapMode: Text.Wrap
+                opacity: 0.75
+                text: "The files stay where they are, whatever you tick. A part you untick is "
+                    + "left out of the plan: not registered, its service not carried, named in the final report."
+            }
+            Plain {
+                visible: block.item.id === "home.base-overrides"
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                wrapMode: Text.Wrap
+                font.bold: true
+                text: "Advice only, nothing to tick: your home subvolume is kept whole, so these stay. "
+                    + "Rename the folder or file after the move if sound or the session misbehaves."
+            }
             // info items with flags (home overrides): advice only, nothing is moved
             Repeater {
                 model: block.choosable ? [] : (block.item.flags || [])
@@ -456,7 +507,7 @@ Kirigami.ScrollablePage {
                     required property string modelData
                     readonly property var entries: page.entriesOf(block.item)
                         .filter(e => page.areaOf(block.item, e) === areaBox.modelData)
-                    readonly property int on: entries.filter(e => page.entryOn(block.item, e)).length
+                    readonly property int on: entries.filter(e => page.entryEffective(block.item, e)).length
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.gridUnit * 2
                     Layout.topMargin: Kirigami.Units.smallSpacing
@@ -487,6 +538,7 @@ Kirigami.ScrollablePage {
                                 id: entryRow
                                 required property string modelData
                                 readonly property var flag: page.flagOf(block.item, modelData)
+                                readonly property var part: page.partOf(block.item, modelData)
                                 Layout.fillWidth: true
                                 Layout.leftMargin: Kirigami.Units.gridUnit
                                 implicitHeight: entryCol.implicitHeight + Kirigami.Units.smallSpacing * 2
@@ -501,16 +553,19 @@ Kirigami.ScrollablePage {
                                         Layout.fillWidth: true
                                         QQC2.CheckBox {
                                             objectName: "entry:" + page.entryKey(block.item, entryRow.modelData)
-                                            Accessible.name: entryRow.modelData
-                                            checked: page.entryOn(block.item, entryRow.modelData)
+                                            Accessible.name: page.partLabel(block.item, entryRow.modelData)
+                                            enabled: !page.ancestorOff(block.item, entryRow.modelData)
+                                            checked: page.entryEffective(block.item, entryRow.modelData)
                                             onToggled: page.setEntry(block.item, entryRow.modelData, checked)
                                         }
                                         Plain {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WrapAnywhere
-                                            font.family: "monospace"
+                                            font.family: entryRow.part ? "" : "monospace"
                                             font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                            text: entryRow.modelData
+                                            text: page.partLabel(block.item, entryRow.modelData)
+                                                + (entryRow.part && entryRow.part.bytes
+                                                   ? "  ·  " + page.win.humanBytes(entryRow.part.bytes) : "")
                                         }
                                         LevelBadge {
                                             visible: entryRow.flag !== undefined
@@ -518,12 +573,21 @@ Kirigami.ScrollablePage {
                                         }
                                     }
                                     Plain {
-                                        visible: entryRow.flag !== undefined
+                                        visible: text !== ""
                                         Layout.fillWidth: true
                                         Layout.leftMargin: Kirigami.Units.gridUnit * 2
                                         wrapMode: Text.Wrap
                                         opacity: 0.8
-                                        text: entryRow.flag ? entryRow.flag.reason : ""
+                                        text: entryRow.flag ? entryRow.flag.reason
+                                            : (entryRow.part ? entryRow.part.note : "")
+                                    }
+                                    Plain {
+                                        visible: page.ancestorOff(block.item, entryRow.modelData)
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                                        wrapMode: Text.Wrap
+                                        opacity: 0.8
+                                        text: "left out together with the folder it is in"
                                     }
                                 }
                             }
@@ -532,7 +596,8 @@ Kirigami.ScrollablePage {
                 }
             }
             Repeater {
-                model: block.split ? [] : (block.all ? block.lines : block.lines.slice(0, 6))
+                model: block.split ? page.detailBesidesParts(block.item)
+                    : (block.all ? block.lines : block.lines.slice(0, 6))
                 Plain {
                     required property string modelData
                     Layout.fillWidth: true

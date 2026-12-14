@@ -90,6 +90,60 @@ kernels, snapshots itself and uses firewalld. Skipping `services.docker` / `podm
 `libvirt` drops their packages and their `/var/lib` data (`SERVICE_PACKAGES`, `SERVICE_DATA`)
 unless a package is kept by name.
 
+### Entry and part selection (omit keys)
+
+Every item can be narrowed down to its single pieces. The scan lists them (`Item.parts` in
+`scan --json`: `entry`, `key`, `label`, `group`, `bytes`, `note`; `scan` text prints the first 30
+per item); the wizard opens an item into one tick per piece, grouped (own tick per group, "N of M
+kept" per item and group). A piece left out is named `<item-id>:<entry>` in the answers
+(`[items].omit`), on the CLI (`--omit KEY`, repeated: paths hold commas; `--keep-entry KEY` for a
+flagged piece you want back), in the bundle manifest (`omit`) and in the installer (both
+`samurai-install` copies pass `[items].omit` as repeated `--omit`; the offline manifest has no
+omit list, the installer reads it from the answers). An entry is a path (a folder key covers
+everything below it) or a name (unit, Flatpak id, container, `pip:<name>`).
+
+**Path entries of `apps.*`, `services.*` and `home.*` items are one namespace** (`bundle::omitted`):
+one path, one decision. Leaving out `~/.config/discord` in the Discord item also leaves it out of
+`apps.dotfiles`. /etc items, identity and packages keep their own keys.
+
+What a tick does depends on the item's "how":
+- **copy** items: an unticked piece is not copied into the bundle and not imported.
+- **keep-in-place** items (Steam, ComfyUI, containers, CLI tools): the files never move or get
+  deleted. An unticked piece is left out of the *plan*: a Steam library is not registered, a
+  ComfyUI folder is skipped, its Python environment not checked, its service unit not carried
+  (the unit is also a path in `services.*-custom`: same namespace), and the import report names
+  the pieces left out (`left out of the plan (n): …`). Unticking a library or folder leaves
+  out everything below it (the wizard greys the rows below).
+- **Home overrides** (`home.base-overrides`: `~/.config/pipewire`, `wireplumber`, `~/.asoundrc`, …)
+  are advice only, nothing to tick: the home subvolume is kept whole on an in-place install. In a
+  bundle the same folders are still tickable parts of `apps.dotfiles`.
+
+Pieces, by item:
+- `apps.dotfiles`: each folder of `~/.config` and `~/.local/share` with its size. Folders with
+  their own item are not repeated there: chat apps, browsers, Steam, keyrings, `.config/autostart`,
+  fonts, icon/colour/Aurorae themes, Plasma `desktoptheme`/`look-and-feel`, `.config/systemd/user`.
+- `apps.browser-*`: each profile folder, and the browser-wide files (`profiles.ini`, `Local State`).
+- `apps.chat-<app>` (one item per chat app): its config folder and its Flatpak data. `apps.cli-<source>`
+  (one per `~/.local/bin`, cargo, go, pipx, uv, npm -g, bun, deno, nvm, pyenv, rustup, conda,
+  `pip --user`): each tool or environment.
+- `apps.steam`: each library and each game in it (name, `SizeOnDisk`); `apps.steam-client`: `config`,
+  each account in `userdata`, each compatibility tool.
+- `apps.comfyui-N`: the folder, each Python environment, `extra_model_paths.yaml`, each `models/<kind>`,
+  each custom node, the service unit. `user/ input/ output/ temp/` are never listed.
+- `apps.fonts`, `apps.themes`, `apps.autostart` (name from the .desktop file), `services.cron`
+  (`/etc/crontab`, `/etc/cron.d`, user spool; `crontab -l` as detail).
+- `services.user-custom` / `system-custom`: each unit, timer, drop-in, plus the enablement links
+  (`*.wants/`, "enabled at login") and other files in `~/.config/systemd/user`.
+- `services.libvirt`: each VM definition, network and autostart link, and the state folders of
+  `/var/lib/libvirt` (the `images` folder stays out: disks stay where they are).
+  `services.docker`/`podman`: each container.
+- `config.networkmanager`: each connection (name and type read, no secret line ever read).
+  `identity.user-ssh`: each file (key pairs show their fingerprint). `identity.gnupg`: each key,
+  trust and config file (agent sockets and lock files are never carried). `identity.keyring`,
+  `kwallet`, `password-store`: each file or top-level folder. `packages.flatpak`: each app.
+- Not carried and not tickable: `~/.ssh` and `~/.gnupg` folder modes (a fresh home gets 0755 parents
+  from `make_parents`; files keep their own mode).
+
 ### Nothing left behind (`leftover.*`)
 
 The old root is read at install time, so state that lives only there would stay in

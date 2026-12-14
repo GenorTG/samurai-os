@@ -1,13 +1,14 @@
 //! Scan details that make the wizard's list specific: chat apps and their logins, command-line
 //! tools installed outside the package manager, Python environments and git checkouts.
-//! Everything here lives in the kept home, so these items are `How::Info`: they come along with
-//! `@home` and need no answer, the scan only names them.
+//! Every app is its own item and every folder or tool inside it a separately tickable part.
+//! Chat apps are `Copy` (their folders leave `apps.dotfiles`: one owner each); CLI tools are
+//! `Keep`: they live in the kept home, a tick only decides whether the plan lists them.
 
 use std::fs;
 use std::path::Path;
 
-use super::model::{How, Inventory, Item};
-use super::scan::run;
+use super::model::{How, Inventory, Item, Part};
+use super::scan::{du, run};
 
 /// (label, paths relative to home: native config, Flatpak data)
 const CHAT: &[(&str, &[&str])] = &[
@@ -53,39 +54,72 @@ const CHAT: &[(&str, &[&str])] = &[
     ("Zoom", &[".zoom", ".var/app/us.zoom.Zoom"]),
     ("Skype", &[".config/skypeforlinux"]),
     (
-        "Thunderbird",
-        &[".thunderbird", ".var/app/org.mozilla.Thunderbird"],
+        "Thunderbird (Flatpak)",
+        &[".var/app/org.mozilla.Thunderbird"],
     ),
     ("KDE Connect", &[".config/kdeconnect"]),
     ("Beeper", &[".config/Beeper"]),
     ("Ferdium", &[".config/Ferdium"]),
 ];
 
-pub fn chat_apps(home: &Path, inv: &mut Inventory) {
-    let mut it = Item::new(
-        "apps.chat",
-        "apps",
-        "chat and messaging apps (logins stay: their data is in your home)",
-        How::Info,
-    );
+/// Folders (relative to home) that chat apps own: `apps.dotfiles` leaves them to their items.
+pub fn chat_rels() -> Vec<&'static str> {
+    CHAT.iter().flat_map(|(_, r)| r.iter().copied()).collect()
+}
+
+fn slug(s: &str) -> String {
+    let mut o = String::new();
+    for c in s.chars() {
+        if c.is_ascii_alphanumeric() {
+            o.push(c.to_ascii_lowercase());
+        } else if !o.ends_with('-') && !o.is_empty() {
+            o.push('-');
+        }
+    }
+    o.trim_end_matches('-').to_string()
+}
+
+fn size_of_path(p: &Path, sizes: bool) -> Option<u64> {
+    match fs::symlink_metadata(p) {
+        Ok(m) if !m.is_dir() => Some(m.len()),
+        Ok(_) => sizes.then(|| du(&[p])).flatten(),
+        Err(_) => None,
+    }
+}
+
+pub fn chat_apps(home: &Path, sizes: bool, inv: &mut Inventory) {
     for (label, rels) in CHAT {
-        let found: Vec<String> = rels
+        let found: Vec<std::path::PathBuf> = rels
             .iter()
             .map(|r| home.join(r))
             .filter(|p| p.is_dir())
-            .map(|p| p.display().to_string())
             .collect();
         if found.is_empty() {
             continue;
         }
-        it.detail
-            .push(format!("{label} \u{2014} {}", found.join(", ")));
-        it.paths.extend(found);
-    }
-    if !it.detail.is_empty() {
+        let mut it = Item::new(
+            &format!("apps.chat-{}", slug(label)),
+            "apps",
+            format!("{label}: login, settings and chat data"),
+            How::Copy,
+        );
         it.secret = true;
+        let parts: Vec<Part> = found
+            .iter()
+            .map(|p| {
+                let flat = p.components().any(|c| c.as_os_str() == ".var");
+                Part::new(
+                    p.display().to_string(),
+                    format!("~/{}", p.strip_prefix(home).unwrap_or(p).display()),
+                    if flat { "Flatpak data" } else { "app data" },
+                )
+                .sized(size_of_path(p, sizes))
+            })
+            .collect();
+        it.bytes = sizes.then(|| parts.iter().filter_map(|p| p.bytes).sum());
+        it.set_parts(parts);
         it.detail.push(
-            "logins that keep their key in KWallet / GNOME keyring need identity.kwallet or identity.keyring ticked"
+            "a login that keeps its key in KWallet / GNOME keyring needs identity.kwallet or identity.keyring ticked"
                 .into(),
         );
         inv.items.push(it);
@@ -105,51 +139,56 @@ fn entries(dir: &Path) -> Vec<String> {
     v
 }
 
-fn listed(names: &[String], max: usize) -> String {
-    let mut s = names
-        .iter()
-        .take(max)
-        .cloned()
-        .collect::<Vec<_>>()
-        .join(", ");
-    if names.len() > max {
-        s.push_str(&format!(", \u{2026} ({} more)", names.len() - max));
-    }
-    s
-}
-
-pub fn cli_tools(home: &Path, inv: &mut Inventory) {
-    let mut it = Item::new(
-        "apps.cli-tools",
-        "apps",
-        "command-line tools installed outside pacman (in your home: they stay)",
-        How::Info,
-    );
-    let mut add = |label: &str, dir: &Path, names: Vec<String>| {
-        if !names.is_empty() {
-            it.detail
-                .push(format!("{label} ({}): {}", names.len(), listed(&names, 25)));
-            it.paths.push(dir.display().to_string());
+pub fn cli_tools(home: &Path, sizes: bool, inv: &mut Inventory) {
+    // one item per source; its tools (or environments, or toolchains) are the parts
+    let mut add = |label: &str, dir: &Path, names: Vec<String>, is_path: bool| {
+        if names.is_empty() {
+            return;
         }
+        let mut it = Item::new(
+            &format!("apps.cli-{}", slug(label)),
+            "apps",
+            format!(
+                "{label}: {} tool(s) outside pacman (in your home, they stay)",
+                names.len()
+            ),
+            How::Keep,
+        );
+        it.paths.push(dir.display().to_string());
+        let parts: Vec<Part> = names
+            .iter()
+            .map(|n| {
+                let name = n.split(' ').next().unwrap_or(n);
+                if is_path {
+                    let p = dir.join(n);
+                    Part::new(p.display().to_string(), n.clone(), "tools")
+                        .sized(size_of_path(&p, sizes))
+                } else {
+                    Part::new(format!("pip:{name}"), n.clone(), "packages")
+                }
+            })
+            .collect();
+        it.parts = parts;
+        inv.items.push(it);
     };
     let local_bin = home.join(".local/bin");
-    add("~/.local/bin", &local_bin, entries(&local_bin));
+    add("~/.local/bin", &local_bin, entries(&local_bin), true);
     let cargo = home.join(".cargo/bin");
-    add("cargo install", &cargo, entries(&cargo));
+    add("cargo install", &cargo, entries(&cargo), true);
     let go = home.join("go/bin");
-    add("go install", &go, entries(&go));
+    add("go install", &go, entries(&go), true);
     let pipx = home.join(".local/share/pipx/venvs");
-    add("pipx", &pipx, entries(&pipx));
+    add("pipx", &pipx, entries(&pipx), true);
     let uv = home.join(".local/share/uv/tools");
-    add("uv tool", &uv, entries(&uv));
+    add("uv tool", &uv, entries(&uv), true);
     for npm in [".npm-global/lib/node_modules", ".local/lib/node_modules"] {
         let d = home.join(npm);
-        add("npm -g", &d, entries(&d));
+        add("npm -g", &d, entries(&d), true);
     }
     let bun = home.join(".bun/bin");
-    add("bun", &bun, entries(&bun));
+    add("bun", &bun, entries(&bun), true);
     let deno = home.join(".deno/bin");
-    add("deno", &deno, entries(&deno));
+    add("deno", &deno, entries(&deno), true);
     // version managers: whole toolchains under home
     for (label, rel) in [
         ("nvm Node versions", ".nvm/versions/node"),
@@ -159,22 +198,22 @@ pub fn cli_tools(home: &Path, inv: &mut Inventory) {
         ("conda / anaconda envs", "anaconda3/envs"),
     ] {
         let d = home.join(rel);
-        add(label, &d, entries(&d));
+        add(label, &d, entries(&d), true);
     }
     // pip install --user lands in ~/.local/lib/pythonX.Y/site-packages
     if let Ok(rd) = fs::read_dir(home.join(".local/lib")) {
-        for e in rd.flatten() {
+        let mut dirs: Vec<_> = rd.flatten().collect();
+        dirs.sort_by_key(|e| e.file_name());
+        for e in dirs {
             let sp = e.path().join("site-packages");
             let pkgs = dist_infos(&sp);
             add(
                 &format!("pip --user ({})", e.file_name().to_string_lossy()),
                 &sp,
                 pkgs,
+                false,
             );
         }
-    }
-    if !it.detail.is_empty() {
-        inv.items.push(it);
     }
 }
 

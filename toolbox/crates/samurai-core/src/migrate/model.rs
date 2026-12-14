@@ -23,6 +23,38 @@ impl How {
     }
 }
 
+/// One separately tickable piece of an item (a profile, a model folder, a unit, a key file).
+/// `entry` is the omit key's second half: a path, or a name where there is no path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    pub entry: String,
+    pub label: String,
+    /// the group the wizard files it under (with its own tick and "N of M kept")
+    pub group: String,
+    pub bytes: Option<u64>,
+    pub note: String,
+}
+
+impl Part {
+    pub fn new(entry: impl Into<String>, label: impl Into<String>, group: &str) -> Part {
+        Part {
+            entry: entry.into(),
+            label: label.into(),
+            group: group.to_string(),
+            bytes: None,
+            note: String::new(),
+        }
+    }
+    pub fn sized(mut self, bytes: Option<u64>) -> Part {
+        self.bytes = bytes;
+        self
+    }
+    pub fn note(mut self, note: impl Into<String>) -> Part {
+        self.note = note.into();
+        self
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     /// Stable id, `<category>.<name>` (e.g. `identity.ssh-host-keys`).
@@ -40,6 +72,27 @@ pub struct Item {
     pub detail: Vec<String>,
     /// Conflict check per entry (`conflicts::classify`), filled after the scan.
     pub flags: Vec<super::conflicts::Flag>,
+    /// The item's separately tickable pieces; empty = the entries are the item's paths (or unit
+    /// names). A part left out is named `<item-id>:<entry>` in the omit list.
+    pub parts: Vec<Part>,
+}
+
+impl Item {
+    /// Make `parts` the item's pieces. A Copy item then carries exactly their paths (an omitted
+    /// piece is not copied); Keep and Info items keep their registered `paths`.
+    pub fn set_parts(&mut self, parts: Vec<Part>) {
+        if self.how == How::Copy {
+            let paths: Vec<String> = parts
+                .iter()
+                .filter(|p| p.entry.starts_with('/'))
+                .map(|p| p.entry.clone())
+                .collect();
+            if !paths.is_empty() {
+                self.paths = paths;
+            }
+        }
+        self.parts = parts;
+    }
 }
 
 impl Item {
@@ -55,6 +108,7 @@ impl Item {
             default_on: how != How::Info,
             detail: Vec::new(),
             flags: Vec::new(),
+            parts: Vec::new(),
         }
     }
 }
@@ -128,7 +182,7 @@ fn jopt(v: Option<u64>) -> String {
 
 pub fn item_json(i: &Item) -> String {
     format!(
-        "{{\"id\":{},\"category\":{},\"label\":{},\"how\":{},\"paths\":{},\"bytes\":{},\"secret\":{},\"default_on\":{},\"detail\":{},\"flags\":{}}}",
+        "{{\"id\":{},\"category\":{},\"label\":{},\"how\":{},\"paths\":{},\"bytes\":{},\"secret\":{},\"default_on\":{},\"detail\":{},\"flags\":{},\"parts\":{}}}",
         jstr(&i.id),
         jstr(i.category),
         jstr(&i.label),
@@ -145,6 +199,15 @@ pub fn item_json(i: &Item) -> String {
             jstr(f.level.as_str()),
             jstr(f.area),
             jstr(f.reason)
+        )),
+        jlist(&i.parts, |p| format!(
+            "{{\"entry\":{},\"key\":{},\"label\":{},\"group\":{},\"bytes\":{},\"note\":{}}}",
+            jstr(&p.entry),
+            jstr(&super::conflicts::omit_key(&i.id, &p.entry)),
+            jstr(&p.label),
+            jstr(&p.group),
+            jopt(p.bytes),
+            jstr(&p.note)
         )),
     )
 }
@@ -196,6 +259,8 @@ pub fn inventory_json(inv: &Inventory) -> String {
 }
 
 // ---------------------------------------------------------------- text
+
+const PARTS_IN_TEXT: usize = 30;
 
 pub fn inventory_text(inv: &Inventory) -> String {
     use super::parse::human;
@@ -273,6 +338,20 @@ pub fn inventory_text(inv: &Inventory) -> String {
         ));
         for d in &i.detail {
             o.push_str(&format!("        {d}\n"));
+        }
+        for p in i.parts.iter().take(PARTS_IN_TEXT) {
+            o.push_str(&format!(
+                "        - [{}] {}{}\n",
+                p.group,
+                p.label,
+                p.bytes.map_or(String::new(), |b| format!("  {}", human(b)))
+            ));
+        }
+        if i.parts.len() > PARTS_IN_TEXT {
+            o.push_str(&format!(
+                "        … {} more parts (scan --json lists all)\n",
+                i.parts.len() - PARTS_IN_TEXT
+            ));
         }
     }
     let mut flagged: Vec<(&Item, &super::conflicts::Flag)> = inv

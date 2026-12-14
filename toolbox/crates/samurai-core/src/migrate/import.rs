@@ -132,6 +132,29 @@ impl Manifest {
     pub fn item_paths(&self, id: &str) -> Vec<String> {
         self.keep_entries(id, texts(self.item(id).and_then(|i| i.get("paths"))))
     }
+    /// (entry, label) of the item's parts in the manifest's inventory
+    pub fn parts(&self, id: &str) -> Vec<(String, String)> {
+        match self.item(id).and_then(|i| i.get("parts")) {
+            Some(Json::List(l)) => l
+                .iter()
+                .filter_map(|p| {
+                    Some((
+                        p.get("entry")?.text()?.to_string(),
+                        p.get("label")?.text()?.to_string(),
+                    ))
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+    /// Labels of the item's parts the user left out.
+    pub fn left_out(&self, id: &str) -> Vec<String> {
+        self.parts(id)
+            .into_iter()
+            .filter(|(e, _)| super::bundle::omitted(&self.omit, id, e))
+            .map(|(_, l)| l)
+            .collect()
+    }
     pub fn item_detail(&self, id: &str) -> Vec<String> {
         self.keep_entries(id, texts(self.item(id).and_then(|i| i.get("detail"))))
     }
@@ -656,13 +679,39 @@ pub fn apply_item(cx: &Ctx, id: &str) -> Outcome {
                 .collect();
             cx.files(&take, false).map(|c| c.outcome(cx.dry))
         }
-        "services.docker" | "services.podman" => Ok(Outcome::Already(
-            "data stays on its drive; the service is re-enabled with the other units".into(),
-        )),
+        "services.docker" | "services.podman" => Ok(Outcome::Already(format!(
+            "data stays on its drive; the service is re-enabled with the other units{}",
+            left_out_note(cx, id)
+        ))),
+        // tools in the kept home: nothing moves, the plan names what it keeps and what it leaves out
+        _ if id.starts_with("apps.cli-") => {
+            let all = cx.m.parts(id).len();
+            let out = cx.m.left_out(id).len();
+            Ok(Outcome::Already(format!(
+                "{} tool(s) stay in your home{}",
+                all - out,
+                left_out_note(cx, id)
+            )))
+        }
         // home items and everything else: copy what is missing, never overwrite newer files
         _ => cx.files(&copied, false).map(|c| c.outcome(cx.dry)),
     };
     r.unwrap_or_else(Outcome::Failed)
+}
+
+/// `; left out (n): a, b, c` for the parts of a Keep item the user ticked off (files never move).
+fn left_out_note(cx: &Ctx, id: &str) -> String {
+    let out = cx.m.left_out(id);
+    if out.is_empty() {
+        return String::new();
+    }
+    let shown: Vec<&str> = out.iter().take(8).map(String::as_str).collect();
+    format!(
+        "; left out of the plan ({}): {}{}",
+        out.len(),
+        shown.join(", "),
+        if out.len() > 8 { ", …" } else { "" }
+    )
 }
 
 fn users(cx: &Ctx) -> Result<Outcome, String> {
@@ -945,6 +994,7 @@ fn flatpak(cx: &Ctx) -> Result<Outcome, String> {
         cx.m.item_detail("packages.flatpak")
             .iter()
             .filter_map(|l| l.split_whitespace().next().map(str::to_string))
+            .filter(|a| !super::bundle::omitted(&cx.m.omit, "packages.flatpak", a))
             .collect();
     if apps.is_empty() {
         return Ok(Outcome::Already("no Flatpak apps".into()));
@@ -1078,8 +1128,9 @@ fn enable_units(cx: &Ctx) -> Result<Outcome, String> {
 
 fn steam(cx: &Ctx) -> Result<Outcome, String> {
     let libs = cx.m.item_paths("apps.steam");
+    let left = left_out_note(cx, "apps.steam");
     let Some(main) = libs.first() else {
-        return Ok(Outcome::Skipped("no Steam library".into()));
+        return Ok(Outcome::Skipped(format!("no Steam library kept{left}")));
     };
     // a library holds games (`steamapps/common` or app manifests); the client's own
     // `steamapps` without games is not one, so registering stays idempotent
@@ -1099,7 +1150,7 @@ fn steam(cx: &Ctx) -> Result<Outcome, String> {
     };
     if added == 0 {
         return Ok(Outcome::Already(format!(
-            "{} librar(ies) registered{note}",
+            "{} librar(ies) registered{note}{left}",
             here.len()
         )));
     }
@@ -1114,7 +1165,7 @@ fn steam(cx: &Ctx) -> Result<Outcome, String> {
         }
     }
     Ok(Outcome::Applied(format!(
-        "{} {added} librar(ies){note}",
+        "{} {added} librar(ies){note}{left}",
         if cx.dry {
             "would register"
         } else {
@@ -1124,10 +1175,18 @@ fn steam(cx: &Ctx) -> Result<Outcome, String> {
 }
 
 fn comfyui(cx: &Ctx, id: &str) -> Result<Outcome, String> {
-    let Some(dir) = cx.m.item_paths(id).into_iter().next() else {
+    // the folder is the first path; unticked, the item's other paths (venvs) must not take its place
+    let raw = texts(cx.m.item(id).and_then(|i| i.get("paths")));
+    let Some(dir) = raw.into_iter().next() else {
         return Ok(Outcome::Skipped("no path".into()));
     };
+    if super::bundle::omitted(&cx.m.omit, id, &dir) {
+        return Ok(Outcome::Skipped(format!(
+            "{dir} left out of the plan (its files stay)"
+        )));
+    }
     let d = rooted(cx.root, &dir);
+    let left = left_out_note(cx, id);
     if !d.join("main.py").is_file() {
         return Ok(Outcome::Skipped(format!(
             "{dir} is not on this system: keep its drive or /home"
@@ -1141,6 +1200,9 @@ fn comfyui(cx: &Ctx, id: &str) -> Result<Outcome, String> {
     .unwrap_or_default();
     let mut notes = Vec::new();
     for v in ["venv", ".venv", "env"] {
+        if super::bundle::omitted(&cx.m.omit, id, &d.join(v).display().to_string()) {
+            continue;
+        }
         let cfg = fs::read_to_string(d.join(v).join("pyvenv.cfg")).unwrap_or_default();
         if let Some(ver) = cfg.lines().find_map(|l| {
             l.strip_prefix("version").map(|r| {
@@ -1158,9 +1220,9 @@ fn comfyui(cx: &Ctx, id: &str) -> Result<Outcome, String> {
         }
     }
     Ok(Outcome::Already(format!(
-        "{dir} in place; {}",
+        "{dir} in place; {}{left}",
         if notes.is_empty() {
-            "no venv found".into()
+            "no venv checked".into()
         } else {
             notes.join("; ")
         }
