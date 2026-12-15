@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
 import org.samurai.backend
 
 QQC2.Dialog {
@@ -29,9 +28,10 @@ QQC2.Dialog {
 
     parent: QQC2.Overlay.overlay
     anchors.centerIn: parent
-    width: Math.min(parent.width - Kirigami.Units.gridUnit * 4, Kirigami.Units.gridUnit * 36)
+    width: Math.min(parent.width - Washi.s7, 640)
     modal: true
-    padding: Kirigami.Units.largeSpacing
+    padding: Washi.s5
+    topPadding: Washi.s4
 
     onAccepted: {
         const run = action
@@ -41,8 +41,39 @@ QQC2.Dialog {
         }
     }
 
+    QQC2.Overlay.modal: Rectangle {
+        color: Washi.scrim
+    }
+
+    background: Rectangle {
+        radius: Washi.radius
+        color: Washi.surface
+        border.width: Washi.hairline
+        border.color: Washi.lineStrong
+        Rectangle {
+            width: parent.width
+            height: Washi.ruleWidth
+            color: dialog.destructive ? Washi.danger : Washi.rule
+        }
+    }
+
+    header: Item {
+        implicitHeight: titleLabel.implicitHeight + Washi.s5 + Washi.s2
+        WHeading {
+            id: titleLabel
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Washi.s5
+            anchors.topMargin: Washi.s5
+            level: 2
+            text: dialog.title
+            textFormat: Text.PlainText
+        }
+    }
+
     contentItem: ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing
+        spacing: Washi.s4
 
         Plain {
             text: dialog.message
@@ -52,8 +83,7 @@ QQC2.Dialog {
         QQC2.ScrollView {
             id: detailScroll
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(detailText.implicitHeight,
-                                             Kirigami.Units.gridUnit * 13)
+            Layout.preferredHeight: Math.min(detailText.implicitHeight + Washi.s3, 240)
             visible: dialog.details !== ""
 
             QQC2.TextArea {
@@ -62,19 +92,26 @@ QQC2.Dialog {
                 textFormat: TextEdit.PlainText
                 readOnly: true
                 wrapMode: TextEdit.Wrap
-                font.family: "monospace"
-                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                color: Washi.ink
+                font.family: Washi.monoFamily
+                font.pixelSize: Washi.textSmall
+                background: Rectangle {
+                    color: Washi.field
+                    radius: Washi.radius
+                    border.width: Washi.hairline
+                    border.color: Washi.line
+                }
             }
         }
 
         ColumnLayout {
             visible: dialog.steps.length > 0
-            spacing: Kirigami.Units.smallSpacing
+            spacing: Washi.s1
 
             Plain {
                 text: dialog.steps.some(s => !!s.verb)
                     ? "This runs (you may be asked for your password):" : "This runs:"
-                opacity: 0.7
+                color: Washi.muted
             }
 
             Repeater {
@@ -83,24 +120,37 @@ QQC2.Dialog {
                 Plain {
                     required property var modelData
                     text: Backend.describe(modelData)
-                    font.family: "monospace"
+                    font.family: Washi.monoFamily
+                    font.pixelSize: Washi.textSmall
                     wrapMode: Text.WrapAnywhere
                 }
             }
         }
     }
 
-    footer: QQC2.DialogButtonBox {
-        QQC2.Button {
-            text: dialog.action ? "Cancel" : "Close"
-            icon.name: "dialog-cancel"
-            QQC2.DialogButtonBox.buttonRole: QQC2.DialogButtonBox.RejectRole
-        }
-        QQC2.Button {
-            text: dialog.confirmText
-            icon.name: dialog.destructive ? "dialog-warning" : "dialog-ok-apply"
-            visible: dialog.action !== null
-            QQC2.DialogButtonBox.buttonRole: QQC2.DialogButtonBox.AcceptRole
+    footer: Item {
+        implicitHeight: buttons.implicitHeight + Washi.s5 * 2
+        QQC2.DialogButtonBox {
+            id: buttons
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Washi.s5
+            spacing: Washi.s2
+            padding: 0
+            background: null
+            alignment: Qt.AlignRight
+
+            WButton {
+                text: dialog.action ? "Cancel" : "Close"
+                kind: dialog.action ? "secondary" : "primary"
+                QQC2.DialogButtonBox.buttonRole: QQC2.DialogButtonBox.RejectRole
+            }
+            WButton {
+                text: dialog.confirmText
+                kind: "primary"
+                visible: dialog.action !== null
+                QQC2.DialogButtonBox.buttonRole: QQC2.DialogButtonBox.AcceptRole
+            }
         }
     }
 }

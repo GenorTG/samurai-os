@@ -1,8 +1,6 @@
 // The column every page puts its content in, with the shared loading and error states on top.
 import QtQuick
-import QtQuick.Controls as QQC2
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
 
 ColumnLayout {
     id: body
@@ -10,18 +8,17 @@ ColumnLayout {
     property bool loading: false
     property string errorText: ""
 
-    spacing: Kirigami.Units.largeSpacing
+    spacing: Washi.s4
 
-    Kirigami.InlineMessage {
+    WNotice {
         Layout.fillWidth: true
-        type: Kirigami.MessageType.Error
+        kind: "error"
         text: applicationWindow().escapeHtml(body.errorText)
         visible: body.errorText !== ""
     }
 
-    QQC2.BusyIndicator {
+    WBusy {
         Layout.alignment: Qt.AlignHCenter
-        running: visible
         visible: body.loading
     }
 }

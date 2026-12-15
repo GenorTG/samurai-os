@@ -148,9 +148,9 @@ Kirigami.ScrollablePage {
     readonly property var levelText: ({
         "conflict": "conflict", "base": "Samurai sets this up", "review": "review" })
     function levelColor(level) {
-        return level === "conflict" ? Kirigami.Theme.negativeTextColor
-             : level === "base" ? Kirigami.Theme.neutralTextColor
-             : Kirigami.Theme.linkColor
+        return level === "conflict" ? Washi.danger
+             : level === "base" ? Washi.warn
+             : Washi.ai
     }
     // every flag of the scan, with its item: the conflict check summary
     readonly property var allFlags: {
@@ -367,28 +367,64 @@ Kirigami.ScrollablePage {
     }
 
     title: "Move to Samurai OS"
-    actions: [
-        Kirigami.Action {
-            text: "Back"
-            icon.name: "go-previous"
-            visible: page.step > 0 && page.step < 8
-            enabled: !Backend.busy
-            onTriggered: page.step--
-        },
-        Kirigami.Action {
-            objectName: "next"
-            text: "Next"
-            icon.name: "go-next"
-            visible: page.step < 7
-            enabled: page.canNext && !Backend.busy
-            onTriggered: {
-                page.step++
-                if (page.step === 7) {
-                    page.reloadDisks()
+    // the wizard's Back / Next sit in a bar at the bottom: Next is the one filled button
+    footer: Rectangle {
+        visible: page.step < 8
+        implicitHeight: visible ? navRow.implicitHeight + Washi.s4 * 2 : 0
+        color: Washi.bg
+        Rectangle {
+            width: parent.width
+            height: Washi.hairline
+            color: Washi.line
+        }
+        RowLayout {
+            id: navRow
+            anchors.fill: parent
+            anchors.margins: Washi.s4
+            spacing: Washi.s2
+            Item { Layout.fillWidth: true }
+            WButton {
+                objectName: "back"
+                text: "Back"
+                visible: page.step > 0 && page.step < 8
+                enabled: !Backend.busy
+                onClicked: page.step--
+            }
+            WButton {
+                objectName: "next"
+                kind: page.step === 0 && page.inventory === null ? "secondary" : "primary"
+                text: "Next"
+                visible: page.step < 7
+                enabled: page.canNext && !Backend.busy
+                onClicked: {
+                    page.step++
+                    if (page.step === 7) {
+                        page.reloadDisks()
+                    }
                 }
             }
         }
-    ]
+    }
+    // Washi: the page paints its own paper, and Kirigami / Controls children follow the tokens
+    background: Rectangle {
+        color: Washi.bg
+    }
+    Kirigami.Theme.inherit: false
+    Kirigami.Theme.textColor: Washi.ink
+    Kirigami.Theme.backgroundColor: Washi.bg
+    Kirigami.Theme.highlightColor: Washi.ai
+    Kirigami.Theme.highlightedTextColor: Washi.indigoInk
+    Kirigami.Theme.disabledTextColor: Washi.faint
+    Kirigami.Theme.linkColor: Washi.ai
+    palette.window: Washi.bg
+    palette.windowText: Washi.ink
+    palette.base: Washi.field
+    palette.text: Washi.ink
+    palette.button: Washi.surface
+    palette.buttonText: Washi.ink
+    palette.highlight: Washi.indigo
+    palette.highlightedText: Washi.indigoInk
+    palette.mid: Washi.line
     // no scan until the user asks for one; tests that open on a later step scan right away
     Component.onCompleted: if (startStep > 0) scan(appIsRoot)
 
@@ -415,7 +451,7 @@ Kirigami.ScrollablePage {
     }
 
     // one item of the scan, with everything the scan knows about it
-    component ItemBlock: QQC2.Frame {
+    component ItemBlock: WFrame {
         id: block
         required property var item
         property bool all: false
@@ -431,31 +467,33 @@ Kirigami.ScrollablePage {
             spacing: 2
             RowLayout {
                 Layout.fillWidth: true
-                QQC2.CheckBox {
+                WCheck {
                     objectName: "item:" + block.item.id
                     visible: block.choosable
                     checked: block.choosable && page.isOn(block.item)
                     onToggled: page.setOn(block.item, checked)
                 }
-                Kirigami.Icon {
+                Rectangle {   // no tick for items that are only shown: a small square mark
                     visible: !block.choosable
-                    source: page.noteIds.includes(block.item.id) ? "documentinfo" : "checkmark"
-                    implicitWidth: Kirigami.Units.iconSizes.small
-                    implicitHeight: Kirigami.Units.iconSizes.small
+                    Layout.preferredWidth: Washi.s2
+                    Layout.preferredHeight: Washi.s2
+                    Layout.leftMargin: Washi.s2
+                    Layout.rightMargin: Washi.s2
+                    color: page.noteIds.includes(block.item.id) ? Washi.ai : Washi.good
                 }
                 Plain {
                     Layout.fillWidth: true
-                    font.bold: true
-                    wrapMode: Text.Wrap
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                     text: block.item.label
                         + (block.item.bytes ? "  ·  " + page.win.humanBytes(block.item.bytes) : "")
                 }
             }
             Plain {
                 Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                Layout.leftMargin: Washi.s6
                 wrapMode: Text.Wrap
-                opacity: 0.75
+                color: Washi.muted
                 text: page.howText(block.item) + (block.item.secret ? "  ·  holds logins or keys" : "")
                     + (block.split && block.choosable
                        ? "  ·  " + page.keptEntries(block.item) + " of " + block.total + " kept" : "")
@@ -463,18 +501,18 @@ Kirigami.ScrollablePage {
             Plain {
                 visible: block.choosable && block.split && block.item.how === "keep-in-place"
                 Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                Layout.leftMargin: Washi.s6
                 wrapMode: Text.Wrap
-                opacity: 0.75
+                color: Washi.muted
                 text: "The files stay where they are, whatever you tick. A part you untick is "
                     + "left out of the plan: not registered, its service not carried, named in the final report."
             }
             Plain {
                 visible: block.item.id === "home.base-overrides"
                 Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                Layout.leftMargin: Washi.s6
                 wrapMode: Text.Wrap
-                font.bold: true
+                font.weight: Font.DemiBold
                 text: "Advice only, nothing to tick: your home subvolume is kept whole, so these stay. "
                     + "Rename the folder or file after the move if sound or the session misbehaves."
             }
@@ -484,13 +522,13 @@ Kirigami.ScrollablePage {
                 EntryNote {
                     required property var modelData
                     flag: modelData
-                    Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                    Layout.leftMargin: Washi.s6
                 }
             }
-            QQC2.Button {
+            WButton {
                 objectName: "entries:" + block.item.id
                 visible: block.split && block.choosable
-                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                Layout.leftMargin: Washi.s6
                 flat: true
                 icon.name: block.open ? "go-down" : "go-next"
                 text: (block.open ? "Hide the " : "Choose from the ") + block.total + " entries"
@@ -502,21 +540,21 @@ Kirigami.ScrollablePage {
             // per-entry ticks, grouped by area, each group with its own tick
             Repeater {
                 model: block.split && block.open && block.choosable ? page.areasOf(block.item) : []
-                QQC2.Frame {
+                WFrame {
                     id: areaBox
                     required property string modelData
                     readonly property var entries: page.entriesOf(block.item)
                         .filter(e => page.areaOf(block.item, e) === areaBox.modelData)
                     readonly property int on: entries.filter(e => page.entryEffective(block.item, e)).length
                     Layout.fillWidth: true
-                    Layout.leftMargin: Kirigami.Units.gridUnit * 2
-                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    Layout.leftMargin: Washi.s6
+                    Layout.topMargin: Washi.s2
                     ColumnLayout {
                         anchors.fill: parent
-                        spacing: Kirigami.Units.smallSpacing
-                        QQC2.CheckBox {
+                        spacing: Washi.s2
+                        WCheck {
                             objectName: "area:" + block.item.id + ":" + areaBox.modelData
-                            font.bold: true
+                            font.weight: Font.DemiBold
                             text: areaBox.modelData + "  (" + areaBox.on + " of "
                                 + areaBox.entries.length + " kept)"
                             tristate: true
@@ -540,18 +578,18 @@ Kirigami.ScrollablePage {
                                 readonly property var flag: page.flagOf(block.item, modelData)
                                 readonly property var part: page.partOf(block.item, modelData)
                                 Layout.fillWidth: true
-                                Layout.leftMargin: Kirigami.Units.gridUnit
-                                implicitHeight: entryCol.implicitHeight + Kirigami.Units.smallSpacing * 2
-                                radius: 4
-                                color: Qt.alpha(Kirigami.Theme.textColor, 0.05)
+                                Layout.leftMargin: Washi.s4
+                                implicitHeight: entryCol.implicitHeight + Washi.s4
+                                radius: Washi.radius
+                                color: Qt.alpha(Washi.ink, 0.05)
                                 ColumnLayout {
                                     id: entryCol
                                     anchors.fill: parent
-                                    anchors.margins: Kirigami.Units.smallSpacing
+                                    anchors.margins: Washi.s2
                                     spacing: 0
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        QQC2.CheckBox {
+                                        WCheck {
                                             objectName: "entry:" + page.entryKey(block.item, entryRow.modelData)
                                             Accessible.name: page.partLabel(block.item, entryRow.modelData)
                                             enabled: !page.ancestorOff(block.item, entryRow.modelData)
@@ -562,7 +600,7 @@ Kirigami.ScrollablePage {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WrapAnywhere
                                             font.family: entryRow.part ? "" : "monospace"
-                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            font.pixelSize: Washi.textSmall
                                             text: page.partLabel(block.item, entryRow.modelData)
                                                 + (entryRow.part && entryRow.part.bytes
                                                    ? "  ·  " + page.win.humanBytes(entryRow.part.bytes) : "")
@@ -575,18 +613,18 @@ Kirigami.ScrollablePage {
                                     Plain {
                                         visible: text !== ""
                                         Layout.fillWidth: true
-                                        Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                                        Layout.leftMargin: Washi.s6
                                         wrapMode: Text.Wrap
-                                        opacity: 0.8
+                                        color: Washi.muted
                                         text: entryRow.flag ? entryRow.flag.reason
                                             : (entryRow.part ? entryRow.part.note : "")
                                     }
                                     Plain {
                                         visible: page.ancestorOff(block.item, entryRow.modelData)
                                         Layout.fillWidth: true
-                                        Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                                        Layout.leftMargin: Washi.s6
                                         wrapMode: Text.Wrap
-                                        opacity: 0.8
+                                        color: Washi.muted
                                         text: "left out together with the folder it is in"
                                     }
                                 }
@@ -601,16 +639,16 @@ Kirigami.ScrollablePage {
                 Plain {
                     required property string modelData
                     Layout.fillWidth: true
-                    Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                    Layout.leftMargin: Washi.s6
                     wrapMode: Text.Wrap
-                    font.family: "monospace"
-                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    font.family: Washi.monoFamily
+                    font.pixelSize: Washi.textSmall
                     text: "• " + modelData
                 }
             }
-            QQC2.Button {
+            WButton {
                 visible: !block.split && block.lines.length > 6
-                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                Layout.leftMargin: Washi.s6
                 flat: true
                 text: block.all ? "Show less" : "Show all " + block.lines.length
                 onClicked: block.all = !block.all
@@ -623,17 +661,21 @@ Kirigami.ScrollablePage {
         id: lb
         property string level
         property string text: page.levelText[level] || level
-        implicitWidth: lbText.implicitWidth + Kirigami.Units.largeSpacing * 2
-        implicitHeight: lbText.implicitHeight + Kirigami.Units.smallSpacing
-        radius: height / 2
-        color: Qt.alpha(page.levelColor(level), 0.15)
+        implicitWidth: lbText.implicitWidth + Washi.s3 * 2
+        implicitHeight: lbText.implicitHeight + Washi.s1 * 2
+        radius: Washi.radius
+        color: Qt.alpha(page.levelColor(level), 0.14)
+        border.width: Washi.hairline
         border.color: Qt.alpha(page.levelColor(level), 0.7)
-        QQC2.Label {
+        WLabel {
             id: lbText
             anchors.centerIn: parent
             text: lb.text
             textFormat: Text.PlainText
-            font: Kirigami.Theme.smallFont
+            color: page.levelColor(lb.level)
+            font.pixelSize: Washi.textCaption
+            font.weight: Font.DemiBold
+            font.letterSpacing: 0.6
         }
     }
     // one flagged entry, read-only (summary card, home overrides)
@@ -660,22 +702,20 @@ Kirigami.ScrollablePage {
         // ------------------------------------------------------------ where we are
         RowLayout {
             Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
+            spacing: Washi.s2
             Repeater {
                 model: page.steps
                 Rectangle {
                     required property string modelData
                     required property int index
                     Layout.fillWidth: true
-                    implicitHeight: 4
-                    radius: 2
-                    color: index <= page.step ? Kirigami.Theme.highlightColor
-                                              : Kirigami.Theme.disabledTextColor
-                    opacity: index <= page.step ? 1 : 0.35
+                    implicitHeight: Washi.s1
+                    // done: ink; the current step: the one vermilion brush stroke; to come: hairline
+                    color: index === page.step ? Washi.brush : index < page.step ? Washi.ink : Washi.line
                 }
             }
         }
-        Kirigami.Heading {
+        WHeading {
             objectName: "stepHeading"
             level: 2
             text: (page.step + 1) + " / " + page.steps.length + " · " + page.steps[page.step]
@@ -692,11 +732,11 @@ Kirigami.ScrollablePage {
                     + "until you start the stick and confirm the move in the installer. The old "
                     + "system stays one boot entry away (\"Old system\") and `samurai migrate "
                     + "rollback` brings it back."
-                opacity: 0.85
+                color: Washi.muted
             }
             Plain {
                 visible: page.inventory !== null
-                font.bold: true
+                font.weight: Font.DemiBold
                 text: page.inventory ? page.inventory.distro + " on " + page.inventory.host
                     + " · " + page.inventory.root_fs + " · " + page.inventory.bootloader
                     + " · " + page.inventory.packages.length + " packages" : ""
@@ -721,7 +761,7 @@ Kirigami.ScrollablePage {
                       + "secrets were not visible. Scan as administrator to include them."
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
-                opacity: 0.8
+                color: Washi.muted
             }
             Plain {
                 visible: page.inventory !== null && !page.scanning
@@ -738,18 +778,19 @@ Kirigami.ScrollablePage {
             }
             Repeater {
                 model: page.inventory ? page.inventory.warnings : []
-                Kirigami.InlineMessage {
+                WNotice {
                     required property string modelData
                     Layout.fillWidth: true
                     visible: true
-                    type: Kirigami.MessageType.Warning
+                    kind: "warning"
                     text: modelData
                 }
             }
             RowLayout {
-                spacing: Kirigami.Units.largeSpacing
-                QQC2.Button {
+                spacing: Washi.s4
+                WButton {
                     objectName: "scanRoot"
+                    kind: page.inventory === null ? "primary" : "secondary"
                     text: page.appIsRoot
                         ? (page.inventory ? "Scan again" : "Start the scan")
                         : (page.inventory && page.scannedAsRoot ? "Scan again as administrator"
@@ -758,7 +799,7 @@ Kirigami.ScrollablePage {
                     enabled: !page.scanning && !Backend.busy
                     onClicked: page.scan(true)
                 }
-                QQC2.Button {
+                WButton {
                     objectName: "scanUser"
                     visible: !page.appIsRoot
                     text: page.inventory && !page.scannedAsRoot ? "Scan again as you" : "Scan as you"
@@ -766,17 +807,17 @@ Kirigami.ScrollablePage {
                     enabled: !page.scanning && !Backend.busy
                     onClicked: page.scan(false)
                 }
-                QQC2.BusyIndicator {
+                WBusy {
                     visible: page.scanning
                     running: visible
                     implicitHeight: Kirigami.Units.iconSizes.medium
                 }
             }
             // live progress: what the scan is looking at and what it found
-            QQC2.Frame {
+            WFrame {
                 visible: page.scanning || (Backend.log.count > 0 && page.step === 0)
                 Layout.fillWidth: true
-                Layout.preferredHeight: Kirigami.Units.gridUnit * 16
+                Layout.preferredHeight: 260
                 ListView {
                     id: scanLog
                     anchors.fill: parent
@@ -785,15 +826,15 @@ Kirigami.ScrollablePage {
                     boundsBehavior: Flickable.StopAtBounds
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                     onCountChanged: Qt.callLater(scanLog.positionViewAtEnd)
-                    delegate: QQC2.Label {
+                    delegate: WLabel {
                         required property string line
-                        width: scanLog.width - Kirigami.Units.gridUnit
+                        width: scanLog.width - Washi.s4
                         text: line
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        font.family: "monospace"
-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                        font.bold: line.startsWith("»")
+                        font.family: Washi.monoFamily
+                        font.pixelSize: Washi.textSmall
+                        font.weight: line.startsWith("»") ? Font.DemiBold : Font.Normal
                     }
                 }
             }
@@ -811,14 +852,14 @@ Kirigami.ScrollablePage {
                     + "home folder is kept as it is, so everything inside it (chat logins, "
                     + "games, ComfyUI, tools in ~/.local) is at the same path afterwards. Big "
                     + "data (Steam libraries, ComfyUI models, Docker, VM disks) is never copied."
-                opacity: 0.8
+                color: Washi.muted
             }
             // conflict check: what would collide with what Samurai sets up itself
-            QQC2.Frame {
+            WFrame {
                 objectName: "conflictCheck"
                 visible: page.allFlags.length > 0
                 Layout.fillWidth: true
-                Layout.topMargin: Kirigami.Units.largeSpacing
+                Layout.topMargin: Washi.s4
                 property bool all: page.openEntries
                 id: conflictBox
                 readonly property var order: ({ "conflict": 0, "base": 1, "review": 2 })
@@ -826,8 +867,8 @@ Kirigami.ScrollablePage {
                     (order[p.flag.level] - order[q.flag.level]) || p.flag.area.localeCompare(q.flag.area))
                 ColumnLayout {
                     anchors.fill: parent
-                    spacing: Kirigami.Units.smallSpacing
-                    Kirigami.Heading {
+                    spacing: Washi.s2
+                    WHeading {
                         level: 4
                         text: "Conflict check"
                     }
@@ -840,7 +881,7 @@ Kirigami.ScrollablePage {
                             + "up itself (sound, login screen, network, boot, power, firewall) are "
                             + "left out by default; they stay on the old system, one boot entry "
                             + "away. Open an item below to tick single entries back in."
-                        opacity: 0.85
+                        color: Washi.muted
                     }
                     // one row per area: counts by level and the names involved
                     Repeater {
@@ -849,17 +890,17 @@ Kirigami.ScrollablePage {
                             id: areaRow
                             required property var modelData
                             Layout.fillWidth: true
-                            implicitHeight: areaLine.implicitHeight + Kirigami.Units.smallSpacing * 2
-                            radius: 4
-                            color: Qt.alpha(Kirigami.Theme.textColor, 0.05)
+                            implicitHeight: areaLine.implicitHeight + Washi.s4
+                            radius: Washi.radius
+                            color: Qt.alpha(Washi.ink, 0.05)
                             RowLayout {
                                 id: areaLine
                                 anchors.fill: parent
-                                anchors.margins: Kirigami.Units.smallSpacing
-                                QQC2.Label {
+                                anchors.margins: Washi.s2
+                                WLabel {
                                     text: areaRow.modelData.area
-                                    font.bold: true
-                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 5
+                                    font.weight: Font.DemiBold
+                                    Layout.preferredWidth: 80
                                 }
                                 Repeater {
                                     model: ["conflict", "base", "review"].filter(l => areaRow.modelData[l] > 0)
@@ -872,13 +913,13 @@ Kirigami.ScrollablePage {
                                 Plain {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
-                                    opacity: 0.75
+                                    color: Washi.muted
                                     text: areaRow.modelData.names.join(", ")
                                 }
                             }
                         }
                     }
-                    QQC2.Button {
+                    WButton {
                         objectName: "conflictEntries"
                         flat: true
                         icon.name: conflictBox.all ? "go-down" : "go-next"
@@ -902,9 +943,9 @@ Kirigami.ScrollablePage {
                     id: group
                     required property string modelData
                     Layout.fillWidth: true
-                    Layout.topMargin: Kirigami.Units.largeSpacing
-                    spacing: Kirigami.Units.smallSpacing
-                    Kirigami.Heading {
+                    Layout.topMargin: Washi.s4
+                    spacing: Washi.s2
+                    WHeading {
                         level: 4
                         text: (page.categoryTitle[group.modelData] || group.modelData)
                         Layout.fillWidth: true
@@ -931,17 +972,17 @@ Kirigami.ScrollablePage {
                     + "again. Unticked ones are left out: distro tools Samurai replaces, a second "
                     + "boot loader or kernel, and the packages of services you skipped."
                 wrapMode: Text.Wrap
-                opacity: 0.8
+                color: Washi.muted
             }
             RowLayout {
                 Layout.fillWidth: true
-                Kirigami.SearchField {
+                WField {
                     objectName: "pkgFilter"
                     Layout.fillWidth: true
                     placeholderText: "Filter packages"
                     onTextChanged: page.pkgFilter = text.trim()
                 }
-                QQC2.Button {
+                WButton {
                     text: "Defaults"
                     icon.name: "edit-undo"
                     onClicked: page.resetPkgs()
@@ -957,18 +998,18 @@ Kirigami.ScrollablePage {
                     readonly property int total: page.packages.filter(p => p.map === pgroup.modelData.map).length
                     property bool open: true
                     Layout.fillWidth: true
-                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    Layout.topMargin: Washi.s4
                     visible: members.length > 0
                     RowLayout {
                         Layout.fillWidth: true
-                        Kirigami.Heading {
+                        WHeading {
                             level: 4
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
                             text: pgroup.modelData.title + " — " + pgroup.total + " packages, "
                                 + pgroup.members.filter(p => page.pkgOn(p)).length + " kept"
                         }
-                        QQC2.Button {
+                        WButton {
                             flat: true
                             text: pgroup.open ? "Hide" : "Show all"
                             onClicked: pgroup.open = !pgroup.open
@@ -976,15 +1017,15 @@ Kirigami.ScrollablePage {
                     }
                     Plain {
                         text: pgroup.modelData.how
-                        opacity: 0.75
+                        color: Washi.muted
                     }
                     Flow {
                         visible: pgroup.open
                         Layout.fillWidth: true
-                        spacing: Kirigami.Units.smallSpacing
+                        spacing: Washi.s2
                         Repeater {
                             model: pgroup.open ? pgroup.members : []
-                            QQC2.CheckBox {
+                            WCheck {
                                 id: pbox
                                 required property var modelData
                                 objectName: "pkg:" + modelData.name
@@ -1005,8 +1046,8 @@ Kirigami.ScrollablePage {
             ColumnLayout {
                 visible: page.flatpaks.length > 0
                 Layout.fillWidth: true
-                Layout.topMargin: Kirigami.Units.largeSpacing
-                Kirigami.Heading {
+                Layout.topMargin: Washi.s4
+                WHeading {
                     level: 4
                     text: "Flatpak apps — " + page.flatpaks.length + " (installed again; their data in ~/.var stays)"
                     Layout.fillWidth: true
@@ -1028,15 +1069,15 @@ Kirigami.ScrollablePage {
             Plain {
                 text: "Both sessions are installed and can be picked at login. \"Your KDE\" keeps "
                     + "your current Plasma settings, panels and widgets."
-                opacity: 0.8
+                color: Washi.muted
             }
-            QQC2.RadioButton {
+            WRadio {
                 objectName: "desktopSamurai"
                 text: "Samurai desktop"
                 checked: page.desktop === "samurai"
                 onToggled: if (checked) { page.desktop = "samurai"; page.answersSaved = "" }
             }
-            QQC2.RadioButton {
+            WRadio {
                 objectName: "desktopYourKde"
                 text: "Your KDE"
                 checked: page.desktop === "your-kde"
@@ -1047,17 +1088,17 @@ Kirigami.ScrollablePage {
             heading: "Encryption"
             visible: page.step === 3
 
-            QQC2.RadioButton {
+            WRadio {
                 text: "Keep the disk unencrypted"
                 checked: !page.encrypt
                 onToggled: if (checked) { page.encrypt = false; page.answersSaved = "" }
             }
-            QQC2.RadioButton {
+            WRadio {
                 text: "Encrypt the whole partition in place (rewrites every used block)"
                 checked: page.encrypt
                 onToggled: if (checked) { page.encrypt = true; page.answersSaved = "" }
             }
-            QQC2.CheckBox {
+            WCheck {
                 visible: page.encrypt
                 text: "I have a backup of everything I cannot replace"
                 checked: page.backupConfirmed
@@ -1078,7 +1119,7 @@ Kirigami.ScrollablePage {
                     ? "Everything the scan found comes along."
                     : "Nothing below is deleted: it stays in the old system's subvolume "
                       + "(\"Old system\" boot entry) until you remove it. Go back to change it."
-                opacity: 0.85
+                color: Washi.muted
             }
             Repeater {
                 model: page.step === 4 ? page.notComing : []
@@ -1089,7 +1130,7 @@ Kirigami.ScrollablePage {
             }
             Plain {
                 visible: page.pkgsLeft.length > 0
-                font.bold: true
+                font.weight: Font.DemiBold
                 text: page.pkgsLeft.length + " packages not installed again"
             }
             Plain {
@@ -1103,7 +1144,7 @@ Kirigami.ScrollablePage {
                 visible: page.aurCount > 0
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                opacity: 0.8
+                color: Washi.muted
                 text: page.aurCount + " kept packages come from the AUR: they are rebuilt with yay "
                     + "after the first boot."
             }
@@ -1123,8 +1164,9 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
             }
             RowLayout {
-                QQC2.Button {
+                WButton {
                     objectName: "saveAnswers"
+                    kind: page.answersSaved === "" ? "primary" : "secondary"
                     text: "Save answers"
                     icon.name: "document-save"
                     enabled: !Backend.busy && (!page.encrypt || page.backupConfirmed)
@@ -1137,7 +1179,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     text: page.answersSaved !== "" ? "Saved: " + page.answersSaved
                                                    : "Not saved yet"
-                    opacity: 0.8
+                    color: Washi.muted
                 }
             }
         }
@@ -1152,11 +1194,12 @@ Kirigami.ScrollablePage {
                     + "interrupted download continues). Its signature and checksum are checked "
                     + "before it is kept."
                 wrapMode: Text.Wrap
-                opacity: 0.8
+                color: Washi.muted
             }
             RowLayout {
-                QQC2.Button {
+                WButton {
                     objectName: "download"
+                    kind: page.isoPath === "" ? "primary" : "secondary"
                     text: "Download and verify"
                     icon.name: "download"
                     enabled: !Backend.busy
@@ -1165,7 +1208,7 @@ Kirigami.ScrollablePage {
                         cli: ["migrate", "prep", "fetch", "--dir", page.dir]
                     }])
                 }
-                QQC2.TextField {
+                WField {
                     objectName: "isoPath"
                     Accessible.name: "Path of a verified image"
                     Layout.fillWidth: true
@@ -1188,12 +1231,12 @@ Kirigami.ScrollablePage {
             Plain {
                 text: "Pick the stick. Everything on it is erased. Disks inside the computer "
                     + "are never offered."
-                opacity: 0.8
+                color: Washi.muted
             }
             Repeater {
                 model: page.step === 7 ? page.disks : []
                 // one block per disk, separated, so the choice is unmistakable
-                QQC2.Frame {
+                WFrame {
                     id: diskCard
                     required property var modelData
                     required property int index
@@ -1202,19 +1245,19 @@ Kirigami.ScrollablePage {
                     enabled: !modelData.refused
                     RowLayout {
                         anchors.fill: parent
-                        QQC2.RadioButton {
+                        spacing: Washi.s3
+                        WRadio {
                             checked: page.diskIndex === diskCard.index
                             onToggled: if (checked) page.diskIndex = diskCard.index
                         }
-                        Kirigami.Icon {
-                            source: "drive-removable-media-usb"
-                            implicitWidth: Kirigami.Units.iconSizes.large
-                            implicitHeight: Kirigami.Units.iconSizes.large
+                        Badge {
+                            text: "USB"
+                            kind: "info"
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
                             Plain {
-                                font.bold: true
+                                font.weight: Font.DemiBold
                                 text: diskCard.modelData.path + "  ·  "
                                     + page.win.humanBytes(diskCard.modelData.size)
                             }
@@ -1224,7 +1267,7 @@ Kirigami.ScrollablePage {
                             }
                             Plain {
                                 visible: !!diskCard.modelData.refused
-                                color: Kirigami.Theme.negativeTextColor
+                                color: Washi.danger
                                 text: "Not usable: " + diskCard.modelData.refused
                             }
                         }
@@ -1239,13 +1282,14 @@ Kirigami.ScrollablePage {
                 text: "No USB stick found. Plug one in (at least 4 GB) and press Refresh."
             }
             RowLayout {
-                QQC2.Button {
+                WButton {
                     text: "Refresh"
                     icon.name: "view-refresh"
                     onClicked: page.reloadDisks()
                 }
-                QQC2.Button {
+                WButton {
                     objectName: "writeStick"
+                    kind: "primary"
                     readonly property var target: page.disks[page.diskIndex]
                     text: "Write the stick…"
                     icon.name: "drive-removable-media"

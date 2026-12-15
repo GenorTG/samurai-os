@@ -10,6 +10,19 @@ option(SAMURAI_GUI_DEVTOOLS "Test build: --cli, --pkexec and --grab options" OFF
 # migration wizard for any Arch-based KDE system (samurai-migrate package, no-install tarball)
 set(SAMURAI_APP "toolbox" CACHE STRING "toolbox | migrate")
 
+# Washi look (docs: Smart Knife DESIGN.md): the token singleton, the styled controls and the bundled
+# SIL OFL fonts (licences beside them) and brand mark
+set(washi_controls
+    qml/components/WBusy.qml qml/components/WButton.qml qml/components/WCheck.qml
+    qml/components/WField.qml qml/components/WFrame.qml qml/components/WHeading.qml
+    qml/components/WLabel.qml qml/components/WNotice.qml qml/components/WRadio.qml
+    qml/components/Badge.qml)
+set(washi_assets
+    qml/components/assets/ibm-plex-sans.woff2 qml/components/assets/shippori-mincho-700.woff2
+    qml/components/assets/smart-samurai-icon.svg)
+set(washi_files ${washi_controls} ${washi_assets})
+set_source_files_properties(qml/components/Washi.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 find_package(Qt6 6.7 REQUIRED COMPONENTS Core Gui Widgets Network Qml Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.7)
 include(GNUInstallDirs)
@@ -21,6 +34,8 @@ if(SAMURAI_APP STREQUAL "migrate")
     qt_add_executable(samurai-migrate migrate/main.cpp src/backend.cpp src/logmodel.cpp)
     set(migrate_qml
         migrate/MigrateApp.qml
+        qml/components/Washi.qml
+        ${washi_files}
         qml/components/Card.qml
         qml/components/ConfirmDialog.qml
         qml/components/LogPanel.qml
@@ -57,7 +72,8 @@ endif()
 qt_add_executable(samurai-toolbox src/main.cpp src/backend.cpp src/logmodel.cpp)
 set(qml_files
     qml/Main.qml
-    qml/components/Badge.qml
+    qml/components/Washi.qml
+    ${washi_files}
     qml/components/Card.qml
     qml/components/ConfirmDialog.qml
     qml/components/LogPanel.qml

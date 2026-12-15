@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
 import org.samurai.backend
 
 QQC2.Pane {
@@ -16,67 +15,68 @@ QQC2.Pane {
 
     readonly property bool active: Backend.state !== "idle"
 
-    padding: Kirigami.Units.smallSpacing
+    padding: Washi.s2
+
+    background: Rectangle {
+        color: Washi.bg
+        Rectangle {
+            width: parent.width
+            height: Washi.hairline
+            color: Washi.line
+        }
+    }
 
     contentItem: ColumnLayout {
-        spacing: Kirigami.Units.smallSpacing
-
-        Kirigami.Separator {
-            Layout.fillWidth: true
-        }
+        spacing: Washi.s2
 
         RowLayout {
-            spacing: Kirigami.Units.smallSpacing
+            spacing: Washi.s2
 
-            QQC2.BusyIndicator {
-                running: visible
+            WBusy {
                 visible: Backend.busy
-                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                Layout.preferredWidth: 48
             }
-            Kirigami.Icon {
+            Rectangle {   // result mark: colour plus the word beside it
                 visible: !Backend.busy
-                source: Backend.state === "ok" ? "dialog-ok-apply"
-                    : Backend.state === "failed" ? "dialog-error" : "dialog-cancel"
-                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredWidth: Washi.s2
+                Layout.preferredHeight: Washi.s2
+                color: Backend.state === "ok" ? Washi.good
+                    : Backend.state === "failed" || Backend.state === "denied" ? Washi.danger : Washi.faint
             }
             Plain {
                 text: Backend.title + " · " + panel.stateText[Backend.state]
-                font.bold: true
+                font.weight: Font.DemiBold
                 wrapMode: Text.NoWrap
                 elide: Text.ElideRight
             }
-            QQC2.Button {
+            WButton {
                 text: "Copy command"
-                icon.name: "edit-copy"
-                flat: true
+                kind: "quiet"
                 onClicked: Backend.copy(Backend.command)
             }
-            QQC2.Button {
+            WButton {
                 text: "Copy log"
-                icon.name: "edit-copy"
-                flat: true
+                kind: "quiet"
                 onClicked: Backend.copy(Backend.log.text())
             }
-            QQC2.Button {
+            WButton {
                 text: "Cancel"
-                icon.name: "process-stop"
                 visible: Backend.busy && !Backend.privileged
                 onClicked: Backend.cancel()
             }
-            QQC2.Button {
+            WButton {
                 text: panel.expanded ? "Hide log" : "Show log"
-                icon.name: panel.expanded ? "arrow-down" : "arrow-up"
-                flat: true
+                kind: "quiet"
                 onClicked: panel.expanded = !panel.expanded
             }
         }
 
-        QQC2.Frame {
+        WFrame {
             visible: panel.expanded
+            fill: Washi.field
+            padding: Washi.s2
             Layout.fillWidth: true
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 11
+            Layout.preferredHeight: 200
 
             ListView {
                 id: lines
@@ -88,14 +88,14 @@ QQC2.Pane {
                 onCountChanged: Qt.callLater(lines.positionViewAtEnd)
                 onVisibleChanged: Qt.callLater(lines.positionViewAtEnd)
 
-                delegate: QQC2.Label {
+                delegate: WLabel {
                     required property string line
-                    width: lines.width - Kirigami.Units.gridUnit
+                    width: lines.width - Washi.s4
                     text: line
                     textFormat: Text.PlainText
                     wrapMode: Text.WrapAnywhere
-                    font.family: "monospace"
-                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    font.family: Washi.monoFamily
+                    font.pixelSize: Washi.textSmall
                 }
             }
         }

@@ -78,7 +78,70 @@ Kirigami.ApplicationWindow {
     minimumHeight: Kirigami.Units.gridUnit * 28
     visible: true
 
-    pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.ToolBar
+    // Washi: the wizard draws its own header; Back / Next live at the bottom of the page
+    color: Washi.bg
+    pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
+    Kirigami.Theme.inherit: false
+    Kirigami.Theme.textColor: Washi.ink
+    Kirigami.Theme.backgroundColor: Washi.bg
+    Kirigami.Theme.highlightColor: Washi.ai
+    Kirigami.Theme.highlightedTextColor: Washi.indigoInk
+    Kirigami.Theme.disabledTextColor: Washi.faint
+    Kirigami.Theme.linkColor: Washi.ai
+    palette.window: Washi.bg
+    palette.windowText: Washi.ink
+    palette.base: Washi.field
+    palette.text: Washi.ink
+    palette.button: Washi.surface
+    palette.buttonText: Washi.ink
+    palette.highlight: Washi.indigo
+    palette.highlightedText: Washi.indigoInk
+    palette.toolTipBase: Washi.raised
+    palette.toolTipText: Washi.ink
+
+    header: Rectangle {
+        implicitHeight: headerRow.implicitHeight + Washi.s3 * 2 + Washi.ruleWidth
+        color: Washi.bg
+        Rectangle {   // the ink rule
+            width: parent.width
+            height: Washi.ruleWidth
+            color: Washi.rule
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: Washi.hairline
+            color: Washi.line
+        }
+        RowLayout {
+            id: headerRow
+            anchors.fill: parent
+            anchors.margins: Washi.s4
+            anchors.topMargin: Washi.s3 + Washi.ruleWidth
+            anchors.bottomMargin: Washi.s3
+            spacing: Washi.s3
+            Image {
+                source: Qt.resolvedUrl("smart-samurai-icon.svg")
+                sourceSize: Qt.size(Washi.s6, Washi.s6)
+                Layout.preferredWidth: Washi.s6
+                Layout.preferredHeight: Washi.s6
+                smooth: true
+            }
+            WHeading {
+                level: 2
+                text: "Samurai Migrate"
+                Layout.fillWidth: true
+                wrapMode: Text.NoWrap
+            }
+            WLabel {
+                visible: app.runningAsRoot
+                text: "ADMINISTRATOR"
+                color: Washi.muted
+                font.pixelSize: Washi.textCaption
+                font.letterSpacing: Washi.labelSpacing
+            }
+        }
+    }
     pageStack.globalToolBar.showNavigationButtons: Kirigami.ApplicationHeaderStyle.NoNavigationButtons
     Component.onCompleted: pageStack.push(Qt.resolvedUrl("MigratePage.qml"), { startStep: startStep, openEntries: openEntries })
 

@@ -1,6 +1,4 @@
 import QtQuick
-import QtQuick.Controls as QQC2
-import org.kde.kirigami as Kirigami
 
 Rectangle {
     id: badge
@@ -8,23 +6,27 @@ Rectangle {
     property string text
     // positive | warning | negative | info | neutral
     property string kind: "neutral"
-    readonly property color tone: kind === "positive" ? Kirigami.Theme.positiveTextColor
-        : kind === "warning" ? Kirigami.Theme.neutralTextColor
-        : kind === "negative" ? Kirigami.Theme.negativeTextColor
-        : kind === "info" ? Kirigami.Theme.highlightColor
-        : Kirigami.Theme.disabledTextColor
+    readonly property color tone: kind === "positive" ? Washi.good
+        : kind === "warning" ? Washi.warn
+        : kind === "negative" ? Washi.danger
+        : kind === "info" ? Washi.ai
+        : Washi.muted
 
-    implicitWidth: label.implicitWidth + Kirigami.Units.largeSpacing * 2
-    implicitHeight: label.implicitHeight + Kirigami.Units.smallSpacing
-    radius: height / 2
-    color: Qt.alpha(tone, 0.15)
+    implicitWidth: label.implicitWidth + Washi.s3 * 2
+    implicitHeight: label.implicitHeight + Washi.s1 * 2
+    radius: Washi.radius
+    color: Qt.alpha(tone, 0.14)
+    border.width: Washi.hairline
     border.color: Qt.alpha(tone, 0.7)
 
-    QQC2.Label {
+    WLabel {
         id: label
         anchors.centerIn: parent
         text: badge.text
         textFormat: Text.PlainText
-        font: Kirigami.Theme.smallFont
+        color: badge.tone
+        font.pixelSize: Washi.textCaption
+        font.weight: Font.DemiBold
+        font.letterSpacing: 0.6
     }
 }
