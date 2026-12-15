@@ -315,6 +315,22 @@ fn walk(root: &Path, abs: &str, own: &HashSet<String>, out: &mut Found) -> (bool
     (false, total)
 }
 
+/// Whether a unit in `/etc/systemd/system` of the system at `root` mentions `path`.
+fn unit_names(root: &Path, path: &str) -> bool {
+    fn scan(dir: &Path, path: &str, depth: u8) -> bool {
+        let Ok(rd) = std::fs::read_dir(dir) else { return false };
+        rd.flatten().any(|e| {
+            let p = e.path();
+            if p.is_dir() {
+                depth < 3 && scan(&p, path, depth + 1)
+            } else {
+                std::fs::read_to_string(&p).is_ok_and(|t| t.contains(path))
+            }
+        })
+    }
+    scan(&root.join("etc/systemd/system"), path, 0)
+}
+
 /// The unowned, not-regenerated paths of the system at `root`, given `pacman -Ql` of it.
 pub fn find(root: &Path, pacman_ql: &str) -> Found {
     let own = owned(pacman_ql);
@@ -339,7 +355,8 @@ pub fn find(root: &Path, pacman_ql: &str) -> Found {
         // (Android SDK licenses, Ventoy's ini)
         let top = (p.starts_with("/var/lib/") && p.matches('/').count() == 3)
             || (p.starts_with("/opt/") && p.matches('/').count() == 2);
-        let tiny = top && b < TINY;
+        // a unit of the user's own that names the path keeps it, however small
+        let tiny = top && b < TINY && !unit_names(root, &p);
         match orphan {
             Some((_, pkg)) if !installed.contains(pkg) && !installed.is_empty() => {
                 out.dropped.push(format!(
