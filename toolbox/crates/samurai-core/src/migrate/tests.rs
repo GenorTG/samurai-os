@@ -1140,6 +1140,30 @@ fn leftover_hides_tiny_empty_and_orphaned_state() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+#[test]
+fn leftover_keeps_tiny_state_named_by_a_custom_unit() {
+    use super::leftover;
+    let d = std::env::temp_dir().join(format!("mig-unitkeep-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    for (f, body) in [
+        ("var/lib/mine/state.db", "x".to_string()),
+        ("var/lib/stub/x", "x".to_string()),
+        (
+            "etc/systemd/system/mine.service",
+            "[Service]\nExecStart=/bin/true\nStateDirectory=x\nReadWritePaths=/var/lib/mine\n".to_string(),
+        ),
+    ] {
+        let p = d.join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, body).unwrap();
+    }
+    let found = leftover::find(&d, "fs /var/lib/\nsomepkg /usr/bin/x\n");
+    let paths: Vec<&str> = found.paths.iter().map(|(p, _)| p.as_str()).collect();
+    assert!(paths.contains(&"/var/lib/mine"), "{paths:?}");
+    assert!(!paths.contains(&"/var/lib/stub"), "{paths:?}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 // ---------------------------------------------------------------- wizard detail (apps.rs)
 
 fn scratch(name: &str) -> std::path::PathBuf {

@@ -31,6 +31,8 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   offline), full repo rebuilds (`ci/build-repo.sh`), and system updates on genorbox1 eat the box's
   CPU/RAM for long stretches. Ask in one line (what, why, ~how long) and wait. Unit tests, cargo
   checks and single-package builds don't need it. An OK covers that one build, not later ones.
+- One dev branch (`main`) when working alone; no long-lived side branches (Genor 2026-12-14). Archive dead ones as tags.
+- Default to the fastest route (Genor 2026-12-15): VM tests and release builds use the online ISO; build the offline ISO only when a test needs it.
 - VM disks live in `.vm/` (git-ignored). Clean overlays and old ISOs after test runs.
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
