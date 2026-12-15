@@ -22,7 +22,8 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out_dir="${1:-$repo_root/build/repo}"
 out_dir="$(realpath -m "$out_dir")"
-image="${SAMURAI_BUILD_IMAGE:-archlinux:base-devel}"
+source "$(dirname "${BASH_SOURCE[0]}")/cache.sh"
+image="$(samurai_builder_image)"
 keyfile="$(mktemp /tmp/samurai-subkey.XXXXXX.asc)"   # mktemp creates it 0600
 trap 'shred -u "$keyfile" 2>/dev/null || rm -f "$keyfile"' EXIT
 container="samurai-repo-build-$$"
@@ -54,6 +55,7 @@ mkdir -p "$srcdest"
 
 echo "==> building [samurai] packages in $container (image $image, primary $primary, subkey $subkey)"
 docker run --rm -i --name "$container" \
+    "${samurai_pkg_cache[@]}" -e SAMURAI_CLEAN_BUILD="${SAMURAI_CLEAN_BUILD:-}" \
     -v "$repo_root":/src:ro \
     -v "$out_dir":/out \
     -v "$srcdest":/srcdest \

@@ -11,10 +11,12 @@ out_dir="$(realpath -m "${1:-$repo_root/build/localpkgs}")"
 [ $# -gt 0 ] && shift
 only="$*"
 srcdest="$(realpath -m "${SAMURAI_SRCDEST:-$repo_root/build/srcdest}")"
-image="${SAMURAI_BUILD_IMAGE:-archlinux:base-devel}"
+source "$(dirname "${BASH_SOURCE[0]}")/cache.sh"
+image="$(samurai_builder_image)"
 mkdir -p "$out_dir" "$srcdest"
 
 docker run --rm -i --name "samurai-pkg-build-$$" \
+    "${samurai_pkg_cache[@]}" -e SAMURAI_CLEAN_BUILD="${SAMURAI_CLEAN_BUILD:-}" \
     -v "$repo_root":/src:ro -v "$out_dir":/out -v "$srcdest":/srcdest \
     -e SAMURAI_ONLY="$only" -e OWNER="$(id -u):$(id -g)" \
     "$image" bash -es <<'EOS'

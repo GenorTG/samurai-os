@@ -26,7 +26,12 @@ cd /build
 for src in /src/pkgbuilds/*/; do
     pkg="$(basename "$src")"
     selected "$pkg" || continue
-    cp -a "$src" "$pkg"
+    # /build is a persistent volume (ci/cache.sh): keep src/ (cargo target, cargo-home, cmake build)
+    # between runs, refresh everything else. tar/cp keep mtimes, so unchanged files stay unchanged.
+    mkdir -p "$pkg"
+    [ -n "${SAMURAI_CLEAN_BUILD:-}" ] && rm -rf "$pkg"/src
+    find "$pkg" -mindepth 1 -maxdepth 1 ! -name src -exec rm -rf {} +
+    cp -a "$src". "$pkg/"
     cp -a /src/LICENSE "$pkg/LICENSE"
     if [ "$pkg" = samurai-tools ]; then
         pacman -S --noconfirm --needed rust >/dev/null
@@ -88,7 +93,7 @@ for src in /src/pkgbuilds/*/; do
        { [ "$pkg" = samurai-tools ] || [ "$pkg" = samurai-release ]; }; then
         sed -i "s/^pkgrel=.*/pkgrel=$SAMURAI_PKGREL_OVERRIDE/" "$pkg/PKGBUILD"
     fi
-    chown -R builder "$pkg"
+    find "$pkg" ! -user builder -exec chown builder {} +
     echo "==> makepkg $pkg"
     # --nodeps: runtime depends on our own packages (samurai-release ->
     # samurai-tools) cannot be installed from a repo this very run creates;
@@ -107,5 +112,5 @@ for src in /src/pkgbuilds/*/; do
         cp -v "$built" "$out/"
         if [ -f "$built.sig" ]; then cp -v "$built.sig" "$out/"; fi
     done
-    rm -rf "/build/$pkg"
+    rm -rf "/build/$pkg"/pkg "/build/$pkg"/*.pkg.tar.zst*   # keep src/ for the next run
 done

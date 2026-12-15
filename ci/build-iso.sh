@@ -24,7 +24,8 @@ out_dir="$(realpath -m "$out_dir")"   # docker needs an absolute path: a relativ
                                    # becomes a named volume, not the host dir
 work_dir="$out_dir/work"
 profile_dir="$out_dir/profile"
-image="archlinux:base-devel"
+source "$(dirname "${BASH_SOURCE[0]}")/cache.sh"
+image="$(samurai_builder_image)"
 container="samurai-iso-build-$$"
 flavor="${SAMURAI_ISO_FLAVOR:-offline}"
 case "$flavor" in
@@ -87,7 +88,8 @@ done
 # real Rust CLI, not the old shell shim: build it from this tree, offline, in a
 # throwaway container
 echo "==> building the samurai CLI for the live medium"
-docker run --rm -v "$repo_root/toolbox":/src:ro -v "$bin_dir":/out "$image" bash -c '
+docker run --rm "${samurai_pacman_cache[@]}" -v samurai-iso-target:/tmp/target \
+    -v "$repo_root/toolbox":/src:ro -v "$bin_dir":/out "$image" bash -c '
 set -euo pipefail
 pacman -Syu --noconfirm --needed rust gcc >/dev/null
 cd /src && CARGO_TARGET_DIR=/tmp/target cargo build --release --locked --offline -p samurai-cli
@@ -301,6 +303,7 @@ mkdir -p "$work_dir"
 
 echo "==> building ISO in $image (container $container)"
 docker run --rm --privileged \
+    "${samurai_pacman_cache[@]}" \
     --name "$container" \
     --cpu-shares "${SAMURAI_BUILD_CPU_SHARES:-256}" \
     -v "$repo_root":/src:ro \
