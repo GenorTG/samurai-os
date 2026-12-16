@@ -296,7 +296,7 @@ Kirigami.ScrollablePage {
         { map: "keep", title: "Official Arch repositories", how: "installed again from Samurai's mirrors" },
         { map: "chaotic", title: "Chaotic-AUR", how: "installed again, prebuilt" },
         { map: "aur", title: "AUR", how: "rebuilt with yay after the first boot" },
-        { map: "replace", title: "Replaced by a Samurai package", how: "Samurai's equivalent is installed instead" },
+        { map: "replace", title: "Replaced by a Samurai package", how: "Tick = you get the Samurai package after the arrow in place of the old one. Untick = the old package is dropped and nothing replaces it" },
         { map: "drop", title: "Left out by default", how: "distro tools Samurai replaces; tick to keep" },
         { map: "unmapped", title: "Unknown repository", how: "not found in any repository Samurai uses" }
     ]

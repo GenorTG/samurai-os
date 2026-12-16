@@ -139,6 +139,10 @@ QQC2.Dialog {
             padding: 0
             background: null
             alignment: Qt.AlignRight
+            // Qt wires accepted/rejected to the dialog only when the footer IS the button box;
+            // it sits inside an Item here, so connect them by hand.
+            onAccepted: dialog.accept()
+            onRejected: dialog.reject()
 
             WButton {
                 text: dialog.action ? "Cancel" : "Close"
