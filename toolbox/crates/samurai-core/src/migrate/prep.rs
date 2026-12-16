@@ -402,6 +402,14 @@ pub fn write_usb(o: &UsbOpts) -> Result<String, String> {
     let size = part_mib(blen) * 2048;
     let needed = (start + size) * 512;
     let t = o.target.display().to_string();
+    // a /dev path that is not there (the stick got another name when it was replugged) is an
+    // error, never an image file to create: that once wrote 2.2 GB into /dev (RAM)
+    if t.starts_with("/dev/") && !o.target.exists() || t.starts_with("/dev/") && o.target.is_file()
+    {
+        return Err(format!(
+            "{t} does not exist: the stick may have another name now (lsblk -o PATH,SIZE,TRAN,MODEL)"
+        ));
+    }
     let is_file = o.target.is_file() || !o.target.exists();
     if is_file {
         if o.target.exists() && !o.yes {
