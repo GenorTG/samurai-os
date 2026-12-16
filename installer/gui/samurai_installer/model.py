@@ -77,8 +77,8 @@ PROXIES: tuple[tuple[str, str, str], ...] = (
 NVIDIA_MODES: tuple[tuple[str, str, str], ...] = (
     ("auto", "Automatic", "Install the driver when every NVIDIA card is RTX 20 or newer; older "
                           "cards keep the open driver (later: samurai hw apply)."),
-    ("yes", "Install NVIDIA driver", "For a GPU you will add later."),
-    ("no", "Do not install", "Use the open Mesa drivers only."),
+    ("yes", "Proprietary NVIDIA driver (nvidia-open)", "Installs it whatever card is found, or for one you add later."),
+    ("no", "Open-source drivers only (nouveau / NVK)", "Mesa only, no NVIDIA package."),
 )
 
 MIN_PASSPHRASE = 8

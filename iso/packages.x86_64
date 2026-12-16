@@ -158,3 +158,11 @@ xdg-utils
 xfsprogs
 xl2tpd
 zsh
+
+# live graphics: open-source (Mesa: nouveau/NVK, RADV, ANV) and proprietary NVIDIA, chosen in the boot menu
+vulkan-radeon
+vulkan-intel
+vulkan-nouveau
+intel-media-driver
+nvidia-open
+nvidia-utils

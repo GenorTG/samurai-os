@@ -69,13 +69,16 @@ done
 online="$(realpath "$online")"; [ "$offline" = - ] || offline="$(realpath "$offline")"
 case "$(basename "$online")" in *-online-x86_64.iso) ;; *) echo "error: $online is not an online ISO" >&2; exit 2 ;; esac
 [ "$offline" = - ] || case "$(basename "$offline")" in *-offline-x86_64.iso) ;; *) echo "error: $offline is not an offline ISO" >&2; exit 2 ;; esac
-if [ "$(stat -c %s "$online")" -ge "$asset_limit" ]; then
-    echo "error: online ISO exceeds the 2 GiB release asset limit" >&2; exit 2
-fi
+online_split=0
+[ "$(stat -c %s "$online")" -lt "$asset_limit" ] || online_split=1   # too big for one asset: split like the offline one
 
 mkdir -p "$dist"
 rm -f "$dist"/*
-cp --reflink=auto "$online" "$dist/"
+if [ "$online_split" -eq 1 ]; then
+    split -b "$part_size" -d -a 3 --numeric-suffixes=1 "$online" "$dist/$(basename "$online")."
+else
+    cp --reflink=auto "$online" "$dist/"
+fi
 if [ -n "$app_file" ]; then
     case "$(basename "$app_file")" in samurai-migrate-*-x86_64.run|samurai-migrate-*-x86_64.tar.gz) ;; *) echo "error: $app_file is not a Samurai Migrate app file" >&2; exit 2 ;; esac
     cp "$app_file" "$dist/"
@@ -94,7 +97,15 @@ off_name=""
         sha256sum "$offline" | sed "s|  .*|  $off_name|" > SHA256SUMS
         sha256sum "$off_name".[0-9][0-9][0-9] >> SHA256SUMS
     fi
-    sha256sum "$on_name" >> SHA256SUMS
+    if [ "$online_split" -eq 1 ]; then
+        sha256sum "$online" | sed "s|  .*|  $on_name|" >> SHA256SUMS
+        sha256sum "$on_name".[0-9][0-9][0-9] >> SHA256SUMS
+        joined="$(cat "$on_name".[0-9][0-9][0-9] | sha256sum | cut -d' ' -f1)"
+        grep -q "^$joined  $on_name\$" SHA256SUMS ||
+            { echo "error: split parts do not rejoin to the online ISO" >&2; exit 1; }
+    else
+        sha256sum "$on_name" >> SHA256SUMS
+    fi
     for app in samurai-migrate-*-x86_64.run samurai-migrate-*-x86_64.tar.gz; do
         [ -f "$app" ] && sha256sum "$app" >> SHA256SUMS
     done
