@@ -814,7 +814,16 @@ pub fn apply_item(cx: &Ctx, id: &str) -> Outcome {
             }
             c.outcome(cx.dry)
         }),
-        "packages.explicit" => packages(cx),
+        "packages.explicit" => {
+            let r = packages(cx);
+            // Packages create groups (docker, libvirt, sambashare, ...) that did not exist when
+            // config.users ran, so their memberships were skipped. The merge is idempotent:
+            // run it again now that the groups exist.
+            if !cx.dry {
+                let _ = users(cx);
+            }
+            r
+        }
         "packages.flatpak" => flatpak(cx),
         "services.system-enabled" => enable_units(cx),
         "apps.steam" => steam(cx),

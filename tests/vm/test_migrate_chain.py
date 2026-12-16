@@ -308,8 +308,12 @@ def verify_migrated(disk: pathlib.Path, before: str) -> None:
         for want in ("fixture-app-ok", "fixture-tool-ok", "answer=42", "fixture-svc-state", "750",
                      "fixture-session-token"):
             assert want in lo, f"{want} missing after the migration: {lo}"
-        pk = sh(ga, "pacman -Q firefox opensnitch tailscale")
+        pk = sh(ga, "pacman -Q firefox opensnitch tailscale docker")
         assert "error" not in pk, "mapped packages were not installed"
+        # docker's group only exists once the packages step has installed docker: the user
+        # merge must run again after it (config.users runs first)
+        grp = sh(ga, f"id -nG {U}")
+        assert "docker" in grp.split() and "wheel" in grp.split(), f"group memberships lost: {grp}"
         ff = sh(ga, f"P=$(ls -d /home/{U}/.mozilla/firefox/*.default-release /home/{U}/.config/mozilla/firefox/*.default-release 2>/dev/null | head -1); "
                     "python3 -c \"import sqlite3,sys;print('CANARY',sqlite3.connect(sys.argv[1]).execute(\\\"select count(*) from moz_places where url like '%history-canary'\\\").fetchone()[0])\" \"$P/places.sqlite\"")
         assert "CANARY 1" in ff

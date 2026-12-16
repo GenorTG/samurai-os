@@ -415,6 +415,29 @@ fn users_merge_same_uid_password_groups() {
     assert!(!clash.passwd.contains(":1000:"));
 }
 
+/// config.users runs before packages.explicit, so a group a package creates (docker, libvirt,
+/// sambashare) is missing on the first pass; the second pass, after the packages, must add it.
+#[test]
+fn users_merge_adds_memberships_of_groups_packages_created_later() {
+    let sp = "root:x:0:0::/root:/bin/bash\ng:x:1000:1000::/home/g:/usr/bin/fish\n";
+    let ss = "root:!:1::::::\ng:$6$old:1::::::\n";
+    let sg = "root:x:0:\ng:x:1000:\nwheel:x:998:g\ndocker:x:970:g\nlibvirt:x:968:g\n";
+    let dp = "root:x:0:0::/root:/bin/bash\n";
+    let ds = "root:!:1::::::\n";
+    let dg = "root:x:0:\nwheel:x:998:\n";
+    let first = import::merge_users([sp, ss, sg], [dp, ds, dg]);
+    assert!(first.group.contains("wheel:x:998:g"));
+    assert!(!first.group.contains("docker"), "no docker group yet");
+    // the packages step creates the groups, with the target's own gids and no members
+    let after_pkgs = format!("{}docker:x:966:\nlibvirt:x:965:\n", first.group);
+    let second = import::merge_users([sp, ss, sg], [&first.passwd, &first.shadow, &after_pkgs]);
+    assert!(second.changed);
+    assert!(second.group.contains("docker:x:966:g"), "{}", second.group);
+    assert!(second.group.contains("libvirt:x:965:g"), "{}", second.group);
+    let third = import::merge_users([sp, ss, sg], [&second.passwd, &second.shadow, &second.group]);
+    assert!(!third.changed, "idempotent: {:?}", third.notes);
+}
+
 #[test]
 fn vdf_registration() {
     let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"/home/g/.local/share/Steam\"\n\t}\n}\n";

@@ -13,6 +13,25 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-16: stealth-dragon migration state (Genor attempts the real install; no backup of its 2 TB)
+- Single dev line: `main` (worktree `~/projects/samurai-os-migrate` still on local `merge-migrate`, same tip; switch + delete it).
+- Released: `migrate-v0.1.0-14` (<https://github.com/GenorTG/samurai-os/releases/tag/migrate-v0.1.0-14>, sha256
+  `00b9b8a1…71ee`). Real admin scan of stealth-dragon: 66 items, no warnings, no chatterbox/oobabooga.
+- VM chain `tests/vm/test_migrate_chain.py` (prep -> stick -> install -> boot checks -> omit list -> rollback)
+  passed twice (1500 s, 1187 s). Fixed on the way: tiny `/var/lib/<svc>` kept when a custom unit names it.
+- 2026-12-16 bug: `config.users` runs BEFORE `packages.explicit`, so memberships in groups packages create
+  (docker, libvirt, sambashare) were dropped. Fix: `users()` re-run after packages (`import.rs`); unit test
+  `users_merge_adds_memberships_of_groups_packages_created_later`; fixture has `docker` + chain asserts
+  `id -nG`. Pipeline `.tmp/pipe15.sh` (tests -> static -> fast online ISO -> chain), out `.tmp/pipe15.out`.
+- stealth-dragon facts (read-only ssh): disk nvme1n1: p1 ESP 300M, p2 btrfs (@ @home @root @srv @cache @log @tmp),
+  p3 swap 68.8G -> new ESP; subuid/subgid default only; groups incl. docker libvirt kvm sambashare; linger on.
+  USB stick is whatever `lsblk -dno PATH,TRAN` shows as usb (sdc on 12-16, sdd earlier): recheck before dd.
+- Builds are cached now (`ci/cache.sh`, `ci/builder-image.sh`; warm migrate pkg 5 s, ISO ~4 min fast build).
+- Washi restyle of the migrate app is on main (36cff98); needs a `.run` build (0.1.0-15+), unreleased.
+- Not provable in a VM: router DHCP / Tailscale IP continuity, real Secure Boot. Final ISOs: online
+  `ed127ddc…d18e` (pre group fix), not published; offline ISO is stale.
+- Plans: `docs/PLAN-usage-widget.md` (AI usage widget, after the migration).
+
 ## 2026-12-14: per-part selection for everything (not released; branch merge-migrate)
 - `Item.parts` (`model.rs` Part: entry/label/group/bytes/note) + `migrate/parts.rs`: every item opens into
   separately tickable pieces. dotfiles per ~/.config|~/.local/share folder; browsers per profile; chat apps one
@@ -23,37 +42,24 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   namespace (`bundle::omitted`); Keep items: files never move, an unticked piece is left out of the plan and
   named in the import report (`left_out_note`); home.base-overrides stays advice-only (home kept whole).
 - GUI: parts rows with label+size+note, group ticks, "N of M kept", rows below an unticked folder greyed.
-- Verified: fmt/clippy clean, 315 samurai-core tests (9 new), pytest tests/unit 882 passed, real scan + shots in an
-  Arch container (~/.openclaw/workspace/samurai-shots/mig-fine/), .run `build/mig-fine/samurai-migrate-0.1.0-7-*.run`
-  (pkgrel 7, unpublished). NOT VM-tested end to end (install with omit list); no ISO/repo build, no release.
-- Gaps: no per-file view inside a part (a model folder is one part); `.ssh`/`.gnupg` parent dirs of a per-file copy
-  get 0755 from make_parents (files keep modes); cron spool needs a root scan; Steam game ticks only change the
-  plan/report (libraries are what get registered).
+- Since VM-tested end to end (see 12-16). Gaps: no per-file view inside a part; `.ssh`/`.gnupg` parent dirs of a
+  per-file copy get 0755; cron spool needs a root scan; Steam game ticks only change the plan/report.
 
-## 2026-12-11: entry-level ticks + conflict check (47188fc, not released)
-- `migrate/conflicts.rs`: path/unit rules by area, levels conflict/base (left out by default) / review (kept,
-  flagged); item JSON `flags`; `scan` "Possible conflicts" section. Omit keys `<item>:<entry>` flow answers
-  `[items].omit` -> CLI `--omit/--keep-entry` -> manifest -> import; both installer copies pass `--omit`.
-- GUI conflict card, per-item "N of M kept", area ticks; `--open-entries` = screenshot hook.
+## 2026-12-11: entry-level ticks + conflict check
+- `migrate/conflicts.rs`: conflict/base (left out by default)/review levels; omit keys `<item>:<entry>` flow answers
+  `[items].omit` -> CLI `--omit/--keep-entry` -> manifest -> import; GUI conflict card; `--open-entries` shot hook.
 
-## 2026-12-10: released (Genor's OK) + bench laptop verified (condensed)
-- Full repo build, stable (68) + testing (72) published, mirror synced (desktop-kde 0.1.0-20, samurai-migrate
-  0.1.0-5, toolbox-gui 0.1.0-33); release v0.0.1.326 app tarball 0.1.0-5 (sha256 647e4c62…1188), SHA256SUMS re-signed.
-- Bench laptop upgraded (desktop-kde 0.1.0-20, tools 0.4.0-53); console mouse fix verified with real input
-  (tab client reattach d8aed0a, tmux `mouse on` 9e92d0f; wheel/htop ok, vim untested: not installed there).
-  Shots ~/.openclaw/workspace/samurai-shots/s1210/. pacman -Qkk: no samurai package altered.
+## 2026-12-10: released + bench laptop verified (condensed)
+- Stable repo (68) + testing (72) published; bench laptop on desktop-kde 0.1.0-20; `pacman -Qkk` clean.
 
 ## Bench laptop
 - bench laptop: idle dim/screen-off/auto-suspend/auto-lock OFF on purpose (Genor 2026-12-09, powerdevilrc + kscreenlockerrc, backups *.bak-bench-20261209). Not a QA leftover: never revert.
 
 ## 2026-12-09: release v0.0.1.326 (migration mode) + 12-08 app work (condensed)
-- <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.326> (later app tarball 0.1.0-5). Samurai Migrate app
-  (`toolbox/gui/migrate/`, `ci/build-migrate-app.sh`, tarball released with `ci/release-iso.sh --app`), installer
-  migration screen (`--preview-json` / `--confirm-host`), `leftover.rs` ("nothing left behind"), VM tests
-  `test_migrate_installer_gui`, `test_migrate_app` (AT-SPI presses, `tests/vm/atspi_press.py`), docs/MIGRATION.md,
-  STEALTH-DRAGON-TEST.md. Known: live ISO poweroff can hang >180 s; a lost NVRAM entry falls back to Garuda GRUB.
-- Click audit on the laptop (12-08): dead start-menu/settings buttons fixed (desktop-kde 0.1.0-17+), table in
-  docs/qa/desktop-widgets. Lid-close sleep on the laptop still unverified.
+- <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.326>. Migrate app `toolbox/gui/migrate/`,
+  `ci/build-migrate-app.sh`; installer migration screen; `leftover.rs`; VM tests `test_migrate_installer_gui`,
+  `test_migrate_app`; docs/MIGRATION.md, STEALTH-DRAGON-TEST.md. Live ISO poweroff can hang >180 s.
+  Lid-close sleep on the bench laptop still unverified.
 
 ## Open / unverified
 - Secure Boot: `rescue rollback` with it on never run; no real firmware; Microsoft-signed media could

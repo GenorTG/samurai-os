@@ -52,7 +52,7 @@ mount ${D}1 /mnt/boot/efi
 pacstrap -K /mnt base linux mkinitcpio btrfs-progs grub efibootmgr openssh tailscale \
     networkmanager opensnitch firefox sqlite python qemu-guest-agent sudo nftables mtools dosfstools \
     plasma-desktop sddm konsole kirigami qqc2-desktop-style polkit-kde-agent breeze-icons \
-    kscreen noto-fonts
+    kscreen noto-fonts docker
 # genfstab also lists the builder's own active swaps (/proc/swaps: the cloud image's
 # /swap/swapfile), which the old system then fails to activate: keep only /mnt's mounts
 genfstab -U /mnt | sed 's/subvolid=[0-9]*,//' | awk '$3 != "swap"' > /mnt/etc/fstab
@@ -96,7 +96,7 @@ sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 
 grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable
 grub-mkconfig -o /boot/grub/grub.cfg
 systemctl enable sshd NetworkManager tailscaled opensnitchd qemu-guest-agent sddm
-useradd -m -u 1000 -s /bin/bash -G wheel USER
+useradd -m -u 1000 -s /bin/bash -G wheel,docker USER
 echo 'USER:old-password' | chpasswd
 echo 'root:root' | chpasswd
 ssh-keygen -A
