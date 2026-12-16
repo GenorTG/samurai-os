@@ -225,7 +225,7 @@ if [ "$publish" -eq 1 ]; then
     fi
     assets=("$dist"/SHA256SUMS)
     [ -f "$dist/SHA256SUMS.sig" ] && assets+=("$dist/SHA256SUMS.sig")
-    assets+=("$dist"/*.iso)
+    for iso in "$dist"/*.iso; do [ -f "$iso" ] && assets+=("$iso"); done
     for part in "$dist"/*.iso.[0-9][0-9][0-9]; do [ -f "$part" ] && assets+=("$part"); done
     for app in "$dist"/samurai-migrate-*-x86_64.run "$dist"/samurai-migrate-*-x86_64.tar.gz; do [ -f "$app" ] && assets+=("$app"); done
     # one asset per call: a failed multi-GB upload retries alone
