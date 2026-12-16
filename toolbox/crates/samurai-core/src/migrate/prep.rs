@@ -83,9 +83,24 @@ pub fn sha256(file: &Path) -> Result<String, String> {
     Ok(o.split_whitespace().next().unwrap_or("").to_string())
 }
 
+/// Small metadata files (API answer, SHA256SUMS): always fetched whole, never resumed.
+fn curl_fresh(url: &str, out: &Path) -> Result<(), String> {
+    let _ = fs::remove_file(out);
+    curl_args(url, out, false)
+}
+
 fn curl(url: &str, out: &Path) -> Result<(), String> {
-    let st = Command::new("curl")
-        .args(["-fL", "--retry", "3", "--progress-bar", "-C", "-", "-o"])
+    curl_args(url, out, true)
+}
+
+fn curl_args(url: &str, out: &Path, resume: bool) -> Result<(), String> {
+    let mut cmd = Command::new("curl");
+    cmd.args(["-fL", "--retry", "3", "--progress-bar"]);
+    if resume {
+        cmd.args(["-C", "-"]);
+    }
+    let st = cmd
+        .arg("-o")
         .arg(out)
         .arg(url)
         .status()
@@ -119,15 +134,15 @@ pub fn release_assets(api_json: &str) -> Vec<(String, String)> {
 pub fn fetch_iso(dir: &Path, offline: bool) -> Result<PathBuf, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let api = dir.join("release.json");
-    curl(RELEASES_API, &api)?;
+    curl_fresh(RELEASES_API, &api)?;
     let assets = release_assets(&fs::read_to_string(&api).unwrap_or_default());
     let get = |n: &str| assets.iter().find(|(a, _)| a == n).map(|(_, u)| u.clone());
     let (sums, sig) = (dir.join("SHA256SUMS"), dir.join("SHA256SUMS.sig"));
-    curl(
+    curl_fresh(
         &get("SHA256SUMS").ok_or("release has no SHA256SUMS")?,
         &sums,
     )?;
-    curl(
+    curl_fresh(
         &get("SHA256SUMS.sig").ok_or("release has no SHA256SUMS.sig (unsigned release)")?,
         &sig,
     )?;
@@ -144,20 +159,30 @@ pub fn fetch_iso(dir: &Path, offline: bool) -> Result<PathBuf, String> {
         .ok_or("release has no matching ISO")?;
     let text = fs::read_to_string(&sums).map_err(|e| e.to_string())?;
     let iso = dir.join(&iso_name);
-    let mut joined = fs::File::create(&iso).map_err(|e| e.to_string())?;
+    // a finished download from an earlier run is verified and reused, never fetched again
+    if let Some(want) = expected_sum(&text, &iso_name) {
+        if iso.is_file() && sha256(&iso).is_ok_and(|h| h == want) {
+            return Ok(iso);
+        }
+    }
+    let multi = parts.iter().any(|(n, _)| n != &iso_name);
+    let mut joined = if multi {
+        Some(fs::File::create(&iso).map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
     for (name, url) in parts {
         let p = dir.join(name);
         curl(url, &p)?;
         let want = expected_sum(&text, name).ok_or(format!("{name} is not in SHA256SUMS"))?;
         if sha256(&p)? != want {
-            return Err(format!("{name}: checksum mismatch"));
+            // a stale partial file must not poison the next try
+            let _ = fs::remove_file(&p);
+            return Err(format!("{name}: checksum mismatch (removed; run it again)"));
         }
-        if name != &iso_name {
-            std::io::copy(
-                &mut fs::File::open(&p).map_err(|e| e.to_string())?,
-                &mut joined,
-            )
-            .map_err(|e| e.to_string())?;
+        if let (true, Some(joined)) = (name != &iso_name, joined.as_mut()) {
+            std::io::copy(&mut fs::File::open(&p).map_err(|e| e.to_string())?, joined)
+                .map_err(|e| e.to_string())?;
             let _ = fs::remove_file(&p);
         }
     }
@@ -457,6 +482,9 @@ pub fn write_usb(o: &UsbOpts) -> Result<String, String> {
     sh(
         &[
             "mkfs.fat",
+            // -I: a real stick already has the ISO's own partitions by now, and mkfs.fat
+            // refuses to write at an offset on a partitioned disk without it (real run 2026-12-16)
+            "-I",
             "-F",
             fat,
             "-n",
