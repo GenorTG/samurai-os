@@ -81,6 +81,8 @@ pub enum Cmd {
         out: Option<String>,
         choices: answers::Choices,
     },
+    /// `answers --show FILE`: a saved answers file as JSON (for the app's "load")
+    AnswersShow(String),
     PrepFetch {
         dir: std::path::PathBuf,
         offline: bool,
@@ -344,6 +346,10 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
             }
             Ok(Cmd::OldSystem(o))
         }
+        "answers" if args.get(1).map(String::as_str) == Some("--show") => match args.get(2) {
+            Some(f) => Ok(Cmd::AnswersShow(f.clone())),
+            None => Err("answers --show needs a file".into()),
+        },
         "answers" => {
             let mut out = None;
             let mut c = answers::Choices::default();
@@ -466,6 +472,19 @@ pub fn main(args: &[String]) -> i32 {
             }
             Err(e) => {
                 eprintln!("samurai migrate prep usb: {e}");
+                1
+            }
+        },
+        Ok(Cmd::AnswersShow(f)) => match std::fs::read_to_string(&f)
+            .map_err(|e| format!("{f}: {e}"))
+            .and_then(|t| answers::show_json(&t))
+        {
+            Ok(j) => {
+                println!("{j}");
+                0
+            }
+            Err(e) => {
+                eprintln!("samurai migrate answers --show: {e}");
                 1
             }
         },

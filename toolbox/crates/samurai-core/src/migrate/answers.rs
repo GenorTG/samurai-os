@@ -421,3 +421,26 @@ pub fn to_toml(a: &Answers) -> String {
     ));
     o
 }
+
+/// The wizard-relevant part of a saved `answers.toml` as JSON, so the app can load it again.
+/// Every list is written as a one-line JSON array by [`to_toml`], so a line is its own JSON.
+pub fn show_json(text: &str) -> Result<String, String> {
+    let val = |key: &str| -> Option<&str> {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key).and_then(|r| r.strip_prefix(" = ")))
+    };
+    let arr = |key: &str| val(key).filter(|v| v.starts_with('[')).unwrap_or("[]");
+    let s = |key: &str, d: &str| val(key).map(str::to_string).unwrap_or_else(|| q(d));
+    if val("format").is_none() {
+        return Err("not a Samurai answers file".into());
+    }
+    Ok(format!(
+        "{{\"selected\": {}, \"omit\": {}, \"keep\": {}, \"drop\": {}, \"desktop\": {}, \"encryption\": {}}}",
+        arr("selected"),
+        arr("omit"),
+        arr("keep"),
+        arr("drop"),
+        s("default", "samurai"),
+        s("encryption", "none")
+    ))
+}

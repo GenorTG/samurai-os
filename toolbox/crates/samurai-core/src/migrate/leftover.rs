@@ -318,7 +318,9 @@ fn walk(root: &Path, abs: &str, own: &HashSet<String>, out: &mut Found) -> (bool
 /// Whether a unit in `/etc/systemd/system` of the system at `root` mentions `path`.
 fn unit_names(root: &Path, path: &str) -> bool {
     fn scan(dir: &Path, path: &str, depth: u8) -> bool {
-        let Ok(rd) = std::fs::read_dir(dir) else { return false };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return false;
+        };
         rd.flatten().any(|e| {
             let p = e.path();
             if p.is_dir() {

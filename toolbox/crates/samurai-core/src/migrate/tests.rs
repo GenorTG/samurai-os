@@ -434,7 +434,10 @@ fn users_merge_adds_memberships_of_groups_packages_created_later() {
     assert!(second.changed);
     assert!(second.group.contains("docker:x:966:g"), "{}", second.group);
     assert!(second.group.contains("libvirt:x:965:g"), "{}", second.group);
-    let third = import::merge_users([sp, ss, sg], [&second.passwd, &second.shadow, &second.group]);
+    let third = import::merge_users(
+        [sp, ss, sg],
+        [&second.passwd, &second.shadow, &second.group],
+    );
     assert!(!third.changed, "idempotent: {:?}", third.notes);
 }
 
@@ -1173,7 +1176,8 @@ fn leftover_keeps_tiny_state_named_by_a_custom_unit() {
         ("var/lib/stub/x", "x".to_string()),
         (
             "etc/systemd/system/mine.service",
-            "[Service]\nExecStart=/bin/true\nStateDirectory=x\nReadWritePaths=/var/lib/mine\n".to_string(),
+            "[Service]\nExecStart=/bin/true\nStateDirectory=x\nReadWritePaths=/var/lib/mine\n"
+                .to_string(),
         ),
     ] {
         let p = d.join(f);
@@ -2030,4 +2034,19 @@ fn service_account_with_shell_is_carried_and_ownership_follows_the_name() {
     assert_eq!(map.uid.get(&947), Some(&955));
     assert_eq!(map.gid.get(&947), Some(&955));
     assert!(!map.uid.contains_key(&1000));
+}
+
+#[test]
+fn answers_show_reads_back_what_to_toml_wrote() {
+    let t = "format = \"x\"\n[disk]\nencryption = \"none\"\n[items]\nselected = [\"a.b\", \"c\"]\nomit = [\"a.b:/p,q\"]\n[packages]\nkeep = [\"k\"]\ndrop = [\"d\"]\n[desktop]\ndefault = \"your-kde\"\n";
+    let j = super::answers::show_json(t).unwrap();
+    assert!(
+        j.contains("\"selected\": [\"a.b\", \"c\"]") && j.contains("\"desktop\": \"your-kde\""),
+        "{j}"
+    );
+    assert!(
+        j.contains("\"omit\": [\"a.b:/p,q\"]") && j.contains("\"keep\": [\"k\"]"),
+        "{j}"
+    );
+    assert!(super::answers::show_json("nope").is_err());
 }

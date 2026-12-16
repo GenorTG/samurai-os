@@ -38,6 +38,7 @@ Kirigami.ScrollablePage {
     property bool encrypt: false
     property bool backupConfirmed: false
     property string answersSaved: ""
+    property string loadNote: ""
     property string isoPath: ""
     property var disks: []
     property int diskIndex: -1
@@ -303,6 +304,43 @@ Kirigami.ScrollablePage {
     readonly property var flatpaks: {
         const f = inventory ? inventory.items.find(i => i.id === "packages.flatpak") : undefined
         return f ? f.detail.map(l => l.split("\t")[0]) : []
+    }
+
+    /// Loads the answers saved earlier into the wizard, on top of the current scan: what the file
+    /// selects, leaves out and keeps, the desktop and the encryption choice.
+    function loadAnswers() {
+        loadNote = ""
+        Backend.query(["migrate", "answers", "--show", answersPath], (code, out, err) => {
+            const a = code === 0 ? win.parse(out) : null
+            if (!a || !inventory) {
+                loadNote = "No saved answers found at " + answersPath
+                return
+            }
+            const sel = a.selected || []
+            const omit = a.omit || []
+            const pk = {}
+            for (const n of (a.keep || [])) pk[n] = true
+            for (const n of (a.drop || [])) pk[n] = false
+            const p = {}
+            for (const i of choosable) {
+                if (sel.includes(i.id) !== i.default_on) p[i.id] = sel.includes(i.id)
+            }
+            picked = p
+            const ep = {}
+            for (const i of choosable.filter(i => sel.includes(i.id))) {
+                for (const e of entriesOf(i)) {
+                    const on = !omit.includes(entryKey(i, e))
+                    if (on !== entryDefault(i, e)) ep[entryKey(i, e)] = on
+                }
+            }
+            entryPicked = ep
+            pkgPicked = pk
+            desktop = a.desktop === "your-kde" ? "your-kde" : "samurai"
+            encrypt = a.encryption === "reencrypt-in-place"
+            backupConfirmed = false
+            answersSaved = ""
+            loadNote = "Loaded your saved answers (" + sel.length + " items). Check the steps, then save again."
+        })
     }
 
     /// `samurai migrate answers` arguments for the current choices.
@@ -807,11 +845,26 @@ Kirigami.ScrollablePage {
                     enabled: !page.scanning && !Backend.busy
                     onClicked: page.scan(false)
                 }
+                WButton {
+                    objectName: "loadAnswers"
+                    text: "Load saved answers"
+                    icon.name: "document-open"
+                    visible: page.inventory !== null
+                    enabled: !page.scanning && !Backend.busy
+                    onClicked: page.loadAnswers()
+                }
                 WBusy {
                     visible: page.scanning
                     running: visible
                     implicitHeight: Kirigami.Units.iconSizes.medium
                 }
+            }
+            Plain {
+                visible: page.loadNote !== ""
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: page.loadNote
+                color: Washi.muted
             }
             // live progress: what the scan is looking at and what it found
             WFrame {
