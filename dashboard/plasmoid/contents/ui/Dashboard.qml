@@ -47,22 +47,26 @@ Item {
     property string activeSessionId: ""
 
     readonly property string store: ".config/samurai/dashboard.json"
-    // how the wheel behaves over a widget that has reached the end of its own list:
-    //   grace (default): the desktop waits ~0.7 s of continued scrolling before it moves
-    //   lock: the desktop never scrolls while the pointer is over a widget (Shift overrides)
-    //   free: the desktop scrolls at once
-    property string scrollMode: "grace"
-    readonly property string uiStore: ".config/samurai/desktop-ui.json"
-    function setScrollMode(mode) {
-        root.scrollMode = mode
-        root.writeState("~/" + root.uiStore, { scrollMode: mode })
+    // Wheel over a list that can scroll belongs to that list, always: when it is at its end the
+    // desktop does not move. Anywhere else (gaps, widgets with nothing to scroll) the desktop scrolls.
+    function deepAt(item, x, y) {
+        for (let i = item.children.length - 1; i >= 0; --i) {
+            const c = item.children[i]
+            if (!c.visible || c.width <= 0 || c.height <= 0) continue
+            const p = c.mapFromItem(item, x, y)
+            if (p.x >= 0 && p.y >= 0 && p.x <= c.width && p.y <= c.height)
+                return root.deepAt(c, p.x, p.y) || c
+        }
+        return null
     }
-    function overCard(px, py) {
+    function overScrollable(px, py) {
         const a = gridArea.mapFromItem(gridFlick, px, py)
-        const row = gridArea.childAt(a.x, a.y)
-        if (!row) return false
-        const r = row.mapFromItem(gridArea, a.x, a.y)
-        return row.childAt(r.x, r.y) !== null
+        for (let it = root.deepAt(gridArea, a.x, a.y); it && it !== gridArea; it = it.parent) {
+            if (it !== gridFlick && it.contentHeight !== undefined && it.contentY !== undefined
+                    && it.contentHeight > it.height + 1)
+                return true
+        }
+        return false
     }
 
     // State files go through code/state.sh: the JSON travels as one argument, so there
@@ -656,12 +660,6 @@ Item {
                 root.load((data["stdout"] || "{}").trim())
             else if (source.indexOf(root.tabsStore) >= 0)
                 root.loadTabs((data["stdout"] || "").trim())
-            else if (source.indexOf(root.uiStore) >= 0) {
-                try {
-                    const ui = JSON.parse((data["stdout"] || "{}").trim())
-                    if (["grace", "lock", "free"].indexOf(ui.scrollMode) >= 0) root.scrollMode = ui.scrollMode
-                } catch (e) { /* defaults */ }
-            }
         }
     }
 
@@ -674,7 +672,6 @@ Item {
         root.activeSessionId = "local"
         io.connectSource("sh -c 'cat ~/" + root.store + " 2>/dev/null || true'")
         io.connectSource("sh -c 'cat ~/" + root.tabsStore + " 2>/dev/null || true'")
-        io.connectSource("sh -c 'cat ~/" + root.uiStore + " 2>/dev/null || true'")
         root.refreshAiTools()
     }
 
@@ -721,21 +718,14 @@ Item {
                 WheelHandler {
                     id: deskWheel
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    property double lastSeen: 0
-                    property double burstStart: 0
                     onWheel: (event) => {
-                        const now = Date.now()
-                        const shift = (event.modifiers & Qt.ShiftModifier) !== 0
-                        if (!shift && root.scrollMode !== "free" && root.overCard(event.x, event.y)) {
-                            if (root.scrollMode === "lock") return
-                            if (now - deskWheel.lastSeen > 350) deskWheel.burstStart = now
-                            deskWheel.lastSeen = now
-                            if (now - deskWheel.burstStart < 700) return
-                        }
+                        // reaching here means no widget used the event; over a scrollable list it is dropped
+                        if (root.overScrollable(event.x, event.y)) return
                         const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y * 0.5
                         const max = Math.max(0, gridFlick.contentHeight - gridFlick.height)
                         gridFlick.contentY = Math.max(0, Math.min(max, gridFlick.contentY - d))
                     }
+                }
                 }
             ColumnLayout {
                 id: gridArea
@@ -985,24 +975,6 @@ Item {
             onTriggered: { root.refreshAiTools(); chooser.open() }
         }
         Controls.MenuSeparator { }
-        Controls.Menu {
-            title: "Scrolling over widgets"
-            Controls.MenuItem {
-                text: "Wait a moment before the desktop scrolls"
-                checkable: true; checked: root.scrollMode === "grace"
-                onTriggered: root.setScrollMode("grace")
-            }
-            Controls.MenuItem {
-                text: "Never scroll the desktop over a widget (hold Shift to)"
-                checkable: true; checked: root.scrollMode === "lock"
-                onTriggered: root.setScrollMode("lock")
-            }
-            Controls.MenuItem {
-                text: "Scroll the desktop at once"
-                checkable: true; checked: root.scrollMode === "free"
-                onTriggered: root.setScrollMode("free")
-            }
-        }
         Controls.MenuItem { text: "Desktop settings"; icon.name: "preferences-desktop"; onTriggered: root.run("systemsettings6 kcm_plasmashell") }
         Controls.MenuSeparator { }
         Controls.MenuItem { text: "Leave the Samurai desktop"; icon.name: "go-home"; onTriggered: root.disableRequested() }
