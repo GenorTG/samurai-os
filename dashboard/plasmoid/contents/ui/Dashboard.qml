@@ -390,7 +390,9 @@ Item {
                 const body = (xhr.responseText || "").trim()
                 if (body === "") return
                 const e = JSON.parse(body)
-                if (e.seq !== root.dock.seq) root.dock = e
+                // a file left from before (or a missed 'end') must never light the widget
+                if (e.seq !== root.dock.seq && Math.abs(Date.now() - (e.at || 0)) < 3000) root.dock = e
+                else if (e.seq !== root.dock.seq) root.dock = Object.assign({}, root.dock, { seq: e.seq, ev: "" })
             } catch (err) { }
         }
     }

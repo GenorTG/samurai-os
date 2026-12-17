@@ -548,13 +548,17 @@ ColumnLayout {
         const p = root.mapFromGlobal(gx, gy)
         return p.x >= 0 && p.y >= 0 && p.x <= root.width && p.y <= root.height
     }
+    // no movement for a moment: the highlight goes away (a drop still checks the pointer itself)
+    Timer { id: dockExpire; interval: 1500; onTriggered: root.dockHot = false }
     onDockChanged: {
         const e = root.dock
         if (e.ev === "start" || e.ev === "move") {
             root.dockHot = root.pointerInside(e.x, e.y)
+            dockExpire.restart()
         } else if (e.ev === "end") {
-            const hit = root.dockHot || root.pointerInside(e.x, e.y)
+            const hit = root.pointerInside(e.x, e.y)
             root.dockHot = false
+            dockExpire.stop()
             if (hit) windowInfo.connectSource("sh " + JSON.stringify(root.consoleSh) + " window-info " + e.pid + " #" + e.seq)
         }
     }
