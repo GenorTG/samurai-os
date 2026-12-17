@@ -137,3 +137,10 @@ desktop default and fish config. Flatpak: Genor does not care.
     show-desktop sliver was invisible (now a labelled "Desktop" button with icon); "S" letter start button
     replaced by a drawn ensō+blade mark. QML deployed by hand to stealth-dragon (backups in /root/amy-qml-backup),
     desktopd `cpu_freq_mhz` added in source but NOT built yet, so CPU FREQ stays hidden until it is.
+43. **Desktop console pane blank**: `console.sh` called `tmux start-server` then `set -gw ...`; tmux 3.8 exits an
+    empty server at once, `set -e` aborted the script before the shell started. Fixed: keeper session first
+    (own systemd scope), `exit-empty off`, option commands `|| true`. Add a test that runs console.sh under a pty.
+44. **Konsole opened two profiles / two fetch banners**: migrated `DefaultProfile=Garuda.profile` and my own
+    fish-config edit (`fastfetch`) duplicated the Samurai greeting (fish_greeting from samurai-settings-shell).
+    Garuda.profile moved to ~/.local/share/konsole/old, default now Samurai.profile, fastfetch block removed
+    from config.fish. Migrator: map Garuda terminal profile/greeting to Samurai's, never leave both.

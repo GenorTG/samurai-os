@@ -95,14 +95,27 @@ fi
 # sees, and when the zoom closes its client detaches and the window shrinks back.
 # A window carrying its own `window-size manual` (any earlier resize-window does that) stays
 # pinned at that size forever, so per-window overrides are cleared too.
-"$tmux_bin" -L samurai-desktop start-server \; set -gw window-size largest \; set -gw aggressive-resize on >/dev/null 2>&1
+# A tmux server with no session exits at once (tmux 3.8: `start-server` alone no longer
+# survives), and the option commands below then fail and `set -e` ended the script before the
+# shell ever started: a blank console (stealth-dragon, 2026-12-17). The keeper session comes
+# first, in its own systemd scope so a plasmashell restart cannot take the server with it.
+if ! "$tmux_bin" -L samurai-desktop has-session -t samurai-keeper 2>/dev/null; then
+    systemd-run --user --scope --collect --quiet --unit="samurai-console-$(date +%s%N)" \
+        "$tmux_bin" -L samurai-desktop new-session -d -s samurai-keeper -n keeper "sleep infinity" \
+        >/dev/null 2>&1 || "$tmux_bin" -L samurai-desktop new-session -d -s samurai-keeper -n keeper "sleep infinity" >/dev/null 2>&1 || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        "$tmux_bin" -L samurai-desktop has-session -t samurai-keeper 2>/dev/null && break
+        sleep 0.2
+    done
+fi
+"$tmux_bin" -L samurai-desktop set -g exit-empty off \; set -gw window-size largest \; set -gw aggressive-resize on >/dev/null 2>&1 || true
 # Mouse: tmux owns it. With `mouse off` tmux copies a pane's mouse-reporting mode to the
 # terminal widget and hands every event to the pane, so a mode left on (a program that died,
 # a dropped ssh) typed `^[[<35;..M` into the shell on every pointer move (2026-12-09).
 # `mouse on`: the wheel scrolls tmux's scrollback (copy mode), a drag selects and copies to
 # the clipboard, and only a program that asked for the mouse (htop, vim) gets events. The
 # shells reset a stale mode at every prompt; the command loop below does it when a command ends.
-"$tmux_bin" -L samurai-desktop set -g mouse on \; set -s set-clipboard on >/dev/null 2>&1
+"$tmux_bin" -L samurai-desktop set -g mouse on \; set -s set-clipboard on >/dev/null 2>&1 || true
 if command -v wl-copy >/dev/null 2>&1; then
     "$tmux_bin" -L samurai-desktop set -s copy-command wl-copy >/dev/null 2>&1
 fi
