@@ -272,8 +272,8 @@ PlasmoidItem {
                         list.contentX = Math.max(0, Math.min(Math.max(0, list.contentWidth - list.width), list.contentX - d))
                     }
                 }
-                move: Transition { NumberAnimation { properties: "x"; duration: 120 } }
-                moveDisplaced: Transition { NumberAnimation { properties: "x"; duration: 120 } }
+                move: Transition { NumberAnimation { properties: "x"; duration: 160; easing.type: Easing.OutCubic } }
+                moveDisplaced: Transition { NumberAnimation { properties: "x"; duration: 160; easing.type: Easing.OutCubic } }
 
                 delegate: Rectangle {
                     id: button
@@ -290,7 +290,16 @@ PlasmoidItem {
                          : button.hot ? root.cSurfaceHi : pal.surface
                     border.width: 1
                     border.color: button.activeWindow ? root.cAccent : (button.hot ? root.cLine : pal.line)
-                    opacity: hover.dragging ? 0.8 : 1
+                    opacity: hover.dragging ? 0.9 : 1
+                    z: hover.dragging ? 10 : 0
+                    // The held button is glued to the pointer: its shift is whatever is left between where
+                    // the pointer says it is and where the list laid it out, so reordering underneath it
+                    // (and the animations that move it) never makes it lag or jump.
+                    readonly property real dragShift: hover.pointerX - hover.grabX - button.x
+                    transform: Translate {
+                        x: hover.dragging ? button.dragShift : 0
+                        Behavior on x { enabled: !hover.dragging; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+                    }
 
                     RowLayout {
                         anchors.fill: parent
@@ -343,18 +352,26 @@ PlasmoidItem {
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                         property real pressX: 0
+                        property real grabX: 0
+                        property real pointerX: 0      // pointer in the list's content coordinates
                         property bool dragging: false
                         preventStealing: true
-                        onPressed: (mouse) => { pressX = mouse.x; dragging = false }
-                        // drag a button along the bar to reorder (custom order only)
+                        onPressed: (mouse) => { pressX = mouse.x; grabX = mouse.x; dragging = false }
+                        // drag a button along the bar to reorder (custom order only). It follows the pointer
+                        // every frame; a neighbour gives way as soon as the held button's centre passes
+                        // the neighbour's centre.
                         onPositionChanged: (mouse) => {
                             if (!pressed || root.order !== "manual") return
-                            if (!dragging && Math.abs(mouse.x - pressX) < 10) return
+                            if (!dragging && Math.abs(mouse.x - pressX) < 6) return
                             dragging = true
-                            if (mouse.x - pressX > button.width * 0.55 && index < tasks.count - 1) {
-                                tasks.move(index, index + 1); pressX += button.width
-                            } else if (mouse.x - pressX < -button.width * 0.55 && index > 0) {
-                                tasks.move(index, index - 1); pressX -= button.width
+                            pointerX = hover.mapToItem(list.contentItem, mouse.x, 0).x
+                            for (let guard = 0; guard < 3; guard++) {
+                                const centre = pointerX - grabX + button.width / 2
+                                const right = index < tasks.count - 1 ? list.itemAtIndex(index + 1) : null
+                                const left = index > 0 ? list.itemAtIndex(index - 1) : null
+                                if (right && centre > right.x + right.width / 2) tasks.move(index, index + 1)
+                                else if (left && centre < left.x + left.width / 2) tasks.move(index, index - 1)
+                                else break
                             }
                         }
                         onReleased: Qt.callLater(() => { hover.dragging = false })
