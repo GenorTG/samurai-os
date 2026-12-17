@@ -80,8 +80,62 @@ PlasmoidItem {
         // one button per window: grouped, two Firefox windows became one button whose
         // click went to the group index and did nothing
         groupMode: TaskManager.TasksModel.GroupDisabled
+        // custom order (new windows join on the right, nothing jumps) or by recent activity
+        sortMode: root.order === "activity" ? TaskManager.TasksModel.SortLastActivated
+                                            : TaskManager.TasksModel.SortManual
+        filterNotMinimized: false
+    }
+
+    // the same windows by recent activity (newest first): what Show Desktop remembers
+    TaskManager.TasksModel {
+        id: recency
+        filterByVirtualDesktop: false
+        filterByScreen: false
+        filterByActivity: false
+        groupMode: TaskManager.TasksModel.GroupDisabled
         sortMode: TaskManager.TasksModel.SortLastActivated
         filterNotMinimized: false
+    }
+
+    // ---- order setting, kept in ~/.config/samurai/taskbar.json
+    property string order: "manual"
+    readonly property string stateSh: "sh " + JSON.stringify(decodeURIComponent(
+        Qt.resolvedUrl("../code/state.sh").toString().replace(/^file:\/\//, "")))
+    readonly property string confPath: "~/.config/samurai/taskbar.json"
+    P5Support.DataSource {
+        id: orderStore
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if (source.indexOf(" read ") > 0) {
+                try {
+                    const c = JSON.parse(data.stdout)
+                    if (c.order === "activity" || c.order === "manual") root.order = c.order
+                } catch (e) { /* default: custom order */ }
+            }
+        }
+    }
+    Component.onCompleted: orderStore.connectSource(root.stateSh + " read " + root.confPath)
+    function setOrder(value) {
+        root.order = value
+        orderStore.connectSource(root.stateSh + " write " + root.confPath + " "
+            + JSON.stringify(JSON.stringify({ order: value })))
+    }
+    property int menuRow: -1
+    PlasmaExtras.Menu {
+        id: taskMenu
+        PlasmaExtras.MenuItem { text: "Move left";  icon: "go-previous"; enabled: root.order === "manual" && root.menuRow > 0
+                                onClicked: tasks.move(root.menuRow, root.menuRow - 1) }
+        PlasmaExtras.MenuItem { text: "Move right"; icon: "go-next";     enabled: root.order === "manual" && root.menuRow >= 0 && root.menuRow < tasks.count - 1
+                                onClicked: tasks.move(root.menuRow, root.menuRow + 1) }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: (root.order === "manual" ? "\u2713 " : "   ") + "Keep my order (new windows on the right)"
+                                onClicked: root.setOrder("manual") }
+        PlasmaExtras.MenuItem { text: (root.order === "activity" ? "\u2713 " : "   ") + "Order by recent activity"
+                                onClicked: root.setOrder("activity") }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: "Close"; icon: "window-close"
+                                onClicked: if (root.menuRow >= 0) tasks.requestClose(tasks.index(root.menuRow, 0)) }
     }
 
     // Show/restore the desktop ourselves instead of KWin's toggle: that one brings every
@@ -91,10 +145,10 @@ PlasmoidItem {
     property var stashedWins: []
     function windowRows() {
         const rows = []
-        for (let i = 0; i < tasks.count; ++i) {
-            const idx = tasks.index(i, 0)
-            rows.push({ i: i, id: tasks.data(idx, TaskManager.AbstractTasksModel.WinIdList),
-                        min: tasks.data(idx, TaskManager.AbstractTasksModel.IsMinimized) === true })
+        for (let i = 0; i < recency.count; ++i) {
+            const idx = recency.index(i, 0)
+            rows.push({ i: i, id: recency.data(idx, TaskManager.AbstractTasksModel.WinIdList),
+                        min: recency.data(idx, TaskManager.AbstractTasksModel.IsMinimized) === true })
         }
         return rows
     }
@@ -104,7 +158,7 @@ PlasmoidItem {
         if (up.length > 0) {
             // model order is most recently active first
             stashedWins = up.map(r => String(r.id))
-            up.forEach(r => tasks.requestToggleMinimized(tasks.index(r.i, 0)))
+            up.forEach(r => recency.requestToggleMinimized(recency.index(r.i, 0)))
             return
         }
         const want = stashedWins.slice().reverse()   // oldest first, the focused one last
@@ -112,7 +166,7 @@ PlasmoidItem {
         want.forEach(id => {
             const cur = windowRows().find(r => String(r.id) === id)
             if (cur) {
-                tasks.requestActivate(tasks.index(cur.i, 0))
+                recency.requestActivate(recency.index(cur.i, 0))
             }
         })
     }
@@ -223,6 +277,7 @@ PlasmoidItem {
                          : button.hot ? root.cSurfaceHi : pal.surface
                     border.width: 1
                     border.color: button.activeWindow ? root.cAccent : (button.hot ? root.cLine : pal.line)
+                    opacity: hover.dragging ? 0.8 : 1
 
                     RowLayout {
                         anchors.fill: parent
@@ -273,12 +328,32 @@ PlasmoidItem {
                         id: hover
                         anchors.fill: parent
                         hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+                        property real pressX: 0
+                        property bool dragging: false
+                        onPressed: (mouse) => { pressX = mouse.x; dragging = false }
+                        // drag a button along the bar to reorder (custom order only)
+                        onPositionChanged: (mouse) => {
+                            if (!pressed || root.order !== "manual") return
+                            if (!dragging && Math.abs(mouse.x - pressX) < 10) return
+                            dragging = true
+                            if (mouse.x - pressX > button.width * 0.55 && index < tasks.count - 1) {
+                                tasks.move(index, index + 1); pressX += button.width
+                            } else if (mouse.x - pressX < -button.width * 0.55 && index > 0) {
+                                tasks.move(index, index - 1); pressX -= button.width
+                            }
+                        }
+                        onReleased: Qt.callLater(() => { hover.dragging = false })
                         // TasksModel takes QModelIndex, not a row number: passing the
                         // row silently did nothing, which is why clicking a window button
                         // never minimised or closed anything.
                         onClicked: (mouse) => {
-                            if (mouse.button === Qt.MiddleButton) {
+                            if (dragging) return
+                            if (mouse.button === Qt.RightButton) {
+                                root.menuRow = index
+                                taskMenu.visualParent = button
+                                taskMenu.openRelative()
+                            } else if (mouse.button === Qt.MiddleButton) {
                                 tasks.requestClose(tasks.index(index, 0))
                             } else if (button.activeWindow && !button.minimized) {
                                 tasks.requestToggleMinimized(tasks.index(index, 0))
