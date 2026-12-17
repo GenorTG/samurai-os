@@ -82,6 +82,20 @@ package() {
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/actions.sh"
 
+    # CPU speed cap button of the strip: its logic and reader, the state helper, and the
+    # polkit-guarded root helper that writes scaling_max_freq
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/CpuCapButton.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/CpuCapButton.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/code/cpucap-logic.js" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/cpucap-logic.js"
+    install -m755 "$repo_root/dashboard/plasmoid/contents/code/cpucap-read.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/cpucap-read.sh"
+    install -m755 "$repo_root/dashboard/plasmoid/contents/code/state.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/state.sh"
+    install -Dm755 "$repo_root/dashboard/cpucap/cpucap-set" "$pkgdir/usr/lib/samurai/cpucap-set"
+    install -Dm644 "$repo_root/dashboard/cpucap/local.cpucap.policy" \
+        "$pkgdir/usr/share/polkit-1/actions/local.cpucap.policy"
+
     install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar"
     cp -r "$repo_root/dashboard/plasmoids/org.samurai.taskbar/." \
           "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/"

@@ -1,0 +1,36 @@
+#!/bin/sh
+# Root helper: set the software max CPU frequency on all cores.
+PATH=/usr/bin:/bin
+sys=/sys/devices/system/cpu
+
+usage() {
+    echo "usage: cpucap-set <GHz, e.g. 3.4 or 3.45>|uncap" >&2
+    exit 2
+}
+
+[ $# -eq 1 ] || usage
+case $1 in
+    uncap) khz= ;;
+    [0-9]) whole=$1 frac=00 ;;
+    [0-9].[0-9]) whole=${1%.*} frac=${1#*.}0 ;;
+    [0-9].[0-9][0-9]) whole=${1%.*} frac=${1#*.} ;;
+    *) usage ;;
+esac
+# "1$frac - 100" keeps a leading zero from being read as octal
+[ "$1" = uncap ] || khz=$(( whole * 1000000 + (1$frac - 100) * 10000 ))
+
+# check every core before changing any
+for d in "$sys"/cpu[0-9]*/cpufreq; do
+    [ -d "$d" ] || { echo "no CPU frequency control on this system" >&2; exit 1; }
+    read -r low < "$d/cpuinfo_min_freq"
+    if [ -n "$khz" ] && [ "$khz" -lt "$low" ]; then
+        echo "$1 GHz is below this CPU's minimum" >&2
+        exit 2
+    fi
+done
+
+for d in "$sys"/cpu[0-9]*/cpufreq; do
+    read -r v < "$d/cpuinfo_max_freq"
+    if [ -n "$khz" ] && [ "$khz" -lt "$v" ]; then v=$khz; fi
+    echo "$v" > "$d/scaling_max_freq" || exit 1
+done

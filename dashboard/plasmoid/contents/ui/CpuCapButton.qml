@@ -1,0 +1,165 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+CPU speed cap for the status strip: one click caps the clock, and "auto step down" lowers
+the cap one step whenever the CPU sits at its thermal limit (the logic is the standalone
+CPU Speed Cap widget's, cpucap-logic.js). It changes only scaling_max_freq, through the
+polkit-guarded root helper /usr/lib/samurai/cpucap-set (no password from the desktop session).
+*/
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as Controls
+import org.kde.kirigami as Kirigami
+import org.kde.plasma.extras as PlasmaExtras
+import org.kde.plasma.plasma5support as P5Support
+import "../code/cpucap-logic.js" as Logic
+
+Rectangle {
+    id: cap
+
+    DesktopPalette { id: pal }
+
+    property string current: ""        // "uncap", "3.4", "mixed", "" before the first read
+    property string error: ""
+    property string lastAction: ""
+    property var reading: Logic.parseReading("")
+    property bool applying: false
+    property double lastChange: 0
+    property bool autoOn: false
+    property int stepDelay: 30
+    property string stepList: "3.0, 3.2, 3.4, 3.6, 3.8"
+
+    readonly property var steps: Logic.usableSteps(Logic.parseSteps(stepList).steps, reading)
+    readonly property var limit: Logic.throttleLimit(reading, false, 90)
+    readonly property string badge: current === "uncap" ? "MAX" : (current === "mixed" || current === "" ? "?" : current)
+    readonly property bool capped: current !== "uncap" && current !== "" && current !== "mixed"
+    readonly property string tempText: reading.temp === null ? "no CPU temperature sensor"
+        : "CPU " + Math.round(reading.temp) + "\u00b0C, limit " + limit.limit + "\u00b0C"
+
+    readonly property string codeDir: decodeURIComponent(Qt.resolvedUrl("../code/").toString().replace(/^file:\/\//, ""))
+    readonly property string readCommand: "sh " + JSON.stringify(codeDir + "cpucap-read.sh")
+    readonly property string stateSh: "sh " + JSON.stringify(codeDir + "state.sh")
+    readonly property string confPath: "~/.config/samurai/cpucap.json"
+
+    implicitWidth: row.implicitWidth + 20
+    implicitHeight: 34
+    radius: 9
+    color: mouse.containsMouse ? pal.surfaceHi : "transparent"
+    border.width: 1
+    border.color: autoOn ? pal.accent : pal.line
+
+    function refresh() { runner.connectSource(readCommand) }
+    function apply(key) {
+        error = ""
+        applying = true
+        lastChange = Date.now()
+        runner.connectSource("pkexec /usr/lib/samurai/cpucap-set " + key)
+    }
+    function choose(key) { lastAction = ""; apply(key) }
+    function saveConf() {
+        runner.connectSource(stateSh + " write " + confPath + " "
+            + JSON.stringify(JSON.stringify({ auto: autoOn, delay: stepDelay, steps: stepList })))
+    }
+    function autoStep() {
+        if (!autoOn || applying || !reading.cpus.length)
+            return
+        const now = Date.now()
+        if (!Logic.isHit(reading, limit.trigger, now, lastChange, stepDelay))
+            return
+        const next = Logic.nextStepDown(reading, steps)
+        const seen = Qt.formatTime(new Date(now), "HH:mm") + ": " + Math.round(reading.temp) + "\u00b0C, "
+        if (next === null) {
+            lastAction = seen + "already at the lowest step"
+        } else {
+            lastAction = seen + "stepped down to " + next + " GHz"
+            apply(next)
+        }
+    }
+
+    P5Support.DataSource {
+        id: runner
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if (source === cap.readCommand) {
+                if (data["exit code"] === 0) {
+                    cap.reading = Logic.parseReading(data.stdout)
+                    cap.current = Logic.currentState(cap.reading)
+                    cap.autoStep()
+                }
+            } else if (source.indexOf(" read ") > 0) {
+                try {
+                    const c = JSON.parse(data.stdout)
+                    cap.autoOn = c.auto === true
+                    if (c.delay > 0) cap.stepDelay = c.delay
+                    if (c.steps) cap.stepList = c.steps
+                } catch (e) { /* no saved settings yet */ }
+            } else if (source.indexOf("cpucap-set") > 0) {
+                cap.applying = false
+                if (data["exit code"] !== 0)
+                    cap.error = (data.stderr || "").trim() || "Could not set the limit"
+                cap.refresh()
+            }
+        }
+    }
+    Component.onCompleted: runner.connectSource(stateSh + " read " + confPath)
+
+    Timer {
+        interval: cap.autoOn ? 2000 : 10000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: cap.refresh()
+    }
+
+    RowLayout {
+        id: row
+        anchors.centerIn: parent
+        spacing: 6
+        Kirigami.Icon {
+            implicitWidth: 14
+            implicitHeight: 14
+            source: "cpu"
+            isMask: true
+            color: cap.capped ? pal.accent : pal.text
+        }
+        Controls.Label {
+            text: cap.badge + (cap.capped ? " GHz" : "")
+            color: cap.capped ? pal.accent : pal.text
+            font.pixelSize: 11
+            font.bold: true
+        }
+    }
+
+    MouseArea {
+        id: mouse
+        anchors.fill: parent
+        hoverEnabled: true
+        Controls.ToolTip.visible: containsMouse
+        Controls.ToolTip.text: "CPU speed cap: " + (cap.current === "uncap" ? "uncapped" : cap.badge + " GHz")
+            + (cap.autoOn ? ", auto step down on" : "") + "\n" + cap.tempText
+            + (cap.error ? "\n" + cap.error : (cap.lastAction ? "\n" + cap.lastAction : ""))
+        onClicked: { menu.visualParent = cap; menu.openRelative() }
+    }
+
+    PlasmaExtras.Menu {
+        id: menu
+        placement: PlasmaExtras.Menu.BottomPosedRightAlignedPopup
+        PlasmaExtras.MenuItem { text: cap.tempText; enabled: false }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: "Uncapped"; checkable: true; checked: cap.current === "uncap"; onClicked: cap.choose("uncap") }
+        PlasmaExtras.MenuItem { text: "Cap at 3.8 GHz"; visible: cap.steps.indexOf("3.8") >= 0; checkable: true; checked: cap.current === "3.8"; onClicked: cap.choose("3.8") }
+        PlasmaExtras.MenuItem { text: "Cap at 3.6 GHz"; visible: cap.steps.indexOf("3.6") >= 0; checkable: true; checked: cap.current === "3.6"; onClicked: cap.choose("3.6") }
+        PlasmaExtras.MenuItem { text: "Cap at 3.4 GHz"; visible: cap.steps.indexOf("3.4") >= 0; checkable: true; checked: cap.current === "3.4"; onClicked: cap.choose("3.4") }
+        PlasmaExtras.MenuItem { text: "Cap at 3.2 GHz"; visible: cap.steps.indexOf("3.2") >= 0; checkable: true; checked: cap.current === "3.2"; onClicked: cap.choose("3.2") }
+        PlasmaExtras.MenuItem { text: "Cap at 3.0 GHz"; visible: cap.steps.indexOf("3.0") >= 0; checkable: true; checked: cap.current === "3.0"; onClicked: cap.choose("3.0") }
+        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem {
+            text: "Auto step down when hot"
+            checkable: true
+            checked: cap.autoOn
+            onClicked: { cap.autoOn = !cap.autoOn; cap.lastChange = 0; cap.lastAction = ""; cap.saveConf() }
+        }
+    }
+}

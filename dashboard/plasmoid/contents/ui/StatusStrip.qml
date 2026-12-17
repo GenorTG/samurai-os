@@ -212,6 +212,8 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 6
 
+        CpuCapButton { }
+
         // sound: click mutes, wheel adjusts, right click opens the mixer
         Rectangle {
             implicitWidth: soundRow.implicitWidth + 20

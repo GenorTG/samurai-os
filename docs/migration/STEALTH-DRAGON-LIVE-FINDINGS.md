@@ -144,3 +144,10 @@ desktop default and fish config. Flatpak: Genor does not care.
     fish-config edit (`fastfetch`) duplicated the Samurai greeting (fish_greeting from samurai-settings-shell).
     Garuda.profile moved to ~/.local/share/konsole/old, default now Samurai.profile, fastfetch block removed
     from config.fish. Migrator: map Garuda terminal profile/greeting to Samurai's, never leave both.
+45. **User's own app lost: CPU Speed Cap** (`~/Projects/cpucap`, Plasma panel widget + polkit-guarded root helper, auto
+    step-down on thermal limit). The widget was in ~/.local/share/plasma/plasmoids but the Samurai desktop has no panel,
+    and the polkit policy (/usr/share) was not carried (the helper in /usr/local/bin was). Rebuilt as a strip button
+    (CpuCapButton.qml, logic reused), helper moved to /usr/lib/samurai/cpucap-set with its policy, shipped in
+    samurai-desktop-kde. Migrator rule: a user plasmoid whose host panel is gone must be flagged and offered as a strip
+    item; files outside the carried trees (/usr/share/polkit-1/actions/*) that a carried helper depends on must be found.
+46. Start button is now the hex-S mark (choice 5) with a hover fill animation from the middle in the accent orange.
