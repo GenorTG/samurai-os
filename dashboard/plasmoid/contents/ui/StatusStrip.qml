@@ -28,6 +28,10 @@ Rectangle {
     property int vol: -1
     property int cpuPct: -1
     property int memPct: -1
+    property int cpuFreq: -1   // MHz, -1 when the daemon does not report it
+    property int cpuTemp: -1
+    property int gpuPct: -1
+    property int gpuTemp: -1
     property bool muted: false
     property int battery: -1
     property string batteryState: ""
@@ -84,6 +88,10 @@ Rectangle {
             if (!m || !daemon.live)
                 return
             root.cpuPct = m.cpu
+            root.cpuFreq = m.cpu_freq_mhz === undefined || m.cpu_freq_mhz === null ? -1 : m.cpu_freq_mhz
+            root.cpuTemp = m.cpu_temp === undefined || m.cpu_temp === null ? -1 : m.cpu_temp
+            root.gpuPct = m.gpu && m.gpu.util !== null && m.gpu.util !== undefined ? m.gpu.util : -1
+            root.gpuTemp = m.gpu && m.gpu.temp !== null && m.gpu.temp !== undefined ? m.gpu.temp : -1
             root.memPct = m.mem_total_mib > 0 ? Math.round(100 * m.mem_used_mib / m.mem_total_mib) : 0
             root.vol = m.volume === null ? -1 : m.volume
             root.muted = m.muted
@@ -150,102 +158,49 @@ Rectangle {
     }
 
     // ------------------------------------------------------------------- left
+    // Machine figures only: no brand block, no launcher (the start button in the taskbar
+    // opens search and launch).
     Rectangle {
         id: identity
         anchors.left: parent.left
         anchors.leftMargin: Kirigami.Units.largeSpacing
         anchors.verticalCenter: parent.verticalCenter
-        width: identityRow.implicitWidth + 20
+        width: statsRow.implicitWidth + 24
         height: 34
         radius: 9
-        color: identityMouse.containsMouse ? root.cSurfaceHi : "transparent"
+        color: "transparent"
         border.width: 1
-        border.color: identityMouse.containsMouse ? root.cLine : pal.line
+        border.color: pal.line
 
         RowLayout {
-            id: identityRow
+            id: statsRow
             anchors.centerIn: parent
-            spacing: 9
+            spacing: 14
 
-            Rectangle {
-                width: 22
-                height: 22
-                radius: 6
-                color: root.cAccent
+            component Stat: ColumnLayout {
+                property string label
+                property string value
+                property bool hot: false
+                spacing: -1
                 Controls.Label {
-                    anchors.centerIn: parent
-                    text: "S"
-                    color: pal.textOnAccent
-                    font.pixelSize: 13
+                    text: parent.label
+                    color: root.cDim
+                    font.pixelSize: 7
+                    font.letterSpacing: 0.8
+                }
+                Controls.Label {
+                    text: parent.value
+                    color: parent.hot ? root.cAccent : root.cText
+                    font.pixelSize: 11
                     font.bold: true
                 }
             }
-            ColumnLayout {
-                spacing: 0
-                Controls.Label {
-                    text: "SAMURAI"
-                    color: root.cText
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                    font.letterSpacing: 1.6
-                }
-                Controls.Label {
-                    text: root.hostName
-                    color: root.cDim
-                    font.pixelSize: 8
-                }
-            }
 
-            // The loads belong to the identity, not beside it: one widget that says who
-            // this machine is and what it is doing, which is the whole point of the mark.
-            Rectangle {
-                implicitWidth: 1
-                implicitHeight: 20
-                color: pal.line
-            }
-
-            RowLayout {
-                spacing: 10
-                ColumnLayout {
-                    spacing: -1
-                    Controls.Label {
-                        text: "CPU"
-                        color: root.cDim
-                        font.pixelSize: 7
-                        font.letterSpacing: 0.8
-                    }
-                    Controls.Label {
-                        text: root.cpuPct < 0 ? "—" : root.cpuPct + "%"
-                        color: root.cpuPct >= 85 ? root.cAccent : root.cText
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                }
-                ColumnLayout {
-                    spacing: -1
-                    Controls.Label {
-                        text: "MEM"
-                        color: root.cDim
-                        font.pixelSize: 7
-                        font.letterSpacing: 0.8
-                    }
-                    Controls.Label {
-                        text: root.memPct < 0 ? "—" : root.memPct + "%"
-                        color: root.memPct >= 90 ? root.cAccent : root.cText
-                        font.pixelSize: 11
-                        font.bold: true
-                    }
-                }
-            }
-        }
-
-        MouseArea {
-            id: identityMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            Controls.ToolTip.visible: containsMouse
-            Controls.ToolTip.text: "Search and launch — KRunner"
-            onClicked: root.actDetached("launcher")
+            Stat { label: "CPU";      value: root.cpuPct < 0 ? "\u2014" : root.cpuPct + "%"; hot: root.cpuPct >= 85 }
+            Stat { label: "CPU FREQ"; value: root.cpuFreq < 0 ? "\u2014" : (root.cpuFreq / 1000).toFixed(1) + " GHz"; visible: root.cpuFreq >= 0 }
+            Stat { label: "CPU TEMP"; value: root.cpuTemp < 0 ? "\u2014" : root.cpuTemp + "\u00b0C"; hot: root.cpuTemp >= 90 }
+            Stat { label: "GPU";      value: root.gpuPct < 0 ? "\u2014" : root.gpuPct + "%"; hot: root.gpuPct >= 95 }
+            Stat { label: "GPU TEMP"; value: root.gpuTemp < 0 ? "\u2014" : root.gpuTemp + "\u00b0C"; hot: root.gpuTemp >= 85 }
         }
     }
 

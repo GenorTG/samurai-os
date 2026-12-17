@@ -77,6 +77,11 @@ PlasmoidItem {
         filterByVirtualDesktop: false
         filterByScreen: false
         filterByActivity: false
+        // one button per window: grouped, two Firefox windows became one button whose
+        // click went to the group index and did nothing
+        groupMode: TaskManager.TasksModel.GroupDisabled
+        sortMode: TaskManager.TasksModel.SortLastActivated
+        filterNotMinimized: false
     }
 
     fullRepresentation: Item {
@@ -92,27 +97,37 @@ PlasmoidItem {
             Rectangle {
                 id: startButton
                 Layout.preferredWidth: 40
-                Layout.fillHeight: true
-                Layout.topMargin: 4
-                Layout.bottomMargin: 4
+                Layout.preferredHeight: 34
+                Layout.alignment: Qt.AlignVCenter
                 radius: 8
-                color: startMouse.containsMouse ? root.cSurfaceHi : "transparent"
+                color: startMouse.containsMouse ? root.cSurfaceHi : pal.surface
                 border.width: 1
-                border.color: startMouse.containsMouse ? root.cLine : "transparent"
+                border.color: startMouse.containsMouse ? root.cAccent : pal.line
 
-                Controls.Label {
+                // the Samurai mark: a brushed ensō crossed by a blade, drawn in the accent
+                Canvas {
+                    id: mark
                     anchors.centerIn: parent
-                    text: "S"
-                    color: pal.textOnAccent
-                    font.pixelSize: 14
-                    font.bold: true
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 8
-                    color: root.cAccent
-                    opacity: 0.9
-                    z: -1
+                    width: 24
+                    height: 24
+                    onPaint: {
+                        const c = getContext("2d")
+                        c.reset()
+                        c.lineCap = "round"
+                        c.strokeStyle = root.cAccent
+                        c.lineWidth = 2.6
+                        c.beginPath()
+                        c.arc(12, 12, 8.5, 0.55, 2 * Math.PI - 0.35, false)
+                        c.stroke()
+                        c.strokeStyle = startMouse.containsMouse ? root.cText : root.cDim
+                        c.lineWidth = 2
+                        c.beginPath()
+                        c.moveTo(4, 20)
+                        c.lineTo(20, 4)
+                        c.stroke()
+                    }
+                    Connections { target: startMouse; function onContainsMouseChanged() { mark.requestPaint() } }
+                    Component.onCompleted: requestPaint()
                 }
                 MouseArea {
                     id: startMouse
@@ -143,8 +158,8 @@ PlasmoidItem {
                     readonly property bool minimized: model.IsMinimized === true
 
                     width: Math.min(220, Math.max(130, label.implicitWidth + 46))
-                    height: list.height - 8
-                    y: 4
+                    height: 34
+                    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     radius: 8
                     color: button.activeWindow ? pal.alpha(pal.accent, 0.20)
                          : button.hot ? root.cSurfaceHi : pal.surface
@@ -226,22 +241,40 @@ PlasmoidItem {
                 horizontalAlignment: Text.AlignHCenter
             }
 
-            // ---- show desktop: the corner sliver, same toggle as Meta+D
+            // ---- back to the desktop: same toggle as Meta+D, labelled and with an icon
             Rectangle {
-                Layout.preferredWidth: 12
-                Layout.fillHeight: true
-                Layout.topMargin: 6
-                Layout.bottomMargin: 6
-                radius: 3
-                color: showDesktopMouse.containsMouse ? pal.alpha(pal.accent, 0.35) : "transparent"
+                Layout.preferredWidth: sdRow.implicitWidth + 22
+                Layout.preferredHeight: 34
+                Layout.alignment: Qt.AlignVCenter
+                radius: 8
+                color: showDesktopMouse.pressed ? pal.alpha(pal.accent, 0.40)
+                     : showDesktopMouse.containsMouse ? pal.alpha(pal.accent, 0.28) : pal.alpha(pal.accent, 0.14)
                 border.width: 1
-                border.color: showDesktopMouse.containsMouse ? root.cAccent : pal.line
+                border.color: root.cAccent
+                RowLayout {
+                    id: sdRow
+                    anchors.centerIn: parent
+                    spacing: 7
+                    Kirigami.Icon {
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        source: "user-desktop"
+                        isMask: true
+                        color: root.cText
+                    }
+                    Controls.Label {
+                        text: "Desktop"
+                        color: root.cText
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                }
                 MouseArea {
                     id: showDesktopMouse
                     anchors.fill: parent
                     hoverEnabled: true
                     Controls.ToolTip.visible: showDesktopMouse.containsMouse
-                    Controls.ToolTip.text: "Show the desktop (Meta+D)"
+                    Controls.ToolTip.text: "Back to the desktop (Meta+D)"
                     onClicked: root.actDetached("showdesktop")
                 }
             }

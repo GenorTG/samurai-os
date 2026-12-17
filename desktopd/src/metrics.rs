@@ -33,6 +33,8 @@ pub struct Metrics {
     pub load: [f32; 3],
     pub uptime_min: u64,
     pub cpu_temp: Option<u32>,
+    /// mean current core clock in MHz
+    pub cpu_freq_mhz: Option<u32>,
     pub battery: Option<u32>,
     pub battery_status: Option<String>,
     pub net_rx: u64,
@@ -55,6 +57,24 @@ pub struct Sampler {
 
 fn read(p: impl AsRef<Path>) -> Option<String> {
     fs::read_to_string(p).ok()
+}
+
+/// Mean of every core's scaling_cur_freq (kHz) as MHz.
+fn cpu_freq_mhz() -> Option<u32> {
+    let mut sum = 0u64;
+    let mut n = 0u64;
+    for e in fs::read_dir("/sys/devices/system/cpu").ok()?.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("cpu") || !name[3..].chars().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        if let Some(k) = read(e.path().join("cpufreq/scaling_cur_freq")).and_then(|s| s.trim().parse::<u64>().ok()) {
+            sum += k;
+            n += 1;
+        }
+    }
+    (n > 0).then(|| (sum / n / 1000) as u32)
 }
 
 fn cpu_times() -> Option<(u64, u64)> {
@@ -322,6 +342,7 @@ impl Sampler {
             load,
             uptime_min,
             cpu_temp,
+            cpu_freq_mhz: cpu_freq_mhz(),
             battery,
             battery_status,
             net_rx,

@@ -131,3 +131,9 @@ desktop default and fish config. Flatpak: Genor does not care.
 41. **Sunshine config carried `encoder = vaapi`** (Garuda/AMD-era): no VAAPI on NVIDIA, sunshine abort-looped
     (Restart=always, no limit). Set encoder per detected GPU (nvenc), add StartLimit; sunshine must also
     start with the graphical session (user unit WantedBy=graphical-session.target).
+42. **Desktop UI bugs (Genor, first live look)**: taskbar buttons not vertically centred; two Firefox windows
+    grouped into one dead button (fixed: `groupMode: GroupDisabled`); top strip had a SAMURAI/hostname block
+    plus a second S badge and a launcher (removed; left block is now CPU%, CPU freq, CPU temp, GPU%, GPU temp);
+    show-desktop sliver was invisible (now a labelled "Desktop" button with icon); "S" letter start button
+    replaced by a drawn ensō+blade mark. QML deployed by hand to stealth-dragon (backups in /root/amy-qml-backup),
+    desktopd `cpu_freq_mhz` added in source but NOT built yet, so CPU FREQ stays hidden until it is.
