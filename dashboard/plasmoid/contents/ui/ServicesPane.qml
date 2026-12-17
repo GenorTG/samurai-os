@@ -293,7 +293,7 @@ ColumnLayout {
                     acceptedButtons: Qt.NoButton
                 }
 
-                Controls.Menu {
+                SmartMenu {
                     id: menu
 
                     Controls.MenuItem {

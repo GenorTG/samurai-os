@@ -934,7 +934,7 @@ Item {
         }
 
     // ------------------------------------------------------------------- menus
-    Controls.Menu {
+    SmartMenu {
         id: addMenu
                 Controls.MenuItem { text: "Search";    icon.name: "edit-find";                onTriggered: root.addPane("search") }
                 Controls.MenuItem { text: "Monitor";   icon.name: "utilities-system-monitor"; onTriggered: root.addPane("monitor") }
@@ -958,7 +958,7 @@ Item {
         onClicked: desktopMenu.popup()
     }
 
-    Controls.Menu {
+    SmartMenu {
         id: desktopMenu
         Controls.MenuItem {
             text: root.editMode ? "Done editing" : "Edit the desktop"

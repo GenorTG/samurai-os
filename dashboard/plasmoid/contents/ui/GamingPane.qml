@@ -109,7 +109,7 @@ Item {
     // right-click a cover: play, or its launch wrappers (Steam games)
     property var menuGame: null
     readonly property var menuOpts: root.menuGame && root.opts[root.menuGame.id] ? root.opts[root.menuGame.id] : ({})
-    Controls.Menu {
+    SmartMenu {
         id: gameMenu
         Controls.MenuItem { text: root.menuGame ? "Play " + root.menuGame.name : "Play"; onTriggered: root.play(root.menuGame) }
         Controls.MenuItem {

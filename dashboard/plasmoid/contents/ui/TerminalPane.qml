@@ -171,7 +171,7 @@ ColumnLayout {
             font.pixelSize: 10
             onClicked: recMenu.popup()
         }
-        Controls.Menu {
+        SmartMenu {
             id: recMenu
             Repeater {
                 model: root.recordings
@@ -199,7 +199,7 @@ ColumnLayout {
                                  : "The remote shell does not report its folder yet"
             onClicked: { root.hookResult = ""; root.remoteHook("status"); remoteMenu.popup() }
         }
-        Controls.Menu {
+        SmartMenu {
             id: remoteMenu
             Controls.MenuItem {
                 enabled: false
@@ -226,7 +226,7 @@ ColumnLayout {
             onClicked: newMenu.popup()
         }
 
-        Controls.Menu {
+        SmartMenu {
             id: newMenu
             onAboutToShow: konsoleProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " konsole-list #" + Date.now())
             Controls.MenuItem {
@@ -384,7 +384,7 @@ ColumnLayout {
     }
     // ---- pinned tabs and the quick switcher
     signal pinRequested(string id, bool on)
-    Controls.Menu {
+    SmartMenu {
         id: tabMenu
         property string tabId: ""
         property bool pinned: false

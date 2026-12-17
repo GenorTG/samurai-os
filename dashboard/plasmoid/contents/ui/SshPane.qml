@@ -436,7 +436,7 @@ ColumnLayout {
                 onClicked: (mouse) => { if (mouse.button === Qt.RightButton) moreMenu.popup() }
             }
 
-            Controls.Menu {
+            SmartMenu {
                 id: runMenu
                 Repeater {
                     model: root.presets
@@ -462,7 +462,7 @@ ColumnLayout {
                     onTriggered: { cmdPrompt.target = row.modelData; cmdPrompt.visible = true; cmdField.text = ""; cmdField.forceActiveFocus() }
                 }
             }
-            Controls.Menu {
+            SmartMenu {
                 id: moreMenu
                 Controls.MenuItem { text: "Connect"; icon.name: "network-connect"; onTriggered: root.connect(row.modelData) }
                 Controls.MenuItem { text: "Files (sftp)"; icon.name: "folder-remote"; onTriggered: root.files(row.modelData) }
