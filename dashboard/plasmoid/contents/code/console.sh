@@ -58,11 +58,39 @@ fi
 # Console widget: `konsole-list` prints `name|cwd|command`, `adopt <name> <id>` renames the session
 # to the tab's own name and detaches Konsole's client, so that tab closes and the console widget
 # (or a popped-out window) is the only view.
+# Plain Konsole tabs (opened before the profile, or by anything else) cannot be handed over: a
+# running process cannot change terminals without ptrace. They are listed as `plain:<svc>:<n>|cwd|cmd|
+# ssh-command` so the widget can reopen the shell (or the ssh login) in a tab of its own and close
+# the old one. `close-plain <svc> <n>` closes such a tab.
+if [ "$command" = "close-plain" ]; then
+    svc=${1:?service}; n=${2:?session}
+    case $svc in org.kde.konsole-[0-9]*) ;; *) exit 2 ;; esac
+    case $svc in *[!A-Za-z0-9.-]*) exit 2 ;; esac
+    case $n in *[!0-9]*) exit 2 ;; esac
+    exec qdbus6 "$svc" "/Sessions/$n" org.kde.konsole.Session.close
+fi
+if [ "$command" = "konsole-list" ]; then
+    export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$(id -u)/bus}
+    for svc in $(qdbus6 2>/dev/null | tr -d ' ' | /usr/bin/grep '^org.kde.konsole-[0-9]*$'); do
+        for s in $(qdbus6 "$svc" 2>/dev/null | /usr/bin/grep '^/Sessions/[0-9]*$'); do
+            pid=$(qdbus6 "$svc" "$s" org.kde.konsole.Session.processId 2>/dev/null)
+            fg=$(qdbus6 "$svc" "$s" org.kde.konsole.Session.foregroundProcessId 2>/dev/null)
+            [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null || continue
+            comm=$(cat "/proc/$pid/comm" 2>/dev/null)
+            [ "$comm" = tmux ] && continue
+            cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null)
+            fgcomm=$(cat "/proc/$fg/comm" 2>/dev/null)
+            sshcmd=
+            if [ "$fgcomm" = ssh ]; then sshcmd=$(tr '\0' ' ' < "/proc/$fg/cmdline" 2>/dev/null); fi
+            echo "plain:$svc:${s#/Sessions/}|$cwd|${fgcomm:-$comm}|$sshcmd"
+        done
+    done
+fi
 if [ "$command" = "konsole-list" ] || [ "$command" = "adopt" ]; then
     tmux_bin=$(command -v tmux 2>/dev/null || true)
     [ -n "$tmux_bin" ] || exit 0
     if [ "$command" = "konsole-list" ]; then
-        "$tmux_bin" -L samurai-desktop list-sessions -F '#{session_name}|#{pane_current_path}|#{pane_current_command}' 2>/dev/null \
+        "$tmux_bin" -L samurai-desktop list-sessions -F '#{session_name}|#{pane_current_path}|#{pane_current_command}|' 2>/dev/null \
             | /usr/bin/grep '^konsole-[0-9]*|' || true
         exit 0
     fi

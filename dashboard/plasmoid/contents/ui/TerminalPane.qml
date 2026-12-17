@@ -258,13 +258,13 @@ ColumnLayout {
             Controls.MenuItem {
                 enabled: false
                 visible: root.konsoleTabs.length === 0
-                text: "No Konsole tab to move here (Konsole tabs opened from the Samurai profile can be)"
+                text: "No Konsole tab open"
             }
             Repeater {
                 model: root.konsoleTabs
                 delegate: Controls.MenuItem {
                     required property var modelData
-                    text: "Move Konsole tab here: " + modelData.cmd + "  (" + modelData.cwd + ")"
+                    text: (modelData.plain ? "Reopen Konsole tab here: " : "Move Konsole tab here: ") + modelData.cmd + "  (" + modelData.cwd + ")"
                     icon.name: "utilities-terminal"
                     onTriggered: root.adopt(modelData)
                 }
@@ -497,7 +497,8 @@ ColumnLayout {
             disconnectSource(source)
             root.konsoleTabs = (data["stdout"] || "").trim().split("\n").filter(l => l !== "").map(l => {
                 const f = l.split("|")
-                return { name: f[0], cwd: (f[1] || "").replace(/^\/home\/[^/]+/, "~"), cmd: f[2] || "shell" }
+                return { name: f[0], cwd: (f[1] || "").replace(/^\/home\/[^/]+/, "~"), rawCwd: f[1] || "",
+                         cmd: f[2] || "shell", ssh: (f[3] || "").trim(), plain: f[0].indexOf("plain:") === 0 }
             })
         }
     }
@@ -512,12 +513,22 @@ ColumnLayout {
         }
     }
     function adopt(tab) {
+        if (tab.plain) { root.reopenPlain(tab); return }
         const id = "k" + tab.name.replace(/^konsole-/, "")
         const cmd = "sh " + JSON.stringify(root.consoleSh) + " adopt " + tab.name + " " + id
         const pend = adoptRun.pending
         pend[cmd] = { id: id, label: "Konsole " + tab.cmd }
         adoptRun.pending = pend
         adoptRun.connectSource(cmd)
+    }
+    // A plain tab cannot be moved as it is (a running program cannot change terminals): the console
+    // opens the same place (same folder, or the same ssh login) in a tab of its own and the old tab closes.
+    function reopenPlain(tab) {
+        const p = tab.name.split(":")
+        const cmd = tab.ssh !== "" ? tab.ssh : "cd " + root.q(tab.rawCwd || "~") + " && exec \"$SHELL\" -l"
+        root.openRequested("Konsole " + tab.cmd, cmd)
+        if (tab.cmd === "ssh" || /^(fish|bash|zsh|sh)$/.test(tab.cmd))
+            adoptRun.connectSource("sh " + JSON.stringify(root.consoleSh) + " close-plain " + p[1] + " " + p[2])
     }
     function popOut(t) { root.popRequested(t.id, true) }
     function dockBack(t) { root.popRequested(t.id, false) }
