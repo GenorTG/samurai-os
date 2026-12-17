@@ -670,13 +670,72 @@ Item {
         anchors.fill: parent
         clip: true
 
+            // ---- edit bar: its own slim row at the top, so it never covers a widget.
+            // A small "Edit" toggle (dim until the pointer is on it); in edit mode it also offers
+            // Add widget and says what drags do. Right-click on it opens the desktop menu.
+            Item {
+                id: editBar
+                z: 20
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: root.expanded < 0 ? 28 : 0
+                visible: root.expanded < 0
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: desktopMenu.popup()
+                }
+                Row {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+                    Controls.ToolButton {
+                        id: editToggle
+                        text: root.editMode ? "Done" : "Edit"
+                        icon.name: root.editMode ? "dialog-ok-apply" : "document-edit"
+                        icon.width: 14
+                        icon.height: 14
+                        font.pixelSize: 11
+                        implicitHeight: 24
+                        highlighted: root.editMode
+                        opacity: root.editMode || hovered ? 1.0 : 0.45
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        Controls.ToolTip.visible: hovered && !root.editMode
+                        Controls.ToolTip.text: "Edit the desktop: add, move, resize, remove widgets (or right-click)"
+                        onClicked: root.editMode = !root.editMode
+                    }
+                    Controls.ToolButton {
+                        visible: root.editMode
+                        text: "Add widget"
+                        icon.name: "list-add"
+                        icon.width: 14
+                        icon.height: 14
+                        font.pixelSize: 11
+                        implicitHeight: 24
+                        onClicked: { root.refreshAiTools(); chooser.open() }
+                    }
+                    Controls.Label {
+                        visible: root.editMode
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Drag a widget to move it  ·  drag its corner to resize  ·  ✕ removes it"
+                        color: root.cDim
+                        font.pixelSize: 11
+                    }
+                }
+            }
+
             // ---- the grid
             // ---- widgets, laid out by span
             // The grid scrolls when the widgets ask for more height than the screen has,
             // instead of crushing every row to fit.
             Flickable {
                 id: gridFlick
-                anchors.fill: parent
+                anchors.top: editBar.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 visible: root.expanded < 0 || root.zooming
                 clip: true
                 contentWidth: width
@@ -871,32 +930,6 @@ Item {
                 onExpandRequested: root.zoomOut()
                 onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }
             }
-
-        // ---- widget controls live on the desktop itself: add a widget, arrange them
-        Row {
-            id: deskControls
-            z: 20
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.rightMargin: 16
-            anchors.bottomMargin: 14
-            spacing: 8
-            visible: root.expanded < 0
-            opacity: deskHover.hovered || root.editMode ? 1.0 : 0.55
-            Behavior on opacity { NumberAnimation { duration: 150 } }
-            HoverHandler { id: deskHover }
-            Controls.Button {
-                text: "Add widget"
-                icon.name: "list-add"
-                onClicked: { root.refreshAiTools(); chooser.open() }
-            }
-            Controls.Button {
-                text: root.editMode ? "Done" : "Arrange"
-                icon.name: root.editMode ? "dialog-ok-apply" : "configure"
-                highlighted: root.editMode
-                onClicked: root.editMode = !root.editMode
-            }
-        }
 
             // ---- empty state, only when every pane was removed
             Column {
