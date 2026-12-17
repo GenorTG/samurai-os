@@ -372,6 +372,104 @@ Item {
         root.save()
     }
 
+
+    // ---------------------------------------------------------------- layout
+    // Every widget's rectangle, from an order (pane indices) and the room available.
+    // Rows are as tall as their tallest widget asks for; spare height is shared by weight.
+    property int dragIndex: -1          // the widget being held, -1 when none
+    property var dragOrder: []          // preview order while held and until the drop is committed
+    property point dragPointer: Qt.point(0, 0)   // viewport coordinates
+    property bool animateLayout: true
+    readonly property var layoutInfo: root.computeLayout(
+        root.dragOrder.length === root.panes.length ? root.dragOrder : root.panes.map((_, i) => i),
+        gridFlick.width - 24, gridFlick.height - 24)
+
+    function computeLayout(order, W, H) {
+        const gap = 12
+        const list = order.map(i => root.panes[i])
+        const rows = root.rowsFor(list)
+        const colW = Math.max(0, (W - 2 * gap) / 3)
+        const pref = rows.map(r => Math.max(r.weight * 110, r.minPx))
+        let sum = gap * Math.max(0, rows.length - 1)
+        let weights = 0
+        for (let r = 0; r < rows.length; r++) { sum += pref[r]; weights += rows[r].weight }
+        const extra = Math.max(0, H - sum)
+        const rects = []
+        let y = 0
+        for (let r = 0; r < rows.length; r++) {
+            const h = pref[r] + (weights > 0 ? extra * rows[r].weight / weights : 0)
+            let x = 0
+            for (let c = 0; c < rows[r].cells.length; c++) {
+                const cl = rows[r].cells[c]
+                const w = cl.span * colW + (cl.span - 1) * gap
+                rects[order[cl.index]] = { x: x, y: y, w: w, h: h, span: cl.span, weight: rows[r].weight }
+                x += w + gap
+            }
+            y += h + gap
+        }
+        return { rects: rects, total: rows.length > 0 ? y - gap : 0 }
+    }
+
+    function beginDrag(index) {
+        root.dragOrder = root.panes.map((_, i) => i)
+        root.dragIndex = index
+    }
+
+    // Follow the pointer, and when it is over another widget's middle, take that widget's place.
+    function updateDrag(grab) {
+        if (root.dragIndex < 0) return
+        if (grab) root.dragGrab = grab
+        const cellItem = root.findCell(gridArea, "cell-" + root.dragIndex)
+        const p = gridArea.mapFromItem(gridFlick, root.dragPointer.x, root.dragPointer.y)
+        if (cellItem) {
+            cellItem.dragX = p.x - root.dragGrab.x
+            cellItem.dragY = p.y - root.dragGrab.y
+        }
+        if (swapCooldown.running) return
+        const L = root.layoutInfo
+        const order = root.dragOrder
+        const from = order.indexOf(root.dragIndex)
+        let to = -1
+        for (let k = 0; k < order.length; k++) {
+            const pi = order[k]
+            if (pi === root.dragIndex || !L.rects[pi]) continue
+            const r = L.rects[pi]
+            const mx = r.w * 0.2, my = r.h * 0.2
+            if (p.x >= r.x + mx && p.x <= r.x + r.w - mx && p.y >= r.y + my && p.y <= r.y + r.h - my) { to = k; break }
+        }
+        if (to < 0 && p.y > L.total) to = order.length - 1
+        if (to < 0 || to === from) return
+        const next = order.slice()
+        next.splice(from, 1)
+        next.splice(to, 0, root.dragIndex)
+        root.dragOrder = next
+        swapCooldown.restart()
+    }
+    property point dragGrab: Qt.point(0, 0)
+
+    // Let go: the held widget glides into its slot, then the new order is saved.
+    function endDrag() {
+        if (root.dragIndex < 0) return
+        root.dragIndex = -1
+        commitTimer.restart()
+    }
+    function commitDrag() {
+        const order = root.dragOrder
+        let changed = false
+        for (let i = 0; i < order.length; i++) if (order[i] !== i) changed = true
+        root.animateLayout = false
+        if (changed && order.length === root.panes.length) {
+            root.panes = order.map(i => root.panes[i])
+            root.expanded = -1
+            root.save()
+        }
+        root.dragOrder = []
+        reanimate.restart()
+    }
+    Timer { id: swapCooldown; interval: 170 }
+    Timer { id: commitTimer; interval: 230; onTriggered: root.commitDrag() }
+    Timer { id: reanimate; interval: 60; onTriggered: root.animateLayout = true }
+
     // ---------------------------------------------------------------- sessions
     // ---- persistent console tabs: the list (id, label, command, kind, order) is written
     // on every change; samurai-desktopd keeps each tab's directory and scrollback, and
@@ -624,12 +722,12 @@ Item {
                 rows[r].cells[rows[r].cells.length - 1].span += left
             let weight = 1
             for (let c = 0; c < rows[r].cells.length; c++)
-                weight = Math.max(weight, root.rowsOf(root.panes[rows[r].cells[c].index]))
+                weight = Math.max(weight, root.rowsOf(list[rows[r].cells[c].index]))
             rows[r].weight = weight
             // 56 px = card header and padding around the body
             let need = 0
             for (let c = 0; c < rows[r].cells.length; c++) {
-                const p = root.panes[rows[r].cells[c].index]
+                const p = list[rows[r].cells[c].index]
                 if (!(p.settings && p.settings.rows !== undefined))
                     need = Math.max(need, root.minBodyOf(p.type) + 56)
             }
@@ -706,7 +804,7 @@ Item {
                 visible: root.expanded < 0 || root.zooming
                 clip: true
                 contentWidth: width
-                contentHeight: Math.max(height, gridArea.implicitHeight + 24)
+                contentHeight: Math.max(height, root.layoutInfo.total + 24) + (root.editMode ? 100 : 0)
                 interactive: contentHeight > height + 1
                 boundsBehavior: Flickable.StopAtBounds
                 Controls.ScrollBar.vertical: SlimScrollBar {
@@ -725,62 +823,101 @@ Item {
                         gridFlick.contentY = Math.max(0, Math.min(max, gridFlick.contentY - d))
                     }
                 }
-            ColumnLayout {
+            Item {
                 id: gridArea
                 x: 12
                 y: 12
                 width: gridFlick.width - 24
-                height: gridFlick.contentHeight - 24
-                spacing: 12
+                height: root.layoutInfo.total
+
+                // where the held widget will land: the others flow around this slot
+                Rectangle {
+                    visible: root.dragIndex >= 0 && !!root.layoutInfo.rects[root.dragIndex]
+                    property var r: root.layoutInfo.rects[root.dragIndex] || ({ x: 0, y: 0, w: 0, h: 0 })
+                    x: r.x; y: r.y; width: r.w; height: r.h
+                    radius: 14
+                    color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.10)
+                    border.width: 2
+                    border.color: pal.accent
+                    Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                }
 
                 Repeater {
-                    model: root.rowsFor(root.panes)
-                    delegate: RowLayout {
-                        id: widgetRow
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        // never below the minimum: the grid's scroll range is the sum of
-                        // preferred heights, so a smaller preferred hid the last row (QA)
-                        Layout.preferredHeight: Math.max(widgetRow.modelData.weight * 110, widgetRow.modelData.minPx)
-                        Layout.verticalStretchFactor: widgetRow.modelData.weight
-                        Layout.minimumHeight: Math.max(120, widgetRow.modelData.weight * 105, widgetRow.modelData.minPx)
-                        spacing: 12
+                    model: root.panes.length
+                    delegate: Item {
+                        id: cell
+                        required property int index
+                        objectName: "cell-" + index
+                        readonly property var rect: root.layoutInfo.rects[index] || ({ x: 0, y: 0, w: 0, h: 0, span: 1, weight: 1 })
+                        readonly property bool held: root.dragIndex === index
+                        property real dragX: 0
+                        property real dragY: 0
+                        x: held ? dragX : rect.x
+                        y: held ? dragY : rect.y
+                        width: rect.w
+                        height: rect.h
+                        z: held ? 50 : 0
+                        scale: held ? 1.02 : 1
+                        opacity: held ? 0.94 : 1
+                        Behavior on x { enabled: root.animateLayout && !cell.held; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        Behavior on y { enabled: root.animateLayout && !cell.held; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        Behavior on width { enabled: root.animateLayout; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        Behavior on height { enabled: root.animateLayout; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 120 } }
 
-                        Repeater {
-                            model: widgetRow.modelData.cells
-                            delegate: Item {
-                                id: cell
-                                required property var modelData
-                                objectName: "cell-" + modelData.index
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                Layout.preferredWidth: cell.modelData.span * 160
-                                Layout.horizontalStretchFactor: cell.modelData.span
-                                Layout.minimumWidth: 140
+                        DashboardPane {
+                            anchors.fill: parent
+                            paneType: root.panes[cell.index] ? root.panes[cell.index].type : ""
+                            title: root.panes[cell.index] ? root.panes[cell.index].title : ""
+                            editMode: root.editMode
+                            expanded: false
+                            settings: (root.panes[cell.index] && root.panes[cell.index].settings) || ({})
+                            minBody: root.minBodyOf(root.panes[cell.index] ? root.panes[cell.index].type : "")
+                            sessions: root.sessions
+                            activeSessionId: root.activeSessionId
+                            onSettingsRequested: root.openSettings(cell.index)
+                            onExpandRequested: root.zoomIn(cell.index, cell)
+                            onCloseRequested: root.removePane(cell.index)
+                            onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
+                            onSessionClosed: (id) => root.closeSession(id)
+                            onSessionPopped: (id, out) => root.setPopped(id, out)
+                            onSessionPinned: (id, on) => root.setPinned(id, on)
+                            onNewLocalSessionRequested: root.newLocalSession()
+                            onSessionAdopted: (id, label) => root.adoptSession(id, label)
+                            onContextRequested: desktopMenu.popup()
+                        }
 
-                                DashboardPane {
-                                    anchors.fill: parent
-                                    paneType: root.panes[cell.modelData.index].type
-                                    title: root.panes[cell.modelData.index].title
-                                    editMode: root.editMode
-                                    expanded: false
-                                    settings: root.panes[cell.modelData.index].settings || ({})
-                                    minBody: root.minBodyOf(root.panes[cell.modelData.index].type)
-                                    sessions: root.sessions
-                                    activeSessionId: root.activeSessionId
-                                    onSettingsRequested: root.openSettings(cell.modelData.index)
-                                    onExpandRequested: root.zoomIn(cell.modelData.index, cell)
-                                    onCloseRequested: root.removePane(cell.modelData.index)
-                                    onMoveRequested: (direction) => root.movePane(cell.modelData.index, cell.modelData.index + direction)
-                                    onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
-                                    onSessionClosed: (id) => root.closeSession(id)
-                                    onSessionPopped: (id, out) => root.setPopped(id, out)
-                                    onSessionPinned: (id, on) => root.setPinned(id, on)
-                                    onNewLocalSessionRequested: root.newLocalSession()
-                                    onSessionAdopted: (id, label) => root.adoptSession(id, label)
-                                    onContextRequested: desktopMenu.popup()
-                                }
+                        // ---- move: grab the title strip in edit mode and drag. The others
+                        // flow around the held widget while it moves.
+                        MouseArea {
+                            id: dragHandle
+                            visible: root.editMode
+                            enabled: root.editMode
+                            x: 0; y: 0
+                            z: 15
+                            width: parent.width - 100
+                            height: 40
+                            hoverEnabled: true
+                            preventStealing: true
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            property point grab
+                            onPressed: (mouse) => {
+                                grab = Qt.point(mouse.x, mouse.y)
+                                root.beginDrag(cell.index)
+                                root.dragPointer = mapToItem(gridFlick, mouse.x, mouse.y)
+                                root.updateDrag(grab)
+                            }
+                            onPositionChanged: (mouse) => {
+                                if (!pressed) return
+                                root.dragPointer = mapToItem(gridFlick, mouse.x, mouse.y)
+                                root.updateDrag(grab)
+                            }
+                            onReleased: root.endDrag()
+                            onCanceled: root.endDrag()
+                        }
 
                                 // ---- resize: drag the corner in arrange mode. Snaps to
                                 // grid columns (width) and row units (height); the ghost
@@ -789,10 +926,10 @@ Item {
                                     id: ghost
                                     visible: gripMouse.pressed
                                     x: 0; y: 0
-                                    property int spanNow: cell.modelData.span
-                                    property int rowsNow: widgetRow.modelData.weight
+                                    property int spanNow: cell.rect.span
+                                    property int rowsNow: cell.rect.weight
                                     readonly property real colW: (gridArea.width - 24) / 3
-                                    readonly property real rowU: cell.height / Math.max(1, widgetRow.modelData.weight)
+                                    readonly property real rowU: cell.height / Math.max(1, cell.rect.weight)
                                     width: spanNow * colW + (spanNow - 1) * 12
                                     height: rowsNow * rowU
                                     z: 20
@@ -834,24 +971,67 @@ Item {
                                         property point start
                                         onPressed: (mouse) => {
                                             start = mapToItem(cell, mouse.x, mouse.y)
-                                            ghost.spanNow = cell.modelData.span
-                                            ghost.rowsNow = root.rowsOf(root.panes[cell.modelData.index])
+                                            ghost.spanNow = cell.rect.span
+                                            ghost.rowsNow = root.rowsOf(root.panes[cell.index])
                                         }
                                         onPositionChanged: (mouse) => {
                                             if (!pressed) return
                                             const p = mapToItem(cell, mouse.x, mouse.y)
                                             const w = cell.width + (p.x - start.x)
-                                            const h = cell.height * root.rowsOf(root.panes[cell.modelData.index]) / Math.max(1, widgetRow.modelData.weight)
+                                            const h = cell.height * root.rowsOf(root.panes[cell.index]) / Math.max(1, cell.rect.weight)
                                                       + (p.y - start.y)
                                             ghost.spanNow = Math.max(1, Math.min(3, Math.round((w + 12) / (ghost.colW + 12))))
                                             ghost.rowsNow = Math.max(1, Math.min(4, Math.round(h / ghost.rowU)))
                                         }
-                                        onReleased: root.patchPane(cell.modelData.index,
+                                        onReleased: root.patchPane(cell.index,
                                                                    { span: ghost.spanNow, rows: ghost.rowsNow })
                                     }
                                 }
-                            }
-                        }
+                    }
+                }
+            }
+
+            // ---- edit mode: room past the last widget, with the add button
+            Rectangle {
+                visible: root.editMode
+                x: 12
+                y: 12 + root.layoutInfo.total + 12
+                width: gridFlick.width - 24
+                height: 76
+                radius: 14
+                color: addArea.containsMouse ? Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.14) : "transparent"
+                border.width: 2
+                border.color: addArea.containsMouse ? pal.accent : pal.edge
+                Controls.Label {
+                    anchors.centerIn: parent
+                    text: "+  Add a widget"
+                    color: addArea.containsMouse ? pal.accent : pal.dim
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                }
+                MouseArea {
+                    id: addArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: addMenu.popup()
+                }
+            }
+            // keep the autoscroll while dragging near the top or bottom edge
+            Timer {
+                interval: 30
+                repeat: true
+                running: root.dragIndex >= 0
+                onTriggered: {
+                    const y = root.dragPointer.y
+                    const edge = 60
+                    let d = 0
+                    if (y < edge) d = -Math.ceil((edge - y) / 4)
+                    else if (y > gridFlick.height - edge) d = Math.ceil((y - (gridFlick.height - edge)) / 4)
+                    if (d !== 0) {
+                        const max = Math.max(0, gridFlick.contentHeight - gridFlick.height)
+                        gridFlick.contentY = Math.max(0, Math.min(max, gridFlick.contentY + d))
+                        root.updateDrag(null)
                     }
                 }
             }

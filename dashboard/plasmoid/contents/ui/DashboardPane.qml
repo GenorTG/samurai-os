@@ -38,7 +38,6 @@ Rectangle {
 
     signal expandRequested()
     signal closeRequested()
-    signal moveRequested(int direction)
 
     // palette, shared with the rest of the desktop and taken from the colour scheme
     DesktopPalette { id: pal }
@@ -138,26 +137,6 @@ Rectangle {
                 Layout.leftMargin: 2
             }
 
-            Controls.ToolButton {
-                visible: root.editMode && !root.expanded
-                implicitWidth: 22
-                implicitHeight: 22
-                text: "\u2190"
-                font.pixelSize: 11
-                ToolTip.visible: hovered
-                ToolTip.text: "Move left"
-                onClicked: root.moveRequested(-1)
-            }
-            Controls.ToolButton {
-                visible: root.editMode && !root.expanded
-                implicitWidth: 22
-                implicitHeight: 22
-                text: "\u2192"
-                font.pixelSize: 11
-                ToolTip.visible: hovered
-                ToolTip.text: "Move right"
-                onClicked: root.moveRequested(1)
-            }
             Controls.ToolButton {
                 visible: root.editMode && !root.expanded   // changing a widget is editing
                 implicitWidth: 22
