@@ -111,3 +111,10 @@ desktop default and fish config. Flatpak: Genor does not care.
 33. **Postcondition checks for the whole migration**: after import, run a checklist (units active, ports
     reachable, interpreters resolvable, packages present, wifi up, tailscale up, ssh reachable) and print
     a red/green report in the installer log and on the first boot, with the fix command for each red.
+34. **Upgrading the kernel deletes the running kernel's /usr/lib/modules**: nothing (msi-ec, ec_sys) can be
+    loaded until reboot. Installer/updater must keep the running kernel's modules or warn "reboot needed".
+35. **Session default**: plasmalogin has no config for it here; wrote `/var/lib/plasmalogin/state.conf`
+    ([Last] Session=samurai.desktop) by analogy with sddm. UNVERIFIED that the greeter honours it.
+36. **Firefox profiles live in ~/.config/mozilla/firefox** (not ~/.mozilla); backup scripts must use that.
+37. fish config carried Garuda calls (fastfetch dr460nized, garuda-update alias): rewritten, backups
+    `config.fish.pre-migrate`. msi-ec: firmware 16V4EMS1.116 unsupported by the module (BIOS E16V4IMS.119).
