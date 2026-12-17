@@ -74,3 +74,11 @@ desktop default and fish config. Flatpak: Genor does not care.
     services). Check what each did and give the Samurai equivalent.
 20. **Session default**: user wants the Samurai session as login default while keeping Firefox profile,
     open tabs and all apps.
+21. **Repo install worked with the conflict loop** (246 pkgs; dropped protontricks-git, lsb-release which
+    conflicts with samurai-release). AUR: 9/11 ok; wine-tkg-staging-ntsync-bin conflicts with wine-staging,
+    pamtester build failed.
+22. **/etc/samba/smb.conf not carried** (smb/nmb failed at boot); copied from @old-garuda by hand. Samba
+    config item must be applied or the service must not be enabled.
+23. **DKMS built for linux-zen, not the running linux-cachyos** (headers 7.3.9 vs running 7.3.7): msi-ec,
+    nvidia, xone, xpadneo need a reboot into the new kernel; installer should build DKMS for the booted kernel.
+24. **Sunshine**: unit enabled by hand, ports opened on samurai-tailnet only. Installer must do it.
