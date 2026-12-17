@@ -316,3 +316,11 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   tree, `cargo fmt`, copy formatted sources back). A host `cargo ... | grep` "passing" silently means nothing ran.
 - Migrate app screenshots: `--step N --grab f.png --grab-after 25000`, `--open-entries` opens every item's
   entry ticks, `-qwindowgeometry WxH` makes the offscreen window tall enough to capture them.
+- **Live use is the real test (Genor 2026-12-17).** stealth-dragon is a real work/gaming laptop migrated for
+  real. Every bug found in live use gets one numbered line in `docs/migration/STEALTH-DRAGON-LIVE-FINDINGS.md`
+  the same turn, then is fixed in all four places it can live: the OS packages, the migrator, the installer,
+  the ISO. VM tests ran as root with a clean tty and missed: empty PARTUUIDs as a user, pacman prompts without
+  a tty, package-owned /etc files copied before their package, a firewall zone without ssh. Test as the real user,
+  with no tty, with the package step failing.
+- Order inside an import matters: packages first, then /etc leftovers, then enabling units. Anything that
+  assumes a package exists must skip and report when it does not. Never let one item's failure block the rest.
