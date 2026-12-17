@@ -59,12 +59,19 @@ Item {
         }
         return null
     }
-    // The scrollable list under a point of the grid viewport, or null (the desktop itself).
-    function scrollableAt(px, py) {
+    // Can this list still move in the wheel's direction (delta > 0 = towards the top)?
+    function canScroll(it, delta) {
+        const max = it.contentHeight - it.height
+        return delta > 0 ? it.contentY > 0.5 : it.contentY < max - 0.5
+    }
+    // The innermost scrollable list under a point of the grid viewport that can still move in this
+    // direction, or null (the desktop itself). A list that is already at its end does not hold on to
+    // the wheel: the gesture chains to the next one out, like a browser's scroll chaining.
+    function scrollableAt(px, py, delta) {
         const a = gridArea.mapFromItem(gridFlick, px, py)
         for (let it = root.deepAt(gridArea, a.x, a.y); it && it !== gridArea; it = it.parent) {
             if (it !== gridFlick && it.contentHeight !== undefined && it.contentY !== undefined
-                    && it.contentHeight > it.height + 1)
+                    && it.contentHeight > it.height + 1 && root.canScroll(it, delta))
                 return it
         }
         return null
@@ -391,12 +398,15 @@ Item {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: (event) => {
                 const now = Date.now()
-                if (now - wheelGate.last > 350) {   // a new gesture: the owner is whatever is under the pointer
+                const ownerIsDesktop = !wheelGate.owner
+                const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y
+                        : event.angleDelta.y / 120 * (ownerIsDesktop || now - wheelGate.last > 350 ? 110 : 70)
+                if (d === 0) return
+                if (now - wheelGate.last > 350) {   // a new gesture: the nearest list that can still move this way, else the desktop
                     const p = gridFlick.mapFromItem(wheelGate, event.x, event.y)
-                    wheelGate.owner = root.scrollableAt(p.x, p.y)
+                    wheelGate.owner = root.scrollableAt(p.x, p.y, d)
                 }
                 wheelGate.last = now
-                const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y * 0.5
                 const t = wheelGate.owner || gridFlick
                 const max = Math.max(0, t.contentHeight - t.height)
                 t.contentY = Math.max(0, Math.min(max, t.contentY - d))
