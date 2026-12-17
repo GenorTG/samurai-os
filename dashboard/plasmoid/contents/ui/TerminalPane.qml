@@ -14,7 +14,6 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
-import org.kde.plasma.core as PlasmaCore
 
 ColumnLayout {
     id: root
@@ -562,10 +561,6 @@ ColumnLayout {
     // tab moves in when it is dropped.
     property var dock: ({ ev: "", pid: 0, x: 0, y: 0, seq: 0 })
     property bool dockHot: false
-    // where the widget is on the screen right now; mapToGlobal is not reactive, so it is read again
-    // on every drag event (the desktop scrolls, the widget moves under it)
-    property real hintX: 0
-    property real hintY: 0
     function pointerInside(gx, gy) {
         const p = root.mapFromGlobal(gx, gy)
         return p.x >= 0 && p.y >= 0 && p.x <= root.width && p.y <= root.height
@@ -575,9 +570,6 @@ ColumnLayout {
     onDockChanged: {
         const e = root.dock
         if (e.ev === "start" || e.ev === "move") {
-            const o = root.mapToGlobal(0, 0)
-            root.hintX = o.x
-            root.hintY = o.y
             root.dockHot = root.pointerInside(e.x, e.y)
             dockExpire.restart()
         } else if (e.ev === "end") {
@@ -599,31 +591,23 @@ ColumnLayout {
                          plain: f[0].indexOf("plain:") === 0 })
         }
     }
-    PlasmaCore.Dialog {
-        id: dockHint
+    // The drop frame lives inside the widget (it follows the desktop's scroll and never covers other
+    // windows); a separate always-on-top window was mispositioned on Wayland and stayed on screen.
+    Rectangle {
         visible: root.dockHot
-        visualParent: null
-        location: PlasmaCore.Types.Floating
-        backgroundHints: PlasmaCore.Types.NoBackground
-        flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | Qt.ToolTip
-        outputOnly: true
-        x: root.hintX
-        y: root.hintY
-        mainItem: Rectangle {
-            width: root.width
-            height: root.height
-            color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.22)
-            border.width: 4
-            border.color: pal.accent
-            Controls.Label {
-                anchors.centerIn: parent
-                text: "Release to move this terminal into the console"
-                color: pal.text
-                font.pixelSize: pal.fw(16)
-                font.bold: true
-                padding: 12
-                background: Rectangle { color: pal.surfaceHi; border.width: 2; border.color: pal.accent }
-            }
+        z: 60
+        anchors.fill: parent
+        color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.22)
+        border.width: 4
+        border.color: pal.accent
+        Controls.Label {
+            anchors.centerIn: parent
+            text: "Release to move this terminal into the console"
+            color: pal.text
+            font.pixelSize: pal.fw(16)
+            font.bold: true
+            padding: 12
+            background: Rectangle { color: pal.surfaceHi; border.width: 2; border.color: pal.accent }
         }
     }
 
