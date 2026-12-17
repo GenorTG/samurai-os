@@ -49,7 +49,9 @@ Rectangle {
     readonly property color cDim: pal.dim
     readonly property color cAccent: pal.accent
 
-    color: pal.surface
+    // no fill of its own: the panel's background shows through the whole bar (our part, the tray
+    // and the gaps are then one colour, and the same as the bottom bar's)
+    color: "transparent"
 
     // A panel sizes an applet to its content unless the applet claims the bar. Claiming
     // the screen width is what makes the strip run edge to edge with its blocks at the

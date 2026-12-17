@@ -183,6 +183,7 @@ var top = new Panel("org.kde.panel");
 top.location = "top";
 top.height = 46;
 top.hiding = "none";
+top.floating = false;   // a floating panel leaves a gap of another colour around the bar
 top.addWidget("org.samurai.strip");
 // The strip carries the Samurai status readouts; the tray is Plasma's own, because
 // network, volume, notifications and updates are Plasma applets and a hand-drawn copy
@@ -193,6 +194,7 @@ var bottom = new Panel("org.kde.panel");
 bottom.location = "bottom";
 bottom.height = 46;
 bottom.hiding = "none";
+bottom.floating = false;
 bottom.addWidget("org.samurai.taskbar");
 JS
 )"
