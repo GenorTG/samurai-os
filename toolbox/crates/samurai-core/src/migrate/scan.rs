@@ -301,8 +301,17 @@ fn system(inv: &mut Inventory) {
 /// udev database `lsblk` reads (as a normal user on Garuda every PARTUUID came back empty and
 /// the migration profile then named no partition: "profile validation failed", 2026-12-17).
 fn partuuids_by_link() -> std::collections::HashMap<String, String> {
+    links_in("/dev/disk/by-partuuid")
+}
+
+/// device path -> file system UUID from /dev/disk/by-uuid (same reason).
+fn uuids_by_link() -> std::collections::HashMap<String, String> {
+    links_in("/dev/disk/by-uuid")
+}
+
+fn links_in(dirname: &str) -> std::collections::HashMap<String, String> {
     let mut m = std::collections::HashMap::new();
-    if let Ok(dir) = std::fs::read_dir("/dev/disk/by-partuuid") {
+    if let Ok(dir) = std::fs::read_dir(dirname) {
         for e in dir.flatten() {
             if let Ok(t) = std::fs::canonicalize(e.path()) {
                 m.insert(
@@ -315,8 +324,30 @@ fn partuuids_by_link() -> std::collections::HashMap<String, String> {
     m
 }
 
+/// device path -> file system type of everything mounted, from `findmnt` (which a normal user
+/// may run; `lsblk` and `blkid` answer nothing for them on Garuda). Btrfs sources look like
+/// `/dev/nvme1n1p2[/@home]`.
+fn mounted_fstypes() -> std::collections::HashMap<String, String> {
+    let mut m = std::collections::HashMap::new();
+    for l in run(&["findmnt", "-rn", "-o", "SOURCE,FSTYPE"])
+        .unwrap_or_default()
+        .lines()
+    {
+        let mut w = l.split_whitespace();
+        if let (Some(src), Some(ty)) = (w.next(), w.next()) {
+            let dev = src.split('[').next().unwrap_or(src);
+            if dev.starts_with("/dev/") {
+                m.entry(dev.to_string()).or_insert_with(|| ty.to_string());
+            }
+        }
+    }
+    m
+}
+
 fn volumes(inv: &mut Inventory) {
     let links = partuuids_by_link();
+    let uuid_links = uuids_by_link();
+    let mounted = mounted_fstypes();
     let listing = run(&[
         "lsblk",
         "-P",
@@ -342,6 +373,12 @@ fn volumes(inv: &mut Inventory) {
             fstype = b.get("TYPE").cloned().unwrap_or_default();
             uuid = b.get("UUID").cloned().unwrap_or(uuid);
             label = b.get("LABEL").cloned().unwrap_or(label);
+        }
+        if uuid.is_empty() {
+            uuid = uuid_links.get(&get("PATH")).cloned().unwrap_or_default();
+        }
+        if fstype.is_empty() && kind != "disk" {
+            fstype = mounted.get(&get("PATH")).cloned().unwrap_or_default();
         }
         if fstype.is_empty() && kind != "disk" {
             fstype = "unknown".into();
