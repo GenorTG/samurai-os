@@ -265,7 +265,9 @@ ColumnLayout {
                 model: root.konsoleTabs
                 delegate: Controls.MenuItem {
                     required property var modelData
-                    text: (modelData.plain ? "Reopen Konsole tab here: " : "Move Konsole tab here: ") + modelData.cmd + "  (" + modelData.cwd + ")"
+                    enabled: !modelData.plain
+                    text: modelData.plain ? "Cannot move (not started in the console's session): " + modelData.cmd + "  (" + modelData.cwd + ")"
+                                          : "Move Konsole tab here: " + modelData.cmd + "  (" + modelData.cwd + ")"
                     icon.name: "utilities-terminal"
                     onTriggered: root.adopt(modelData)
                 }
@@ -514,7 +516,7 @@ ColumnLayout {
         }
     }
     function adopt(tab) {
-        if (tab.plain) { root.reopenPlain(tab); return }
+        if (tab.plain) { root.showNote("That Konsole tab was not started in the console's session, so it cannot be moved in as it is (a running program cannot change terminals). Tabs opened from now on can."); return }
         const id = "k" + tab.name.replace(/^konsole-/, "")
         const cmd = "sh " + JSON.stringify(root.consoleSh) + " adopt " + tab.name + " " + id
         const pend = adoptRun.pending
@@ -522,14 +524,30 @@ ColumnLayout {
         adoptRun.pending = pend
         adoptRun.connectSource(cmd)
     }
-    // A plain tab cannot be moved as it is (a running program cannot change terminals): the console
-    // opens the same place (same folder, or the same ssh login) in a tab of its own and the old tab closes.
-    function reopenPlain(tab) {
-        const p = tab.name.split(":")
-        const cmd = tab.ssh !== "" ? tab.ssh : "cd " + root.q(tab.rawCwd || "~") + " && exec \"$SHELL\" -l"
-        root.openRequested("Konsole " + tab.cmd, cmd)
-        if (tab.cmd === "ssh" || /^(fish|bash|zsh|sh)$/.test(tab.cmd))
-            adoptRun.connectSource("sh " + JSON.stringify(root.consoleSh) + " close-plain " + p[1] + " " + p[2])
+    // a short message over the widget (why a drop did nothing)
+    property string note: ""
+    function showNote(text) { root.note = text; noteTimer.restart() }
+    Timer { id: noteTimer; interval: 7000; onTriggered: root.note = "" }
+    Rectangle {
+        visible: root.note !== ""
+        z: 50
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 12
+        width: Math.min(parent.width - 24, 520)
+        height: noteLabel.implicitHeight + 20
+        color: pal.surfaceHi
+        border.width: pal.borderWidth
+        border.color: pal.accent
+        Controls.Label {
+            id: noteLabel
+            anchors.fill: parent
+            anchors.margins: 10
+            wrapMode: Text.WordWrap
+            text: root.note
+            color: pal.text
+            font.pixelSize: pal.fw(12)
+        }
     }
     function popOut(t) { root.popRequested(t.id, true) }
     function dockBack(t) { root.popRequested(t.id, false) }
