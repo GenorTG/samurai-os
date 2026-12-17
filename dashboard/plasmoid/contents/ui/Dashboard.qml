@@ -683,6 +683,11 @@ Item {
         enabled: root.expanded >= 0
         onActivated: root.zoomOut()
     }
+    Shortcut {
+        sequences: ["Escape"]
+        enabled: root.editMode && root.expanded < 0
+        onActivated: root.editMode = false
+    }
 
     // ------------------------------------------------------------------ surfaces
     Rectangle {
@@ -694,72 +699,13 @@ Item {
         anchors.fill: parent
         clip: true
 
-            // ---- edit bar: its own slim row at the top, so it never covers a widget.
-            // A small "Edit" toggle (dim until the pointer is on it); in edit mode it also offers
-            // Add widget and says what drags do. Right-click on it opens the desktop menu.
-            Item {
-                id: editBar
-                z: 20
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: root.expanded < 0 ? 28 : 0
-                visible: root.expanded < 0
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.RightButton
-                    onClicked: desktopMenu.popup()
-                }
-                Row {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    Controls.ToolButton {
-                        id: editToggle
-                        text: root.editMode ? "Done" : "Edit"
-                        icon.name: root.editMode ? "dialog-ok-apply" : "document-edit"
-                        icon.width: 14
-                        icon.height: 14
-                        font.pixelSize: 11
-                        implicitHeight: 24
-                        highlighted: root.editMode
-                        opacity: root.editMode || hovered ? 1.0 : 0.45
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
-                        Controls.ToolTip.visible: hovered && !root.editMode
-                        Controls.ToolTip.text: "Edit the desktop: add, move, resize, remove widgets (or right-click)"
-                        onClicked: root.editMode = !root.editMode
-                    }
-                    Controls.ToolButton {
-                        visible: root.editMode
-                        text: "Add widget"
-                        icon.name: "list-add"
-                        icon.width: 14
-                        icon.height: 14
-                        font.pixelSize: 11
-                        implicitHeight: 24
-                        onClicked: { root.refreshAiTools(); chooser.open() }
-                    }
-                    Controls.Label {
-                        visible: root.editMode
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Drag a widget to move it  ·  drag its corner to resize  ·  ✕ removes it"
-                        color: root.cDim
-                        font.pixelSize: 11
-                    }
-                }
-            }
-
             // ---- the grid
             // ---- widgets, laid out by span
             // The grid scrolls when the widgets ask for more height than the screen has,
             // instead of crushing every row to fit.
             Flickable {
                 id: gridFlick
-                anchors.top: editBar.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
+                anchors.fill: parent
                 visible: root.expanded < 0 || root.zooming
                 clip: true
                 contentWidth: width
@@ -845,6 +791,7 @@ Item {
                                     onSessionPinned: (id, on) => root.setPinned(id, on)
                                     onNewLocalSessionRequested: root.newLocalSession()
                                     onSessionAdopted: (id, label) => root.adoptSession(id, label)
+                                    onContextRequested: desktopMenu.popup()
                                 }
 
                                 // ---- resize: drag the corner in arrange mode. Snaps to
@@ -973,6 +920,7 @@ Item {
                 onSessionPinned: (id, on) => root.setPinned(id, on)
                 onNewLocalSessionRequested: root.newLocalSession()
                                     onSessionAdopted: (id, label) => root.adoptSession(id, label)
+                                    onContextRequested: desktopMenu.popup()
                 onExpandRequested: root.zoomOut()
                 onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }
             }
@@ -1025,11 +973,13 @@ Item {
     Controls.Menu {
         id: desktopMenu
         Controls.MenuItem {
-            text: root.editMode ? "Done editing" : "Edit layout"
+            text: root.editMode ? "Done editing" : "Edit the desktop"
             icon.name: "configure"
             onTriggered: root.editMode = !root.editMode
         }
         Controls.MenuItem {
+            visible: root.editMode
+            height: root.editMode ? implicitHeight : 0
             text: "Add a widget…"
             icon.name: "list-add"
             onTriggered: { root.refreshAiTools(); chooser.open() }

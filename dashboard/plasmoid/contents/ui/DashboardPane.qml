@@ -97,6 +97,18 @@ Rectangle {
 
     HoverHandler { id: hoverArea }
 
+    // right-click on a widget's title strip opens the desktop menu (edit mode, add a widget)
+    signal contextRequested()
+    MouseArea {
+        z: -1
+        x: 0
+        y: 0
+        width: parent.width
+        height: 46
+        acceptedButtons: Qt.RightButton
+        onClicked: root.contextRequested()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
@@ -147,7 +159,7 @@ Rectangle {
                 onClicked: root.moveRequested(1)
             }
             Controls.ToolButton {
-                visible: root.active || root.editMode
+                visible: root.editMode && !root.expanded   // changing a widget is editing
                 implicitWidth: 22
                 implicitHeight: 22
                 icon.name: "configure"
@@ -169,7 +181,7 @@ Rectangle {
                 onClicked: root.expandRequested()
             }
             Controls.ToolButton {
-                visible: root.editMode || root.active
+                visible: root.editMode && !root.expanded   // removing a widget is editing
                 implicitWidth: 22
                 implicitHeight: 22
                 text: "\u2715"
