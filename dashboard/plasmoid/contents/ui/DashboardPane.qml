@@ -67,8 +67,8 @@ Rectangle {
 
     radius: 14
     color: root.cSurface
-    border.width: 1
-    border.color: root.expanded ? root.cAccent : (root.active ? root.cLineHot : root.cLine)
+    border.width: pal.borderWidth
+    border.color: root.expanded ? root.cAccent : (root.active ? root.cAccent : pal.edge)
 
     Behavior on border.color { ColorAnimation { duration: 120 } }
 

@@ -64,8 +64,8 @@ Item {
         height: Math.min(440, root.height - 60)
         radius: 12
         color: pal.surface
-        border.width: 1
-        border.color: pal.lineHot
+        border.width: pal.borderWidth
+        border.color: pal.edge
 
         ColumnLayout {
             anchors.fill: parent

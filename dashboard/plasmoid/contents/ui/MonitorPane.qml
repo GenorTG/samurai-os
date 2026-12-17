@@ -211,8 +211,7 @@ ColumnLayout {
         Layout.minimumWidth: 140
         radius: 10
         color: pal.sunken
-        border.width: 1
-        border.color: pal.line
+        border.width: 0
 
         ColumnLayout {
             anchors.fill: parent

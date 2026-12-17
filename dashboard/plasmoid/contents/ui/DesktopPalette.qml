@@ -40,6 +40,9 @@ Item {
     readonly property color surface: pal.dark ? Qt.lighter(pal.bg, 1.18) : Qt.lighter(pal.bg, 1.035)
     readonly property color surfaceHi: pal.dark ? Qt.lighter(pal.bg, 1.30) : "#ffffff"
     readonly property color sunken: pal.dark ? Qt.darker(pal.bg, 1.22) : Qt.darker(pal.bg, 1.05)
+    // the one border of the desktop: 2 px, clearly lighter than the surface, on containers only
+    readonly property int borderWidth: 2
+    readonly property color edge: pal.mix(pal.bg, pal.text, pal.dark ? 0.34 : 0.30)
     readonly property color line: pal.mix(pal.bg, pal.text, pal.dark ? 0.15 : 0.12)
     readonly property color lineHot: pal.mix(pal.bg, pal.accent, 0.45)
     readonly property color dim: pal.faintBase

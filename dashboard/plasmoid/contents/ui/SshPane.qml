@@ -424,9 +424,8 @@ ColumnLayout {
             width: list.width - 10
             height: 46
             radius: 8
-            color: rowMouse.containsMouse ? pal.surfaceHi : pal.surface
-            border.width: 1
-            border.color: rowMouse.containsMouse ? pal.lineHot : pal.line
+            color: rowMouse.containsMouse ? pal.surfaceHi : pal.sunken
+            border.width: 0
 
             MouseArea {
                 id: rowMouse
@@ -640,9 +639,8 @@ ColumnLayout {
                 width: ListView.view.width - 10
                 height: 40
                 radius: 8
-                color: pal.surface
-                border.width: 1
-                border.color: pal.line
+                color: pal.sunken
+                border.width: 0
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 10

@@ -118,8 +118,8 @@ PlasmaCore.Dialog {
             anchors.fill: parent
             radius: dlg.cornerRadius
             color: Qt.rgba(pal.surface.r, pal.surface.g, pal.surface.b, 1 - dlg.transparency / 100)
-            border.width: 1
-            border.color: pal.line
+            border.width: pal.borderWidth
+            border.color: pal.edge
         }
 
     RowLayout {

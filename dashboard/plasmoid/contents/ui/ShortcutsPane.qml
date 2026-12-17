@@ -270,9 +270,8 @@ ColumnLayout {
                 Layout.preferredHeight: root.roomy ? 130 : 68
                 Layout.maximumHeight: root.roomy ? 130 : 68
                 radius: 12
-                color: tileMouse.containsMouse ? pal.surfaceHi : pal.surface
-                border.width: 1
-                border.color: tileMouse.containsMouse ? pal.lineHot : pal.line
+                color: tileMouse.containsMouse ? pal.surfaceHi : pal.sunken
+                border.width: 0
 
                 ColumnLayout {
                     anchors.centerIn: parent
