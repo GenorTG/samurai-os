@@ -34,6 +34,7 @@ Rectangle {
     signal sessionPopped(string id, bool out)
     signal sessionPinned(string id, bool on)
     signal newLocalSessionRequested()
+    signal sessionAdopted(string id, string label)
 
     signal expandRequested()
     signal closeRequested()
@@ -60,6 +61,7 @@ Rectangle {
     // clipping it (a 1-row Monitor hid its CPU and memory bars, QA 2026-12-06).
     property int minBody: 150
     readonly property bool autoScroll: !root.expanded && !root.scrollInside && scroller.height > 0
+                                       && root.paneType !== "monitor"   // the Monitor fits itself, never scrolls
                                        && scroller.height < root.minBody
     readonly property real fullBodyHeight: Math.max(body.item && body.item.implicitHeight > 0 ? body.item.implicitHeight : 0, 460)
 
@@ -191,7 +193,7 @@ Rectangle {
             contentWidth: width
             contentHeight: root.scrollInside ? Math.max(height, root.fullBodyHeight)
                          : root.autoScroll ? root.minBody : height
-            Controls.ScrollBar.vertical: Controls.ScrollBar {
+            Controls.ScrollBar.vertical: SlimScrollBar {
                 policy: scroller.interactive ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
             }
 
@@ -232,6 +234,7 @@ Rectangle {
             onPopRequested: (id, out) => root.sessionPopped(id, out)
             onPinRequested: (id, on) => root.sessionPinned(id, on)
             onNewLocalRequested: root.newLocalSessionRequested()
+            onAdopted: (id, label) => root.sessionAdopted(id, label)
             onNewShellRequested: (label, shell) => root.sessionOpened(label, shell, "local")
             onOpenRequested: (label, command) => root.sessionOpened(label, command, "sandbox")
         }

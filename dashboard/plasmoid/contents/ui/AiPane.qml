@@ -224,7 +224,7 @@ ColumnLayout {
         spacing: 3
         model: root.shown
         boundsBehavior: Flickable.StopAtBounds
-        Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
+        Controls.ScrollBar.vertical: SlimScrollBar { policy: Controls.ScrollBar.AsNeeded }
         section.property: "dir"
         section.delegate: RowLayout {
             required property string section

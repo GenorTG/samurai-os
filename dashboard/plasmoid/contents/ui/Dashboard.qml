@@ -438,6 +438,17 @@ Item {
         root.sessions = root.sessions.map(x => x.id === id ? Object.assign({}, x, { popped: out }) : x)
     }
 
+    // a Konsole tab moved into the console: its tmux session is already renamed to this id
+    function adoptSession(id, label) {
+        if (root.sessions.some(t => t.id === id))
+            return
+        const next = root.sessions.slice()
+        next.push({ id: id, label: label, command: "fish", kind: "local" })
+        root.sessions = next
+        root.activeSessionId = id
+        root.focusTerminal()
+    }
+
     function newLocalSession() {
         root.openSession("Local", "fish", "local")
     }
@@ -610,7 +621,7 @@ Item {
         return [
             { type: "search", title: "Search" },
             { type: "monitor", title: "Monitor" },
-            { type: "console", title: "Console" },
+            { type: "console", title: "Console", settings: { rows: 3 } },
             { type: "logs", title: "Logs" },
             { type: "services", title: "Services" },
             { type: "clock", title: "Clock" },
@@ -672,7 +683,7 @@ Item {
                 contentHeight: Math.max(height, gridArea.implicitHeight + 24)
                 interactive: contentHeight > height + 1
                 boundsBehavior: Flickable.StopAtBounds
-                Controls.ScrollBar.vertical: Controls.ScrollBar {
+                Controls.ScrollBar.vertical: SlimScrollBar {
                     policy: gridFlick.interactive ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
                 }
             ColumnLayout {
@@ -728,6 +739,7 @@ Item {
                                     onSessionPopped: (id, out) => root.setPopped(id, out)
                                     onSessionPinned: (id, on) => root.setPinned(id, on)
                                     onNewLocalSessionRequested: root.newLocalSession()
+                                    onSessionAdopted: (id, label) => root.adoptSession(id, label)
                                 }
 
                                 // ---- resize: drag the corner in arrange mode. Snaps to
@@ -855,6 +867,7 @@ Item {
                 onSessionPopped: (id, out) => root.setPopped(id, out)
                 onSessionPinned: (id, on) => root.setPinned(id, on)
                 onNewLocalSessionRequested: root.newLocalSession()
+                                    onSessionAdopted: (id, label) => root.adoptSession(id, label)
                 onExpandRequested: root.zoomOut()
                 onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }
             }
@@ -1117,6 +1130,8 @@ Item {
 
         // the list scrolls inside the dialog: it ran out of the frame with 15 widgets (QA)
         Controls.ScrollView {
+            rightPadding: 10   // a gutter for the bar: it never sits on the content
+            Controls.ScrollBar.vertical: SlimScrollBar {}
             anchors.fill: parent
             clip: true
             contentWidth: availableWidth

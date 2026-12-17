@@ -551,7 +551,7 @@ Item {
                 interactive: contentHeight > height + 1
                 cellHeight: coverH + 8
                 cellWidth: coverH * 2 / 3 + 8
-                Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
+                Controls.ScrollBar.vertical: SlimScrollBar { policy: Controls.ScrollBar.AsNeeded }
                 delegate: Cover {
                     required property var modelData
                     height: shelf.coverH

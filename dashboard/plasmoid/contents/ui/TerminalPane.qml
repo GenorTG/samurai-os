@@ -228,6 +228,7 @@ ColumnLayout {
 
         Controls.Menu {
             id: newMenu
+            onAboutToShow: konsoleProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " konsole-list #" + Date.now())
             Controls.MenuItem {
                 text: "Local console"
                 icon.name: "utilities-terminal"
@@ -251,6 +252,21 @@ ColumnLayout {
                     icon.name: modelData.network ? "security-high" : "security-medium"
                     onTriggered: root.openRequested("Agent sandbox",
                                                     JSON.stringify(root.sandboxSh) + " open " + modelData.id + " fish")
+                }
+            }
+            Controls.MenuSeparator {}
+            Controls.MenuItem {
+                enabled: false
+                visible: root.konsoleTabs.length === 0
+                text: "No Konsole tab to move here (Konsole tabs opened from the Samurai profile can be)"
+            }
+            Repeater {
+                model: root.konsoleTabs
+                delegate: Controls.MenuItem {
+                    required property var modelData
+                    text: "Move Konsole tab here: " + modelData.cmd + "  (" + modelData.cwd + ")"
+                    icon.name: "utilities-terminal"
+                    onTriggered: root.adopt(modelData)
                 }
             }
         }
@@ -474,11 +490,42 @@ ColumnLayout {
     readonly property var activeTab: root.sessions.find(t => t.id === root.activeId) || null
     // a popped-out tab is a real Konsole window attached to the same tmux session: its own
     // taskbar entry and KWin rules, the same process (nothing restarts)
+    P5Support.DataSource {
+        id: konsoleProbe
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            root.konsoleTabs = (data["stdout"] || "").trim().split("\n").filter(l => l !== "").map(l => {
+                const f = l.split("|")
+                return { name: f[0], cwd: (f[1] || "").replace(/^\/home\/[^/]+/, "~"), cmd: f[2] || "shell" }
+            })
+        }
+    }
+    P5Support.DataSource {
+        id: adoptRun
+        engine: "executable"
+        property var pending: ({})
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const p = adoptRun.pending[source]
+            if (p && data["exit code"] === 0) root.adopted(p.id, p.label)
+        }
+    }
+    function adopt(tab) {
+        const id = "k" + tab.name.replace(/^konsole-/, "")
+        const cmd = "sh " + JSON.stringify(root.consoleSh) + " adopt " + tab.name + " " + id
+        const pend = adoptRun.pending
+        pend[cmd] = { id: id, label: "Konsole " + tab.cmd }
+        adoptRun.pending = pend
+        adoptRun.connectSource(cmd)
+    }
     function popOut(t) { root.popRequested(t.id, true) }
     function dockBack(t) { root.popRequested(t.id, false) }
     function q(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }
     signal newLocalRequested()
     signal openRequested(string label, string command)
+    signal adopted(string id, string label)
+    property var konsoleTabs: []
 
     // ------------------------------------------------------------------- bodies
     Item {

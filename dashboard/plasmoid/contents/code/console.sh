@@ -54,6 +54,30 @@ if [ "$command" = "close" ]; then
     exec "$tmux_bin" -L samurai-desktop kill-session -t "samurai-$id" 2>/dev/null
 fi
 
+# Konsole tabs that run inside the desktop's tmux server (konsole-shell) can be moved into the
+# Console widget: `konsole-list` prints `name|cwd|command`, `adopt <name> <id>` renames the session
+# to the tab's own name and detaches Konsole's client, so that tab closes and the console widget
+# (or a popped-out window) is the only view.
+if [ "$command" = "konsole-list" ] || [ "$command" = "adopt" ]; then
+    tmux_bin=$(command -v tmux 2>/dev/null || true)
+    [ -n "$tmux_bin" ] || exit 0
+    if [ "$command" = "konsole-list" ]; then
+        "$tmux_bin" -L samurai-desktop list-sessions -F '#{session_name}|#{pane_current_path}|#{pane_current_command}' 2>/dev/null \
+            | /usr/bin/grep '^konsole-[0-9]*|' || true
+        exit 0
+    fi
+    name=${1:?session name}
+    id=${2:?tab id}
+    case $name in konsole-[0-9]*) ;; *) exit 2 ;; esac
+    case $name in *[!A-Za-z0-9-]*) exit 2 ;; esac
+    case $id in *[!A-Za-z0-9]*) exit 2 ;; esac
+    "$tmux_bin" -L samurai-desktop rename-session -t "$name" "samurai-$id" || exit 1
+    "$tmux_bin" -L samurai-desktop set -t "samurai-$id" destroy-unattached off >/dev/null 2>&1 || true
+    "$tmux_bin" -L samurai-desktop set -t "samurai-$id" status off >/dev/null 2>&1 || true
+    "$tmux_bin" -L samurai-desktop detach-client -s "samurai-$id" >/dev/null 2>&1 || true
+    exit 0
+fi
+
 # Opt-in, from the tab menu: make the remote shell report its folder (OSC 7) so the tab
 # reconnects into it. BatchMode: a key, agent or open master connection is needed; nothing
 # here can answer a password prompt.

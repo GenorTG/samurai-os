@@ -215,6 +215,8 @@ ColumnLayout {
 
     // ----------------------------------------------------------------- results
     Controls.ScrollView {
+        rightPadding: 10   // a gutter for the bar: it never sits on the content
+        Controls.ScrollBar.vertical: SlimScrollBar {}
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true

@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#
+# The shell of a Konsole tab in the Samurai profile. It runs inside the desktop console's tmux
+# server (status bar off), so the tab can be moved into the desktop's Console widget (tab menu "+"
+# -> "Move Konsole tab here") and popped out into a window again, with the session untouched.
+# Plain shell instead: SAMURAI_KONSOLE_PLAIN=1, or no tmux.
+shell=${SHELL:-/bin/sh}
+tmux_bin=$(command -v tmux 2>/dev/null || true)
+if [ -n "${SAMURAI_KONSOLE_PLAIN:-}" ] || [ -n "${TMUX:-}" ] || [ -z "$tmux_bin" ]; then
+    exec "$shell" -l
+fi
+# the server needs a session that keeps it alive (tmux 3.8 exits an empty server)
+if ! "$tmux_bin" -L samurai-desktop has-session -t samurai-keeper 2>/dev/null; then
+    systemd-run --user --scope --collect --quiet --unit="samurai-console-$(date +%s%N)" \
+        "$tmux_bin" -L samurai-desktop new-session -d -s samurai-keeper -n keeper "sleep infinity" >/dev/null 2>&1 \
+        || "$tmux_bin" -L samurai-desktop new-session -d -s samurai-keeper -n keeper "sleep infinity" >/dev/null 2>&1 || true
+fi
+"$tmux_bin" -L samurai-desktop set -g exit-empty off \; set -g mouse on \; set -gw window-size largest >/dev/null 2>&1 || true
+exec "$tmux_bin" -L samurai-desktop new-session -s "konsole-$$" \; set status off \; set destroy-unattached on \; set -s set-clipboard on "$shell"

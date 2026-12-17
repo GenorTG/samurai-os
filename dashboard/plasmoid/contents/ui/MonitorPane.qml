@@ -1,5 +1,7 @@
 /*
-Monitor pane: CPU, memory, swap and GPU, drawn as plain bars.
+Monitor pane: CPU, memory, GPU, network, disk and battery as tiles; per-core load, sensors and the
+busiest processes when the cell has room; history graphs when it has more. It never scrolls: what
+does not fit is simply not shown (the tiers below), so nothing is ever hidden behind a scrollbar.
 
 The bars are hand-drawn on purpose: QtQuick Controls' ProgressBar picks up the Plasma
 style, and that style needs a sized background -- it throws at desktop sizes.
@@ -13,7 +15,8 @@ import org.kde.plasma.plasma5support as P5Support
 
 ColumnLayout {
     id: root
-    spacing: 16
+    spacing: 10
+    clip: true
 
     DesktopPalette { id: pal }
 
@@ -26,8 +29,34 @@ ColumnLayout {
     property string gpuName: ""
     property int gpuTemp: -1
     property real load1: 0
+    property real daemonMhz: 0
+    property int daemonTemp: -1
+    readonly property real cpuMhz: daemonMhz > 0 ? daemonMhz
+        : (cores.length > 0 ? cores.reduce((a, c) => a + c.f, 0) / cores.length : 0)
+    readonly property int cpuTemp: daemonTemp > 0 ? daemonTemp
+        : ((temps.find(t => t.l === "CPU") || { c: -1 }).c)
     property string uptime: ""
     property int interval: 2000
+    // the details the daemon does not carry (monitor-extra.sh)
+    property var cores: []            // [{p: percent, f: MHz}]
+    property real cachedMib: 0
+    property var disks: []            // [{m, used, size}]
+    property var procs: []            // [{n, cpu, mib}]
+    property var temps: []            // [{l, c}]
+    property var fans: []             // [rpm]
+    property real gpuVramUsed: 0
+    property real gpuVramTotal: 0
+    property real gpuWatts: -1
+    property real gpuClock: 0
+    property string gpuPstate: ""
+    property int batPct: -1
+    property string batState: ""
+    property real batWatts: 0
+    property int taskCount: 0
+    property real rxRate: 0
+    property real txRate: 0
+    property var netPrev: null
+    readonly property string extraPath: Qt.resolvedUrl("../code/monitor-extra.sh").toString().replace(/^file:\/\//, "")
     // nothing is shown as a number until a real sample arrived (a fresh widget used to
     // read "0 / 1 MiB" and "swap none")
     property bool loaded: false
@@ -64,6 +93,8 @@ ColumnLayout {
             root.swapUsed = m.swap_used_mib
             root.swapTotal = m.swap_total_mib
             root.load1 = m.load[0]
+            root.daemonMhz = m.cpu_freq_mhz || 0
+            root.daemonTemp = m.cpu_temp === null || m.cpu_temp === undefined ? -1 : m.cpu_temp
             root.uptime = root.uptimeText(m.uptime_min)
             if (m.gpu && m.gpu.state === "active" && m.gpu.util !== null) {
                 root.gpuUtil = m.gpu.util
@@ -124,98 +155,271 @@ ColumnLayout {
         }
     }
 
-    component Bar: ColumnLayout {
-        id: bar
-        property string label: ""
-        property real value: 0        // 0..1
-        property string detail: ""
-        spacing: 3
-        Layout.fillWidth: true
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
-            Controls.Label {
-                text: bar.label
-                color: pal.dim
-                font.pixelSize: 9
-                font.letterSpacing: 0.7
-                font.capitalization: Font.AllUppercase
-            }
-            Item { Layout.fillWidth: true }
-            Controls.Label {
-                text: bar.detail
-                color: pal.text
-                font.pixelSize: 11
-                font.bold: true
+    // ---- the extra sampler
+    function parseExtra(text) {
+        const cores = [], disks = [], procs = [], temps = [], fans = []
+        let rx = 0, tx = 0
+        for (const raw of text.split("\n")) {
+            const p = raw.trim().split(/\s+/)
+            switch (p[0]) {
+            case "core":  cores.push({ p: parseInt(p[2]) || 0, f: parseInt(p[3]) || 0 }); break
+            case "mem2":  root.cachedMib = parseFloat(p[1]) || 0; break
+            case "disk":  disks.push({ m: p[1], used: parseFloat(p[2]) || 0, size: parseFloat(p[3]) || 1 }); break
+            case "net":   if (!/^(docker|br-|veth|virbr)/.test(p[1])) { rx += parseFloat(p[2]) || 0; tx += parseFloat(p[3]) || 0 } break
+            case "proc":  procs.push({ n: (p[1] || "").replace(/_/g, " "), cpu: parseFloat(p[2]) || 0, mib: parseInt(p[3]) || 0 }); break
+            case "temp":  temps.push({ l: p[1], c: parseInt(p[2]) }); break
+            case "fan":   fans.push(parseInt(p[2]) || 0); break
+            case "gpu2":  root.gpuVramUsed = parseFloat(p[1]) || 0; root.gpuVramTotal = parseFloat(p[2]) || 0
+                          root.gpuWatts = parseFloat(p[3]); root.gpuClock = parseFloat(p[4]) || 0; root.gpuPstate = p[6] || ""; break
+            case "bat":   root.batPct = parseInt(p[1]); root.batState = (p[2] || "").replace(/_/g, " "); root.batWatts = parseFloat(p[3]) || 0; break
+            case "tasks": root.taskCount = parseInt(p[2]) || 0; break
             }
         }
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 8
-            radius: 4
-            color: pal.sunken
-            Rectangle {
-                width: Math.max(3, parent.width * Math.max(0, Math.min(1, bar.value)))
-                height: parent.height
-                radius: 4
-                color: bar.value > 0.85 ? pal.negative : (bar.value > 0.65 ? pal.neutral : pal.positive)
-                Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-                Behavior on color { ColorAnimation { duration: 250 } }
-            }
+        root.cores = cores; root.disks = disks; root.procs = procs; root.temps = temps; root.fans = fans
+        const now = Date.now()
+        if (root.netPrev && now > root.netPrev.t) {
+            const dt = (now - root.netPrev.t) / 1000
+            root.rxRate = Math.max(0, (rx - root.netPrev.rx) / dt)
+            root.txRate = Math.max(0, (tx - root.netPrev.tx) / dt)
         }
+        root.netPrev = { t: now, rx: rx, tx: tx }
+    }
+    P5Support.DataSource {
+        id: extra
+        engine: "executable"
+        interval: 3000
+        connectedSources: root.visible ? ["sh " + JSON.stringify(root.extraPath)] : []
+        onNewData: (source, data) => root.parseExtra(data["stdout"] || "")
     }
 
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 14
-        Layout.topMargin: 2
+    function rate(b) {
+        return b >= 1048576 ? (b / 1048576).toFixed(1) + " MB/s" : Math.round(b / 1024) + " kB/s"
+    }
+    function gib(mib) { return (mib / 1024).toFixed(mib >= 10240 ? 0 : 1) }
+    function heat(v, hot) { return v >= hot ? pal.negative : (v >= hot * 0.8 ? pal.neutral : pal.positive) }
 
-        Controls.Label {
-            text: root.loaded ? Math.round(root.cpu) + "%" : "—"
-            color: root.cpu > 85 ? pal.negative : pal.text
-            font.pixelSize: 34
-            font.weight: Font.DemiBold
-        }
+    // ---- summary tiles
+    component Tile: Rectangle {
+        id: tile
+        property string label: ""
+        property string value: "—"
+        property string sub: ""
+        property real fraction: -1       // 0..1, -1 = no bar
+        property color tint: pal.positive
+        Layout.fillWidth: true
+        Layout.preferredHeight: 82
+        Layout.minimumWidth: 140
+        radius: 10
+        color: pal.sunken
+        border.width: 1
+        border.color: pal.line
+
         ColumnLayout {
-            spacing: -2
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 2
             Controls.Label {
-                text: "processor"
+                text: tile.label
                 color: pal.dim
                 font.pixelSize: 9
-                font.letterSpacing: 1.0
+                font.letterSpacing: 0.8
                 font.capitalization: Font.AllUppercase
             }
             Controls.Label {
-                text: root.loaded ? "load " + root.load1.toFixed(2) + "  ·  up " + root.uptime : "reading…"
+                text: tile.value
+                color: pal.text
+                font.pixelSize: 22
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+            Controls.Label {
+                text: tile.sub
                 color: pal.faint
                 font.pixelSize: 10
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+            Item { Layout.fillHeight: true }
+            Rectangle {
+                visible: tile.fraction >= 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: 4
+                radius: 2
+                color: pal.line
+                Rectangle {
+                    width: parent.width * Math.max(0, Math.min(1, tile.fraction))
+                    height: parent.height
+                    radius: 2
+                    color: tile.tint
+                    Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+                }
             }
         }
-        Item { Layout.fillWidth: true }
     }
 
-    Bar {
-        label: "CPU"
-        value: root.cpu / 100
-        detail: root.loaded ? Math.round(root.cpu) + "%  ·  load " + root.load1.toFixed(2) : "—"
+    readonly property int tileCount: 4 + (root.gpuName !== "" ? 1 : 0) + (root.batPct >= 0 ? 1 : 0)
+    readonly property int tileCols: Math.max(1, Math.min(root.tileCount, Math.floor((root.width + 8) / 168)))
+    readonly property int tileRows: Math.ceil(root.tileCount / root.tileCols)
+    readonly property int tilesH: root.tileRows * 82 + (root.tileRows - 1) * 8
+    readonly property int coresNeed: root.tilesH + 10 + 78
+    readonly property int listsNeed: root.coresNeed + 10 + 118
+    readonly property int graphsNeed: root.listsNeed + 10 + 120
+
+    GridLayout {
+        Layout.fillWidth: true
+        columns: root.tileCols
+        columnSpacing: 8
+        rowSpacing: 8
+
+        Tile {
+            label: "Processor"
+            value: root.loaded ? Math.round(root.cpu) + "%" : "—"
+            sub: root.loaded ? "load " + root.load1.toFixed(2) + "  ·  " + (root.cpuMhz > 0 ? (root.cpuMhz / 1000).toFixed(1) + " GHz" : root.taskCount + " tasks")
+                               + (root.cpuTemp > 0 ? "  ·  " + root.cpuTemp + "°C" : "") : "reading…"
+            fraction: root.cpu / 100
+            tint: root.heat(root.cpu, 100)
+        }
+        Tile {
+            label: "Memory"
+            value: root.loaded ? root.gib(root.memUsed) + " GiB" : "—"
+            sub: root.loaded ? "of " + root.gib(root.memTotal) + "  ·  cache " + root.gib(root.cachedMib)
+                               + (root.swapTotal > 0 ? "  ·  swap " + root.gib(root.swapUsed) : "") : ""
+            fraction: root.memTotal > 0 ? root.memUsed / root.memTotal : 0
+            tint: root.heat(100 * root.memUsed / Math.max(1, root.memTotal), 100)
+        }
+        Tile {
+            visible: root.gpuName !== ""
+            label: root.gpuName || "GPU"
+            value: Math.round(Math.max(0, root.gpuUtil)) + "%"
+            sub: (root.gpuVramTotal > 0 ? root.gib(root.gpuVramUsed) + "/" + root.gib(root.gpuVramTotal) + " GiB" : "")
+                 + (root.gpuWatts >= 0 ? "  ·  " + Math.round(root.gpuWatts) + " W" : "")
+                 + (root.gpuTemp > 0 ? "  ·  " + root.gpuTemp + "°C" : "")
+            fraction: Math.max(0, root.gpuUtil) / 100
+            tint: root.heat(Math.max(0, root.gpuUtil), 100)
+        }
+        Tile {
+            label: "Network"
+            value: "↓ " + root.rate(root.rxRate)
+            sub: "↑ " + root.rate(root.txRate)
+            tint: pal.accent
+        }
+        Tile {
+            label: root.disks.length > 0 ? "Disk " + root.disks[0].m : "Disk"
+            value: root.disks.length > 0 ? Math.round(100 * root.disks[0].used / root.disks[0].size) + "%" : "—"
+            sub: root.disks.length > 0 ? root.gib(root.disks[0].used / 1048576) + " of " + root.gib(root.disks[0].size / 1048576) + " GiB" : ""
+            fraction: root.disks.length > 0 ? root.disks[0].used / root.disks[0].size : -1
+            tint: root.heat(root.disks.length > 0 ? 100 * root.disks[0].used / root.disks[0].size : 0, 100)
+        }
+        Tile {
+            visible: root.batPct >= 0
+            label: "Battery"
+            value: root.batPct + "%"
+            sub: root.batState + (root.batWatts > 0 ? "  ·  " + root.batWatts + " W" : "") + "  ·  up " + root.uptime
+            fraction: root.batPct / 100
+            tint: root.batPct <= 15 ? pal.negative : (root.batPct <= 30 ? pal.neutral : pal.positive)
+        }
     }
-    Bar {
-        label: "Memory"
-        value: root.memTotal > 0 ? root.memUsed / root.memTotal : 0
-        detail: root.loaded ? Math.round(root.memUsed) + " / " + Math.round(root.memTotal) + " MiB" : "—"
+
+    // ---- every thread's load (what a single CPU figure hides)
+    ColumnLayout {
+        visible: root.height >= root.coresNeed && root.cores.length > 0
+        Layout.fillWidth: true
+        spacing: 4
+        Controls.Label {
+            text: "Threads  ·  " + root.cores.length
+            color: pal.dim; font.pixelSize: 9; font.letterSpacing: 0.8
+            font.capitalization: Font.AllUppercase
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 56
+            spacing: 3
+            Repeater {
+                model: root.cores
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: 3
+                    color: pal.sunken
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: Math.max(2, parent.height * modelData.p / 100)
+                        radius: 3
+                        color: root.heat(modelData.p, 100)
+                        Behavior on height { NumberAnimation { duration: 250 } }
+                    }
+                    Controls.ToolTip.visible: coreHover.hovered
+                    Controls.ToolTip.text: modelData.p + "%  ·  " + modelData.f + " MHz"
+                    HoverHandler { id: coreHover }
+                }
+            }
+        }
     }
-    Bar {
-        label: "Swap"
-        value: root.swapTotal > 0 ? root.swapUsed / root.swapTotal : 0
-        detail: !root.loaded ? "—" : root.swapTotal > 0 ? Math.round(root.swapUsed) + " / " + Math.round(root.swapTotal) + " MiB"
-                                   : "none"
-    }
-    Bar {
-        visible: root.gpuName !== ""
-        label: root.gpuName
-        value: root.gpuUtil / 100
-        detail: Math.round(root.gpuUtil) + "%" + (root.gpuTemp > 0 ? "  ·  " + root.gpuTemp + "°C" : "")
+
+    // ---- busiest processes and sensors
+    RowLayout {
+        visible: root.height >= root.listsNeed
+        Layout.fillWidth: true
+        Layout.preferredHeight: 118
+        spacing: 14
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredWidth: 1
+            spacing: 3
+            Controls.Label {
+                text: "Busiest processes"
+                color: pal.dim; font.pixelSize: 9; font.letterSpacing: 0.8
+                font.capitalization: Font.AllUppercase
+            }
+            Repeater {
+                model: root.procs
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Controls.Label { text: modelData.n; color: pal.text; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Controls.Label { text: modelData.cpu.toFixed(0) + "%"; color: pal.dim; font.pixelSize: 11; Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
+                    Controls.Label { text: root.gib(modelData.mib) + " GiB"; color: pal.faint; font.pixelSize: 11; Layout.preferredWidth: 62; horizontalAlignment: Text.AlignRight }
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredWidth: 1
+            spacing: 3
+            Controls.Label {
+                text: "Sensors"
+                color: pal.dim; font.pixelSize: 9; font.letterSpacing: 0.8
+                font.capitalization: Font.AllUppercase
+            }
+            Repeater {
+                model: root.temps
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Controls.Label { text: modelData.l; color: pal.text; font.pixelSize: 11; Layout.fillWidth: true }
+                    Controls.Label { text: modelData.c + "°C"; color: root.heat(modelData.c, 90); font.pixelSize: 11; font.bold: true }
+                }
+            }
+            Repeater {
+                model: root.fans
+                delegate: RowLayout {
+                    required property var modelData
+                    required property int index
+                    visible: modelData > 0
+                    Layout.fillWidth: true
+                    Controls.Label { text: "Fan " + (index + 1); color: pal.text; font.pixelSize: 11; Layout.fillWidth: true }
+                    Controls.Label { text: modelData + " rpm"; color: pal.dim; font.pixelSize: 11 }
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
     }
 
     // ---- history: only when there is room (full screen or a tall cell)
@@ -275,16 +479,15 @@ ColumnLayout {
     }
 
     ColumnLayout {
-        visible: root.height > 420
+        visible: root.height >= root.graphsNeed
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.topMargin: 8
-        spacing: 12
+        spacing: 10
         Graph { label: "CPU"; values: root.cpuHist; tint: pal.positive }
         Graph { label: "Memory"; values: root.memHist; tint: pal.accent }
         Graph { visible: root.gpuName !== ""; label: root.gpuName || "GPU"; values: root.gpuHist; tint: pal.neutral }
     }
 
-    Item { Layout.fillHeight: true; visible: root.height <= 420 }
+    Item { Layout.fillHeight: true; visible: root.height < root.graphsNeed }
 
 }

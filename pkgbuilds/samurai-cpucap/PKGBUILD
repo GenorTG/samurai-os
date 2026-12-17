@@ -11,8 +11,11 @@ arch=(any)
 url="https://github.com/GenorTG/samurai-os"
 license=('PolyForm-Noncommercial-1.0.0')
 depends=(polkit)
+source=(LICENSE)
+sha256sums=('1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017')
 
 package() {
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     local repo_root="$startdir/../.."
     [ -d "$repo_root/dashboard" ] || repo_root="/src"
     install -Dm755 "$repo_root/dashboard/cpucap/cpucap-set" "$pkgdir/usr/lib/samurai/cpucap-set"

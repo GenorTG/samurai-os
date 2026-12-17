@@ -381,7 +381,7 @@ Item {
                     model: Math.ceil(root.n / 2)
                     boundsBehavior: Flickable.StopAtBounds
                     onCountChanged: positionViewAtEnd()
-                    Controls.ScrollBar.vertical: Controls.ScrollBar { }
+                    Controls.ScrollBar.vertical: SlimScrollBar { }
                     delegate: Row {
                         id: mrow
                         required property int index

@@ -415,6 +415,8 @@ ColumnLayout {
     // drawn behind the desktop. The pane swaps its list for the form instead, which is
     // also the only thing that fits when a pane is a quarter of the screen.
     Controls.ScrollView {
+        rightPadding: 10   // a gutter for the bar: it never sits on the content
+        Controls.ScrollBar.vertical: SlimScrollBar {}
         Layout.fillWidth: true
         Layout.fillHeight: true
         visible: root.editing && root.draft !== null

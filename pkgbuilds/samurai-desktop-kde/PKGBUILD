@@ -106,6 +106,9 @@ package() {
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/actions.sh"
 
+    # Konsole tabs of the Samurai profile run in the desktop console's tmux server (movable into the widget)
+    install -Dm755 "$repo_root/dashboard/console/konsole-shell" "$pkgdir/usr/lib/samurai/console/konsole-shell"
+
     # Qt 6 refuses XMLHttpRequest against file:// without this; the desktop reads its
     # terminal screen and status snapshot that way.
     install -Dm644 "$repo_root/dashboard/environment/50-samurai-desktop.conf" \
