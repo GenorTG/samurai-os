@@ -25,6 +25,13 @@ PlasmaCore.Dialog {
     property var apps: []                 // [{path, name, icon, comment, group, keywords}]
     property string query: ""
     property string group: "All"
+    // looks (Settings panel, saved): solid by default, no transparency at all
+    property int transparency: 0          // percent, 0 = fully opaque
+    property int cornerRadius: 12
+    property string accentName: "samurai"  // samurai | orange | blue | green | purple | pink
+    property string size: "normal"         // compact | normal | large
+    property bool showDescriptions: true
+    property bool showSettings: false
 
     readonly property string stateSh: "sh " + JSON.stringify(decodeURIComponent(
         Qt.resolvedUrl("../code/state.sh").toString().replace(/^file:\/\//, "")))
@@ -46,6 +53,7 @@ PlasmaCore.Dialog {
     visualParent: anchorItem
     location: PlasmaCore.Types.BottomEdge
     hideOnWindowDeactivate: true
+    backgroundHints: PlasmaCore.Types.ShadowBackground   // no Plasma frame (it is see-through); the surface below is ours
 
     readonly property string appsScript: decodeURIComponent(
         Qt.resolvedUrl("../code/apps-list.py").toString().replace(/^file:\/\//, ""))
@@ -70,6 +78,7 @@ PlasmaCore.Dialog {
         visible = !visible
     }
     onVisibleChanged: {
+        if (!visible) showSettings = false
         if (visible) {
             query = ""
             group = "All"
@@ -82,20 +91,53 @@ PlasmaCore.Dialog {
         visible = false
         launchRequested(a.path)
     }
+    function saveState() {
+        runner.connectSource(stateSh + " write " + dlg.confPath + " " + JSON.stringify(JSON.stringify({
+            look: look, transparency: transparency, cornerRadius: cornerRadius, accentName: accentName,
+            size: size, showDescriptions: showDescriptions })))
+    }
     function setLook(value) {
         look = value
-        runner.connectSource(stateSh + " write " + dlg.confPath + " "
-            + JSON.stringify(JSON.stringify({ look: value })))
+        saveState()
     }
 
 
     Component.onCompleted: runner.connectSource(stateSh + " read " + confPath)
 
-    mainItem: RowLayout {
+    mainItem: Item {
+        id: shell
+        readonly property real listWidth: dlg.size === "compact" ? 320 : (dlg.size === "large" ? 460 : 380)
+        implicitWidth: (dlg.look === "icons" ? 56 : 188) + 12 + listWidth + 28
+        implicitHeight: (dlg.size === "compact" ? 420 : (dlg.size === "large" ? 580 : 490)) + 0
+
+        DesktopPalette { id: pal }
+        readonly property color accent: ({ samurai: pal.accent, orange: "#ff8a3d", blue: "#4c9aff",
+                                           green: "#3ecf8e", purple: "#a77bff", pink: "#ff6fae" })[dlg.accentName] || pal.accent
+
+        Rectangle {
+            anchors.fill: parent
+            radius: dlg.cornerRadius
+            color: Qt.rgba(pal.surface.r, pal.surface.g, pal.surface.b, 1 - dlg.transparency / 100)
+            border.width: 1
+            border.color: pal.line
+        }
+
+    RowLayout {
         id: body
+        anchors.fill: parent
+        anchors.margins: 14
         spacing: Kirigami.Units.largeSpacing
-        implicitWidth: (dlg.look === "icons" ? 56 : 188) + 12 + 380
-        implicitHeight: 480
+        // explicit colours: a panel's Qt palette resolves to black on the dark surface
+        palette.windowText: pal.text
+        palette.text: pal.text
+        palette.buttonText: pal.text
+        palette.button: pal.surfaceHi
+        palette.base: pal.sunken
+        palette.window: pal.surface
+        palette.highlight: shell.accent
+        palette.highlightedText: pal.text
+        palette.placeholderText: pal.dim
+        palette.mid: pal.line
 
         P5Support.DataSource {
             id: runner
@@ -106,6 +148,11 @@ PlasmaCore.Dialog {
                     try {
                         const c = JSON.parse(data.stdout)
                         if (c.look === "icons" || c.look === "text") dlg.look = c.look
+                        if (c.transparency !== undefined) dlg.transparency = Math.max(0, Math.min(40, c.transparency))
+                        if (c.cornerRadius !== undefined) dlg.cornerRadius = Math.max(0, Math.min(24, c.cornerRadius))
+                        if (c.accentName) dlg.accentName = c.accentName
+                        if (c.size === "compact" || c.size === "normal" || c.size === "large") dlg.size = c.size
+                        if (c.showDescriptions !== undefined) dlg.showDescriptions = c.showDescriptions === true
                     } catch (e) { /* no saved look yet */ }
                 }
             }
@@ -151,6 +198,15 @@ PlasmaCore.Dialog {
                     onClicked: dlg.setLook("icons")
                 }
                 Item { Layout.fillWidth: true }
+                Controls.ToolButton {
+                    icon.name: "configure"
+                    checkable: true
+                    checked: dlg.showSettings
+                    display: Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: "Style this menu"
+                    onClicked: dlg.showSettings = !dlg.showSettings
+                }
             }
             Repeater {
                 model: dlg.entries
@@ -192,6 +248,7 @@ PlasmaCore.Dialog {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: !dlg.showSettings
             spacing: Kirigami.Units.smallSpacing
 
             Controls.TextField {
@@ -248,7 +305,7 @@ PlasmaCore.Dialog {
                             Controls.Label { text: modelData.name; elide: Text.ElideRight; Layout.fillWidth: true }
                             Controls.Label {
                                 text: modelData.comment
-                                visible: text !== ""
+                                visible: text !== "" && dlg.showDescriptions
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                                 opacity: 0.6
@@ -266,5 +323,81 @@ PlasmaCore.Dialog {
                 }
             }
         }
+
+        // ---- right: how this menu looks
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: dlg.showSettings
+            spacing: 10
+
+            Controls.Label { text: "Style"; font.bold: true; font.pixelSize: 14 }
+
+            Controls.Label { text: "Transparency  " + dlg.transparency + "%" + (dlg.transparency === 0 ? "  (solid)" : ""); opacity: 0.8 }
+            Controls.Slider {
+                Layout.fillWidth: true
+                from: 0; to: 40; stepSize: 5
+                value: dlg.transparency
+                onMoved: { dlg.transparency = value; dlg.saveState() }
+            }
+
+            Controls.Label { text: "Corner radius  " + dlg.cornerRadius; opacity: 0.8 }
+            Controls.Slider {
+                Layout.fillWidth: true
+                from: 0; to: 24; stepSize: 2
+                value: dlg.cornerRadius
+                onMoved: { dlg.cornerRadius = value; dlg.saveState() }
+            }
+
+            Controls.Label { text: "Accent colour"; opacity: 0.8 }
+            Row {
+                spacing: 8
+                Repeater {
+                    model: ["samurai", "orange", "blue", "green", "purple", "pink"]
+                    delegate: Rectangle {
+                        required property string modelData
+                        width: 26; height: 26; radius: 13
+                        color: ({ samurai: pal.accent, orange: "#ff8a3d", blue: "#4c9aff", green: "#3ecf8e",
+                                  purple: "#a77bff", pink: "#ff6fae" })[modelData]
+                        border.width: dlg.accentName === modelData ? 3 : 1
+                        border.color: dlg.accentName === modelData ? pal.text : pal.line
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: { dlg.accentName = parent.modelData; dlg.saveState() }
+                        }
+                    }
+                }
+            }
+
+            Controls.Label { text: "Size"; opacity: 0.8 }
+            Row {
+                spacing: 6
+                Repeater {
+                    model: ["compact", "normal", "large"]
+                    delegate: Controls.ToolButton {
+                        required property string modelData
+                        text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
+                        checkable: true
+                        checked: dlg.size === modelData
+                        onClicked: { dlg.size = modelData; dlg.saveState() }
+                    }
+                }
+            }
+
+            Controls.CheckBox {
+                text: "Show app descriptions"
+                checked: dlg.showDescriptions
+                onToggled: { dlg.showDescriptions = checked; dlg.saveState() }
+            }
+            Controls.Button {
+                text: "Back to the defaults"
+                onClicked: {
+                    dlg.transparency = 0; dlg.cornerRadius = 12; dlg.accentName = "samurai"
+                    dlg.size = "normal"; dlg.showDescriptions = true; dlg.saveState()
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
+    }
     }
 }
