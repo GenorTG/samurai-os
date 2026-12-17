@@ -118,3 +118,16 @@ desktop default and fish config. Flatpak: Genor does not care.
 36. **Firefox profiles live in ~/.config/mozilla/firefox** (not ~/.mozilla); backup scripts must use that.
 37. fish config carried Garuda calls (fastfetch dr460nized, garuda-update alias): rewritten, backups
     `config.fish.pre-migrate`. msi-ec: firmware 16V4EMS1.116 unsupported by the module (BIOS E16V4IMS.119).
+38. **Orphaned compositor after forced session end**: `loginctl terminate-session` left kwin_wayland/plasmashell
+    alive; frozen screen, then black login (`Failed to create wl_display`). Never kill a session that way;
+    restarting the display manager does not clear the user's leftover kwin. Clean = log out, or kill the user's
+    kwin/plasmashell before restarting sddm.
+39. **"Samurai" login session is NOT the Samurai desktop**: it only swaps panel/theme files. The desktop itself
+    (org.samurai.desktop containment, 8 panes) needs `samurai desktop enable`, never run by the installer
+    for a migrated user. Rename the sessions ("Samurai (panels)" vs desktop) or make the Samurai session
+    enable the containment. `samurai-session` also leaves active=samurai with no kept copy after migration.
+40. **First-login layout build shows a black screen with no feedback** (~1 min). Needs a splash/progress, and a
+    failed session start must return to the greeter.
+41. **Sunshine config carried `encoder = vaapi`** (Garuda/AMD-era): no VAAPI on NVIDIA, sunshine abort-looped
+    (Restart=always, no limit). Set encoder per detected GPU (nvenc), add StartLimit; sunshine must also
+    start with the graphical session (user unit WantedBy=graphical-session.target).
