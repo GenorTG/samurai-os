@@ -27,7 +27,7 @@ PlasmaCore.Dialog {
     property string group: "All"
     // looks (Settings panel, saved): solid by default, no transparency at all
     property int transparency: 0          // percent, 0 = fully opaque
-    property int cornerRadius: 12
+    readonly property int cornerRadius: 0   // square, flush against the bar and the screen edge
     property string accentName: "samurai"  // samurai | orange | blue | green | purple | pink
     property string size: "normal"         // compact | normal | large
     property bool showDescriptions: true
@@ -53,7 +53,7 @@ PlasmaCore.Dialog {
     visualParent: anchorItem
     location: PlasmaCore.Types.BottomEdge
     hideOnWindowDeactivate: true
-    backgroundHints: PlasmaCore.Types.ShadowBackground   // no Plasma frame (it is see-through); the surface below is ours
+    backgroundHints: PlasmaCore.Types.NoBackground   // no Plasma frame at all: the one border is the surface below
 
     readonly property string appsScript: decodeURIComponent(
         Qt.resolvedUrl("../code/apps-list.py").toString().replace(/^file:\/\//, ""))
@@ -93,7 +93,7 @@ PlasmaCore.Dialog {
     }
     function saveState() {
         runner.connectSource(stateSh + " write " + dlg.confPath + " " + JSON.stringify(JSON.stringify({
-            look: look, transparency: transparency, cornerRadius: cornerRadius, accentName: accentName,
+            look: look, transparency: transparency, accentName: accentName,
             size: size, showDescriptions: showDescriptions })))
     }
     function setLook(value) {
@@ -149,7 +149,6 @@ PlasmaCore.Dialog {
                         const c = JSON.parse(data.stdout)
                         if (c.look === "icons" || c.look === "text") dlg.look = c.look
                         if (c.transparency !== undefined) dlg.transparency = Math.max(0, Math.min(40, c.transparency))
-                        if (c.cornerRadius !== undefined) dlg.cornerRadius = Math.max(0, Math.min(24, c.cornerRadius))
                         if (c.accentName) dlg.accentName = c.accentName
                         if (c.size === "compact" || c.size === "normal" || c.size === "large") dlg.size = c.size
                         if (c.showDescriptions !== undefined) dlg.showDescriptions = c.showDescriptions === true
@@ -341,14 +340,6 @@ PlasmaCore.Dialog {
                 onMoved: { dlg.transparency = value; dlg.saveState() }
             }
 
-            Controls.Label { text: "Corner radius  " + dlg.cornerRadius; opacity: 0.8 }
-            Controls.Slider {
-                Layout.fillWidth: true
-                from: 0; to: 24; stepSize: 2
-                value: dlg.cornerRadius
-                onMoved: { dlg.cornerRadius = value; dlg.saveState() }
-            }
-
             Controls.Label { text: "Accent colour"; opacity: 0.8 }
             Row {
                 spacing: 8
@@ -392,7 +383,7 @@ PlasmaCore.Dialog {
             Controls.Button {
                 text: "Back to the defaults"
                 onClicked: {
-                    dlg.transparency = 0; dlg.cornerRadius = 12; dlg.accentName = "samurai"
+                    dlg.transparency = 0; dlg.accentName = "samurai"
                     dlg.size = "normal"; dlg.showDescriptions = true; dlg.saveState()
                 }
             }
