@@ -400,7 +400,7 @@ Item {
                 const now = Date.now()
                 const ownerIsDesktop = !wheelGate.owner
                 const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y
-                        : event.angleDelta.y / 120 * (ownerIsDesktop || now - wheelGate.last > 350 ? 110 : 70)
+                        : event.angleDelta.y / 120 * (ownerIsDesktop || now - wheelGate.last > 350 ? 200 : 100)
                 if (d === 0) return
                 if (now - wheelGate.last > 350) {   // a new gesture: the nearest list that can still move this way, else the desktop
                     const p = gridFlick.mapFromItem(wheelGate, event.x, event.y)
