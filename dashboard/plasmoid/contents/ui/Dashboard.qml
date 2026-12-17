@@ -712,9 +712,8 @@ Item {
                 Controls.ScrollBar.vertical: SlimScrollBar {
                     policy: gridFlick.interactive ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
                 }
-                // Wheel events reach the desktop only when no widget used them (it was at the end
-                // of its list, or has none). Without a pause the desktop then scrolled away under
-                // the pointer; the scroll mode decides how long it waits.
+                // Wheel events reach the desktop only when no widget used them (it was at the end of
+                // its list, or has none): over a scrollable list they are dropped, elsewhere they scroll.
                 WheelHandler {
                     id: deskWheel
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -725,7 +724,6 @@ Item {
                         const max = Math.max(0, gridFlick.contentHeight - gridFlick.height)
                         gridFlick.contentY = Math.max(0, Math.min(max, gridFlick.contentY - d))
                     }
-                }
                 }
             ColumnLayout {
                 id: gridArea
