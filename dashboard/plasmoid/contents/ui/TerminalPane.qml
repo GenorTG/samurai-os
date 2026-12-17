@@ -544,6 +544,10 @@ ColumnLayout {
     // tab moves in when it is dropped.
     property var dock: ({ ev: "", pid: 0, x: 0, y: 0, seq: 0 })
     property bool dockHot: false
+    // where the widget is on the screen right now; mapToGlobal is not reactive, so it is read again
+    // on every drag event (the desktop scrolls, the widget moves under it)
+    property real hintX: 0
+    property real hintY: 0
     function pointerInside(gx, gy) {
         const p = root.mapFromGlobal(gx, gy)
         return p.x >= 0 && p.y >= 0 && p.x <= root.width && p.y <= root.height
@@ -553,6 +557,9 @@ ColumnLayout {
     onDockChanged: {
         const e = root.dock
         if (e.ev === "start" || e.ev === "move") {
+            const o = root.mapToGlobal(0, 0)
+            root.hintX = o.x
+            root.hintY = o.y
             root.dockHot = root.pointerInside(e.x, e.y)
             dockExpire.restart()
         } else if (e.ev === "end") {
@@ -582,8 +589,8 @@ ColumnLayout {
         backgroundHints: PlasmaCore.Types.NoBackground
         flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | Qt.ToolTip
         outputOnly: true
-        x: root.mapToGlobal(0, 0).x
-        y: root.mapToGlobal(0, 0).y
+        x: root.hintX
+        y: root.hintY
         mainItem: Rectangle {
             width: root.width
             height: root.height
