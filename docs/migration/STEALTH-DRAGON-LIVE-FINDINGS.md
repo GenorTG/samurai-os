@@ -82,3 +82,32 @@ desktop default and fish config. Flatpak: Genor does not care.
 23. **DKMS built for linux-zen, not the running linux-cachyos** (headers 7.3.9 vs running 7.3.7): msi-ec,
     nvidia, xone, xpadneo need a reboot into the new kernel; installer should build DKMS for the booted kernel.
 24. **Sunshine**: unit enabled by hand, ports opened on samurai-tailnet only. Installer must do it.
+
+## Added 2026-12-17 (evening), each one must be caught by the migrator/installer from now on
+25. **ComfyUI user service crash-looped (460 restarts)**: `comfy-env` venv built on /usr/bin/python3.12
+    (AUR `python312`, never installed because the package step failed). Rule: for every migrated unit
+    (system + user) resolve ExecStart and its interpreter (shebang, venv `pyvenv.cfg` home/executable,
+    pyenv shims) BEFORE enabling; map missing files to a package or report "will not start: needs X";
+    install the needed interpreter package; never enable a unit whose binary is missing; add a restart
+    limit so a broken unit cannot loop forever.
+26. **Wi-Fi soft-blocked (rfkill) and NM radio off after install**: laptop dropped to a phone-tether
+    connection and changed IP; Moonlight/other machines saw it offline. Installer must clear rfkill
+    soft blocks inherited from the live ISO and set the radio to the old state; post-install check:
+    every NetworkManager device type that was up before must be up after.
+27. **Firewall closed on the LAN (public zone empty)**: the old system had no firewall in practice, the new one
+    blocks everything not listed. The scan must read listening ports/services of the old system and
+    generate zone rules (LAN vs tailnet) for each, including Sunshine, Samba, Syncthing, KDE Connect,
+    mDNS and ComfyUI. Post-install check: every port that listened before is reachable from where it was.
+28. **Linger off**: user services (comfyui, sunshine, syncthing) stop at logout; the scan item exists but
+    was not applied. Re-check install-time behaviour.
+29. **`pacman -Sy` without `-u` caused a partial upgrade** (my mistake during repair): headers 7.3.9 vs kernel
+    7.3.7. Never `-Sy` then `-S`; always `-Syu`, and build DKMS for the kernel that will boot (the headers
+    of the installed kernel), before the reboot.
+30. **DKMS built for linux-zen** (pulled in by something) but not for the booted linux-cachyos; check which
+    kernels exist and build for each.
+31. **MSI**: `msi-ec` reports firmware `16V4EMS1.116` unsupported; mcontrolcenter/fan control needs a closer
+    look (GS66 11UH). Hardware vendor tooling must be detected from DMI.
+32. **Rootless nmcli refused over SSH (polkit)**; maintenance tooling must use sudo, not the user session.
+33. **Postcondition checks for the whole migration**: after import, run a checklist (units active, ports
+    reachable, interpreters resolvable, packages present, wifi up, tailscale up, ssh reachable) and print
+    a red/green report in the installer log and on the first boot, with the fix command for each red.
