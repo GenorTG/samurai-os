@@ -261,6 +261,19 @@ PlasmoidItem {
                 spacing: 4
                 clip: true
                 model: tasks
+                // a ListView is a Flickable: a drag on a button used to pan the whole row ("grabbing
+                // one grabs them all"). Dragging is for reordering; the wheel scrolls an overflowing row.
+                interactive: false
+                boundsBehavior: Flickable.StopAtBounds
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: (event) => {
+                        const d = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x
+                        list.contentX = Math.max(0, Math.min(Math.max(0, list.contentWidth - list.width), list.contentX - d))
+                    }
+                }
+                move: Transition { NumberAnimation { properties: "x"; duration: 120 } }
+                moveDisplaced: Transition { NumberAnimation { properties: "x"; duration: 120 } }
 
                 delegate: Rectangle {
                     id: button
@@ -331,6 +344,7 @@ PlasmoidItem {
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                         property real pressX: 0
                         property bool dragging: false
+                        preventStealing: true
                         onPressed: (mouse) => { pressX = mouse.x; dragging = false }
                         // drag a button along the bar to reorder (custom order only)
                         onPositionChanged: (mouse) => {
