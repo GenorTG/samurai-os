@@ -50,3 +50,27 @@ the migrator, the installer or the ISO. Status: OPEN unless marked. Source: inst
 ## Next (with sudo from Genor)
 Re-run the package import with the goverlay conflict resolved, then enable services, then fix the
 desktop default and fish config. Flatpak: Genor does not care.
+
+## Added 2026-12-17 (afternoon)
+15. **ONE CONFLICT KILLED THE WHOLE PACKAGE LIST (critical).** pacman is all-or-nothing per transaction, so a
+    single `-git` vs repo duplicate (goverlay-git/goverlay) threw out all ~300 packages. Real conflicts hit
+    in order: goverlay-git, heroic-games-launcher-bin, protontricks-git, lsb-release (vs samurai-release).
+    Required design: classify the list first (repo / AUR / distro-specific), pre-detect `-git`/`-bin` twins
+    of repo or installed packages, dry-run with `--print`, then on a conflict drop the loser and retry, and
+    if still failing fall back to batches, then one package at a time. Report each dropped package and why.
+    Working fallback loop: `/tmp/p6.sh` on stealth-dragon (parse "A and B are in conflict", drop the -git/-bin).
+16. **Always operate in the right order and have a fallback route** for every migration phase
+    (packages, units, /etc, identity). No phase may depend on a later one, and none may abort the rest.
+17. **Laptop hardware tooling lost**: MSI kernel/EC modules (msi-ec-dkms-git), `mcontrolcenter` (fan/EC
+    control, tray) and the nvidia power services that let the GPU boost 80 W -> 95 W (nvidia-powerd Dynamic
+    Boost, nvidia-persistenced). The scan sees only "enabled units"; it must also detect hardware vendor
+    tooling (DMI vendor MSI/ASUS/Lenovo...) and keep its packages, DKMS modules, services and tray autostarts.
+    samurai-hardware should offer them from the DMI vendor. Needs kernel headers for the DKMS build.
+18. **Sunshine** (remote play) not installed, `sunshine-beta-bin` is AUR; its config/credentials/user unit
+    came over but the package and firewall ports did not. Remote use is a daily need: scan must keep the
+    package, enable the user unit and open its ports on the tailnet zone.
+19. **Garuda meta packages must be mapped, not just dropped**: garuda-hardware-profile-nvidia,
+    input-devices-support, powersave-tweaks, pipewire-support etc. carried real behaviour (udev rules,
+    services). Check what each did and give the Samurai equivalent.
+20. **Session default**: user wants the Samurai session as login default while keeping Firefox profile,
+    open tabs and all apps.
