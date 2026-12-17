@@ -59,14 +59,15 @@ Item {
         }
         return null
     }
-    function overScrollable(px, py) {
+    // The scrollable list under a point of the grid viewport, or null (the desktop itself).
+    function scrollableAt(px, py) {
         const a = gridArea.mapFromItem(gridFlick, px, py)
         for (let it = root.deepAt(gridArea, a.x, a.y); it && it !== gridArea; it = it.parent) {
             if (it !== gridFlick && it.contentHeight !== undefined && it.contentY !== undefined
                     && it.contentHeight > it.height + 1)
-                return true
+                return it
         }
-        return false
+        return null
     }
 
     // State files go through code/state.sh: the JSON travels as one argument, so there
@@ -372,6 +373,36 @@ Item {
         root.save()
     }
 
+
+
+    // ---------------------------------------------------------------- wheel ownership
+    // A scroll belongs to whatever was under the pointer when it STARTED, and keeps belonging to it
+    // until the wheel has been quiet for a moment: scrolling in the services list never leaks out to
+    // the desktop at its end, and scrolling the desktop never gets caught by a list it passes over.
+    // This item sits above the grid and takes every wheel event, then scrolls the owner itself.
+    Item {
+        id: wheelGate
+        anchors.fill: parent
+        z: 10
+        enabled: root.expanded < 0 && !root.zooming
+        property var owner: null        // the list being scrolled, or null for the desktop
+        property double last: 0
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (event) => {
+                const now = Date.now()
+                if (now - wheelGate.last > 350) {   // a new gesture: the owner is whatever is under the pointer
+                    const p = gridFlick.mapFromItem(wheelGate, event.x, event.y)
+                    wheelGate.owner = root.scrollableAt(p.x, p.y)
+                }
+                wheelGate.last = now
+                const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y * 0.5
+                const t = wheelGate.owner || gridFlick
+                const max = Math.max(0, t.contentHeight - t.height)
+                t.contentY = Math.max(0, Math.min(max, t.contentY - d))
+            }
+        }
+    }
 
     // ---------------------------------------------------------------- Konsole drag events
     // /usr/lib/samurai/dock-watch keeps the latest event of the KWin script in a file; read it a few
@@ -841,19 +872,6 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
                 Controls.ScrollBar.vertical: SlimScrollBar {
                     policy: gridFlick.interactive ? Controls.ScrollBar.AsNeeded : Controls.ScrollBar.AlwaysOff
-                }
-                // Wheel events reach the desktop only when no widget used them (it was at the end of
-                // its list, or has none): over a scrollable list they are dropped, elsewhere they scroll.
-                WheelHandler {
-                    id: deskWheel
-                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                    onWheel: (event) => {
-                        // reaching here means no widget used the event; over a scrollable list it is dropped
-                        if (root.overScrollable(event.x, event.y)) return
-                        const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y * 0.5
-                        const max = Math.max(0, gridFlick.contentHeight - gridFlick.height)
-                        gridFlick.contentY = Math.max(0, Math.min(max, gridFlick.contentY - d))
-                    }
                 }
             Item {
                 id: gridArea
