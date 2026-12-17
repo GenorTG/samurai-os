@@ -150,7 +150,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 40
-        radius: 10
+        radius: pal.r(10)
         color: pal.sunken
         border.width: 1
         border.color: field.activeFocus ? pal.accent : pal.line
@@ -201,7 +201,7 @@ ColumnLayout {
                 implicitWidth: 24
                 implicitHeight: 24
                 text: "\u2715"
-                font.pixelSize: 10
+                font.pixelSize: pal.fw(10)
                 ToolTip.visible: hovered
                 ToolTip.text: "Clear"
                 onClicked: {
@@ -235,7 +235,7 @@ ColumnLayout {
                 required property int index
                 width: ListView.view.width
                 height: 38
-                radius: 8
+                radius: pal.r(8)
                 color: index === root.current ? pal.accentSoft : (hover.containsMouse ? pal.surfaceHi : "transparent")
 
                 RowLayout {
@@ -257,7 +257,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: row.modelData.name
                             color: pal.text
-                            font.pixelSize: 12
+                            font.pixelSize: pal.fw(12)
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
@@ -265,7 +265,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: row.modelData.comment
                             color: pal.dim
-                            font.pixelSize: 9
+                            font.pixelSize: pal.fw(9)
                             elide: Text.ElideRight
                         }
                     }
@@ -273,7 +273,7 @@ ColumnLayout {
                     Controls.Label {
                         text: row.modelData.kind
                         color: pal.faint
-                        font.pixelSize: 8
+                        font.pixelSize: pal.fw(8)
                         font.letterSpacing: 0.5
                     }
                 }
@@ -308,14 +308,14 @@ ColumnLayout {
             horizontalAlignment: Text.AlignHCenter
             text: root.query === "" ? "Nothing to launch" : "Nothing matches \u201c" + root.query + "\u201d"
             color: pal.dim
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
         }
         Controls.Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             text: "Application names, descriptions and commands are searched."
             color: pal.faint
-            font.pixelSize: 9
+            font.pixelSize: pal.fw(9)
         }
 
         Item { Layout.fillHeight: true }

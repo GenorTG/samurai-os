@@ -108,7 +108,7 @@ Item {
                     x: modelData.left ? 0 : parent.width - width
                     width: root.cell
                     height: root.cell * 0.8
-                    radius: 5
+                    radius: pal.r(5)
                     color: navMouse.containsMouse ? pal.surfaceHi : "transparent"
                     Controls.Label {
                         anchors.centerIn: parent

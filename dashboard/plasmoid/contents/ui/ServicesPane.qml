@@ -141,7 +141,7 @@ ColumnLayout {
                 required property var modelData
                 implicitHeight: 26
                 implicitWidth: label.implicitWidth + 22
-                radius: 7
+                radius: pal.r(7)
                 color: root.scope === tab.modelData.id ? pal.accent : (tabMouse.containsMouse ? pal.surfaceHi : "transparent")
                 border.width: 1
                 border.color: root.scope === tab.modelData.id ? pal.accent : pal.line
@@ -151,7 +151,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     text: tab.modelData.label
                     color: root.scope === tab.modelData.id ? pal.textOnAccent : pal.dim
-                    font.pixelSize: 10
+                    font.pixelSize: pal.fw(10)
                     font.weight: Font.DemiBold
                 }
                 MouseArea {
@@ -193,11 +193,11 @@ ColumnLayout {
         text: root.filter
         color: pal.text
         placeholderTextColor: pal.dim
-        font.pixelSize: 10
+        font.pixelSize: pal.fw(10)
         leftPadding: 8
         onTextChanged: root.filter = text
         background: Rectangle {
-            radius: 7
+            radius: pal.r(7)
             color: pal.sunken
             border.width: 1
             border.color: parent.activeFocus ? pal.accent : pal.line
@@ -209,7 +209,7 @@ ColumnLayout {
         visible: root.note !== ""
         text: root.note
         color: root.note.indexOf("Waiting") === 0 ? pal.neutral : pal.dim
-        font.pixelSize: 9
+        font.pixelSize: pal.fw(9)
         wrapMode: Text.WordWrap
     }
 
@@ -233,7 +233,7 @@ ColumnLayout {
                 required property var modelData
                 width: ListView.view.width
                 height: 44
-                radius: 8
+                radius: pal.r(8)
                 color: hover.containsMouse ? pal.surfaceHi : "transparent"
 
                 RowLayout {
@@ -245,7 +245,7 @@ ColumnLayout {
                     Rectangle {
                         width: 7
                         height: 7
-                        radius: 4
+                        radius: pal.r(4)
                         color: row.modelData.active === "active" ? pal.positive
                                : row.modelData.active === "failed" ? pal.negative
                                : pal.faint
@@ -258,7 +258,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: row.modelData.name.replace(/\.service$/, "")
                             color: pal.text
-                            font.pixelSize: 10
+                            font.pixelSize: pal.fw(10)
                             font.family: "monospace"
                             elide: Text.ElideMiddle
                         }
@@ -266,7 +266,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: row.modelData.desc
                             color: pal.dim
-                            font.pixelSize: 9
+                            font.pixelSize: pal.fw(9)
                             elide: Text.ElideRight
                         }
                     }
@@ -274,14 +274,14 @@ ColumnLayout {
                     Controls.Label {
                         text: row.modelData.active + " · " + row.modelData.enabled
                         color: row.modelData.active === "active" ? pal.positive : pal.faint
-                        font.pixelSize: 8
+                        font.pixelSize: pal.fw(8)
                     }
 
                     Controls.ToolButton {
                         implicitWidth: 22
                         implicitHeight: 22
                         text: "\u22ee"
-                        font.pixelSize: 11
+                        font.pixelSize: pal.fw(11)
                         onClicked: menu.popup()
                     }
                 }
@@ -337,7 +337,7 @@ ColumnLayout {
         visible: root.shown.length === 0
         text: root.busy ? "Reading services…" : "No service matches that filter"
         color: pal.dim
-        font.pixelSize: 10
+        font.pixelSize: pal.fw(10)
     }
 
     Controls.Label {
@@ -345,7 +345,7 @@ ColumnLayout {
         visible: root.scope === "system"
         text: "System services ask for your password when you change one."
         color: pal.faint
-        font.pixelSize: 8
+        font.pixelSize: pal.fw(8)
         wrapMode: Text.WordWrap
     }
 }

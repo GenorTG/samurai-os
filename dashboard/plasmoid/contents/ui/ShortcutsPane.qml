@@ -183,13 +183,13 @@ ColumnLayout {
             Controls.Label {
                 text: "Pin an application"
                 color: pal.text
-                font.pixelSize: 12
+                font.pixelSize: pal.fw(12)
                 font.bold: true
             }
             Item { Layout.fillWidth: true }
             Controls.ToolButton {
                 text: "\u2715"
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
                 onClicked: {
                     root.picking = false
                     root.filter = ""
@@ -201,7 +201,7 @@ ColumnLayout {
             id: filterField
             Layout.fillWidth: true
             placeholderText: "Filter"
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             text: root.filter
             onTextChanged: root.filter = text
             Component.onCompleted: if (root.picking) { if (Window.window) Window.window.requestActivate(); forceActiveFocus() }
@@ -220,7 +220,7 @@ ColumnLayout {
                 implicitHeight: 34
                 onClicked: root.pin(modelData)
                 background: Rectangle {
-                    radius: 7
+                    radius: pal.r(7)
                     color: parent.hovered ? pal.surfaceHi : "transparent"
                 }
                 contentItem: RowLayout {
@@ -234,7 +234,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         text: modelData.name
                         color: pal.text
-                        font.pixelSize: 11
+                        font.pixelSize: pal.fw(11)
                         elide: Text.ElideRight
                     }
                 }
@@ -246,7 +246,7 @@ ColumnLayout {
             visible: root.shown.length === 0
             text: root.available.length === 0 ? "Reading installed applications…" : "Nothing matches"
             color: pal.dim
-            font.pixelSize: 10
+            font.pixelSize: pal.fw(10)
         }
     }
 
@@ -269,7 +269,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: root.roomy ? 130 : 68
                 Layout.maximumHeight: root.roomy ? 130 : 68
-                radius: 12
+                radius: pal.r(12)
                 color: tileMouse.containsMouse ? pal.surfaceHi : pal.sunken
                 border.width: 0
 
@@ -316,7 +316,7 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: root.roomy ? 130 : 68
             Layout.maximumHeight: root.roomy ? 130 : 68
-            radius: 12
+            radius: pal.r(12)
             color: addMouse.containsMouse ? pal.surfaceHi : "transparent"
             border.width: 1
             border.color: addMouse.containsMouse ? pal.lineHot : pal.line
@@ -325,7 +325,7 @@ ColumnLayout {
                 anchors.centerIn: parent
                 text: "+"
                 color: addMouse.containsMouse ? pal.text : pal.faint
-                font.pixelSize: 22
+                font.pixelSize: pal.fw(22)
             }
 
             MouseArea {

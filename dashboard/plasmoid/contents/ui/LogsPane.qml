@@ -104,7 +104,7 @@ ColumnLayout {
             required property var modelData
             height: 24
             width: chipLabel.implicitWidth + 18
-            radius: 12
+            radius: pal.r(12)
             color: root.category === chip.modelData.id
                    ? pal.accent
                    : (chipMouse.containsMouse ? pal.surfaceHi : "transparent")
@@ -116,7 +116,7 @@ ColumnLayout {
                 anchors.centerIn: parent
                 text: chip.modelData.name
                 color: root.category === chip.modelData.id ? pal.textOnAccent : pal.dim
-                font.pixelSize: 9
+                font.pixelSize: pal.fw(9)
                 font.weight: Font.DemiBold
             }
 
@@ -154,7 +154,7 @@ ColumnLayout {
             visible: root.text === ""
             text: root.sources.length === 0 ? "Reading the journal…" : "Nothing in " + root.currentName.toLowerCase()
             color: pal.dim
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
         }
 
         Controls.TextArea {
@@ -165,10 +165,10 @@ ColumnLayout {
             selectionColor: pal.accent
             selectedTextColor: pal.textOnAccent
             font.family: "monospace"
-            font.pixelSize: 9
+            font.pixelSize: pal.fw(9)
             leftPadding: 8
             topPadding: 6
-            background: Rectangle { color: pal.sunken; radius: 6 }
+            background: Rectangle { color: pal.sunken; radius: pal.r(6) }
         }
     }
 

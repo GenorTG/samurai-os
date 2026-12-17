@@ -36,6 +36,14 @@ Item {
     property color neutral: "#f67400"
     property color view: "#11151e"
 
+    // look, from ~/.config/samurai/ui.json (Appearance in the desktop menu): sharp corners by default
+    property bool rounded: false
+    property real barScale: 1.0       // text size of the top and bottom bars and the start menu
+    property real widgetScale: 1.0    // text size inside the desktop widgets
+    function r(n) { return pal.rounded ? n : 0 }
+    function fb(n) { return Math.round(n * pal.barScale) }
+    function fw(n) { return Math.round(n * pal.widgetScale) }
+
     readonly property bool dark: pal.bg.hslLightness < 0.5
     readonly property color surface: pal.dark ? Qt.lighter(pal.bg, 1.18) : Qt.lighter(pal.bg, 1.035)
     readonly property color surfaceHi: pal.dark ? Qt.lighter(pal.bg, 1.30) : "#ffffff"
@@ -57,7 +65,7 @@ Item {
     P5Support.DataSource {
         id: probe
         engine: "executable"
-        interval: 30000
+        interval: 5000
         connectedSources: ["sh " + JSON.stringify(pal.themeSh) + " colors"]
         onNewData: (source, data) => {
             const lines = (data["stdout"] || "").split("\n")
@@ -76,6 +84,9 @@ Item {
                 else if (key === "negative") pal.negative = value
                 else if (key === "neutral") pal.neutral = value
                 else if (key === "view") pal.view = value
+                else if (key === "corners") pal.rounded = (value === "rounded")
+                else if (key === "barScale") pal.barScale = Math.max(0.7, Math.min(2.0, parseFloat(value) || 1.0))
+                else if (key === "widgetScale") pal.widgetScale = Math.max(0.7, Math.min(2.0, parseFloat(value) || 1.0))
             }
         }
     }

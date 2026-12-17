@@ -62,7 +62,7 @@ Item {
         anchors.centerIn: parent
         width: Math.min(460, root.width - 40)
         height: Math.min(440, root.height - 60)
-        radius: 12
+        radius: pal.r(12)
         color: pal.surface
         border.width: pal.borderWidth
         border.color: pal.edge
@@ -76,7 +76,7 @@ Item {
                 Layout.fillWidth: true
                 implicitHeight: 44
                 color: pal.surfaceHi
-                radius: 12
+                radius: pal.r(12)
 
                 // square off the bottom so the header reads as part of the card
                 Rectangle {
@@ -93,7 +93,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.title
                     color: pal.text
-                    font.pixelSize: 13
+                    font.pixelSize: pal.fw(13)
                     font.bold: true
                 }
 
@@ -105,7 +105,7 @@ Item {
                     visible: root.subtitle !== ""
                     text: root.subtitle
                     color: pal.dim
-                    font.pixelSize: 10
+                    font.pixelSize: pal.fw(10)
                 }
 
                 Controls.ToolButton {
@@ -115,7 +115,7 @@ Item {
                     width: 28
                     height: 28
                     text: "\u2715"
-                    font.pixelSize: 12
+                    font.pixelSize: pal.fw(12)
                     onClicked: root.close()
                 }
             }

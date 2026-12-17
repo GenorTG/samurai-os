@@ -14,6 +14,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.core as PlasmaCore
 
 ColumnLayout {
     id: root
@@ -72,7 +73,7 @@ ColumnLayout {
 
                 width: tabRow.implicitWidth + 22
                 height: 26
-                radius: 7
+                radius: pal.r(7)
                 color: tab.current ? pal.surfaceHi
                      : tabMouse.containsMouse ? pal.surface : "transparent"
                 border.width: 1
@@ -92,19 +93,19 @@ ColumnLayout {
                     Controls.Label {
                         visible: tab.modelData.pinned === true
                         text: "\uD83D\uDCCC"
-                        font.pixelSize: 9
+                        font.pixelSize: pal.fw(9)
                     }
                     Controls.Label {
                         text: tab.modelData.label
                         color: tab.current ? pal.text : pal.dim
-                        font.pixelSize: 11
+                        font.pixelSize: pal.fw(11)
                         font.bold: tab.current
                     }
                     Controls.Label {
                         visible: tab.current && root.sessions.length > 1 && tab.modelData.pinned !== true
                         text: "\u2715"
                         color: tabMouse.containsMouse ? pal.text : pal.faint
-                        font.pixelSize: 10
+                        font.pixelSize: pal.fw(10)
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -4
@@ -136,7 +137,7 @@ ColumnLayout {
             Layout.preferredWidth: 26
             Layout.preferredHeight: 26
             text: "\u2315"
-            font.pixelSize: 13
+            font.pixelSize: pal.fw(13)
             ToolTip.visible: hovered
             ToolTip.text: "Switch tab (Ctrl+Shift+K)"
             onClicked: switcher.open()
@@ -144,7 +145,7 @@ ColumnLayout {
         Controls.ToolButton {
             Layout.preferredHeight: 26
             text: "\u2197 Pop out"
-            font.pixelSize: 10
+            font.pixelSize: pal.fw(10)
             visible: root.activeTab !== null && !root.activeTab.popped
             ToolTip.visible: hovered
             ToolTip.text: "Open this tab in its own window (same session, nothing restarts)"
@@ -153,7 +154,7 @@ ColumnLayout {
         Controls.ToolButton {
             Layout.preferredHeight: 26
             text: root.recording === "" ? "\u23FA Record" : "\u25A0 Stop recording"
-            font.pixelSize: 10
+            font.pixelSize: pal.fw(10)
             palette.buttonText: root.recording === "" ? pal.text : pal.negative
             ToolTip.visible: hovered
             ToolTip.text: root.recording === "" ? "Record the commands typed in this tab, then save them as a script, service or timer"
@@ -168,7 +169,7 @@ ColumnLayout {
             Layout.preferredHeight: 26
             visible: root.recordings.length > 0
             text: "Recordings"
-            font.pixelSize: 10
+            font.pixelSize: pal.fw(10)
             onClicked: recMenu.popup()
         }
         SmartMenu {
@@ -193,7 +194,7 @@ ColumnLayout {
             visible: root.activeTab !== null && root.activeTab.kind === "ssh"
             readonly property var remote: root.activeTab ? (root.terminalState[root.activeTab.id] || {}).remote : undefined
             text: remote ? "\uD83D\uDCC1 " + remote.host + ":" + remote.path : "\uD83D\uDCC1 Remote folder"
-            font.pixelSize: 10
+            font.pixelSize: pal.fw(10)
             ToolTip.visible: hovered
             ToolTip.text: remote ? "The folder the remote shell is in; reconnecting opens it again"
                                  : "The remote shell does not report its folder yet"
@@ -220,7 +221,7 @@ ColumnLayout {
             Layout.preferredWidth: 26
             Layout.preferredHeight: 26
             text: "+"
-            font.pixelSize: 14
+            font.pixelSize: pal.fw(14)
             ToolTip.visible: hovered
             ToolTip.text: "New console: local, or in a sandbox"
             onClicked: newMenu.popup()
@@ -415,7 +416,7 @@ ColumnLayout {
         modal: true
         focus: true
         padding: 8
-        background: Rectangle { color: pal.surfaceHi; radius: 10; border.width: 1; border.color: pal.lineHot }
+        background: Rectangle { color: pal.surfaceHi; radius: pal.r(10); border.width: 1; border.color: pal.lineHot }
         property var hits: root.sessions.filter(t => root.tabMatches(t, switchField.text))
         onOpened: { switchField.text = ""; switchList.currentIndex = 0; switchField.forceActiveFocus(); root.refreshTerminalState() }
         onClosed: root.focusActive()
@@ -427,7 +428,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 placeholderText: "Tab name, command or folder..."
                 color: pal.text
-                background: Rectangle { color: pal.surface; radius: 6; border.width: 1; border.color: pal.line }
+                background: Rectangle { color: pal.surface; radius: pal.r(6); border.width: 1; border.color: pal.line }
                 onTextChanged: switchList.currentIndex = 0
                 Keys.onDownPressed: switchList.currentIndex = Math.min(switchList.count - 1, switchList.currentIndex + 1)
                 Keys.onUpPressed: switchList.currentIndex = Math.max(0, switchList.currentIndex - 1)
@@ -447,7 +448,7 @@ ColumnLayout {
                     required property int index
                     width: switchList.width
                     height: 36
-                    radius: 6
+                    radius: pal.r(6)
                     color: index === switchList.currentIndex ? pal.surface : "transparent"
                     border.width: index === switchList.currentIndex ? 1 : 0
                     border.color: pal.line
@@ -458,12 +459,12 @@ ColumnLayout {
                         Controls.Label {
                             text: (modelData.pinned ? "\uD83D\uDCCC " : "") + modelData.label + (modelData.id === root.activeId ? "  (open)" : "")
                             color: pal.text
-                            font.pixelSize: 12
+                            font.pixelSize: pal.fw(12)
                         }
                         Controls.Label {
                             text: rs.remote ? rs.remote.host + ":" + rs.remote.path : (rs.cwd || modelData.command || "")
                             color: pal.faint
-                            font.pixelSize: 10
+                            font.pixelSize: pal.fw(10)
                             elide: Text.ElideMiddle
                             width: switchList.width - 20
                         }
@@ -538,6 +539,65 @@ ColumnLayout {
     signal adopted(string id, string label)
     property var konsoleTabs: []
 
+    // ---- a Konsole window dragged onto this widget (events from the KWin script, see
+    // kwin/samurai-dock): the widget lights up while the pointer is over it, and the window's
+    // tab moves in when it is dropped.
+    property var dock: ({ ev: "", pid: 0, x: 0, y: 0, seq: 0 })
+    property bool dockHot: false
+    function pointerInside(gx, gy) {
+        const p = root.mapFromGlobal(gx, gy)
+        return p.x >= 0 && p.y >= 0 && p.x <= root.width && p.y <= root.height
+    }
+    onDockChanged: {
+        const e = root.dock
+        if (e.ev === "start" || e.ev === "move") {
+            root.dockHot = root.pointerInside(e.x, e.y)
+        } else if (e.ev === "end") {
+            const hit = root.dockHot || root.pointerInside(e.x, e.y)
+            root.dockHot = false
+            if (hit) windowInfo.connectSource("sh " + JSON.stringify(root.consoleSh) + " window-info " + e.pid + " #" + e.seq)
+        }
+    }
+    P5Support.DataSource {
+        id: windowInfo
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const l = (data["stdout"] || "").trim().split("\n")[0]
+            if (l === "") return
+            const f = l.split("|")
+            root.adopt({ name: f[0], cwd: (f[1] || ""), rawCwd: f[1] || "", cmd: f[2] || "shell", ssh: (f[3] || "").trim(),
+                         plain: f[0].indexOf("plain:") === 0 })
+        }
+    }
+    PlasmaCore.Dialog {
+        id: dockHint
+        visible: root.dockHot
+        visualParent: null
+        location: PlasmaCore.Types.Floating
+        backgroundHints: PlasmaCore.Types.NoBackground
+        flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | Qt.ToolTip
+        outputOnly: true
+        x: root.mapToGlobal(0, 0).x
+        y: root.mapToGlobal(0, 0).y
+        mainItem: Rectangle {
+            width: root.width
+            height: root.height
+            color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.22)
+            border.width: 4
+            border.color: pal.accent
+            Controls.Label {
+                anchors.centerIn: parent
+                text: "Release to move this terminal into the console"
+                color: pal.text
+                font.pixelSize: pal.fw(16)
+                font.bold: true
+                padding: 12
+                background: Rectangle { color: pal.surfaceHi; border.width: 2; border.color: pal.accent }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------- bodies
     Item {
         Layout.fillWidth: true
@@ -563,8 +623,8 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: root.activeTab !== null && root.activeTab.popped === true
             spacing: 8
-            Controls.Label { Layout.alignment: Qt.AlignHCenter; text: "This tab is open in its own window"; color: pal.text; font.pixelSize: 13; font.bold: true }
-            Controls.Label { Layout.alignment: Qt.AlignHCenter; text: "Same session: what runs there keeps running."; color: pal.dim; font.pixelSize: 10 }
+            Controls.Label { Layout.alignment: Qt.AlignHCenter; text: "This tab is open in its own window"; color: pal.text; font.pixelSize: pal.fw(13); font.bold: true }
+            Controls.Label { Layout.alignment: Qt.AlignHCenter; text: "Same session: what runs there keeps running."; color: pal.dim; font.pixelSize: pal.fw(10) }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 Controls.Button { text: "Bring it back here"; highlighted: true; onClicked: root.dockBack(root.activeTab) }
@@ -579,14 +639,14 @@ ColumnLayout {
             z: 10
             anchors.fill: parent
             color: pal.bg
-            border.width: 1; border.color: pal.accent; radius: 8
+            border.width: 1; border.color: pal.accent; radius: pal.r(8)
             MouseArea { anchors.fill: parent }        // keep clicks off the terminal below
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 12
                 spacing: 6
-                Controls.Label { text: "Save the recording"; color: pal.text; font.bold: true; font.pixelSize: 13 }
+                Controls.Label { text: "Save the recording"; color: pal.text; font.bold: true; font.pixelSize: pal.fw(13) }
                 Controls.Label {
-                    Layout.fillWidth: true; wrapMode: Text.WordWrap; color: pal.dim; font.pixelSize: 9
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap; color: pal.dim; font.pixelSize: pal.fw(9)
                     text: root.recSteps.length === 0 ? "Nothing was recorded (a command typed with a leading space is private and never recorded)."
                         : "Untick what should not run; edit a command and write {{name}} where a value should be an argument."
                 }
@@ -604,25 +664,25 @@ ColumnLayout {
                         Controls.TextField {
                             Layout.fillWidth: true
                             text: root.recSteps[index].cmd
-                            font.family: "monospace"; font.pixelSize: 10
+                            font.family: "monospace"; font.pixelSize: pal.fw(10)
                             onEditingFinished: { const n = root.recSteps.slice(); n[index] = Object.assign({}, n[index], { cmd: text }); root.recSteps = n }
                         }
                         Controls.Label {
                             text: (root.recSteps[index].status === 0 ? "ok" : "exit " + root.recSteps[index].status) + "  " + root.recSteps[index].cwd.replace(/^\/home\/[^/]+/, "~")
-                            color: root.recSteps[index].status === 0 ? pal.dim : pal.negative; font.pixelSize: 9
+                            color: root.recSteps[index].status === 0 ? pal.dim : pal.negative; font.pixelSize: pal.fw(9)
                         }
                     }
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Controls.TextField { id: recName; Layout.preferredWidth: 180; placeholderText: "name (e.g. backup-home)"; font.pixelSize: 10 }
-                    Controls.ComboBox { id: recKind; model: ["script", "service", "timer"]; font.pixelSize: 10 }
+                    Controls.TextField { id: recName; Layout.preferredWidth: 180; placeholderText: "name (e.g. backup-home)"; font.pixelSize: pal.fw(10) }
+                    Controls.ComboBox { id: recKind; model: ["script", "service", "timer"]; font.pixelSize: pal.fw(10) }
                     Controls.ComboBox {
                         id: recSchedule
                         visible: recKind.currentText === "timer"
                         model: ["hourly", "daily", "weekly", "monthly"]
                         currentIndex: 1
-                        font.pixelSize: 10
+                        font.pixelSize: pal.fw(10)
                     }
                     Item { Layout.fillWidth: true }
                     Controls.Button { text: "Cancel"; onClicked: { recDialog.visible = false; root.recording = "" } }
@@ -636,12 +696,12 @@ ColumnLayout {
                 Controls.Label {
                     visible: root.recResult !== ""
                     Layout.fillWidth: true; wrapMode: Text.WordWrap
-                    text: root.recResult; font.family: "monospace"; font.pixelSize: 9
+                    text: root.recResult; font.family: "monospace"; font.pixelSize: pal.fw(9)
                     color: root.recSaved ? pal.text : pal.negative
                 }
                 RowLayout {
                     visible: root.recSaved !== null
-                    Controls.Label { text: root.recSaved ? "Saved: " + root.recSaved.script : ""; color: pal.positive; font.pixelSize: 10 }
+                    Controls.Label { text: root.recSaved ? "Saved: " + root.recSaved.script : ""; color: pal.positive; font.pixelSize: pal.fw(10) }
                     Item { Layout.fillWidth: true }
                     Controls.Button {
                         text: "Run now"
@@ -667,7 +727,7 @@ ColumnLayout {
             visible: root.sessions.length === 0
             text: "No terminal session — press + for a local console"
             color: pal.dim
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
         }
     }
 }

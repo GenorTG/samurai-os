@@ -183,8 +183,7 @@ PlasmaCore.Dialog {
                     checkable: true
                     checked: dlg.look === "text"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.text: "Icons and text"
+                    Controls.ToolTip { visible: parent.hovered; text: "Icons and text"; x: parent.width + 8; y: (parent.height - height) / 2 }
                     onClicked: dlg.setLook("text")
                 }
                 Controls.ToolButton {
@@ -192,8 +191,7 @@ PlasmaCore.Dialog {
                     checkable: true
                     checked: dlg.look === "icons"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.text: "Icons only"
+                    Controls.ToolTip { visible: parent.hovered; text: "Icons only"; x: parent.width + 8; y: (parent.height - height) / 2 }
                     onClicked: dlg.setLook("icons")
                 }
                 Item { Layout.fillWidth: true }
@@ -202,8 +200,7 @@ PlasmaCore.Dialog {
                     checkable: true
                     checked: dlg.showSettings
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.text: "Style this menu"
+                    Controls.ToolTip { visible: parent.hovered; text: "Style this menu"; x: parent.width + 8; y: (parent.height - height) / 2 }
                     onClicked: dlg.showSettings = !dlg.showSettings
                 }
             }
@@ -230,8 +227,7 @@ PlasmaCore.Dialog {
                         text: row.modelData.label
                         display: dlg.look === "icons" ? Controls.AbstractButton.IconOnly
                                                       : Controls.AbstractButton.TextBesideIcon
-                        Controls.ToolTip.visible: dlg.look === "icons" && hovered
-                        Controls.ToolTip.text: row.modelData.label
+                        Controls.ToolTip { visible: dlg.look === "icons" && parent.hovered; text: row.modelData.label; x: parent.width + 8; y: (parent.height - height) / 2 }
                         onClicked: {
                             dlg.visible = false
                             dlg.triggered(row.modelData.action)
@@ -272,7 +268,7 @@ PlasmaCore.Dialog {
                         text: modelData
                         checkable: true
                         checked: dlg.group === modelData
-                        font.pixelSize: 11
+                        font.pixelSize: pal.fb(11)
                         implicitHeight: 24
                         onClicked: dlg.group = modelData
                     }
@@ -308,7 +304,7 @@ PlasmaCore.Dialog {
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                                 opacity: 0.6
-                                font.pixelSize: 10
+                                font.pixelSize: pal.fb(10)
                             }
                         }
                     }
@@ -330,7 +326,7 @@ PlasmaCore.Dialog {
             visible: dlg.showSettings
             spacing: 10
 
-            Controls.Label { text: "Style"; font.bold: true; font.pixelSize: 14 }
+            Controls.Label { text: "Style"; font.bold: true; font.pixelSize: pal.fb(14) }
 
             Controls.Label { text: "Transparency  " + dlg.transparency + "%" + (dlg.transparency === 0 ? "  (solid)" : ""); opacity: 0.8 }
             Controls.Slider {

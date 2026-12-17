@@ -209,7 +209,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 82
         Layout.minimumWidth: 140
-        radius: 10
+        radius: pal.r(10)
         color: pal.sunken
         border.width: 0
 
@@ -220,14 +220,14 @@ ColumnLayout {
             Controls.Label {
                 text: tile.label
                 color: pal.dim
-                font.pixelSize: 9
+                font.pixelSize: pal.fw(9)
                 font.letterSpacing: 0.8
                 font.capitalization: Font.AllUppercase
             }
             Controls.Label {
                 text: tile.value
                 color: pal.text
-                font.pixelSize: 22
+                font.pixelSize: pal.fw(22)
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 Layout.fillWidth: true
@@ -235,7 +235,7 @@ ColumnLayout {
             Controls.Label {
                 text: tile.sub
                 color: pal.faint
-                font.pixelSize: 10
+                font.pixelSize: pal.fw(10)
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -244,12 +244,12 @@ ColumnLayout {
                 visible: tile.fraction >= 0
                 Layout.fillWidth: true
                 Layout.preferredHeight: 4
-                radius: 2
+                radius: pal.r(2)
                 color: pal.line
                 Rectangle {
                     width: parent.width * Math.max(0, Math.min(1, tile.fraction))
                     height: parent.height
-                    radius: 2
+                    radius: pal.r(2)
                     color: tile.tint
                     Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
                 }
@@ -327,7 +327,7 @@ ColumnLayout {
         spacing: 4
         Controls.Label {
             text: "Threads  ·  " + root.cores.length
-            color: pal.dim; font.pixelSize: 9; font.letterSpacing: 0.8
+            color: pal.dim; font.pixelSize: pal.fw(9); font.letterSpacing: 0.8
             font.capitalization: Font.AllUppercase
         }
         RowLayout {
@@ -340,13 +340,13 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 3
+                    radius: pal.r(3)
                     color: pal.sunken
                     Rectangle {
                         anchors.bottom: parent.bottom
                         width: parent.width
                         height: Math.max(2, parent.height * modelData.p / 100)
-                        radius: 3
+                        radius: pal.r(3)
                         color: root.heat(modelData.p, 100)
                         Behavior on height { NumberAnimation { duration: 250 } }
                     }
@@ -372,7 +372,7 @@ ColumnLayout {
             spacing: 3
             Controls.Label {
                 text: "Busiest processes"
-                color: pal.dim; font.pixelSize: 9; font.letterSpacing: 0.8
+                color: pal.dim; font.pixelSize: pal.fw(9); font.letterSpacing: 0.8
                 font.capitalization: Font.AllUppercase
             }
             Repeater {
@@ -380,9 +380,9 @@ ColumnLayout {
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Controls.Label { text: modelData.n; color: pal.text; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
-                    Controls.Label { text: modelData.cpu.toFixed(0) + "%"; color: pal.dim; font.pixelSize: 11; Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
-                    Controls.Label { text: root.gib(modelData.mib) + " GiB"; color: pal.faint; font.pixelSize: 11; Layout.preferredWidth: 62; horizontalAlignment: Text.AlignRight }
+                    Controls.Label { text: modelData.n; color: pal.text; font.pixelSize: pal.fw(11); elide: Text.ElideRight; Layout.fillWidth: true }
+                    Controls.Label { text: modelData.cpu.toFixed(0) + "%"; color: pal.dim; font.pixelSize: pal.fw(11); Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
+                    Controls.Label { text: root.gib(modelData.mib) + " GiB"; color: pal.faint; font.pixelSize: pal.fw(11); Layout.preferredWidth: 62; horizontalAlignment: Text.AlignRight }
                 }
             }
             Item { Layout.fillHeight: true }
@@ -394,7 +394,7 @@ ColumnLayout {
             spacing: 3
             Controls.Label {
                 text: "Sensors"
-                color: pal.dim; font.pixelSize: 9; font.letterSpacing: 0.8
+                color: pal.dim; font.pixelSize: pal.fw(9); font.letterSpacing: 0.8
                 font.capitalization: Font.AllUppercase
             }
             Repeater {
@@ -402,8 +402,8 @@ ColumnLayout {
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
-                    Controls.Label { text: modelData.l; color: pal.text; font.pixelSize: 11; Layout.fillWidth: true }
-                    Controls.Label { text: modelData.c + "°C"; color: root.heat(modelData.c, 90); font.pixelSize: 11; font.bold: true }
+                    Controls.Label { text: modelData.l; color: pal.text; font.pixelSize: pal.fw(11); Layout.fillWidth: true }
+                    Controls.Label { text: modelData.c + "°C"; color: root.heat(modelData.c, 90); font.pixelSize: pal.fw(11); font.bold: true }
                 }
             }
             Repeater {
@@ -413,8 +413,8 @@ ColumnLayout {
                     required property int index
                     visible: modelData > 0
                     Layout.fillWidth: true
-                    Controls.Label { text: "Fan " + (index + 1); color: pal.text; font.pixelSize: 11; Layout.fillWidth: true }
-                    Controls.Label { text: modelData + " rpm"; color: pal.dim; font.pixelSize: 11 }
+                    Controls.Label { text: "Fan " + (index + 1); color: pal.text; font.pixelSize: pal.fw(11); Layout.fillWidth: true }
+                    Controls.Label { text: modelData + " rpm"; color: pal.dim; font.pixelSize: pal.fw(11) }
                 }
             }
             Item { Layout.fillHeight: true }
@@ -432,7 +432,7 @@ ColumnLayout {
         Layout.fillHeight: true
         Controls.Label {
             text: gr.label + "  ·  last 2 minutes"
-            color: pal.dim; font.pixelSize: 9; font.letterSpacing: 0.7
+            color: pal.dim; font.pixelSize: pal.fw(9); font.letterSpacing: 0.7
             font.capitalization: Font.AllUppercase
         }
         Canvas {

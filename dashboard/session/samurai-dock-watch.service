@@ -1,0 +1,19 @@
+[Unit]
+Description=Samurai desktop: Konsole window drag events for the console widget
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+# turn the KWin script on for this user (idempotent), then listen for its events
+ExecStartPre=-/usr/bin/kwriteconfig6 --file kwinrc --group Plugins --key samurai-dockEnabled true
+ExecStartPre=-/usr/bin/qdbus6 org.kde.KWin /KWin reconfigure
+ExecStart=/usr/lib/samurai/dock-watch
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=no
+ReadWritePaths=/tmp %h/.config
+
+[Install]
+WantedBy=graphical-session.target

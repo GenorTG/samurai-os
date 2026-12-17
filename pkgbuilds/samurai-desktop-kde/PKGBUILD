@@ -112,6 +112,17 @@ package() {
     # Konsole tabs of the Samurai profile run in the desktop console's tmux server (movable into the widget)
     install -Dm755 "$repo_root/dashboard/console/konsole-shell" "$pkgdir/usr/lib/samurai/console/konsole-shell"
 
+    # A Konsole window dropped on the console widget: the KWin script reports drags, dock-watch
+    # keeps the latest event in a file, and the user service starts with the graphical session
+    install -d "$pkgdir/usr/share/kwin/scripts"
+    cp -r "$repo_root/dashboard/kwin/samurai-dock" "$pkgdir/usr/share/kwin/scripts/samurai-dock"
+    install -Dm755 "$repo_root/dashboard/console/dock-watch" "$pkgdir/usr/lib/samurai/dock-watch"
+    install -Dm644 "$repo_root/dashboard/session/samurai-dock-watch.service" \
+        "$pkgdir/usr/lib/systemd/user/samurai-dock-watch.service"
+    install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
+    ln -s ../samurai-dock-watch.service \
+        "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/samurai-dock-watch.service"
+
     # Qt 6 refuses XMLHttpRequest against file:// without this; the desktop reads its
     # terminal screen and status snapshot that way.
     install -Dm644 "$repo_root/dashboard/environment/50-samurai-desktop.conf" \

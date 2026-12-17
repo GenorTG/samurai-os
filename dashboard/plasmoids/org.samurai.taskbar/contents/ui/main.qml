@@ -187,7 +187,7 @@ PlasmoidItem {
                 Layout.preferredWidth: 40
                 Layout.preferredHeight: 34
                 Layout.alignment: Qt.AlignVCenter
-                radius: 8
+                radius: pal.r(8)
                 color: startMouse.containsMouse ? root.cSurfaceHi : pal.surface
                 border.width: 1
                 border.color: startMouse.containsMouse ? root.cAccent : pal.line
@@ -245,8 +245,6 @@ PlasmoidItem {
                     id: startMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    Controls.ToolTip.visible: startMouse.containsMouse
-                    Controls.ToolTip.text: "Start: apps, settings, power"
                     // It used to say "Show the desktop" and activate the first window.
                     onClicked: { startMenu.anchorItem = startButton; startMenu.toggle() }
                 }
@@ -285,7 +283,7 @@ PlasmoidItem {
                     width: Math.min(220, Math.max(130, label.implicitWidth + 46))
                     height: 34
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
-                    radius: 8
+                    radius: pal.r(8)
                     color: button.activeWindow ? pal.alpha(pal.accent, 0.20)
                          : button.hot ? root.cSurfaceHi : pal.surface
                     border.width: 1
@@ -317,7 +315,7 @@ PlasmoidItem {
                             Layout.fillWidth: true
                             text: model.display
                             color: button.activeWindow ? root.cText : root.cDim
-                            font.pixelSize: 11
+                            font.pixelSize: pal.fb(11)
                             font.bold: button.activeWindow
                             elide: Text.ElideRight
                         }
@@ -325,7 +323,7 @@ PlasmoidItem {
                             visible: button.hot
                             text: "\u2715"
                             color: root.cDim
-                            font.pixelSize: 9
+                            font.pixelSize: pal.fb(9)
                             MouseArea {
                                 anchors.fill: parent
                                 anchors.margins: -5
@@ -401,7 +399,7 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 text: "no windows open"
                 color: pal.faint
-                font.pixelSize: 10
+                font.pixelSize: pal.fb(10)
                 horizontalAlignment: Text.AlignHCenter
             }
 
@@ -410,7 +408,7 @@ PlasmoidItem {
                 Layout.preferredWidth: sdRow.implicitWidth + 22
                 Layout.preferredHeight: 34
                 Layout.alignment: Qt.AlignVCenter
-                radius: 8
+                radius: pal.r(8)
                 color: showDesktopMouse.pressed ? pal.alpha(pal.accent, 0.40)
                      : showDesktopMouse.containsMouse ? pal.alpha(pal.accent, 0.28) : pal.alpha(pal.accent, 0.14)
                 border.width: 1
@@ -429,7 +427,7 @@ PlasmoidItem {
                     Controls.Label {
                         text: "Desktop"
                         color: root.cText
-                        font.pixelSize: 12
+                        font.pixelSize: pal.fb(12)
                         font.bold: true
                     }
                 }
@@ -437,8 +435,6 @@ PlasmoidItem {
                     id: showDesktopMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    Controls.ToolTip.visible: showDesktopMouse.containsMouse
-                    Controls.ToolTip.text: "Back to the desktop (Meta+D)"
                     onClicked: root.toggleDesktop()
                 }
             }

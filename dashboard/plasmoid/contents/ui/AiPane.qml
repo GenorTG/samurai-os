@@ -136,7 +136,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: root.pretty
                 color: pal.text
-                font.pixelSize: 14
+                font.pixelSize: pal.fw(14)
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }
@@ -144,7 +144,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: root.hint
                 color: pal.dim
-                font.pixelSize: 9
+                font.pixelSize: pal.fw(9)
                 elide: Text.ElideRight
             }
         }
@@ -152,7 +152,7 @@ ColumnLayout {
         Rectangle {
             implicitHeight: 20
             implicitWidth: stateLabel.implicitWidth + 14
-            radius: 10
+            radius: pal.r(10)
             color: pal.alpha(root.stateColor, 0.16)
             border.width: 1
             border.color: pal.alpha(root.stateColor, 0.45)
@@ -162,7 +162,7 @@ ColumnLayout {
                 anchors.centerIn: parent
                 text: root.toolState === "" ? "checking" : root.toolState
                 color: root.stateColor
-                font.pixelSize: 8
+                font.pixelSize: pal.fw(8)
                 font.weight: Font.DemiBold
             }
         }
@@ -171,7 +171,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 26
-        radius: 7
+        radius: pal.r(7)
         color: pal.sunken
 
         RowLayout {
@@ -184,14 +184,14 @@ ColumnLayout {
                 text: root.binary !== "" ? root.binary : "not installed"
                 color: root.present ? pal.text : pal.negative
                 font.family: "monospace"
-                font.pixelSize: 9
+                font.pixelSize: pal.fw(9)
             }
             Item { Layout.fillWidth: true }
             Controls.Label {
                 text: root.version !== "" ? root.version : ""
                 color: pal.dim
                 font.family: "monospace"
-                font.pixelSize: 8
+                font.pixelSize: pal.fw(8)
                 elide: Text.ElideRight
                 Layout.maximumWidth: 150
             }
@@ -202,15 +202,15 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         visible: root.present
-        Controls.Label { text: "SESSIONS"; color: pal.faint; font.pixelSize: 8; font.letterSpacing: 1 }
-        Controls.Label { text: root.sessions.length > 0 ? root.sessions.length : ""; color: pal.faint; font.pixelSize: 8 }
+        Controls.Label { text: "SESSIONS"; color: pal.faint; font.pixelSize: pal.fw(8); font.letterSpacing: 1 }
+        Controls.Label { text: root.sessions.length > 0 ? root.sessions.length : ""; color: pal.faint; font.pixelSize: pal.fw(8) }
         Item { Layout.fillWidth: true }
     }
     Controls.TextField {
         Layout.fillWidth: true
         visible: root.present && root.sessions.length > 3
         placeholderText: "Filter sessions"
-        font.pixelSize: 10
+        font.pixelSize: pal.fw(10)
         text: root.filter
         onTextChanged: root.filter = text
     }
@@ -232,7 +232,7 @@ ColumnLayout {
             Controls.Label {
                 Layout.fillWidth: true
                 text: root.shortDir(section)
-                color: pal.dim; font.pixelSize: 9; font.bold: true; elide: Text.ElideMiddle
+                color: pal.dim; font.pixelSize: pal.fw(9); font.bold: true; elide: Text.ElideMiddle
             }
             Controls.ToolButton {
                 text: "+"
@@ -247,18 +247,18 @@ ColumnLayout {
             required property var modelData
             width: sessList.width - 10
             implicitHeight: 34
-            radius: 6
+            radius: pal.r(6)
             color: smouse.containsMouse ? pal.surfaceHi : pal.surface
             border.width: 1
             border.color: smouse.containsMouse ? pal.lineHot : pal.line
             ColumnLayout {
                 anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
                 spacing: 0
-                Controls.Label { Layout.fillWidth: true; text: srow.modelData.title; color: pal.text; font.pixelSize: 10; elide: Text.ElideRight }
+                Controls.Label { Layout.fillWidth: true; text: srow.modelData.title; color: pal.text; font.pixelSize: pal.fw(10); elide: Text.ElideRight }
                 Controls.Label {
                     Layout.fillWidth: true
                     text: root.ago(srow.modelData.updated) + "  ·  " + srow.modelData.messages + " messages" + (srow.modelData.model ? "  ·  " + srow.modelData.model : "")
-                    color: pal.dim; font.pixelSize: 8; elide: Text.ElideRight
+                    color: pal.dim; font.pixelSize: pal.fw(8); elide: Text.ElideRight
                 }
             }
             MouseArea { id: smouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.resume(srow.modelData) }
@@ -269,7 +269,7 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: sessList.count === 0
             text: root.sessions.length === 0 ? "No sessions yet" : "No session matches"
-            color: pal.faint; font.pixelSize: 9
+            color: pal.faint; font.pixelSize: pal.fw(9)
         }
     }
 
@@ -305,7 +305,7 @@ ColumnLayout {
         visible: !root.present
         text: "Install or remove it from the Samurai Toolbox."
         color: pal.dim
-        font.pixelSize: 9
+        font.pixelSize: pal.fw(9)
         wrapMode: Text.WordWrap
     }
 }

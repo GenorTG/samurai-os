@@ -69,6 +69,29 @@ if [ "$command" = "close-plain" ]; then
     case $n in *[!0-9]*) exit 2 ;; esac
     exec qdbus6 "$svc" "/Sessions/$n" org.kde.konsole.Session.close
 fi
+# `window-info <konsole pid>`: the tab shown in that Konsole's window, in `konsole-list` format
+if [ "$command" = "window-info" ]; then
+    export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$(id -u)/bus}
+    kpid=${1:?konsole pid}
+    case $kpid in *[!0-9]*) exit 2 ;; esac
+    svc="org.kde.konsole-$kpid"
+    cur=$(qdbus6 "$svc" /Windows/1 org.kde.konsole.Window.currentSession 2>/dev/null)
+    [ -n "$cur" ] || exit 1
+    s="/Sessions/$cur"
+    pid=$(qdbus6 "$svc" "$s" org.kde.konsole.Session.processId 2>/dev/null)
+    [ -n "$pid" ] || exit 1
+    comm=$(cat "/proc/$pid/comm" 2>/dev/null)
+    if [ "$comm" = tmux ]; then
+        echo "konsole-$pid|$(readlink "/proc/$pid/cwd" 2>/dev/null)|shell|"
+    else
+        fg=$(qdbus6 "$svc" "$s" org.kde.konsole.Session.foregroundProcessId 2>/dev/null)
+        fgcomm=$(cat "/proc/$fg/comm" 2>/dev/null)
+        sshcmd=
+        if [ "$fgcomm" = ssh ]; then sshcmd=$(tr '\0' ' ' < "/proc/$fg/cmdline" 2>/dev/null); fi
+        echo "plain:$svc:$cur|$(readlink "/proc/$pid/cwd" 2>/dev/null)|${fgcomm:-$comm}|$sshcmd"
+    fi
+    exit 0
+fi
 if [ "$command" = "konsole-list" ]; then
     export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$(id -u)/bus}
     for svc in $(qdbus6 2>/dev/null | tr -d ' ' | /usr/bin/grep '^org.kde.konsole-[0-9]*$'); do

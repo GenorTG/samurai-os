@@ -256,7 +256,7 @@ Item {
         id: cv
         property var game
         property bool big: false
-        radius: 8
+        radius: pal.r(8)
         clip: true
         color: pal.surfaceHi
         border.width: 1
@@ -297,7 +297,7 @@ Item {
                     anchors.horizontalCenterOffset: 2
                     text: "▶"
                     color: pal.textOnAccent
-                    font.pixelSize: 15
+                    font.pixelSize: pal.fw(15)
                 }
             }
         }
@@ -330,7 +330,7 @@ Item {
         property bool available: true
         signal toggled()
         implicitHeight: 33
-        radius: 8
+        radius: pal.r(8)
         color: tg.on ? pal.alpha(pal.accent, 0.18) : (tgMouse.containsMouse ? pal.surfaceHi : "transparent")
         border.width: 1
         border.color: tg.on ? pal.accent : pal.line
@@ -343,10 +343,10 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 0
-                Controls.Label { text: tg.title; color: pal.text; font.pixelSize: 11; font.bold: true }
+                Controls.Label { text: tg.title; color: pal.text; font.pixelSize: pal.fw(11); font.bold: true }
                 Controls.Label {
                     Layout.fillWidth: true
-                    text: tg.detail; color: pal.dim; font.pixelSize: 9; elide: Text.ElideRight
+                    text: tg.detail; color: pal.dim; font.pixelSize: pal.fw(9); elide: Text.ElideRight
                 }
             }
             Rectangle {     // the switch
@@ -378,7 +378,7 @@ Item {
         visible: shown
         implicitHeight: 24
         implicitWidth: plRow.implicitWidth + 18
-        radius: 7
+        radius: pal.r(7)
         color: plMouse.pressed ? pal.alpha(pal.accent, 0.3) : plMouse.containsMouse ? pal.surfaceHi : "transparent"
         border.width: 1
         border.color: plMouse.containsMouse ? pal.accent : pal.line
@@ -387,7 +387,7 @@ Item {
             anchors.centerIn: parent
             spacing: 5
             Kirigami.Icon { implicitWidth: 14; implicitHeight: 14; source: pl.iconName; visible: pl.iconName !== "" }
-            Controls.Label { text: pl.text; color: pal.text; font.pixelSize: 11 }
+            Controls.Label { text: pl.text; color: pal.text; font.pixelSize: pal.fw(11) }
         }
         MouseArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; onClicked: pl.clicked() }
     }
@@ -425,28 +425,28 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     spacing: 3
-                    Controls.Label { text: "CONTINUE PLAYING"; color: pal.faint; font.pixelSize: 8; font.letterSpacing: 1 }
+                    Controls.Label { text: "CONTINUE PLAYING"; color: pal.faint; font.pixelSize: pal.fw(8); font.letterSpacing: 1 }
                     Controls.Label {
                         Layout.fillWidth: true
                         text: root.hero ? root.hero.name : ""
-                        color: pal.text; font.pixelSize: 16; font.bold: true
+                        color: pal.text; font.pixelSize: pal.fw(16); font.bold: true
                         wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
                     }
                     Controls.Label {
                         text: root.hero ? root.ago(root.hero.played) + (root.hero.size > 0 ? "  ·  " + root.hero.size.toFixed(1) + " GB" : "") : ""
-                        color: pal.dim; font.pixelSize: 10
+                        color: pal.dim; font.pixelSize: pal.fw(10)
                     }
                     Item { Layout.fillHeight: true }
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 38
-                        radius: 9
+                        radius: pal.r(9)
                         color: playMouse.pressed ? Qt.darker(pal.accent, 1.2) : playMouse.containsMouse ? Qt.lighter(pal.accent, 1.12) : pal.accent
                         Controls.Label {
                             anchors.centerIn: parent
                             text: "▶  Play"
                             color: pal.textOnAccent
-                            font.pixelSize: 14
+                            font.pixelSize: pal.fw(14)
                             font.bold: true
                         }
                         MouseArea { id: playMouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.play(root.hero) }
@@ -466,7 +466,7 @@ Item {
                                 visible: modelData.a
                                 implicitHeight: 22
                                 implicitWidth: chipLabel.implicitWidth + 16
-                                radius: 6
+                                radius: pal.r(6)
                                 color: on ? pal.alpha(pal.accent, 0.2) : (chipMouse.containsMouse ? pal.surfaceHi : "transparent")
                                 border.width: 1
                                 border.color: on ? pal.accent : pal.line
@@ -474,7 +474,7 @@ Item {
                                     id: chipLabel
                                     anchors.centerIn: parent
                                     text: (parent.on ? "✓ " : "") + modelData.t
-                                    color: pal.text; font.pixelSize: 9
+                                    color: pal.text; font.pixelSize: pal.fw(9)
                                 }
                                 MouseArea {
                                     id: chipMouse
@@ -490,7 +490,7 @@ Item {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         text: root.optsNote !== "" ? root.optsNote : root.note
-                        color: pal.accent; font.pixelSize: 10
+                        color: pal.accent; font.pixelSize: pal.fw(10)
                     }
                 }
             }
@@ -504,13 +504,13 @@ Item {
                 Controls.Label {
                     Layout.fillWidth: true
                     text: root.loaded ? "No games installed yet" : "Reading your libraries…"
-                    color: pal.text; font.pixelSize: 15; font.bold: true
+                    color: pal.text; font.pixelSize: pal.fw(15); font.bold: true
                     horizontalAlignment: Text.AlignHCenter
                 }
                 Controls.Label {
                     Layout.fillWidth: true
                     text: "Games installed with Steam (any library drive) or Heroic (Epic, GOG) show up here, newest played first."
-                    color: pal.dim; font.pixelSize: 10; wrapMode: Text.WordWrap
+                    color: pal.dim; font.pixelSize: pal.fw(10); wrapMode: Text.WordWrap
                     horizontalAlignment: Text.AlignHCenter
                 }
                 RowLayout {
@@ -531,10 +531,10 @@ Item {
             spacing: 4
             RowLayout {
                 Layout.fillWidth: true
-                Controls.Label { text: "LIBRARY"; color: pal.faint; font.pixelSize: 8; font.letterSpacing: 1 }
+                Controls.Label { text: "LIBRARY"; color: pal.faint; font.pixelSize: pal.fw(8); font.letterSpacing: 1 }
                 Controls.Label {
                     text: root.games.length > 0 ? root.games.length + (root.games.length === 12 ? "+ games" : " games") : ""
-                    color: pal.faint; font.pixelSize: 8
+                    color: pal.faint; font.pixelSize: pal.fw(8)
                 }
                 Item { Layout.fillWidth: true }
             }
@@ -563,7 +563,7 @@ Item {
                     visible: shelf.count === 0
                     width: parent.width - 20
                     text: root.games.length === 1 ? "One game installed — it is on the left." : "Installed games appear here."
-                    color: pal.faint; font.pixelSize: 10
+                    color: pal.faint; font.pixelSize: pal.fw(10)
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                 }
@@ -623,17 +623,17 @@ Item {
                         required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: 27
-                        radius: 7
+                        radius: pal.r(7)
                         color: pal.alpha(pal.text, 0.04)
                         border.width: 1
                         border.color: pal.line
                         Column {
                             anchors.centerIn: parent
-                            Controls.Label { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.k; color: pal.faint; font.pixelSize: 7 }
+                            Controls.Label { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.k; color: pal.faint; font.pixelSize: pal.fw(7) }
                             Controls.Label {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: modelData.v + (modelData.t ? " " + modelData.t : "")
-                                color: pal.text; font.pixelSize: 11; font.bold: true
+                                color: pal.text; font.pixelSize: pal.fw(11); font.bold: true
                             }
                         }
                     }
@@ -662,7 +662,7 @@ Item {
                 visible: root.ctrl !== null
                 RowLayout {
                     Layout.fillWidth: true
-                    Controls.Label { text: "CONTROLLERS"; color: pal.faint; font.pixelSize: 8; font.letterSpacing: 1 }
+                    Controls.Label { text: "CONTROLLERS"; color: pal.faint; font.pixelSize: pal.fw(8); font.letterSpacing: 1 }
                     Item { Layout.fillWidth: true }
                     Pill {
                         text: "Pair"
@@ -675,7 +675,7 @@ Item {
                     visible: root.ctrl !== null && root.ctrl.pads.length === 0
                     Layout.fillWidth: true
                     text: "No controller connected. Plug one in, or pair it over Bluetooth."
-                    color: pal.dim; font.pixelSize: 9; wrapMode: Text.WordWrap
+                    color: pal.dim; font.pixelSize: pal.fw(9); wrapMode: Text.WordWrap
                 }
                 Repeater {
                     model: root.ctrl ? root.ctrl.pads : []
@@ -683,7 +683,7 @@ Item {
                         required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: padCol.implicitHeight + 10
-                        radius: 7
+                        radius: pal.r(7)
                         color: pal.alpha(pal.text, 0.04)
                         border.width: 1
                         border.color: root.testing === modelData.event ? pal.accent : pal.line
@@ -699,11 +699,11 @@ Item {
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 0
-                                    Controls.Label { Layout.fillWidth: true; text: modelData.name; color: pal.text; font.pixelSize: 10; font.bold: true; elide: Text.ElideRight }
+                                    Controls.Label { Layout.fillWidth: true; text: modelData.name; color: pal.text; font.pixelSize: pal.fw(10); font.bold: true; elide: Text.ElideRight }
                                     Controls.Label {
                                         text: ({ usb: "USB", bluetooth: "Bluetooth", wireless: "Xbox Wireless Adapter", other: "connected" })[modelData.connection]
                                               + (modelData.battery !== null ? "  ·  " + modelData.battery + "%" + (modelData.charging ? " charging" : "") : "")
-                                        color: pal.dim; font.pixelSize: 9
+                                        color: pal.dim; font.pixelSize: pal.fw(9)
                                     }
                                 }
                                 Pill { text: root.testing === modelData.event ? "Testing…" : "Test"; onClicked: root.startTest(modelData) }
@@ -713,7 +713,7 @@ Item {
                                 visible: root.testing === modelData.event && root.testState !== null
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
-                                font.family: "monospace"; font.pixelSize: 9; color: pal.text
+                                font.family: "monospace"; font.pixelSize: pal.fw(9); color: pal.text
                                 text: {
                                     const t = root.testState
                                     if (!t) return ""

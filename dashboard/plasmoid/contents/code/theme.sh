@@ -64,3 +64,15 @@ END {
     printf "view=%s\n", view
     printf "viewText=%s\n", viewfg
 }' "$cfg"
+
+# the desktop's own look (Appearance): corners sharp|rounded, text scales
+ui="${XDG_CONFIG_HOME:-$HOME/.config}/samurai/ui.json"
+if [ -r "$ui" ]; then
+    corners=$(sed -n 's/.*"corners" *: *"\([a-z]*\)".*/\1/p' "$ui" | head -n1)
+    bar=$(sed -n 's/.*"barScale" *: *\([0-9.]*\).*/\1/p' "$ui" | head -n1)
+    wid=$(sed -n 's/.*"widgetScale" *: *\([0-9.]*\).*/\1/p' "$ui" | head -n1)
+    [ -n "$corners" ] && printf 'corners=%s\n' "$corners"
+    [ -n "$bar" ] && printf 'barScale=%s\n' "$bar"
+    [ -n "$wid" ] && printf 'widgetScale=%s\n' "$wid"
+fi
+exit 0

@@ -373,6 +373,28 @@ Item {
     }
 
 
+    // ---------------------------------------------------------------- Konsole drag events
+    // /usr/lib/samurai/dock-watch keeps the latest event of the KWin script in a file; read it a few
+    // times a second (a file read, not a process) so the console widget can light up under a dragged
+    // Konsole window and take it in on the drop.
+    property var dock: ({ ev: "", pid: 0, x: 0, y: 0, seq: 0 })
+    Timer {
+        interval: 100
+        repeat: true
+        running: root.panes.some(p => p.type === "console")
+        onTriggered: {
+            const xhr = new XMLHttpRequest()
+            try {
+                xhr.open("GET", "file:///tmp/samurai-dock.json", false)
+                xhr.send()
+                const body = (xhr.responseText || "").trim()
+                if (body === "") return
+                const e = JSON.parse(body)
+                if (e.seq !== root.dock.seq) root.dock = e
+            } catch (err) { }
+        }
+    }
+
     // ---------------------------------------------------------------- layout
     // Every widget's rectangle, from an order (pane indices) and the room available.
     // Rows are as tall as their tallest widget asks for; spare height is shared by weight.
@@ -380,13 +402,21 @@ Item {
     property var dragOrder: []          // preview order while held and until the drop is committed
     property point dragPointer: Qt.point(0, 0)   // viewport coordinates
     property bool animateLayout: true
+    // live resize: the widget being stretched and the size it would have, so the grid reflows as you drag
+    property int resizeIndex: -1
+    property int resizeSpan: 1
+    property int resizeRows: 1
     readonly property var layoutInfo: root.computeLayout(
         root.dragOrder.length === root.panes.length ? root.dragOrder : root.panes.map((_, i) => i),
         gridFlick.width - 24, gridFlick.height - 24)
 
     function computeLayout(order, W, H) {
         const gap = 12
-        const list = order.map(i => root.panes[i])
+        const list = order.map(i => {
+            if (i !== root.resizeIndex) return root.panes[i]
+            const pn = root.panes[i]
+            return Object.assign({}, pn, { settings: Object.assign({}, pn.settings || {}, { span: root.resizeSpan, rows: root.resizeRows }) })
+        })
         const rows = root.rowsFor(list)
         const colW = Math.max(0, (W - 2 * gap) / 3)
         const pref = rows.map(r => Math.max(r.weight * 110, r.minPx))
@@ -835,7 +865,7 @@ Item {
                     visible: root.dragIndex >= 0 && !!root.layoutInfo.rects[root.dragIndex]
                     property var r: root.layoutInfo.rects[root.dragIndex] || ({ x: 0, y: 0, w: 0, h: 0 })
                     x: r.x; y: r.y; width: r.w; height: r.h
-                    radius: 14
+                    radius: pal.r(14)
                     color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.10)
                     border.width: 2
                     border.color: pal.accent
@@ -873,6 +903,7 @@ Item {
                             paneType: root.panes[cell.index] ? root.panes[cell.index].type : ""
                             title: root.panes[cell.index] ? root.panes[cell.index].title : ""
                             editMode: root.editMode
+                            dock: root.dock
                             expanded: false
                             settings: (root.panes[cell.index] && root.panes[cell.index].settings) || ({})
                             minBody: root.minBodyOf(root.panes[cell.index] ? root.panes[cell.index].type : "")
@@ -922,26 +953,24 @@ Item {
                                 // ---- resize: drag the corner in arrange mode. Snaps to
                                 // grid columns (width) and row units (height); the ghost
                                 // shows where it will land before you let go.
+                                // size read-out while resizing; the widget itself resizes live and the
+                                // others flow around it
                                 Rectangle {
                                     id: ghost
                                     visible: gripMouse.pressed
-                                    x: 0; y: 0
-                                    property int spanNow: cell.rect.span
-                                    property int rowsNow: cell.rect.weight
-                                    readonly property real colW: (gridArea.width - 24) / 3
-                                    readonly property real rowU: cell.height / Math.max(1, cell.rect.weight)
-                                    width: spanNow * colW + (spanNow - 1) * 12
-                                    height: rowsNow * rowU
+                                    anchors.centerIn: parent
                                     z: 20
-                                    radius: 14
-                                    color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.10)
+                                    width: ghostLabel.implicitWidth + 24
+                                    height: ghostLabel.implicitHeight + 12
+                                    color: pal.surfaceHi
                                     border.width: 2
                                     border.color: pal.accent
                                     Controls.Label {
+                                        id: ghostLabel
                                         anchors.centerIn: parent
-                                        text: ghost.spanNow + " × " + ghost.rowsNow
+                                        text: root.resizeSpan + " × " + root.resizeRows
                                         color: pal.accent
-                                        font.pixelSize: 22
+                                        font.pixelSize: pal.fw(18)
                                         font.bold: true
                                     }
                                 }
@@ -949,7 +978,7 @@ Item {
                                     id: grip
                                     visible: root.editMode
                                     z: 21
-                                    width: 22; height: 22; radius: 6
+                                    width: 22; height: 22; radius: pal.r(6)
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     anchors.margins: 4
@@ -960,7 +989,7 @@ Item {
                                         anchors.centerIn: parent
                                         text: "\u21F2"
                                         color: gripMouse.containsMouse || gripMouse.pressed ? pal.textOnAccent : pal.text
-                                        font.pixelSize: 13
+                                        font.pixelSize: pal.fw(13)
                                     }
                                     MouseArea {
                                         id: gripMouse
@@ -969,22 +998,33 @@ Item {
                                         cursorShape: Qt.SizeFDiagCursor
                                         preventStealing: true
                                         property point start
+                                        property int startSpan: 1
+                                        property int startRows: 1
+                                        property real colW: 0
+                                        property real rowU: 0
                                         onPressed: (mouse) => {
-                                            start = mapToItem(cell, mouse.x, mouse.y)
-                                            ghost.spanNow = cell.rect.span
-                                            ghost.rowsNow = root.rowsOf(root.panes[cell.index])
+                                            start = mapToItem(gridFlick, mouse.x, mouse.y)
+                                            startSpan = cell.rect.span
+                                            startRows = root.rowsOf(root.panes[cell.index])
+                                            colW = (gridArea.width - 24) / 3
+                                            rowU = cell.height / Math.max(1, cell.rect.weight)
+                                            root.resizeIndex = cell.index
+                                            root.resizeSpan = startSpan
+                                            root.resizeRows = startRows
                                         }
                                         onPositionChanged: (mouse) => {
                                             if (!pressed) return
-                                            const p = mapToItem(cell, mouse.x, mouse.y)
-                                            const w = cell.width + (p.x - start.x)
-                                            const h = cell.height * root.rowsOf(root.panes[cell.index]) / Math.max(1, cell.rect.weight)
-                                                      + (p.y - start.y)
-                                            ghost.spanNow = Math.max(1, Math.min(3, Math.round((w + 12) / (ghost.colW + 12))))
-                                            ghost.rowsNow = Math.max(1, Math.min(4, Math.round(h / ghost.rowU)))
+                                            const p = mapToItem(gridFlick, mouse.x, mouse.y)
+                                            root.resizeSpan = Math.max(1, Math.min(3, Math.round(
+                                                (startSpan * (colW + 12) + (p.x - start.x)) / (colW + 12))))
+                                            root.resizeRows = Math.max(1, Math.min(4, Math.round(
+                                                (startRows * rowU + (p.y - start.y)) / rowU)))
                                         }
-                                        onReleased: root.patchPane(cell.index,
-                                                                   { span: ghost.spanNow, rows: ghost.rowsNow })
+                                        onReleased: {
+                                            root.patchPane(cell.index, { span: root.resizeSpan, rows: root.resizeRows })
+                                            root.resizeIndex = -1
+                                        }
+                                        onCanceled: root.resizeIndex = -1
                                     }
                                 }
                     }
@@ -998,7 +1038,7 @@ Item {
                 y: 12 + root.layoutInfo.total + 12
                 width: gridFlick.width - 24
                 height: 76
-                radius: 14
+                radius: pal.r(14)
                 color: addArea.containsMouse ? Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.14) : "transparent"
                 border.width: 2
                 border.color: addArea.containsMouse ? pal.accent : pal.edge
@@ -1006,7 +1046,7 @@ Item {
                     anchors.centerIn: parent
                     text: "+  Add a widget"
                     color: addArea.containsMouse ? pal.accent : pal.dim
-                    font.pixelSize: 16
+                    font.pixelSize: pal.fw(16)
                     font.weight: Font.DemiBold
                 }
                 MouseArea {
@@ -1102,7 +1142,7 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "This desktop is empty"
                     color: root.cText
-                    font.pixelSize: 18
+                    font.pixelSize: pal.fw(18)
                 }
                 Controls.Button {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -1153,6 +1193,7 @@ Item {
             onTriggered: { root.refreshAiTools(); chooser.open() }
         }
         Controls.MenuSeparator { }
+        Controls.MenuItem { text: "Appearance (corners, text size)…"; icon.name: "preferences-desktop-theme"; onTriggered: lookDialog.open() }
         Controls.MenuItem { text: "Desktop settings"; icon.name: "preferences-desktop"; onTriggered: root.run("systemsettings6 kcm_plasmashell") }
         Controls.MenuSeparator { }
         Controls.MenuItem { text: "Leave the Samurai desktop"; icon.name: "go-home"; onTriggered: root.disableRequested() }
@@ -1170,6 +1211,59 @@ Item {
     }
 
     // ------------------------------------------------------------------ dialogs
+    // Appearance: corners and text size, saved to ~/.config/samurai/ui.json. Every palette in the
+    // desktop and both panels re-reads it within a few seconds; this window follows at once.
+    function saveLook(corners, bar, widget) {
+        pal.rounded = (corners === "rounded")
+        pal.barScale = bar
+        pal.widgetScale = widget
+        root.writeState("~/.config/samurai/ui.json", { corners: corners, barScale: bar, widgetScale: widget })
+    }
+    OverlayCard {
+        id: lookDialog
+        title: "Appearance"
+        subtitle: "Applies to the desktop, the top bar, the bottom bar and the start menu"
+        function accept() { lookDialog.close() }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+            Controls.Label { text: "Corners"; color: root.cDim; font.pixelSize: pal.fw(11) }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Repeater {
+                    model: [ { id: "sharp", label: "Sharp (default)" }, { id: "rounded", label: "Rounded" } ]
+                    delegate: Controls.Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        checkable: true
+                        checked: (modelData.id === "rounded") === pal.rounded
+                        onClicked: root.saveLook(modelData.id, pal.barScale, pal.widgetScale)
+                    }
+                }
+            }
+            Controls.Label { text: "Text size in the top bar, bottom bar and start menu: " + Math.round(pal.barScale * 100) + "%"; color: root.cDim; font.pixelSize: pal.fw(11) }
+            Controls.Slider {
+                Layout.fillWidth: true
+                from: 0.8; to: 1.8; stepSize: 0.05
+                value: pal.barScale
+                onMoved: root.saveLook(pal.rounded ? "rounded" : "sharp", Math.round(value * 100) / 100, pal.widgetScale)
+            }
+            Controls.Label { text: "Text size in the desktop widgets: " + Math.round(pal.widgetScale * 100) + "%"; color: root.cDim; font.pixelSize: pal.fw(11) }
+            Controls.Slider {
+                Layout.fillWidth: true
+                from: 0.8; to: 1.8; stepSize: 0.05
+                value: pal.widgetScale
+                onMoved: root.saveLook(pal.rounded ? "rounded" : "sharp", pal.barScale, Math.round(value * 100) / 100)
+            }
+            Controls.Button {
+                text: "Back to the defaults"
+                onClicked: root.saveLook("sharp", 1.0, 1.0)
+            }
+            Item { Layout.fillHeight: true }
+        }
+    }
     OverlayCard {
         id: settingsDialog
         title: root.settingsIndex >= 0
@@ -1191,7 +1285,7 @@ Item {
                 Layout.fillWidth: true
                 text: "Width in the grid (columns)"
                 color: root.cDim
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
             }
             Controls.SpinBox {
                 Layout.fillWidth: true
@@ -1206,7 +1300,7 @@ Item {
                 Layout.fillWidth: true
                 text: "Height in the grid (rows)"
                 color: root.cDim
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
             }
             Controls.SpinBox {
                 Layout.fillWidth: true
@@ -1228,7 +1322,7 @@ Item {
                 Layout.fillWidth: true
                 text: "Terminal font size"
                 color: root.cDim
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
                 visible: parent.paneType === "console"
             }
             Controls.SpinBox {
@@ -1244,7 +1338,7 @@ Item {
                 Layout.fillWidth: true
                 text: "Refresh every (seconds)"
                 color: root.cDim
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
                 visible: parent.paneType === "monitor"
             }
             Controls.SpinBox {
@@ -1261,7 +1355,7 @@ Item {
                 Layout.fillWidth: true
                 text: "How far back to look (minutes)"
                 color: root.cDim
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
                 visible: parent.paneType === "logs"
             }
             Controls.SpinBox {
@@ -1294,7 +1388,7 @@ Item {
                 visible: false
                 text: ""
                 color: root.cDim
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
                 wrapMode: Text.WordWrap
             }
 
@@ -1348,7 +1442,7 @@ Item {
                         chooser.close()
                     }
                     background: Rectangle {
-                        radius: 8
+                        radius: pal.r(8)
                         color: entry.hovered ? root.cSurfaceHi : root.cSurface
                         border.width: 1
                         border.color: entry.hovered ? root.cLineHot : root.cLine
@@ -1358,13 +1452,13 @@ Item {
                         Controls.Label {
                             text: entry.modelData.name
                             color: root.cText
-                            font.pixelSize: 12
+                            font.pixelSize: pal.fw(12)
                             font.bold: true
                         }
                         Controls.Label {
                             text: entry.modelData.hint
                             color: root.cDim
-                            font.pixelSize: 10
+                            font.pixelSize: pal.fw(10)
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }

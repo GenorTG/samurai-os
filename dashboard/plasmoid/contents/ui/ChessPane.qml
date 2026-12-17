@@ -210,12 +210,12 @@ Item {
         signal clicked()
         implicitWidth: Math.max(30, t.implicitWidth + 14)
         implicitHeight: 26
-        radius: 5
+        radius: pal.r(5)
         opacity: enabled ? 1 : 0.4
         color: b.on ? pal.accentSoft : (ma.containsMouse ? pal.surfaceHi : pal.surface)
         border.width: 1
         border.color: ma.containsMouse ? pal.lineHot : pal.line
-        Text { id: t; anchors.centerIn: parent; text: b.label; color: pal.text; font.pixelSize: 12 }
+        Text { id: t; anchors.centerIn: parent; text: b.label; color: pal.text; font.pixelSize: pal.fw(12) }
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: b.clicked() }
         Controls.ToolTip.visible: ma.containsMouse && b.tip !== ""
         Controls.ToolTip.text: b.tip
@@ -228,10 +228,10 @@ Item {
         spacing: 6
         readonly property var caps: !root.st ? [] : (pb.side === 0 ? root.st.captured.byWhite : root.st.captured.byBlack)
         readonly property int diff: !root.st ? 0 : (pb.side === 0 ? root.st.material : -root.st.material)
-        Rectangle { width: 10; height: 10; radius: 2; color: pb.side === 0 ? "#f4f4f4" : "#222"; border.color: pal.line }
+        Rectangle { width: 10; height: 10; radius: pal.r(2); color: pb.side === 0 ? "#f4f4f4" : "#222"; border.color: pal.line }
         Text {
             text: root.st ? root.st.names[pb.side] : ""
-            color: pal.text; font.pixelSize: 12; font.bold: true
+            color: pal.text; font.pixelSize: pal.fw(12); font.bold: true
             elide: Text.ElideRight; Layout.maximumWidth: 140
         }
         Row {
@@ -245,16 +245,16 @@ Item {
                 }
             }
         }
-        Text { visible: pb.diff > 0; text: "+" + pb.diff; color: pal.dim; font.pixelSize: 11 }
+        Text { visible: pb.diff > 0; text: "+" + pb.diff; color: pal.dim; font.pixelSize: pal.fw(11) }
         Item { Layout.fillWidth: true }
         Text {
             visible: root.st && root.st.settings.base_min > 0
             text: root.fmtClock(root.clockOf(pb.side))
             readonly property bool ticking: root.st && root.st.running === (pb.side === 0 ? "w" : "b")
             color: ticking ? pal.textOnAccent : pal.text
-            font.pixelSize: 15; font.bold: true; font.family: "monospace"
+            font.pixelSize: pal.fw(15); font.bold: true; font.family: "monospace"
             Rectangle {
-                z: -1; anchors.fill: parent; anchors.margins: -4; radius: 4
+                z: -1; anchors.fill: parent; anchors.margins: -4; radius: pal.r(4)
                 color: parent.ticking ? (root.clockOf(pb.side) < 20000 ? pal.negative : pal.accent) : pal.sunken
             }
         }
@@ -270,7 +270,7 @@ Item {
     Text {
         anchors.centerIn: parent
         visible: !root.st
-        color: pal.dim; font.pixelSize: 12
+        color: pal.dim; font.pixelSize: pal.fw(12)
         text: root.notice !== "" ? root.notice : "Starting chess…"
     }
 
@@ -284,7 +284,7 @@ Item {
         Rectangle {
             id: bar
             width: root.barW; height: root.boardSide
-            color: "#404040"; radius: 2; clip: true
+            color: "#404040"; radius: pal.r(2); clip: true
             readonly property real share: root.evalShare(root.viewEval)
             Rectangle {
                 width: parent.width
@@ -296,7 +296,7 @@ Item {
             Text {
                 text: root.evalText(root.viewEval)
                 rotation: 0
-                font.pixelSize: 8; font.bold: true
+                font.pixelSize: pal.fw(8); font.bold: true
                 anchors.horizontalCenter: parent.horizontalCenter
                 readonly property bool whiteAhead: bar.share >= 0.5
                 y: whiteAhead !== root.flipped ? parent.height - height - 2 : 2
@@ -351,13 +351,13 @@ Item {
             Rectangle {   // result / status line
                 Layout.fillWidth: true
                 implicitHeight: statusText.implicitHeight + 8
-                radius: 4
+                radius: pal.r(4)
                 color: pal.sunken
                 Text {
                     id: statusText
                     anchors.fill: parent; anchors.margins: 4
                     wrapMode: Text.Wrap
-                    color: pal.text; font.pixelSize: 11
+                    color: pal.text; font.pixelSize: pal.fw(11)
                     text: !root.st ? "" : root.over ? root.st.result + " · " + root.st.termination
                         : root.st.botThinking ? root.st.names[root.st.turn === "w" ? 0 : 1] + " is thinking…"
                         : !root.st.engine ? "Stockfish is not installed: no bots, hints or review"
@@ -370,7 +370,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: 4
+                radius: pal.r(4)
                 color: pal.sunken
                 clip: true
 
@@ -387,7 +387,7 @@ Item {
                         required property int index
                         height: 20
                         spacing: 4
-                        Text { width: 26; text: (mrow.index + 1) + "."; color: pal.dim; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                        Text { width: 26; text: (mrow.index + 1) + "."; color: pal.dim; font.pixelSize: pal.fw(11); anchors.verticalCenter: parent.verticalCenter }
                         Repeater {
                             model: 2
                             Rectangle {
@@ -396,7 +396,7 @@ Item {
                                 readonly property int ply: mrow.index * 2 + cell.index
                                 readonly property var p: ply < root.n ? root.plies[ply] : null
                                 visible: p !== null
-                                width: (moves.width - 40) / 2; height: 18; radius: 3
+                                width: (moves.width - 40) / 2; height: 18; radius: pal.r(3)
                                 color: root.pos === ply + 1 ? pal.accentSoft : (cma.containsMouse ? pal.surface : "transparent")
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -406,9 +406,9 @@ Item {
                                         width: 12; height: 12; radius: 6
                                         anchors.verticalCenter: parent.verticalCenter
                                         color: cell.p && cell.p.class ? cs.classColor(cell.p.class) : "transparent"
-                                        Text { anchors.centerIn: parent; text: cell.p && cell.p.class ? cs.classGlyph(cell.p.class) : ""; color: "white"; font.pixelSize: 7; font.bold: true }
+                                        Text { anchors.centerIn: parent; text: cell.p && cell.p.class ? cs.classGlyph(cell.p.class) : ""; color: "white"; font.pixelSize: pal.fw(7); font.bold: true }
                                     }
-                                    Text { text: cell.p ? cell.p.san : ""; color: pal.text; font.pixelSize: 12 }
+                                    Text { text: cell.p ? cell.p.san : ""; color: pal.text; font.pixelSize: pal.fw(12) }
                                 }
                                 MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; onClicked: { root.cursor = cell.ply + 1 >= root.n ? -1 : cell.ply + 1; root.forceActiveFocus() } }
                             }
@@ -428,7 +428,7 @@ Item {
                         readonly property var r: root.st ? root.st.review : null
                         Text {
                             text: rev.r && rev.r.complete ? "Game review" : "Game review · analysing…"
-                            color: pal.text; font.bold: true; font.pixelSize: 13
+                            color: pal.text; font.bold: true; font.pixelSize: pal.fw(13)
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -438,12 +438,12 @@ Item {
                                     required property int index
                                     Layout.fillWidth: true
                                     Layout.preferredWidth: 1   // equal halves
-                                    Text { text: root.st ? root.st.names[parent.index] : ""; color: pal.dim; font.pixelSize: 11 }
+                                    Text { text: root.st ? root.st.names[parent.index] : ""; color: pal.dim; font.pixelSize: pal.fw(11) }
                                     Text {
                                         objectName: "accuracy" + parent.index
                                         readonly property var a: rev.r ? rev.r.accuracy[parent.index] : null
                                         text: a === null || a === undefined ? "–" : a.toFixed(1)
-                                        color: pal.text; font.pixelSize: 22; font.bold: true
+                                        color: pal.text; font.pixelSize: pal.fw(22); font.bold: true
                                     }
                                 }
                             }
@@ -456,20 +456,20 @@ Item {
                                 readonly property int w: rev.r && rev.r.counts[0][modelData] ? rev.r.counts[0][modelData] : 0
                                 readonly property int b: rev.r && rev.r.counts[1][modelData] ? rev.r.counts[1][modelData] : 0
                                 visible: w + b > 0
-                                Text { text: parent.w; color: pal.text; font.pixelSize: 11; Layout.preferredWidth: 20 }
+                                Text { text: parent.w; color: pal.text; font.pixelSize: pal.fw(11); Layout.preferredWidth: 20 }
                                 Rectangle { width: 12; height: 12; radius: 6; color: cs.classColor(parent.modelData)
-                                    Text { anchors.centerIn: parent; text: cs.classGlyph(parent.parent.modelData); color: "white"; font.pixelSize: 7; font.bold: true } }
-                                Text { text: parent.modelData; color: pal.text; font.pixelSize: 11; Layout.fillWidth: true }
-                                Text { text: parent.b; color: pal.text; font.pixelSize: 11 }
+                                    Text { anchors.centerIn: parent; text: cs.classGlyph(parent.parent.modelData); color: "white"; font.pixelSize: pal.fw(7); font.bold: true } }
+                                Text { text: parent.modelData; color: pal.text; font.pixelSize: pal.fw(11); Layout.fillWidth: true }
+                                Text { text: parent.b; color: pal.text; font.pixelSize: pal.fw(11) }
                             }
                         }
-                        Text { text: "Key moments"; color: pal.dim; font.pixelSize: 11; visible: rev.r && rev.r.moments.length > 0 }
+                        Text { text: "Key moments"; color: pal.dim; font.pixelSize: pal.fw(11); visible: rev.r && rev.r.moments.length > 0 }
                         Repeater {
                             model: rev.r ? rev.r.moments : []
                             Rectangle {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: 22; radius: 3
+                                implicitHeight: 22; radius: pal.r(3)
                                 color: kma.containsMouse ? pal.surface : "transparent"
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter; x: 4; spacing: 6
@@ -477,7 +477,7 @@ Item {
                                     Text {
                                         text: (Math.floor(modelData.ply / 2) + 1) + (modelData.ply % 2 ? "…" : ". ") + modelData.san
                                               + "  " + modelData.class + (modelData.best && modelData.best !== modelData.san ? " (best " + modelData.best + ")" : "")
-                                        color: pal.text; font.pixelSize: 11
+                                        color: pal.text; font.pixelSize: pal.fw(11)
                                     }
                                 }
                                 MouseArea { id: kma; anchors.fill: parent; hoverEnabled: true; onClicked: root.cursor = modelData.ply + 1 }
@@ -565,7 +565,7 @@ Item {
             anchors.centerIn: parent
             width: Math.min(parent.width - 20, 460)
             height: Math.min(parent.height - 20, dlgBody.implicitHeight + 24)
-            radius: 8
+            radius: pal.r(8)
             color: pal.bg
             border.color: pal.lineHot
             MouseArea { anchors.fill: parent }   // swallow clicks
@@ -586,7 +586,7 @@ Item {
                     spacing: 8
 
                     // ---- new game
-                    Text { visible: root.dialog === "new"; text: "New game"; color: pal.text; font.bold: true; font.pixelSize: 14 }
+                    Text { visible: root.dialog === "new"; text: "New game"; color: pal.text; font.bold: true; font.pixelSize: pal.fw(14) }
                     RowLayout {
                         visible: root.dialog === "new"; spacing: 6
                         Btn { label: "vs Bot"; on: dlg.mode === "bot"; onClicked: dlg.mode = "bot" }
@@ -600,13 +600,13 @@ Item {
                             Rectangle {
                                 required property var modelData
                                 objectName: "bot-" + modelData.id
-                                width: (dlgBody.width - 6) / 2; height: 44; radius: 6
+                                width: (dlgBody.width - 6) / 2; height: 44; radius: pal.r(6)
                                 color: dlg.bot === modelData.id ? pal.accentSoft : (bma.containsMouse ? pal.surfaceHi : pal.surface)
                                 border.color: dlg.bot === modelData.id ? pal.accent : pal.line
                                 Column {
                                     anchors.fill: parent; anchors.margins: 5
-                                    Text { text: modelData.name + "  ·  " + modelData.elo; color: pal.text; font.bold: true; font.pixelSize: 12 }
-                                    Text { text: modelData.style; color: pal.dim; font.pixelSize: 10; width: parent.width; elide: Text.ElideRight }
+                                    Text { text: modelData.name + "  ·  " + modelData.elo; color: pal.text; font.bold: true; font.pixelSize: pal.fw(12) }
+                                    Text { text: modelData.style; color: pal.dim; font.pixelSize: pal.fw(10); width: parent.width; elide: Text.ElideRight }
                                 }
                                 MouseArea { id: bma; anchors.fill: parent; hoverEnabled: true; onClicked: dlg.bot = modelData.id }
                             }
@@ -614,14 +614,14 @@ Item {
                     }
                     RowLayout {
                         visible: root.dialog === "new" && dlg.mode === "bot"; spacing: 6
-                        Text { text: "Play as"; color: pal.dim; font.pixelSize: 11 }
+                        Text { text: "Play as"; color: pal.dim; font.pixelSize: pal.fw(11) }
                         Btn { label: "White"; on: dlg.side === "white"; onClicked: dlg.side = "white" }
                         Btn { label: "Black"; on: dlg.side === "black"; onClicked: dlg.side = "black" }
                         Btn { label: "Random"; on: dlg.side === "random"; onClicked: dlg.side = "random" }
                     }
                     Flow {
                         visible: root.dialog === "new"; Layout.fillWidth: true; spacing: 6
-                        Text { text: "Time"; color: pal.dim; font.pixelSize: 11; height: 26; verticalAlignment: Text.AlignVCenter }
+                        Text { text: "Time"; color: pal.dim; font.pixelSize: pal.fw(11); height: 26; verticalAlignment: Text.AlignVCenter }
                         Repeater {
                             model: [[0, 0, "No clock"], [1, 0, "1"], [3, 2, "3|2"], [5, 0, "5"], [10, 0, "10"], [15, 10, "15|10"], [30, 0, "30"]]
                             Btn {
@@ -638,11 +638,11 @@ Item {
                     }
                     Rectangle {
                         visible: root.dialog === "new" && dlg.setup
-                        Layout.fillWidth: true; implicitHeight: 28; radius: 4; color: pal.sunken; border.color: pal.line
+                        Layout.fillWidth: true; implicitHeight: 28; radius: pal.r(4); color: pal.sunken; border.color: pal.line
                         TextInput {
                             id: fenInput
                             anchors.fill: parent; anchors.margins: 6
-                            color: pal.text; font.pixelSize: 11; clip: true
+                            color: pal.text; font.pixelSize: pal.fw(11); clip: true
                             selectByMouse: true
                             text: root.st ? root.st.fen : ""
                             // a click must activate the desktop window, or typing goes to
@@ -669,10 +669,10 @@ Item {
 
                     // ---- PGN export / import
                     Text { visible: root.dialog === "pgn" || root.dialog === "import"; text: root.dialog === "pgn" ? "PGN" : "Import PGN or FEN"
-                           color: pal.text; font.bold: true; font.pixelSize: 14 }
+                           color: pal.text; font.bold: true; font.pixelSize: pal.fw(14) }
                     Rectangle {
                         visible: root.dialog === "pgn" || root.dialog === "import"
-                        Layout.fillWidth: true; implicitHeight: 180; radius: 4; color: pal.sunken; border.color: pal.line
+                        Layout.fillWidth: true; implicitHeight: 180; radius: pal.r(4); color: pal.sunken; border.color: pal.line
                         Flickable {
                             anchors.fill: parent; anchors.margins: 6; clip: true
                             contentHeight: pgnEdit.contentHeight
@@ -683,7 +683,7 @@ Item {
                                 // click lower in the box focused nothing (typing went to KRunner)
                                 height: Math.max(contentHeight, parent.height)
                                 wrapMode: TextEdit.Wrap
-                                color: pal.text; font.pixelSize: 11; font.family: "monospace"
+                                color: pal.text; font.pixelSize: pal.fw(11); font.family: "monospace"
                                 selectByMouse: true
                                 readOnly: root.dialog === "pgn"
                                 text: root.pgnText

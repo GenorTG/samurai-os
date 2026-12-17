@@ -69,7 +69,7 @@ ColumnLayout {
                  : root.apps.length === 0 ? ""
                  : root.totalUnread > 0 ? root.totalUnread + " unread" : "Nothing unread"
             color: root.totalUnread > 0 ? pal.text : pal.dim
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             font.bold: root.totalUnread > 0
             elide: Text.ElideRight
         }
@@ -77,7 +77,7 @@ ColumnLayout {
             id: dndBox
             implicitHeight: 26
             implicitWidth: dndRow.implicitWidth + 20
-            radius: 8
+            radius: pal.r(8)
             color: root.dnd ? pal.alpha(pal.accent, 0.18) : (dndMouse.containsMouse ? pal.surfaceHi : "transparent")
             border.width: 1
             border.color: root.dnd ? pal.accent : pal.line
@@ -91,7 +91,7 @@ ColumnLayout {
                     implicitWidth: 14; implicitHeight: 14
                     color: pal.text
                 }
-                Controls.Label { text: "Do not disturb"; color: pal.text; font.pixelSize: 10 }
+                Controls.Label { text: "Do not disturb"; color: pal.text; font.pixelSize: pal.fw(10) }
                 Rectangle {
                     implicitWidth: 28; implicitHeight: 15; radius: 7.5
                     color: root.dnd ? pal.accent : pal.alpha(pal.text, 0.18)
@@ -133,7 +133,7 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     implicitHeight: 44
-                    radius: 8
+                    radius: pal.r(8)
                     color: rowMouse.pressed ? pal.alpha(pal.accent, 0.25)
                          : rowMouse.containsMouse ? pal.surfaceHi : pal.surface
                     border.width: 1
@@ -165,14 +165,14 @@ ColumnLayout {
                             Controls.Label {
                                 Layout.fillWidth: true
                                 text: row.modelData.name
-                                color: pal.text; font.pixelSize: 12; font.bold: true
+                                color: pal.text; font.pixelSize: pal.fw(12); font.bold: true
                                 elide: Text.ElideRight
                             }
                             Controls.Label {
                                 Layout.fillWidth: true
                                 text: root.busy === row.modelData.id ? (row.modelData.running ? "Bringing it up…" : "Starting…")
                                      : row.modelData.running ? "Running · click to open" : "Not running · click to start"
-                                color: pal.dim; font.pixelSize: 9
+                                color: pal.dim; font.pixelSize: pal.fw(9)
                                 elide: Text.ElideRight
                             }
                         }
@@ -182,7 +182,7 @@ ColumnLayout {
                             visible: row.modelData.running
                             implicitHeight: 20
                             implicitWidth: Math.max(20, badge.implicitWidth + 12)
-                            radius: 10
+                            radius: pal.r(10)
                             color: hot ? pal.accent : "transparent"
                             border.width: hot ? 0 : 1
                             border.color: pal.line
@@ -192,7 +192,7 @@ ColumnLayout {
                                 text: parent.counted ? (row.modelData.unread > 99 ? "99+" : String(row.modelData.unread))
                                      : row.modelData.attention ? "•" : "—"
                                 color: parent.hot ? pal.textOnAccent : pal.dim
-                                font.pixelSize: 10; font.bold: parent.hot
+                                font.pixelSize: pal.fw(10); font.bold: parent.hot
                             }
                             Controls.ToolTip.visible: badgeMouse.containsMouse
                             Controls.ToolTip.text: parent.counted ? "Unread, as the app reports it"
@@ -218,14 +218,14 @@ ColumnLayout {
                 Controls.Label {
                     Layout.alignment: Qt.AlignHCenter
                     text: "No messenger installed"
-                    color: pal.text; font.pixelSize: 12; font.bold: true
+                    color: pal.text; font.pixelSize: pal.fw(12); font.bold: true
                 }
                 Controls.Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: "Install WhatsApp (Whatsie), Signal, Telegram, Discord or Element from the toolbox; it shows up here by itself."
-                    color: pal.dim; font.pixelSize: 9
+                    color: pal.dim; font.pixelSize: pal.fw(9)
                 }
             }
         }
@@ -236,7 +236,7 @@ ColumnLayout {
         Layout.fillWidth: true
         text: root.note
         color: pal.negative
-        font.pixelSize: 9
+        font.pixelSize: pal.fw(9)
         elide: Text.ElideRight
     }
 }

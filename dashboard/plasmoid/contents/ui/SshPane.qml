@@ -323,7 +323,7 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
             placeholderText: "Find a host, or type user@host[:port] and press Enter"
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             text: root.filter
             onTextChanged: root.filter = text
             onAccepted: {
@@ -335,7 +335,7 @@ ColumnLayout {
             Layout.preferredHeight: 28
             text: "New"
             icon.name: "list-add"
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             ToolTip.visible: hovered
             ToolTip.text: "Add a host by hand"
             onClicked: root.startNew()
@@ -344,7 +344,7 @@ ColumnLayout {
             Layout.preferredHeight: 28
             text: root.mode === "discover" ? "Back" : "Discover"
             icon.name: root.mode === "discover" ? "go-previous" : "edit-find"
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             ToolTip.visible: hovered
             ToolTip.text: "Find hosts: tailnet machines, known_hosts, ~/.ssh/config"
             onClicked: root.mode === "discover" ? root.mode = "list" : root.openDiscover()
@@ -356,7 +356,7 @@ ColumnLayout {
         visible: root.status !== ""
         text: root.status
         color: pal.dim
-        font.pixelSize: 10
+        font.pixelSize: pal.fw(10)
         elide: Text.ElideRight
         Timer {
             interval: 7000
@@ -370,7 +370,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 38
         visible: root.mode === "list" && root.canQuickConnect
-        radius: 8
+        radius: pal.r(8)
         color: pal.surfaceHi
         border.width: 1
         border.color: pal.accent
@@ -382,12 +382,12 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: "Connect to  " + root.filter.trim()
                 color: pal.text
-                font.pixelSize: 12
+                font.pixelSize: pal.fw(12)
                 font.bold: true
                 elide: Text.ElideRight
             }
-            Controls.Button { text: "Connect"; implicitHeight: 26; font.pixelSize: 10; highlighted: true; onClicked: root.quickConnect(root.filter) }
-            Controls.Button { text: "Save host"; implicitHeight: 26; font.pixelSize: 10; onClicked: root.saveQuick(root.filter) }
+            Controls.Button { text: "Connect"; implicitHeight: 26; font.pixelSize: pal.fw(10); highlighted: true; onClicked: root.quickConnect(root.filter) }
+            Controls.Button { text: "Save host"; implicitHeight: 26; font.pixelSize: pal.fw(10); onClicked: root.saveQuick(root.filter) }
         }
     }
 
@@ -411,7 +411,7 @@ ColumnLayout {
             verticalAlignment: Text.AlignBottom
             text: section
             color: pal.dim
-            font.pixelSize: 9
+            font.pixelSize: pal.fw(9)
             font.letterSpacing: 0.8
             font.capitalization: Font.AllUppercase
         }
@@ -423,7 +423,7 @@ ColumnLayout {
             readonly property bool known: (modelData.host + ":" + (modelData.port || "22")) in root.online
             width: list.width - 10
             height: 46
-            radius: 8
+            radius: pal.r(8)
             color: rowMouse.containsMouse ? pal.surfaceHi : pal.sunken
             border.width: 0
 
@@ -496,19 +496,19 @@ ColumnLayout {
                     Controls.Label {
                         Layout.fillWidth: true
                         text: (row.modelData.favorite ? "★ " : "") + row.modelData.name
-                        color: pal.text; font.pixelSize: 12; font.bold: true; elide: Text.ElideRight
+                        color: pal.text; font.pixelSize: pal.fw(12); font.bold: true; elide: Text.ElideRight
                     }
                     Controls.Label {
                         Layout.fillWidth: true
                         text: root.target(row.modelData)
                               + (row.modelData.port && String(row.modelData.port) !== "22" ? ":" + row.modelData.port : "")
                               + (row.modelData.jump && root.byId(row.modelData.jump) ? "  via " + root.byId(row.modelData.jump).name : "")
-                        color: pal.dim; font.pixelSize: 9; font.family: "monospace"; elide: Text.ElideRight
+                        color: pal.dim; font.pixelSize: pal.fw(9); font.family: "monospace"; elide: Text.ElideRight
                     }
                 }
                 Controls.Button {
                     implicitHeight: 26
-                    font.pixelSize: 10
+                    font.pixelSize: pal.fw(10)
                     text: "Run"
                     icon.name: "utilities-terminal"
                     onClicked: runMenu.popup()
@@ -517,7 +517,7 @@ ColumnLayout {
                 }
                 Controls.Button {
                     implicitHeight: 26
-                    font.pixelSize: 10
+                    font.pixelSize: pal.fw(10)
                     text: "Connect"
                     icon.name: "network-connect"
                     highlighted: true
@@ -540,7 +540,7 @@ ColumnLayout {
                   ? "No hosts yet.\nPress Discover to pick from your tailnet, known_hosts or ~/.ssh/config,\nor type user@host above and press Enter."
                   : "Nothing matches “" + root.filter + "”"
             color: pal.dim
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             width: parent.width - 20
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
@@ -554,7 +554,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 38
         visible: false
-        radius: 8
+        radius: pal.r(8)
         color: pal.surfaceHi
         border.width: 1
         border.color: pal.accent
@@ -562,12 +562,12 @@ ColumnLayout {
             anchors.fill: parent
             anchors.margins: 6
             spacing: 6
-            Controls.Label { text: cmdPrompt.target ? cmdPrompt.target.name + " $" : ""; color: pal.dim; font.pixelSize: 11; font.family: "monospace" }
+            Controls.Label { text: cmdPrompt.target ? cmdPrompt.target.name + " $" : ""; color: pal.dim; font.pixelSize: pal.fw(11); font.family: "monospace" }
             Controls.TextField {
                 id: cmdField
                 Layout.fillWidth: true
                 Layout.preferredHeight: 26
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
                 font.family: "monospace"
                 placeholderText: "command to run there (opens in a new tab)"
                 onAccepted: {
@@ -580,7 +580,7 @@ ColumnLayout {
             Controls.Button {
                 text: "Save"
                 implicitHeight: 26
-                font.pixelSize: 10
+                font.pixelSize: pal.fw(10)
                 enabled: cmdField.text.trim() !== ""
                 ToolTip.visible: hovered
                 ToolTip.text: "Keep it in this host's Run menu"
@@ -606,7 +606,7 @@ ColumnLayout {
                     text: modelData.label
                     checkable: true
                     checked: root.discoverTab === modelData.id
-                    font.pixelSize: 11
+                    font.pixelSize: pal.fw(11)
                     onClicked: { root.discoverTab = modelData.id; if (modelData.id === "config") root.importConfig() }
                 }
             }
@@ -615,7 +615,7 @@ ColumnLayout {
                 visible: root.discoverTab === "tailscale"
                 text: "Add all online"
                 implicitHeight: 26
-                font.pixelSize: 10
+                font.pixelSize: pal.fw(10)
                 onClicked: root.tailnet.filter(t => t.up && (t.os === "linux" || t.os === "macOS")).forEach(t => root.addDiscovered(t.name, t.addr, 22, "Tailnet"))
             }
         }
@@ -638,7 +638,7 @@ ColumnLayout {
                 readonly property string label: isTail ? modelData.name : modelData.host
                 width: ListView.view.width - 10
                 height: 40
-                radius: 8
+                radius: pal.r(8)
                 color: pal.sunken
                 border.width: 0
                 RowLayout {
@@ -650,21 +650,21 @@ ColumnLayout {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: -2
-                        Controls.Label { Layout.fillWidth: true; text: drow.label; color: pal.text; font.pixelSize: 12; font.bold: true; elide: Text.ElideRight }
+                        Controls.Label { Layout.fillWidth: true; text: drow.label; color: pal.text; font.pixelSize: pal.fw(12); font.bold: true; elide: Text.ElideRight }
                         Controls.Label {
                             Layout.fillWidth: true
                             text: drow.host + (drow.port !== "22" ? ":" + drow.port : "") + (drow.isTail ? "  ·  " + drow.modelData.os : "")
-                            color: pal.dim; font.pixelSize: 9; font.family: "monospace"; elide: Text.ElideRight
+                            color: pal.dim; font.pixelSize: pal.fw(9); font.family: "monospace"; elide: Text.ElideRight
                         }
                     }
                     Controls.Button {
-                        text: "Connect"; implicitHeight: 26; font.pixelSize: 10
+                        text: "Connect"; implicitHeight: 26; font.pixelSize: pal.fw(10)
                         onClicked: root.quickConnect(drow.host + (drow.port !== "22" ? ":" + drow.port : ""))
                     }
                     Controls.Button {
                         text: root.isAdded(drow.host, drow.port) ? "Added" : "Add"
                         enabled: !root.isAdded(drow.host, drow.port)
-                        implicitHeight: 26; font.pixelSize: 10; highlighted: true
+                        implicitHeight: 26; font.pixelSize: pal.fw(10); highlighted: true
                         onClicked: root.addDiscovered(drow.label, drow.host, drow.port, drow.isTail ? "Tailnet" : "Discovered")
                     }
                 }
@@ -674,7 +674,7 @@ ColumnLayout {
                 visible: parent.count === 0
                 text: root.discoverTab === "tailscale" ? "No tailnet machines found (is Tailscale connected?)" : "No hosts in known_hosts"
                 color: pal.dim
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
             }
         }
         Controls.Label {
@@ -682,7 +682,7 @@ ColumnLayout {
             Layout.fillWidth: true
             text: "Hosts from ~/.ssh/config (and the files it includes) are added to the list when you open this tab."
             color: pal.dim
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             wrapMode: Text.WordWrap
         }
         Item { Layout.fillHeight: true; visible: root.discoverTab === "config" }
@@ -707,7 +707,7 @@ ColumnLayout {
             Controls.Label {
                 Layout.fillWidth: true
                 text: root.draft && root.connections.some((c) => c.id === root.draft.id) ? "Edit host" : "New host"
-                color: pal.text; font.pixelSize: 12; font.bold: true
+                color: pal.text; font.pixelSize: pal.fw(12); font.bold: true
             }
             Controls.TextField {
                 id: nameField
@@ -744,7 +744,7 @@ ColumnLayout {
                 }
             }
 
-            Controls.Label { text: "Key"; color: pal.dim; font.pixelSize: 9 }
+            Controls.Label { text: "Key"; color: pal.dim; font.pixelSize: pal.fw(9) }
             Controls.ComboBox {
                 id: keyBox
                 Layout.fillWidth: true
@@ -776,7 +776,7 @@ ColumnLayout {
                 onAccepted: root.commitDraft()
             }
 
-            Controls.Label { text: "Group"; color: pal.dim; font.pixelSize: 9 }
+            Controls.Label { text: "Group"; color: pal.dim; font.pixelSize: pal.fw(9) }
             Controls.ComboBox {
                 Layout.fillWidth: true
                 editable: true
@@ -786,7 +786,7 @@ ColumnLayout {
                 onActivated: (i) => { if (root.draft) { root.draft.group = model[i]; root.draftRev++ } }
             }
 
-            Controls.Label { text: "Jump through (ProxyJump)"; color: pal.dim; font.pixelSize: 9 }
+            Controls.Label { text: "Jump through (ProxyJump)"; color: pal.dim; font.pixelSize: pal.fw(9) }
             Controls.ComboBox {
                 Layout.fillWidth: true
                 readonly property var others: root.connections.filter(c => root.draft && c.id !== root.draft.id)
@@ -827,17 +827,17 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: root.mode === "form"
         spacing: 8
-        Controls.Button { text: "Cancel"; font.pixelSize: 11; onClicked: root.closeForm() }
+        Controls.Button { text: "Cancel"; font.pixelSize: pal.fw(11); onClicked: root.closeForm() }
         Controls.Button {
             visible: root.draft !== null && root.connections.some((c) => c.id === root.draft.id)
             text: "Delete"
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             onClicked: { const id = root.draft.id; root.closeForm(); root.remove(id) }
         }
         Item { Layout.fillWidth: true }
         Controls.Button {
             text: "Save"
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             highlighted: true
             enabled: root.draftRev >= 0 && root.draft !== null && root.draft.host.trim() !== ""
             onClicked: root.commitDraft()

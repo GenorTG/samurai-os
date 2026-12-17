@@ -118,7 +118,7 @@ ColumnLayout {
             Rectangle {
                 Layout.preferredWidth: stage.artSize
                 Layout.preferredHeight: stage.artSize
-                radius: 8
+                radius: pal.r(8)
                 color: pal.sunken
                 border.width: 1
                 border.color: pal.line
@@ -146,7 +146,7 @@ ColumnLayout {
                     visible: cover.status !== Image.Ready
                     text: "\u266A"
                     color: pal.faint
-                    font.pixelSize: 34 * stage.k
+                    font.pixelSize: pal.fw(34) * stage.k
                 }
             }
 
@@ -177,7 +177,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: root.album
                     color: pal.dim
-                    font.pixelSize: 10
+                    font.pixelSize: pal.fw(10)
                     elide: Text.ElideRight
                     visible: text !== ""
                 }
@@ -199,7 +199,7 @@ ColumnLayout {
                         Rectangle {
                             width: parent.width * Math.min(1, root.len > 0 ? root.pos / root.len : 0)
                             height: parent.height
-                            radius: 2
+                            radius: pal.r(2)
                             color: pal.accent
                         }
 
@@ -220,13 +220,13 @@ ColumnLayout {
                         Controls.Label {
                             text: root.fmt(root.pos)
                             color: pal.faint
-                            font.pixelSize: 9
+                            font.pixelSize: pal.fw(9)
                         }
                         Item { Layout.fillWidth: true }
                         Controls.Label {
                             text: root.fmt(root.len)
                             color: pal.faint
-                            font.pixelSize: 9
+                            font.pixelSize: pal.fw(9)
                         }
                     }
                 }
@@ -237,7 +237,7 @@ ColumnLayout {
                         implicitWidth: 30 * Math.max(1, stage.k * 0.6)
                         implicitHeight: implicitWidth
                         text: "\u23EE"
-                        font.pixelSize: 13 * Math.max(1, stage.k * 0.6)
+                        font.pixelSize: pal.fw(13) * Math.max(1, stage.k * 0.6)
                         ToolTip.visible: hovered
                         ToolTip.text: "Previous"
                         onClicked: root.send("prev")
@@ -246,7 +246,7 @@ ColumnLayout {
                         implicitWidth: 36 * Math.max(1, stage.k * 0.6)
                         implicitHeight: implicitWidth
                         text: root.playing ? "\u23F8" : "\u25B6"
-                        font.pixelSize: 15 * Math.max(1, stage.k * 0.6)
+                        font.pixelSize: pal.fw(15) * Math.max(1, stage.k * 0.6)
                         ToolTip.visible: hovered
                         ToolTip.text: root.playing ? "Pause" : "Play"
                         onClicked: root.send("playpause")
@@ -255,7 +255,7 @@ ColumnLayout {
                         implicitWidth: 30 * Math.max(1, stage.k * 0.6)
                         implicitHeight: implicitWidth
                         text: "\u23ED"
-                        font.pixelSize: 13 * Math.max(1, stage.k * 0.6)
+                        font.pixelSize: pal.fw(13) * Math.max(1, stage.k * 0.6)
                         ToolTip.visible: hovered
                         ToolTip.text: "Next"
                         onClicked: root.send("next")
@@ -264,7 +264,7 @@ ColumnLayout {
                     Controls.Label {
                         text: root.player
                         color: pal.faint
-                        font.pixelSize: 9
+                        font.pixelSize: pal.fw(9)
                         elide: Text.ElideRight
                     }
                 }
@@ -288,21 +288,21 @@ ColumnLayout {
                     anchors.centerIn: parent
                     text: "\u266A"
                     color: pal.faint
-                    font.pixelSize: 26
+                    font.pixelSize: pal.fw(26)
                 }
             }
             Controls.Label {
                 Layout.alignment: Qt.AlignHCenter
                 text: "Nothing playing"
                 color: pal.text
-                font.pixelSize: 13
+                font.pixelSize: pal.fw(13)
                 font.weight: Font.DemiBold
             }
             Controls.Label {
                 Layout.alignment: Qt.AlignHCenter
                 text: "Start something in any player and it appears here"
                 color: pal.dim
-                font.pixelSize: 10
+                font.pixelSize: pal.fw(10)
             }
         }
     }

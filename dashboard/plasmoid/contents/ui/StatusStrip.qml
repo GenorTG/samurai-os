@@ -154,7 +154,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         width: statsRow.implicitWidth + 24
         height: 34
-        radius: 9
+        radius: pal.r(9)
         color: "transparent"
         border.width: 1
         border.color: pal.line
@@ -172,13 +172,13 @@ Rectangle {
                 Controls.Label {
                     text: parent.label
                     color: root.cDim
-                    font.pixelSize: 7
+                    font.pixelSize: pal.fw(7)
                     font.letterSpacing: 0.8
                 }
                 Controls.Label {
                     text: parent.value
                     color: parent.hot ? root.cAccent : root.cText
-                    font.pixelSize: 11
+                    font.pixelSize: pal.fw(11)
                     font.bold: true
                 }
             }
@@ -205,7 +205,7 @@ Rectangle {
         Rectangle {
             implicitWidth: soundRow.implicitWidth + 20
             implicitHeight: 34
-            radius: 9
+            radius: pal.r(9)
             color: soundMouse.containsMouse ? root.cSurfaceHi : "transparent"
             border.width: 1
             border.color: pal.line
@@ -224,7 +224,7 @@ Rectangle {
                 Controls.Label {
                     text: root.vol < 0 ? "—" : (root.muted ? "muted" : root.vol + "%")
                     color: root.muted ? root.cDim : root.cText
-                    font.pixelSize: 12
+                    font.pixelSize: pal.fw(12)
                     font.bold: true
                 }
             }
@@ -247,7 +247,7 @@ Rectangle {
             visible: root.battery >= 0
             implicitWidth: batteryRow.implicitWidth + 20
             implicitHeight: 34
-            radius: 9
+            radius: pal.r(9)
             color: root.battery <= 15 && root.batteryState !== "Charging"
                    ? pal.alpha(pal.negative, 0.18) : "transparent"
             border.width: 1
@@ -262,13 +262,13 @@ Rectangle {
                     text: root.batteryState === "Charging" ? "CHG"
                         : root.batteryState === "Full" ? "FULL" : "BAT"
                     color: root.cDim
-                    font.pixelSize: 8
+                    font.pixelSize: pal.fw(8)
                     font.letterSpacing: 0.6
                 }
                 Controls.Label {
                     text: root.battery + "%"
                     color: root.battery <= 15 && root.batteryState !== "Charging" ? root.cAccent : root.cText
-                    font.pixelSize: 12
+                    font.pixelSize: pal.fw(12)
                     font.bold: true
                 }
             }
@@ -278,7 +278,7 @@ Rectangle {
         Rectangle {
             implicitWidth: clockCol.implicitWidth + 20
             implicitHeight: 34
-            radius: 9
+            radius: pal.r(9)
             color: clockMouse.containsMouse ? root.cSurfaceHi : "transparent"
             border.width: 1
             border.color: pal.line
@@ -290,13 +290,13 @@ Rectangle {
                 Controls.Label {
                     text: Qt.formatTime(clockTimer.now, "HH:mm")
                     color: root.cText
-                    font.pixelSize: 13
+                    font.pixelSize: pal.fw(13)
                     font.bold: true
                 }
                 Controls.Label {
                     text: Qt.formatDate(clockTimer.now, "ddd d MMM")
                     color: root.cDim
-                    font.pixelSize: 9
+                    font.pixelSize: pal.fw(9)
                 }
             }
             MouseArea {
@@ -341,7 +341,7 @@ Rectangle {
         signal activated()
         implicitWidth: 34
         implicitHeight: 34
-        radius: 9
+        radius: pal.r(9)
         color: sbMouse.pressed ? pal.alpha(pal.accent, 0.30)
              : sbMouse.containsMouse ? (sb.accentHover ? pal.alpha(pal.accent, 0.20) : root.cSurfaceHi)
              : "transparent"
@@ -361,8 +361,11 @@ Rectangle {
             hoverEnabled: true
             onClicked: sb.activated()
         }
-        Controls.ToolTip.visible: sbMouse.containsMouse
-        Controls.ToolTip.text: sb.tip
+        Controls.ToolTip {
+            visible: sbMouse.containsMouse
+            text: sb.tip
+            y: sb.height + 10      // below the item, never under the pointer
+        }
     }
 
     // Menus are native Plasma menus (QMenu windows). A QtQuick Menu inside a 46px panel

@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Id": "samurai-dock",
+        "Name": "Samurai console dock",
+        "Description": "Reports Konsole windows being moved, so the desktop console widget can take them in",
+        "Authors": [{ "Name": "Samurai OS contributors" }],
+        "License": "PolyForm-Noncommercial-1.0.0",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "KPackageStructure": "KWin/Script"
+}

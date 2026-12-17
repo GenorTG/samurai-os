@@ -47,7 +47,7 @@ Rectangle {
     visible: installed
     implicitWidth: installed ? row.implicitWidth + 20 : 0
     implicitHeight: 34
-    radius: 9
+    radius: pal.r(9)
     color: mouse.containsMouse ? pal.surfaceHi : "transparent"
     border.width: 1
     border.color: autoOn ? pal.accent : pal.line
@@ -134,7 +134,7 @@ Rectangle {
         Controls.Label {
             text: cap.badge + (cap.capped ? " GHz" : "")
             color: cap.capped ? pal.accent : pal.text
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(11)
             font.bold: true
         }
     }

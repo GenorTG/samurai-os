@@ -23,6 +23,7 @@ Rectangle {
     property bool expanded: false
     property bool editMode: false
     property var settings: ({})
+    property var dock: ({ ev: "", pid: 0, x: 0, y: 0, seq: 0 })   // Konsole window drag events
 
     // sessions are owned by the desktop and shared with every terminal widget
     property var sessions: []
@@ -64,7 +65,7 @@ Rectangle {
                                        && scroller.height < root.minBody
     readonly property real fullBodyHeight: Math.max(body.item && body.item.implicitHeight > 0 ? body.item.implicitHeight : 0, 460)
 
-    radius: 14
+    radius: pal.r(14)
     color: root.cSurface
     border.width: pal.borderWidth
     border.color: root.expanded ? root.cAccent : (root.active ? root.cAccent : pal.edge)
@@ -122,14 +123,14 @@ Rectangle {
             Rectangle {
                 width: 3
                 height: 13
-                radius: 2
+                radius: pal.r(2)
                 color: root.expanded || root.active ? root.cAccent : root.cLineHot
                 Behavior on color { ColorAnimation { duration: 120 } }
             }
             Controls.Label {
                 text: root.title
                 color: root.cText
-                font.pixelSize: 13
+                font.pixelSize: pal.fw(13)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.2
                 elide: Text.ElideRight
@@ -154,7 +155,7 @@ Rectangle {
                 implicitWidth: 22
                 implicitHeight: 22
                 text: root.expanded ? "\u2921" : "\u2922"
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
                 ToolTip.visible: hovered
                 ToolTip.text: root.expanded ? "Back to the grid" : "Enlarge"
                 onClicked: root.expandRequested()
@@ -164,7 +165,7 @@ Rectangle {
                 implicitWidth: 22
                 implicitHeight: 22
                 text: "\u2715"
-                font.pixelSize: 11
+                font.pixelSize: pal.fw(11)
                 ToolTip.visible: hovered
                 ToolTip.text: "Remove this widget"
                 onClicked: root.closeRequested()
@@ -220,6 +221,7 @@ Rectangle {
         TerminalPane {
             sessions: root.sessions
             activeId: root.activeSessionId
+            dock: root.dock
             fontPx: root.settings.fontPx !== undefined ? root.settings.fontPx : 12
             onCloseRequested: (id) => root.sessionClosed(id)
             onPopRequested: (id, out) => root.sessionPopped(id, out)

@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -I
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""Listen for the KWin script's `org.samurai.Dock.Event` calls and keep the latest in a file.
+
+The desktop's console widget reads /tmp/samurai-dock.json to know that a Konsole window is being
+dragged (and where the pointer is), and when it was dropped. One small JSON object, replaced
+atomically; `seq` grows with every event.
+"""
+import json
+import os
+import subprocess
+import sys
+
+OUT = "/tmp/samurai-dock.json"
+seq = 0
+proc = subprocess.Popen(
+    ["busctl", "--user", "monitor", "--json=short", "--match",
+     "type=method_call,interface=org.samurai.Dock,member=Event"],
+    stdout=subprocess.PIPE, text=True)
+for line in proc.stdout:
+    try:
+        data = json.loads(line)["payload"]["data"][0]
+        kind, pid, x, y = data.split("|")
+        event = {"ev": kind, "pid": int(pid), "x": int(x), "y": int(y)}
+    except (ValueError, KeyError, IndexError, TypeError):
+        continue
+    if kind not in ("start", "move", "end"):
+        continue
+    seq += 1
+    event["seq"] = seq
+    tmp = OUT + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(event, f)
+    os.replace(tmp, OUT)
+sys.exit(proc.wait())

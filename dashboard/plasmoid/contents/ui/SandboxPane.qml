@@ -74,7 +74,7 @@ ColumnLayout {
         Layout.fillWidth: true
         text: "A bubblewrap jail with its own empty home: your real files, SSH keys and session bus are not mounted."
         color: pal.dim
-        font.pixelSize: 9
+        font.pixelSize: pal.fw(9)
         wrapMode: Text.WordWrap
     }
 
@@ -96,7 +96,7 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     implicitHeight: 50
-                    radius: 8
+                    radius: pal.r(8)
                     color: cardMouse.containsMouse ? pal.surfaceHi : pal.surface
                     border.width: 1
                     border.color: cardMouse.containsMouse ? pal.lineHot : pal.line
@@ -115,32 +115,32 @@ ColumnLayout {
                                 Controls.Label {
                                     text: card.modelData.label
                                     color: pal.text
-                                    font.pixelSize: 11
+                                    font.pixelSize: pal.fw(11)
                                     font.weight: Font.DemiBold
                                 }
                                 Controls.Label {
                                     text: card.modelData.network ? "network" : "no network"
                                     color: card.modelData.network ? pal.positive : pal.neutral
-                                    font.pixelSize: 8
+                                    font.pixelSize: pal.fw(8)
                                 }
                                 Controls.Label {
                                     text: card.modelData.writable ? "writable" : "read-only"
                                     color: pal.faint
-                                    font.pixelSize: 8
+                                    font.pixelSize: pal.fw(8)
                                 }
                             }
                             Controls.Label {
                                 Layout.fillWidth: true
                                 text: card.modelData.hint
                                 color: pal.dim
-                                font.pixelSize: 9
+                                font.pixelSize: pal.fw(9)
                                 elide: Text.ElideRight
                             }
                         }
 
                         Controls.Button {
                             implicitHeight: 26
-                            font.pixelSize: 9
+                            font.pixelSize: pal.fw(9)
                             text: "Open"
                             icon.name: "utilities-terminal"
                             onClicked: root.open(card.modelData.id)
@@ -165,7 +165,7 @@ ColumnLayout {
         spacing: 6
         Controls.Button {
             implicitHeight: 26
-            font.pixelSize: 9
+            font.pixelSize: pal.fw(9)
             text: root.checking ? "Checking…" : "Run isolation check"
             enabled: !root.checking
             onClicked: root.check()
@@ -179,7 +179,7 @@ ColumnLayout {
         text: root.checkText
         color: root.checkText.indexOf("FAIL") >= 0 ? pal.negative : pal.positive
         font.family: "monospace"
-        font.pixelSize: 8
+        font.pixelSize: pal.fw(8)
         wrapMode: Text.WordWrap
     }
 }
