@@ -58,6 +58,18 @@ PlasmoidItem {
     StartMenu {
         id: startMenu
         onTriggered: (action) => root.actDetached(action)
+        onLaunchRequested: (path) => root.actDetached("launch " + JSON.stringify(path))
+    }
+
+    // The Super key: Plasma calls activated() on the applet that provides the launcher menu
+    // (X-Plasma-Provides in metadata.json), exactly as it does for Kickoff.
+    property Item startAnchor: null
+    Connections {
+        target: Plasmoid
+        function onActivated() {
+            startMenu.anchorItem = root.startAnchor
+            startMenu.toggle()
+        }
     }
 
     TaskManager.TasksModel {
@@ -117,6 +129,7 @@ PlasmoidItem {
             // ---- start: the Samurai mark opens the start menu
             Rectangle {
                 id: startButton
+                Component.onCompleted: root.startAnchor = startButton
                 Layout.preferredWidth: 40
                 Layout.preferredHeight: 34
                 Layout.alignment: Qt.AlignVCenter

@@ -16,5 +16,10 @@
         "Website": "https://github.com/GenorTG/samurai-os"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
-    "X-Plasma-RequiredExtensions": ["org.kde.plasma.panel"]
+    "X-Plasma-RequiredExtensions": [
+        "org.kde.plasma.panel"
+    ],
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
 }

@@ -102,6 +102,9 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/theme.sh"
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/state.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/state.sh"
+    # the start menu's application list
+    install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/apps-list.py" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/apps-list.py"
     # the start menu runs every item through actions.sh (it was missing: no item did anything)
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/actions.sh"
