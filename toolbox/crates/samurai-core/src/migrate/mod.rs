@@ -496,6 +496,10 @@ pub fn main(args: &[String]) -> i32 {
                 eprintln!("samurai migrate answers: {e}");
                 return 2;
             }
+            if let Err(e) = answers::check_partitions(&a) {
+                eprintln!("samurai migrate answers: {e}");
+                return 2;
+            }
             let text = answers::to_toml(&a);
             match out {
                 None => {

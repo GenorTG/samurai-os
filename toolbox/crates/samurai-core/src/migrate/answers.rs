@@ -444,3 +444,22 @@ pub fn show_json(text: &str) -> Result<String, String> {
         s("encryption", "none")
     ))
 }
+
+/// Answers for an in-place migration name the root partition and the one that becomes the boot
+/// partition by PARTUUID. An empty one (a scan that could not read them) would only fail much
+/// later, in the installer, with no reason shown: refuse it where the answers are written.
+pub fn check_partitions(a: &Answers) -> Result<(), String> {
+    if a.source != Source::OldRoot {
+        return Ok(());
+    }
+    let esp_empty = match &a.esp {
+        EspPlan::Keep(p) | EspPlan::ReplaceSwap(p) => p.is_empty(),
+        EspPlan::Undecided(_) => false,
+    };
+    if a.root_partuuid.is_empty() || esp_empty {
+        return Err("the scan could not read the partition IDs (PARTUUID) of the root or boot \
+                    partition: scan again as administrator (the app's first button) and save the answers again"
+            .into());
+    }
+    Ok(())
+}

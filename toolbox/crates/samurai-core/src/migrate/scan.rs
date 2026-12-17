@@ -297,7 +297,26 @@ fn system(inv: &mut Inventory) {
 
 // ---------------------------------------------------------------- volumes
 
+/// device path -> PARTUUID from the /dev/disk/by-partuuid symlinks: world-readable, unlike the
+/// udev database `lsblk` reads (as a normal user on Garuda every PARTUUID came back empty and
+/// the migration profile then named no partition: "profile validation failed", 2026-12-17).
+fn partuuids_by_link() -> std::collections::HashMap<String, String> {
+    let mut m = std::collections::HashMap::new();
+    if let Ok(dir) = std::fs::read_dir("/dev/disk/by-partuuid") {
+        for e in dir.flatten() {
+            if let Ok(t) = std::fs::canonicalize(e.path()) {
+                m.insert(
+                    t.display().to_string(),
+                    e.file_name().to_string_lossy().to_lowercase(),
+                );
+            }
+        }
+    }
+    m
+}
+
 fn volumes(inv: &mut Inventory) {
+    let links = partuuids_by_link();
     let listing = run(&[
         "lsblk",
         "-P",
@@ -335,6 +354,20 @@ fn volumes(inv: &mut Inventory) {
             .filter(|m| !m.is_empty())
             .map(str::to_string)
             .collect();
+        if fstype == "unknown" && mounts.iter().any(|m| m == "[SWAP]") {
+            fstype = "swap".into();
+        }
+        let partuuid = Some(get("PARTUUID"))
+            .filter(|u| !u.is_empty())
+            .or_else(|| links.get(&get("PATH")).cloned())
+            .unwrap_or_default();
+        // the partition type is unreadable for a normal user too: the mounted boot partition
+        // is the ESP
+        let esp = get("PARTTYPENAME").contains("EFI System")
+            || (fstype == "vfat"
+                && mounts
+                    .iter()
+                    .any(|m| m == "/boot/efi" || m == "/efi" || m == "/boot"));
         let role = role_of(&fstype, &mounts, &get("PARTTYPENAME"));
         inv.volumes.push(Volume {
             path: get("PATH"),
@@ -346,13 +379,13 @@ fn volumes(inv: &mut Inventory) {
             uuid,
             label,
             role,
-            partuuid: get("PARTUUID"),
+            partuuid,
             disk: if get("PKNAME").is_empty() {
                 String::new()
             } else {
                 format!("/dev/{}", get("PKNAME"))
             },
-            esp: get("PARTTYPENAME").contains("EFI System"),
+            esp,
         });
     }
     let mounts =

@@ -632,9 +632,14 @@ class Backend(QObject):
         else:
             reasons = [l.removeprefix("FATAL: ") for l in text.splitlines()
                        if l.startswith(("FATAL", "ERROR", "error:"))]
+            why = [l.removeprefix("VALIDATION ERROR: ") for l in text.splitlines()
+                   if l.startswith("VALIDATION ERROR")]
             self._migration_state = "error"
             self._migration_error = (reasons[-1] if reasons else
                                      f"The migration summary could not be read (exit {code}).")
+            if why:
+                # the validator's own reason, not only "profile validation failed"
+                self._migration_error += ": " + why[-1]
         process.deleteLater()
         self.migrationChanged.emit()
 

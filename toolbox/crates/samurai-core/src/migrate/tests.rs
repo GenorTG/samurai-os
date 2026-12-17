@@ -2050,3 +2050,15 @@ fn answers_show_reads_back_what_to_toml_wrote() {
     );
     assert!(super::answers::show_json("nope").is_err());
 }
+
+#[test]
+fn answers_without_partition_ids_are_refused() {
+    let mut a = super::answers::defaults(&super::model::Inventory::default());
+    a.source = super::answers::Source::OldRoot;
+    a.root_partuuid = String::new();
+    a.esp = super::answers::EspPlan::ReplaceSwap(String::new());
+    assert!(super::answers::check_partitions(&a).is_err());
+    a.root_partuuid = "461c401b-fd9f-49b0-9a0a-a07961e9bb4b".into();
+    a.esp = super::answers::EspPlan::ReplaceSwap("4b5411d6-56f0-4d56-a4f7-f3fe2b625bf0".into());
+    assert!(super::answers::check_partitions(&a).is_ok());
+}
