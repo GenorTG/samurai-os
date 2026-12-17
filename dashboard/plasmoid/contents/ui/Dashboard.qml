@@ -859,6 +859,32 @@ Item {
                 onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }
             }
 
+        // ---- widget controls live on the desktop itself: add a widget, arrange them
+        Row {
+            id: deskControls
+            z: 20
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: 16
+            anchors.bottomMargin: 14
+            spacing: 8
+            visible: root.expanded < 0
+            opacity: deskHover.hovered || root.editMode ? 1.0 : 0.55
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+            HoverHandler { id: deskHover }
+            Controls.Button {
+                text: "Add widget"
+                icon.name: "list-add"
+                onClicked: { root.refreshAiTools(); chooser.open() }
+            }
+            Controls.Button {
+                text: root.editMode ? "Done" : "Arrange"
+                icon.name: root.editMode ? "dialog-ok-apply" : "configure"
+                highlighted: root.editMode
+                onClicked: root.editMode = !root.editMode
+            }
+        }
+
             // ---- empty state, only when every pane was removed
             Column {
                 anchors.centerIn: parent

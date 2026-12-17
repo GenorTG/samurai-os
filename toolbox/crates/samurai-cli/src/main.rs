@@ -1444,6 +1444,56 @@ fn run_health(args: &[String]) -> ExitCode {
     ExitCode::from(health::exit_code(&findings) as u8)
 }
 
+fn run_pacnew(args: &[String]) -> ExitCode {
+    use samurai_core::{health::system::System, pacnew};
+    let sys = RealSystem;
+    let json = args.iter().any(|a| a == "--json");
+    let rest: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|a| *a != "--json")
+        .collect();
+    let root = sys
+        .run("id", &["-u"])
+        .is_some_and(|o| o.stdout.trim() == "0");
+    let res: Result<String, String> = match rest.as_slice() {
+        [] | ["list"] => {
+            let l = pacnew::list(&sys);
+            Ok(if json {
+                pacnew::render_json(&l)
+            } else {
+                pacnew::render_list(&l)
+            })
+        }
+        ["help" | "--help" | "-h"] => Ok(pacnew::USAGE.to_string()),
+        ["diff", p] => pacnew::diff(&sys, p),
+        ["keep" | "take" | "auto", ..] if !root => {
+            Err("this changes /etc: run it as root (sudo samurai pacnew ...)".into())
+        }
+        ["keep", p] => pacnew::keep(&sys, p).map(|s| s + "\n"),
+        ["take", p] => pacnew::take(&sys, p).map(|s| s + "\n"),
+        ["auto"] => {
+            let d = pacnew::auto(&sys);
+            Ok(if d.is_empty() {
+                "nothing identical to remove\n".into()
+            } else {
+                d.join("\n") + "\n"
+            })
+        }
+        _ => Err(format!("bad arguments\n\n{}", pacnew::USAGE)),
+    };
+    match res {
+        Ok(t) => {
+            print!("{t}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("samurai pacnew: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let cmd = args.next().unwrap_or_else(|| "help".to_string());
@@ -1483,6 +1533,7 @@ fn main() -> ExitCode {
         Action::Security => run_security(&rest),
         Action::Firewall => run_firewall(&rest),
         Action::Browser => run_browser(&rest),
+        Action::Pacnew => run_pacnew(&rest),
         Action::Passkeys => run_passkeys(&rest),
         Action::Welcome => run_welcome(&rest),
         Action::OpenClaw => ExitCode::from(samurai_core::openclaw::main(&rest) as u8),

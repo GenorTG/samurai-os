@@ -41,6 +41,17 @@ bool check_id(const std::string &s)
     return dashed_words(v.substr(0, dot)) && dashed_words(v.substr(dot + 1));
 }
 
+/// `/etc/.../x.pacnew|.pacsave`, no `..`; the CLI checks it again.
+bool pacnew_path(const std::string &s)
+{
+    const auto ends = [&](std::string_view e) {
+        return s.size() > e.size() && s.compare(s.size() - e.size(), e.size(), e) == 0;
+    };
+    return s.size() <= 300 && s.rfind("/etc/", 0) == 0 && (ends(".pacnew") || ends(".pacsave"))
+        && s.find("..") == std::string::npos
+        && std::all_of(s.begin(), s.end(), [](char c) { return c >= 0x20 && c != 0x7f; });
+}
+
 /// Catalog app id or `@bundle`. The catalog itself is the allowlist; this keeps options out.
 bool app_id(const std::string &s)
 {
@@ -206,6 +217,10 @@ const std::vector<Operation> &table()
         {"passkeys-off", Arity::None, nullptr, {"passkeys", "off", "--yes"}, {}},
         // health
         {"health-fix", Arity::One, check_id, {"health", "--fix", "--yes", "--id"}, {}},
+        // .pacnew files: one file at a time, checked again by the CLI
+        {"pacnew-keep", Arity::One, pacnew_path, {"pacnew", "keep"}, {}},
+        {"pacnew-take", Arity::One, pacnew_path, {"pacnew", "take"}, {}},
+        {"pacnew-auto", Arity::None, nullptr, {"pacnew", "auto"}, {}},
         {"health-fix-safe", Arity::None, nullptr, {"health", "--fix"}, {}},
         // updates and apps (`--` ends option parsing; vendor scripts never run from here)
         {"update", Arity::None, nullptr, {"update", "--json", "--noconfirm"}, {}},

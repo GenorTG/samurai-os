@@ -42,13 +42,18 @@ Rectangle {
     readonly property string stateSh: "sh " + JSON.stringify(codeDir + "state.sh")
     readonly property string confPath: "~/.config/samurai/cpucap.json"
 
-    implicitWidth: row.implicitWidth + 20
+    // The button belongs to the samurai-cpucap package: no helper installed, no button.
+    property bool installed: false
+    visible: installed
+    implicitWidth: installed ? row.implicitWidth + 20 : 0
     implicitHeight: 34
     radius: 9
     color: mouse.containsMouse ? pal.surfaceHi : "transparent"
     border.width: 1
     border.color: autoOn ? pal.accent : pal.line
 
+    readonly property string detectCommand: "sh -c 'test -x /usr/lib/samurai/cpucap-set && echo yes || echo no'"
+    function detect() { runner.connectSource(detectCommand) }
     function refresh() { runner.connectSource(readCommand) }
     function apply(key) {
         error = ""
@@ -82,7 +87,9 @@ Rectangle {
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source)
-            if (source === cap.readCommand) {
+            if (source === cap.detectCommand) {
+                cap.installed = data.stdout.trim() === "yes"
+            } else if (source === cap.readCommand) {
                 if (data["exit code"] === 0) {
                     cap.reading = Logic.parseReading(data.stdout)
                     cap.current = Logic.currentState(cap.reading)
@@ -110,7 +117,7 @@ Rectangle {
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: cap.refresh()
+        onTriggered: { cap.detect(); if (cap.installed) cap.refresh() }
     }
 
     RowLayout {

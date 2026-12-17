@@ -151,3 +151,7 @@ desktop default and fish config. Flatpak: Genor does not care.
     samurai-desktop-kde. Migrator rule: a user plasmoid whose host panel is gone must be flagged and offered as a strip
     item; files outside the carried trees (/usr/share/polkit-1/actions/*) that a carried helper depends on must be found.
 46. Start button is now the hex-S mark (choice 5) with a hover fill animation from the middle in the accent orange.
+
+47. Health showed problems with no way to act. Now: `samurai pacnew` (list/diff/keep/take/auto, /etc only, yours saved as `.samurai-bak`), health fixes for `pacman.pacnew` (drops identical files) and `services.failed` (restart, log lines when it fails again), buttons on the Health page (Show changes / Keep mine / Use new / Remove identical / Restart failed units), polkit verbs `pacnew-*`.
+48. CPU speed cap is now its own package `samurai-cpucap` (helper + polkit), default-on installer toggle and a toolbox app `cpucap`; the strip button shows only while the helper is installed.
+49. Start menu is a docked Plasma dialog with two looks (icons and text / icons only, saved in `~/.config/samurai/startmenu.json`); Add widget / Arrange moved from the top bar onto the desktop; strip borders removed; Desktop button restores windows in their old stacking order.

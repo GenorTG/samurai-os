@@ -206,6 +206,22 @@ packages = ["cuda", "cudnn", "nvtop"]
 source = "arch"
 
 [[toggle]]
+id = "cpucap"
+default = true
+when = "desktop == kde"
+packages = ["samurai-cpucap"]
+source = "samurai"
+note = "CPU speed cap button in the top bar; turn it off here or remove the app later in the toolbox"
+
+[[app]]
+category = "utilities"
+id = "cpucap"
+name = "CPU speed cap (top bar button)"
+packages = ["samurai-cpucap"]
+source = "samurai"
+description = "Cap the CPU clock from the top bar, with automatic step-down when the CPU hits its thermal limit. Installed by default; remove it and the button disappears, install it again to bring it back."
+
+[[toggle]]
 id = "kde-monitor-widgets"
 default = true
 when = "desktop == kde"

@@ -40,6 +40,25 @@ Kirigami.ScrollablePage {
             complete = asRoot
         })
     }
+    function pacnewDiff(path) {
+        Backend.query(["pacnew", "diff", path], (code, out, err) => {
+            win.inform("Changes in " + path,
+                       "Current file → new .pacnew. Lines starting with - are yours, + are new.",
+                       code === 0 ? out : err)
+        })
+    }
+    function pacnewSettle(verb, path) {
+        const take = verb === "pacnew-take"
+        win.confirmRun("health", {
+            title: take ? "Use the new file" : "Keep your file",
+            message: take ? "Your current file is saved next to it as .samurai-bak, then replaced by the new version."
+                          : "The .pacnew/.pacsave file is deleted; your current configuration stays as it is.",
+            details: path,
+            confirmText: take ? "Use new" : "Keep mine",
+            destructive: take,
+            steps: [{ title: path, verb: verb, args: [path] }]
+        })
+    }
     function repair(finding) {
         win.confirmRun("health", {
             title: "Repair " + finding.id,
@@ -134,6 +153,36 @@ Kirigami.ScrollablePage {
                             wrapMode: Text.WrapAnywhere
                             opacity: 0.8
                         }
+                        Repeater {
+                            model: finding.modelData.id === "pacman.pacnew" ? finding.modelData.evidence : []
+                            RowLayout {
+                                id: pacRow
+                                required property string modelData
+                                spacing: Kirigami.Units.smallSpacing
+                                Plain {
+                                    text: pacRow.modelData
+                                    font.family: "monospace"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WrapAnywhere
+                                }
+                                QQC2.Button {
+                                    text: "Show changes"
+                                    icon.name: "view-list-details"
+                                    onClicked: page.pacnewDiff(pacRow.modelData)
+                                }
+                                QQC2.Button {
+                                    text: "Keep mine"
+                                    enabled: !Backend.busy
+                                    onClicked: page.pacnewSettle("pacnew-keep", pacRow.modelData)
+                                }
+                                QQC2.Button {
+                                    text: "Use new"
+                                    visible: pacRow.modelData.endsWith(".pacnew")
+                                    enabled: !Backend.busy
+                                    onClicked: page.pacnewSettle("pacnew-take", pacRow.modelData)
+                                }
+                            }
+                        }
                         Plain {
                             text: finding.modelData.id + (finding.modelData.fixable ? ""
                                 : " · manual: follow the advice above")
@@ -142,7 +191,9 @@ Kirigami.ScrollablePage {
                         }
                     }
                     QQC2.Button {
-                        text: "Repair…"
+                        text: finding.modelData.id === "pacman.pacnew" ? "Remove identical"
+                            : finding.modelData.id === "services.failed" ? "Restart failed units"
+                            : "Repair…"
                         icon.name: "tools-wizard"
                         visible: finding.modelData.fixable
                         enabled: !Backend.busy

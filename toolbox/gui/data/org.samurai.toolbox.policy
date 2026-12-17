@@ -92,6 +92,42 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">health-fix</annotate>
   </action>
+  <action id="org.samurai.toolbox.pacnew-keep">
+    <description>Keep your configuration file</description>
+    <message>Authentication is required to delete a .pacnew file and keep your current configuration</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">pacnew-keep</annotate>
+  </action>
+  <action id="org.samurai.toolbox.pacnew-take">
+    <description>Use the new configuration file</description>
+    <message>Authentication is required to replace a configuration file with the new .pacnew version (yours is saved as .samurai-bak)</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">pacnew-take</annotate>
+  </action>
+  <action id="org.samurai.toolbox.pacnew-auto">
+    <description>Remove identical .pacnew files</description>
+    <message>Authentication is required to remove .pacnew files that are identical to your configuration</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">pacnew-auto</annotate>
+  </action>
   <action id="org.samurai.toolbox.health-fix-safe">
     <description>Apply the safe repairs</description>
     <message>Authentication is required to apply the safe repairs found by the health check</message>

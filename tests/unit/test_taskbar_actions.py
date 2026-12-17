@@ -20,7 +20,8 @@ def test_taskbar_actions_script_is_installed_beside_the_applet():
 
 
 def test_every_start_menu_verb_is_handled():
-    verbs = {v.split()[0] for v in re.findall(r'actDetached\("([^"]+)"\)', QML.read_text())}
+    menu = (QML.parent / "StartMenu.qml").read_text()
+    verbs = {v.split()[0] for v in re.findall(r'action: "([^"]+)"', menu)}
     assert verbs >= {"files", "konsole", "toolbox", "systemsettings", "lock", "suspend", "logout",
                      "reboot", "shutdown"}, verbs
     script = ACTIONS.read_text()

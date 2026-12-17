@@ -51,7 +51,7 @@ fn services_failed(sys: &dyn System) -> Outcome {
     }
     issue(
         format!("{} failed systemd unit(s)", units.len()),
-        "Inspect with: systemctl status <unit>; journalctl -u <unit> -b",
+        "Look at why: journalctl -u <unit> -b. The repair restarts each unit once and clears the ones that come back; units that fail again stay listed with their last log lines",
         units,
     )
 }
@@ -209,7 +209,7 @@ fn pacman_pacnew(sys: &dyn System) -> Outcome {
     }
     issue(
         format!("{} .pacnew/.pacsave file(s) to merge", files.len()),
-        "Merge them: pacdiff",
+        "Review each one: samurai pacnew (diff, keep yours, or take the new file). Identical ones: samurai pacnew auto",
         files,
     )
 }
@@ -299,6 +299,61 @@ fn hardware_gamepads(sys: &dyn System) -> Outcome {
         );
     }
     Outcome::Ok
+}
+
+fn fix_pacnew(sys: &dyn System) -> Result<Vec<String>, String> {
+    let done = crate::pacnew::auto(sys);
+    let left = crate::pacnew::list(sys)
+        .iter()
+        .filter(|e| e.state != crate::pacnew::State::Identical)
+        .count();
+    if done.is_empty() {
+        return Err(format!(
+            "{left} file(s) differ from yours and need a decision: samurai pacnew diff <file>, then keep or take"
+        ));
+    }
+    let mut out = done;
+    if left > 0 {
+        out.push(format!(
+            "{left} file(s) still need a decision: samurai pacnew"
+        ));
+    }
+    Ok(out)
+}
+
+fn fix_services_failed(sys: &dyn System) -> Result<Vec<String>, String> {
+    let o = sys
+        .run("systemctl", &["--failed", "--no-legend", "--plain"])
+        .ok_or("systemctl not available")?;
+    let units: Vec<String> = lines(&o.stdout)
+        .iter()
+        .filter_map(|l| l.split_whitespace().next().map(str::to_string))
+        .collect();
+    let mut out = Vec::new();
+    let mut still = Vec::new();
+    for u in &units {
+        sys.run("systemctl", &["reset-failed", u]);
+        let ok = sys
+            .run("systemctl", &["restart", u])
+            .is_some_and(|r| r.code == 0);
+        if ok {
+            out.push(format!("restarted {u}"));
+        } else {
+            let log = sys
+                .run(
+                    "journalctl",
+                    &["-u", u, "-b", "-n", "3", "--no-pager", "-o", "cat"],
+                )
+                .map(|j| j.stdout.trim().replace('\n', " | "))
+                .unwrap_or_default();
+            still.push(format!("{u} fails again: {log}"));
+        }
+    }
+    if out.is_empty() && !still.is_empty() {
+        return Err(still.join("; "));
+    }
+    out.extend(still);
+    Ok(out)
 }
 
 /// `systemctl enable --now <units>`; `what` names the change in the report.
@@ -827,7 +882,14 @@ pub const ALL: &[Check] = &[
         packages_packagekit
     ),
     check!("pacman.conf", Packages, Error, NeedsConfirm, pacman_conf),
-    check!("pacman.pacnew", Packages, Info, ManualOnly, pacman_pacnew),
+    check!(
+        "pacman.pacnew",
+        Packages,
+        Info,
+        NeedsConfirm,
+        pacman_pacnew,
+        fix = fix_pacnew
+    ),
     check!(
         "boot.pending-reboot",
         Boot,
@@ -855,7 +917,8 @@ pub const ALL: &[Check] = &[
         Services,
         Error,
         NeedsConfirm,
-        services_failed
+        services_failed,
+        fix = fix_services_failed
     ),
     check!(
         "services.time-sync",

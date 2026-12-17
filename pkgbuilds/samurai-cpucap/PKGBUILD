@@ -1,0 +1,21 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# CPU speed cap for the desktop's status strip (the button itself is in samurai-desktop-kde and
+# shows only while this package is installed). The root helper writes scaling_max_freq and
+# nothing else; polkit lets the active desktop session call it without a password.
+# Installed by default; remove it (toolbox -> Apps -> CPU speed cap) and the button disappears.
+pkgname=samurai-cpucap
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="CPU speed cap with automatic step-down on thermal throttling (status strip button helper)"
+arch=(any)
+url="https://github.com/GenorTG/samurai-os"
+license=('PolyForm-Noncommercial-1.0.0')
+depends=(polkit)
+
+package() {
+    local repo_root="$startdir/../.."
+    [ -d "$repo_root/dashboard" ] || repo_root="/src"
+    install -Dm755 "$repo_root/dashboard/cpucap/cpucap-set" "$pkgdir/usr/lib/samurai/cpucap-set"
+    install -Dm644 "$repo_root/dashboard/cpucap/local.cpucap.policy" \
+        "$pkgdir/usr/share/polkit-1/actions/local.cpucap.policy"
+}

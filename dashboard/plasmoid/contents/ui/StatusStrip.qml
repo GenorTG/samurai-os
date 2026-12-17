@@ -56,21 +56,6 @@ Rectangle {
     // two ends and empty space between them.
     implicitHeight: 46
 
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        height: 1
-        color: pal.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.05)
-    }
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 1
-        color: pal.line
-    }
-
     readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
     readonly property string statusPath: Qt.resolvedUrl("../code/status.sh").toString().replace(/^file:\/\//, "")
 
@@ -332,18 +317,6 @@ Rectangle {
         // the Qt palette resolves to black, so stock buttons were black glyphs on the dark
         // bar -- present, clickable, and invisible.
         StripButton {
-            id: addButton
-            glyph: "list-add"
-            tip: "Add a widget"
-            onActivated: addMenu.openRelative()
-        }
-        StripButton {
-            id: arrangeButton
-            glyph: "configure"
-            tip: "Arrange widgets"
-            onActivated: root.editToggled()
-        }
-        StripButton {
             id: settingsButton
             glyph: "application-menu"
             tip: "Settings and system"
@@ -392,25 +365,6 @@ Rectangle {
 
     // Menus are native Plasma menus (QMenu windows). A QtQuick Menu inside a 46px panel
     // is clipped to the panel's own window and never shows.
-    PlasmaExtras.Menu {
-        id: addMenu
-        visualParent: addButton
-        placement: PlasmaExtras.Menu.BottomPosedLeftAlignedPopup
-        PlasmaExtras.MenuItem { text: "Search";    icon: "edit-find";                onClicked: root.addRequested("search") }
-        PlasmaExtras.MenuItem { text: "Monitor";   icon: "utilities-system-monitor"; onClicked: root.addRequested("monitor") }
-        PlasmaExtras.MenuItem { text: "Console";   icon: "utilities-terminal";       onClicked: root.addRequested("console") }
-        PlasmaExtras.MenuItem { text: "Services";  icon: "system-run";               onClicked: root.addRequested("services") }
-        PlasmaExtras.MenuItem { text: "Logs";      icon: "text-x-generic";           onClicked: root.addRequested("logs") }
-        PlasmaExtras.MenuItem { text: "SSH hosts"; icon: "network-server";           onClicked: root.addRequested("ssh") }
-        PlasmaExtras.MenuItem { text: "Media";     icon: "multimedia-player";        onClicked: root.addRequested("media") }
-        PlasmaExtras.MenuItem { text: "Clock";     icon: "clock";                    onClicked: root.addRequested("clock") }
-        PlasmaExtras.MenuItem { text: "Shortcuts"; icon: "view-grid";                onClicked: root.addRequested("shortcuts") }
-        PlasmaExtras.MenuItem { text: "Gaming";    icon: "input-gaming";             onClicked: root.addRequested("gaming") }
-        PlasmaExtras.MenuItem { text: "Sandbox";   icon: "security-high";            onClicked: root.addRequested("sandbox") }
-        PlasmaExtras.MenuItem { text: "Messaging"; icon: "dialog-messages";          onClicked: root.addRequested("messaging") }
-        PlasmaExtras.MenuItem { separator: true }
-        PlasmaExtras.MenuItem { text: "All widgets…"; icon: "list-add";              onClicked: root.addRequested("*") }
-    }
 
     PlasmaExtras.Menu {
         id: systemMenu

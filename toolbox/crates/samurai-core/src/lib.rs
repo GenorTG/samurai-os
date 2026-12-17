@@ -15,6 +15,7 @@ pub mod kernel;
 pub mod migrate;
 pub mod mirrors;
 pub mod openclaw;
+pub mod pacnew;
 pub mod passkeys;
 pub mod security;
 pub mod status;
@@ -51,6 +52,7 @@ commands
   security    security state of this machine: samurai security status
   firewall    zones, ports and one-step presets (samurai firewall --help)
   browser     the browser that opens links (samurai browser --help)
+  pacnew      review and merge .pacnew files (samurai pacnew --help)
   passkeys    sign in to websites with passkeys (samurai passkeys --help)
   welcome     first steps on a new system
   version     print the samurai-tools version
@@ -92,6 +94,8 @@ pub enum Action {
     Firewall,
     /// `samurai browser`: the default web browser.
     Browser,
+    /// `samurai pacnew`: review and settle .pacnew/.pacsave files.
+    Pacnew,
     /// `samurai passkeys`: website passkeys (TPM, security keys, phone).
     Passkeys,
     /// `samurai welcome`: first steps on a new system.
@@ -156,6 +160,7 @@ pub fn parse(cmd: &str) -> Action {
         "security" => Action::Security,
         "firewall" => Action::Firewall,
         "browser" => Action::Browser,
+        "pacnew" => Action::Pacnew,
         "passkeys" => Action::Passkeys,
         "welcome" => Action::Welcome,
         "migrate" => Action::Migrate,

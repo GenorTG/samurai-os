@@ -92,9 +92,6 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/cpucap-read.sh"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/state.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/state.sh"
-    install -Dm755 "$repo_root/dashboard/cpucap/cpucap-set" "$pkgdir/usr/lib/samurai/cpucap-set"
-    install -Dm644 "$repo_root/dashboard/cpucap/local.cpucap.policy" \
-        "$pkgdir/usr/share/polkit-1/actions/local.cpucap.policy"
 
     install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar"
     cp -r "$repo_root/dashboard/plasmoids/org.samurai.taskbar/." \
@@ -103,6 +100,8 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/DesktopPalette.qml"
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/theme.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/theme.sh"
+    install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/state.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/state.sh"
     # the start menu runs every item through actions.sh (it was missing: no item did anything)
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/actions.sh"

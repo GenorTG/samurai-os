@@ -54,22 +54,10 @@ PlasmoidItem {
             "setsid sh " + root.actionsPath + " " + args + " </dev/null >/dev/null 2>&1 &"))
     }
 
-    // The start menu: what a user reaches for first on any desktop -- apps, files, a
-    // terminal, settings, and the way out (sleep, log out, restart, shut down).
-    PlasmaExtras.Menu {
+    // The start menu: a dialog docked to the bar's edge (StartMenu.qml)
+    StartMenu {
         id: startMenu
-        placement: PlasmaExtras.Menu.TopPosedLeftAlignedPopup
-        PlasmaExtras.MenuItem { text: "Search apps and files…"; icon: "search";          onClicked: root.actDetached("launcher") }
-        PlasmaExtras.MenuItem { text: "Files";            icon: "system-file-manager";      onClicked: root.actDetached("files") }
-        PlasmaExtras.MenuItem { text: "Terminal";         icon: "utilities-terminal";       onClicked: root.actDetached("konsole") }
-        PlasmaExtras.MenuItem { text: "Samurai Toolbox";  icon: "applications-system";      onClicked: root.actDetached("toolbox") }
-        PlasmaExtras.MenuItem { text: "System settings";  icon: "preferences-system";       onClicked: root.actDetached("systemsettings") }
-        PlasmaExtras.MenuItem { separator: true }
-        PlasmaExtras.MenuItem { text: "Lock screen";      icon: "system-lock-screen";       onClicked: root.actDetached("lock") }
-        PlasmaExtras.MenuItem { text: "Sleep";            icon: "system-suspend";           onClicked: root.actDetached("suspend") }
-        PlasmaExtras.MenuItem { text: "Log out…";         icon: "system-log-out";           onClicked: root.actDetached("logout") }
-        PlasmaExtras.MenuItem { text: "Restart…";         icon: "system-reboot";            onClicked: root.actDetached("reboot") }
-        PlasmaExtras.MenuItem { text: "Shut down…";       icon: "system-shutdown";          onClicked: root.actDetached("shutdown") }
+        onTriggered: (action) => root.actDetached(action)
     }
 
     TaskManager.TasksModel {
@@ -82,6 +70,39 @@ PlasmoidItem {
         groupMode: TaskManager.TasksModel.GroupDisabled
         sortMode: TaskManager.TasksModel.SortLastActivated
         filterNotMinimized: false
+    }
+
+    // Show/restore the desktop ourselves instead of KWin's toggle: that one brings every
+    // window back in whatever order it likes. Here the windows that were up are remembered
+    // in activation order (newest first) and brought back oldest first, so the stacking and
+    // the focused window come out as they were.
+    property var stashedWins: []
+    function windowRows() {
+        const rows = []
+        for (let i = 0; i < tasks.count; ++i) {
+            const idx = tasks.index(i, 0)
+            rows.push({ i: i, id: tasks.data(idx, TaskManager.AbstractTasksModel.WinIdList),
+                        min: tasks.data(idx, TaskManager.AbstractTasksModel.IsMinimized) === true })
+        }
+        return rows
+    }
+    function toggleDesktop() {
+        const rows = windowRows()
+        const up = rows.filter(r => !r.min)
+        if (up.length > 0) {
+            // model order is most recently active first
+            stashedWins = up.map(r => String(r.id))
+            up.forEach(r => tasks.requestToggleMinimized(tasks.index(r.i, 0)))
+            return
+        }
+        const want = stashedWins.slice().reverse()   // oldest first, the focused one last
+        stashedWins = []
+        want.forEach(id => {
+            const cur = windowRows().find(r => String(r.id) === id)
+            if (cur) {
+                tasks.requestActivate(tasks.index(cur.i, 0))
+            }
+        })
     }
 
     fullRepresentation: Item {
@@ -160,7 +181,7 @@ PlasmoidItem {
                     Controls.ToolTip.visible: startMouse.containsMouse
                     Controls.ToolTip.text: "Start: apps, settings, power"
                     // It used to say "Show the desktop" and activate the first window.
-                    onClicked: { startMenu.visualParent = startButton; startMenu.openRelative() }
+                    onClicked: { startMenu.anchorItem = startButton; startMenu.toggle() }
                 }
             }
 
@@ -299,7 +320,7 @@ PlasmoidItem {
                     hoverEnabled: true
                     Controls.ToolTip.visible: showDesktopMouse.containsMouse
                     Controls.ToolTip.text: "Back to the desktop (Meta+D)"
-                    onClicked: root.actDetached("showdesktop")
+                    onClicked: root.toggleDesktop()
                 }
             }
         }
