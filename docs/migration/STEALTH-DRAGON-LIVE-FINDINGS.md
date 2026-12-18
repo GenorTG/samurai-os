@@ -192,3 +192,4 @@ Lesson: qmllint is not installed on genorbox1 (lint calls printed nothing); veri
 83. Console tabs: the close mark only showed on the current tab when more than one tab existed, with a tiny hit area; it now shows on hover too, is larger, works on the last tab, and middle-click closes. Wheel over the console you clicked into is passed to the terminal (scrollback) instead of being taken by the desktop's wheel gate.
 84. Console tabs showed tmux's status line with the session name at the bottom; it is off globally and for every session (the tab already carries the name).
 85. Widgets got no focus: the scroll layer's TapHandler took the click exclusively on release. Replaced by a PointHandler, which only observes.
+86. Search widget field lost its left border (1 px border on a fractional edge, anti-aliased away). Now 2 px like the other containers, one pixel of room around it, no anti-aliasing.

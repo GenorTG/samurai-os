@@ -150,9 +150,16 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 40
+        // a fractional x/width made the 1 px border land between pixels and vanish on the left; keep a
+        // pixel of room around it and draw it without anti-aliasing
+        Layout.leftMargin: 1
+        Layout.rightMargin: 1
+        Layout.topMargin: 1
+        Layout.bottomMargin: 1
+        antialiasing: false
         radius: pal.r(10)
         color: pal.sunken
-        border.width: 1
+        border.width: pal.borderWidth
         border.color: field.activeFocus ? pal.accent : pal.line
 
         Behavior on border.color { ColorAnimation { duration: 120 } }
