@@ -53,6 +53,8 @@ PlasmaCore.Dialog {
     visualParent: anchorItem
     location: PlasmaCore.Types.BottomEdge
     hideOnWindowDeactivate: true
+    floating: 0
+    type: PlasmaCore.Dialog.Dock
     backgroundHints: PlasmaCore.Types.NoBackground   // no Plasma frame at all: the one border is the surface below
 
     readonly property string appsScript: decodeURIComponent(
@@ -178,14 +180,7 @@ PlasmaCore.Dialog {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
-                Controls.ToolButton {
-                    background: Rectangle {
-                        radius: 0
-                        color: (parent.checked || parent.highlighted) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22)
-                             : parent.hovered ? pal.surfaceHi : "transparent"
-                        border.width: (parent.checked || parent.highlighted) ? 1 : 0
-                        border.color: shell.accent
-                    }
+                SqButton {
                     icon.name: "view-list-details"
                     checkable: true
                     checked: dlg.look === "text"
@@ -193,14 +188,7 @@ PlasmaCore.Dialog {
                     Controls.ToolTip { visible: parent.hovered; text: "Icons and text"; x: parent.width + 8; y: (parent.height - height) / 2 }
                     onClicked: dlg.setLook("text")
                 }
-                Controls.ToolButton {
-                    background: Rectangle {
-                        radius: 0
-                        color: (parent.checked || parent.highlighted) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22)
-                             : parent.hovered ? pal.surfaceHi : "transparent"
-                        border.width: (parent.checked || parent.highlighted) ? 1 : 0
-                        border.color: shell.accent
-                    }
+                SqButton {
                     icon.name: "view-list-icons"
                     checkable: true
                     checked: dlg.look === "icons"
@@ -209,14 +197,7 @@ PlasmaCore.Dialog {
                     onClicked: dlg.setLook("icons")
                 }
                 Item { Layout.fillWidth: true }
-                Controls.ToolButton {
-                    background: Rectangle {
-                        radius: 0
-                        color: (parent.checked || parent.highlighted) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22)
-                             : parent.hovered ? pal.surfaceHi : "transparent"
-                        border.width: (parent.checked || parent.highlighted) ? 1 : 0
-                        border.color: shell.accent
-                    }
+                SqButton {
                     icon.name: "configure"
                     checkable: true
                     checked: dlg.showSettings
@@ -240,14 +221,7 @@ PlasmaCore.Dialog {
                         color: Kirigami.Theme.textColor
                         opacity: 0.2
                     }
-                    Controls.ToolButton {
-                        background: Rectangle {
-                            radius: 0
-                            color: (parent.checked || parent.highlighted) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22)
-                                 : parent.hovered ? pal.surfaceHi : "transparent"
-                            border.width: (parent.checked || parent.highlighted) ? 1 : 0
-                            border.color: shell.accent
-                        }
+                    SqButton {
                         Layout.fillWidth: true
                         icon.name: row.modelData.icon
                         icon.width: 22
@@ -292,7 +266,7 @@ PlasmaCore.Dialog {
                 visible: dlg.query.trim() === ""
                 Repeater {
                     model: dlg.groups
-                    delegate: Controls.ToolButton {
+                    delegate: SqButton {
                         required property string modelData
                         text: modelData
                         checkable: true
@@ -315,6 +289,12 @@ PlasmaCore.Dialog {
                 Keys.onReturnPressed: if (currentIndex >= 0) dlg.launch(dlg.shown[currentIndex])
                 Keys.onEscapePressed: dlg.visible = false
                 delegate: Controls.ItemDelegate {
+                    background: Rectangle {
+                        radius: 0
+                        color: (parent.highlighted || parent.hovered) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22) : "transparent"
+                        border.width: parent.highlighted ? 1 : 0
+                        border.color: shell.accent
+                    }
                     required property var modelData
                     required property int index
                     width: appList.width - 10
@@ -390,7 +370,7 @@ PlasmaCore.Dialog {
                 spacing: 6
                 Repeater {
                     model: ["compact", "normal", "large"]
-                    delegate: Controls.ToolButton {
+                    delegate: SqButton {
                         required property string modelData
                         text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                         checkable: true
