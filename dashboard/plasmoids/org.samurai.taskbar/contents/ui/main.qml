@@ -128,6 +128,7 @@ PlasmoidItem {
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source)
+            if (source.indexOf(" read ") < 0) return   // proxy start/stop commands
             try {
                 const c = JSON.parse(data.stdout)
                 root.widgetTabs = (c.panes || []).filter(p => p.settings && p.settings.taskbar === true)
@@ -141,6 +142,41 @@ PlasmoidItem {
         repeat: true
         triggeredOnStart: true
         onTriggered: widgetStore.connectSource(root.stateSh + " read ~/.config/samurai/dashboard.json #" + Date.now())
+    }
+    // ---- proxy windows: one tiny window per flagged widget, so Alt+Tab can reach it
+    readonly property string proxyQml: decodeURIComponent(
+        Qt.resolvedUrl("../code/widget-proxy.qml").toString().replace(/^file:\/\//, ""))
+    property var proxyTypes: []
+    function syncProxies() {
+        const want = root.widgetTabs.map(t => t.type)
+        want.forEach(t => {
+            if (root.proxyTypes.indexOf(t) >= 0) return
+            const title = root.widgetTabs.find(w => w.type === t).title
+            // pgrep first: a proxy that is already running (shell restart) is kept
+            runner.connectSource("sh -c " + JSON.stringify("pgrep -f '^qml6 .*widget-proxy.qml.*--pane " + t + "' >/dev/null || setsid qml6 "
+                + JSON.stringify(root.proxyQml) + " -- --pane " + t + " --title " + JSON.stringify(title) + " >/dev/null 2>&1 &") + " #p" + Date.now())
+        })
+        root.proxyTypes.filter(t => want.indexOf(t) < 0).forEach(t =>
+            runner.connectSource("sh -c " + JSON.stringify("pkill -f 'widget-proxy.qml.*--pane " + t + "'") + " #k" + Date.now()))
+        root.proxyTypes = want
+    }
+    onWidgetTabsChanged: root.syncProxies()
+    property string lastProxyRequest: ""
+    Timer {
+        interval: 250
+        running: root.widgetTabs.length > 0
+        repeat: true
+        onTriggered: {
+            const xhr = new XMLHttpRequest()
+            try { xhr.open("GET", "file:///tmp/samurai-taskbar-request.json", false); xhr.send() } catch (e) { return }
+            const body = (xhr.responseText || "").trim()
+            if (body === "" || body === root.lastProxyRequest) return
+            root.lastProxyRequest = body
+            try {
+                const r = JSON.parse(body)
+                if (Math.abs(Date.now() - r.at) < 4000 && root.widgetTabs.some(t => t.type === r.pane)) root.openWidget(r.pane)
+            } catch (e) { }
+        }
     }
     // Open a widget expanded: show the desktop first (windows out of the way), then ask the desktop.
     function openWidget(type) {
@@ -307,7 +343,9 @@ PlasmoidItem {
                     readonly property bool activeWindow: model.IsActive === true
                     readonly property bool minimized: model.IsMinimized === true
 
-                    width: 180   // fixed: a title that changes (a chat flashing a new message) must not resize the row
+                    readonly property bool proxyWin: String(model.display).indexOf("(desktop widget)") >= 0
+                    visible: !proxyWin
+                    width: proxyWin ? 0 : 180   // fixed: a title that changes (a chat flashing a new message) must not resize the row
                     height: 34
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     radius: pal.r(8)
@@ -498,7 +536,12 @@ PlasmoidItem {
                     id: showDesktopMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.toggleDesktop()
+                    onClicked: {
+                        const restoring = root.stashedWins.length > 0 && !windowRows().some(r => !r.min)
+                        root.toggleDesktop()
+                        if (!restoring) orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
+                            + JSON.stringify(JSON.stringify({ action: "collapse", at: Date.now() })))
+                    }
                 }
             }
         }

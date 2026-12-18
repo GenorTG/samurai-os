@@ -293,7 +293,16 @@ PlasmaCore.Dialog {
                 model: dlg.shown
                 currentIndex: -1
                 boundsBehavior: Flickable.StopAtBounds
-                Controls.ScrollBar.vertical: Controls.ScrollBar { }
+                Controls.ScrollBar.vertical: Controls.ScrollBar {
+                    id: pillBar
+                    background: null
+                    contentItem: Rectangle {
+                        implicitWidth: 6
+                        radius: 3
+                        color: shell.accent
+                        opacity: pillBar.active ? 0.85 : 0
+                    }
+                }
                 Keys.onReturnPressed: if (currentIndex >= 0) dlg.launch(dlg.shown[currentIndex])
                 Keys.onEscapePressed: dlg.visible = false
                 delegate: Controls.ItemDelegate {
