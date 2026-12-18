@@ -22,6 +22,8 @@ depends=(
     # (dashboard/plasmoid NativeTerminal.qml) inside a tmux session, playerctl feeds the
     # media pane
     qmltermwidget tmux playerctl
+    # copying a selection out of the console widget (tmux copy-command -> clip-copy.sh -> wl-copy)
+    wl-clipboard
     # event-driven desktop: request files, theme and dock events wake on inotify instead of polling
     inotify-tools
     # console profiles for agentic tools: a real bubblewrap jail, not a wrapper script

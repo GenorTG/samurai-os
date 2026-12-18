@@ -191,8 +191,11 @@ fi
 # the clipboard, and only a program that asked for the mouse (htop, vim) gets events. The
 # shells reset a stale mode at every prompt; the command loop below does it when a command ends.
 "$tmux_bin" -L samurai-desktop set -g mouse on \; set -s set-clipboard on >/dev/null 2>&1 || true
-if command -v wl-copy >/dev/null 2>&1; then
-    "$tmux_bin" -L samurai-desktop set -s copy-command wl-copy >/dev/null 2>&1
+# A selection (mouse drag in the widget) is copied by tmux through this command; the widget itself
+# ignores tmux's OSC 52 clipboard escape, so without it nothing ever reached the clipboard.
+clip=$(dirname "$0")/clip-copy.sh
+if [ -r "$clip" ]; then
+    "$tmux_bin" -L samurai-desktop set -s copy-command "sh $clip" >/dev/null 2>&1
 fi
 for w in $("$tmux_bin" -L samurai-desktop list-windows -a -F '#{window_id}' 2>/dev/null); do
     "$tmux_bin" -L samurai-desktop set -wu -t "$w" window-size >/dev/null 2>&1
