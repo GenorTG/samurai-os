@@ -71,7 +71,7 @@ ColumnLayout {
                 readonly property bool current: modelData.id === root.activeId
 
                 width: tabRow.implicitWidth + 22
-                height: 26
+                height: 28
                 radius: pal.r(7)
                 color: tab.current ? pal.surfaceHi
                      : tabMouse.containsMouse ? pal.surface : "transparent"
@@ -139,29 +139,29 @@ ColumnLayout {
             }
         }
 
-        Controls.ToolButton {
-            Layout.preferredWidth: 26
-            Layout.preferredHeight: 26
+        HeaderButton {
+            Layout.preferredWidth: 28
+            Layout.alignment: Qt.AlignVCenter
             text: "\u2315"
-            font.pixelSize: pal.fw(13)
+            pixelSize: pal.fw(13)
             ToolTip.visible: hovered
             ToolTip.text: "Switch tab (Ctrl+Shift+K)"
             onClicked: switcher.open()
         }
-        Controls.ToolButton {
-            Layout.preferredHeight: 26
+        HeaderButton {
+            Layout.alignment: Qt.AlignVCenter
             text: "\u2197 Pop out"
-            font.pixelSize: pal.fw(10)
+            pixelSize: pal.fw(10)
             visible: root.activeTab !== null && !root.activeTab.popped
             ToolTip.visible: hovered
             ToolTip.text: "Open this tab in its own window (same session, nothing restarts)"
             onClicked: root.popOut(root.activeTab)
         }
-        Controls.ToolButton {
-            Layout.preferredHeight: 26
+        HeaderButton {
+            Layout.alignment: Qt.AlignVCenter
             text: root.recording === "" ? "\u23FA Record" : "\u25A0 Stop recording"
-            font.pixelSize: pal.fw(10)
-            palette.buttonText: root.recording === "" ? pal.text : pal.negative
+            pixelSize: pal.fw(10)
+            textColor: root.recording === "" ? pal.text : pal.negative
             ToolTip.visible: hovered
             ToolTip.text: root.recording === "" ? "Record the commands typed in this tab, then save them as a script, service or timer"
                                                 : "Stop and review what was recorded"
@@ -171,11 +171,11 @@ ColumnLayout {
                 else root.rec("stop " + root.recording)
             }
         }
-        Controls.ToolButton {
-            Layout.preferredHeight: 26
+        HeaderButton {
+            Layout.alignment: Qt.AlignVCenter
             visible: root.recordings.length > 0
             text: "Recordings"
-            font.pixelSize: pal.fw(10)
+            pixelSize: pal.fw(10)
             onClicked: recMenu.popup()
         }
         SmartMenu {
@@ -193,14 +193,14 @@ ColumnLayout {
 
         // ssh tabs: the remote folder (OSC 7 from the remote shell, kept by samurai-desktopd);
         // the tab reconnects into it. The hook that reports it is opt-in, per host.
-        Controls.ToolButton {
+        HeaderButton {
             id: remoteButton
-            Layout.preferredHeight: 26
+            Layout.alignment: Qt.AlignVCenter
             Layout.maximumWidth: 260
             visible: root.activeTab !== null && root.activeTab.kind === "ssh"
             readonly property var remote: root.activeTab ? (root.terminalState[root.activeTab.id] || {}).remote : undefined
             text: remote ? "\uD83D\uDCC1 " + remote.host + ":" + remote.path : "\uD83D\uDCC1 Remote folder"
-            font.pixelSize: pal.fw(10)
+            pixelSize: pal.fw(10)
             ToolTip.visible: hovered
             ToolTip.text: remote ? "The folder the remote shell is in; reconnecting opens it again"
                                  : "The remote shell does not report its folder yet"
@@ -223,11 +223,11 @@ ColumnLayout {
             }
         }
 
-        Controls.ToolButton {
-            Layout.preferredWidth: 26
-            Layout.preferredHeight: 26
+        HeaderButton {
+            Layout.preferredWidth: 28
+            Layout.alignment: Qt.AlignVCenter
             text: "+"
-            font.pixelSize: pal.fw(14)
+            pixelSize: pal.fw(14)
             ToolTip.visible: hovered
             ToolTip.text: "New console: local, or in a sandbox"
             onClicked: newMenu.popup()
