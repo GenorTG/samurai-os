@@ -180,8 +180,7 @@ ColumnLayout {
             icon.name: "view-refresh"
             icon.width: 12
             icon.height: 12
-            ToolTip.visible: hovered
-            ToolTip.text: "Read the service list again"
+            Tip { shown: parent.hovered; text: "Read the service list again" }
             onClicked: root.refresh()
         }
     }

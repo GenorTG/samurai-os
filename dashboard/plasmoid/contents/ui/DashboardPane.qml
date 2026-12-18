@@ -146,8 +146,7 @@ Rectangle {
                 icon.width: 12
                 icon.height: 12
                 display: Controls.AbstractButton.IconOnly
-                ToolTip.visible: hovered
-                ToolTip.text: "This widget's settings"
+                Tip { shown: parent.hovered; text: "This widget's settings" }
                 onClicked: root.settingsRequested()
             }
             Controls.ToolButton {
@@ -156,8 +155,7 @@ Rectangle {
                 implicitHeight: 22
                 text: root.expanded ? "\u2921" : "\u2922"
                 font.pixelSize: pal.fw(11)
-                ToolTip.visible: hovered
-                ToolTip.text: root.expanded ? "Back to the grid" : "Enlarge"
+                Tip { shown: parent.hovered; text: root.expanded ? "Back to the grid" : "Enlarge" }
                 onClicked: root.expandRequested()
             }
             Controls.ToolButton {
@@ -166,8 +164,7 @@ Rectangle {
                 implicitHeight: 22
                 text: "\u2715"
                 font.pixelSize: pal.fw(11)
-                ToolTip.visible: hovered
-                ToolTip.text: "Remove this widget"
+                Tip { shown: parent.hovered; text: "Remove this widget" }
                 onClicked: root.closeRequested()
             }
         }

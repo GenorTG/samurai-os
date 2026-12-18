@@ -131,8 +131,7 @@ ColumnLayout {
                 }
             }
 
-            Controls.ToolTip.visible: chipMouse.containsMouse
-            Controls.ToolTip.text: chip.modelData.hint
+            Tip { shown: chipMouse.containsMouse; text: chip.modelData.hint }
         }
     }
 

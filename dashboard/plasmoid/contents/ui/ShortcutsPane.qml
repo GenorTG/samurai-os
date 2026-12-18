@@ -305,8 +305,7 @@ ColumnLayout {
                     }
                 }
 
-                Controls.ToolTip.visible: tileMouse.containsMouse
-                Controls.ToolTip.text: "Click to launch, right-click to unpin"
+                Tip { shown: tileMouse.containsMouse; text: "Click to launch, right-click to unpin" }
             }
         }
 

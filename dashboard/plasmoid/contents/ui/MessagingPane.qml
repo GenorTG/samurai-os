@@ -189,14 +189,12 @@ ColumnLayout {
                             Controls.Label {
                                 id: badge
                                 anchors.centerIn: parent
-                                text: parent.counted ? (row.modelData.unread > 99 ? "99+" : String(row.modelData.unread))
+                                text: parent.parent.counted ? (row.modelData.unread > 99 ? "99+" : String(row.modelData.unread))
                                      : row.modelData.attention ? "•" : "—"
                                 color: parent.hot ? pal.textOnAccent : pal.dim
                                 font.pixelSize: pal.fw(10); font.bold: parent.hot
                             }
-                            Controls.ToolTip.visible: badgeMouse.containsMouse
-                            Controls.ToolTip.text: parent.counted ? "Unread, as the app reports it"
-                                                   : "This app does not publish a count"
+                            Tip { shown: badgeMouse.containsMouse; text: parent.parent.counted ? "Unread, as the app reports it" : "This app does not publish a count" }
                             MouseArea { id: badgeMouse; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
                         }
                     }

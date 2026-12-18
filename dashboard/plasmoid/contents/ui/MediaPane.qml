@@ -238,8 +238,7 @@ ColumnLayout {
                         implicitHeight: implicitWidth
                         text: "\u23EE"
                         font.pixelSize: pal.fw(13) * Math.max(1, stage.k * 0.6)
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Previous"
+                        Tip { shown: parent.hovered; text: "Previous" }
                         onClicked: root.send("prev")
                     }
                     Controls.ToolButton {
@@ -247,8 +246,7 @@ ColumnLayout {
                         implicitHeight: implicitWidth
                         text: root.playing ? "\u23F8" : "\u25B6"
                         font.pixelSize: pal.fw(15) * Math.max(1, stage.k * 0.6)
-                        ToolTip.visible: hovered
-                        ToolTip.text: root.playing ? "Pause" : "Play"
+                        Tip { shown: parent.hovered; text: root.playing ? "Pause" : "Play" }
                         onClicked: root.send("playpause")
                     }
                     Controls.ToolButton {
@@ -256,8 +254,7 @@ ColumnLayout {
                         implicitHeight: implicitWidth
                         text: "\u23ED"
                         font.pixelSize: pal.fw(13) * Math.max(1, stage.k * 0.6)
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Next"
+                        Tip { shown: parent.hovered; text: "Next" }
                         onClicked: root.send("next")
                     }
                     Item { Layout.fillWidth: true }

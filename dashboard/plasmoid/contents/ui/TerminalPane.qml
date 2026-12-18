@@ -132,9 +132,7 @@ ColumnLayout {
                         root.select(tab.modelData.id)
                         if (mouse.button === Qt.RightButton) { tabMenu.tabId = tab.modelData.id; tabMenu.pinned = tab.modelData.pinned === true; tabMenu.popup() }
                     }
-                    ToolTip.visible: containsMouse && tab.modelData.pinned !== true && !tab.current
-                    ToolTip.delay: 900
-                    ToolTip.text: "Right-click: pin this tab"
+                    Tip { shown: parent.containsMouse && tab.modelData.pinned !== true && !tab.current; text: "Right-click: pin this tab" }
                 }
             }
         }
@@ -144,8 +142,7 @@ ColumnLayout {
             Layout.alignment: Qt.AlignVCenter
             text: "\u2315"
             pixelSize: pal.fw(13)
-            ToolTip.visible: hovered
-            ToolTip.text: "Switch tab (Ctrl+Shift+K)"
+            Tip { shown: parent.hovered; text: "Switch tab (Ctrl+Shift+K)" }
             onClicked: switcher.open()
         }
         HeaderButton {
@@ -153,8 +150,7 @@ ColumnLayout {
             text: "\u2197 Pop out"
             pixelSize: pal.fw(10)
             visible: root.activeTab !== null && !root.activeTab.popped
-            ToolTip.visible: hovered
-            ToolTip.text: "Open this tab in its own window (same session, nothing restarts)"
+            Tip { shown: parent.hovered; text: "Open this tab in its own window (same session, nothing restarts)" }
             onClicked: root.popOut(root.activeTab)
         }
         HeaderButton {
@@ -162,9 +158,7 @@ ColumnLayout {
             text: root.recording === "" ? "\u23FA Record" : "\u25A0 Stop recording"
             pixelSize: pal.fw(10)
             textColor: root.recording === "" ? pal.text : pal.negative
-            ToolTip.visible: hovered
-            ToolTip.text: root.recording === "" ? "Record the commands typed in this tab, then save them as a script, service or timer"
-                                                : "Stop and review what was recorded"
+            Tip { shown: parent.hovered; text: root.recording === "" ? "Record the commands typed in this tab, then save them as a script, service or timer" : "Stop and review what was recorded" }
             enabled: root.activeId !== ""
             onClicked: {
                 if (root.recording === "") { root.recording = root.activeId; root.rec("start " + root.recording) }
@@ -201,9 +195,7 @@ ColumnLayout {
             readonly property var remote: root.activeTab ? (root.terminalState[root.activeTab.id] || {}).remote : undefined
             text: remote ? "\uD83D\uDCC1 " + remote.host + ":" + remote.path : "\uD83D\uDCC1 Remote folder"
             pixelSize: pal.fw(10)
-            ToolTip.visible: hovered
-            ToolTip.text: remote ? "The folder the remote shell is in; reconnecting opens it again"
-                                 : "The remote shell does not report its folder yet"
+            Tip { shown: parent.hovered; text: remoteButton.remote ? "The folder the remote shell is in; reconnecting opens it again" : "The remote shell does not report its folder yet" }
             onClicked: { root.hookResult = ""; root.remoteHook("status"); remoteMenu.popup() }
         }
         SmartMenu {
@@ -228,8 +220,7 @@ ColumnLayout {
             Layout.alignment: Qt.AlignVCenter
             text: "+"
             pixelSize: pal.fw(14)
-            ToolTip.visible: hovered
-            ToolTip.text: "New console: local, or in a sandbox"
+            Tip { shown: parent.hovered; text: "New console: local, or in a sandbox" }
             onClicked: newMenu.popup()
         }
 

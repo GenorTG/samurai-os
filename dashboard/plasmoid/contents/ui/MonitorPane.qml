@@ -350,8 +350,7 @@ ColumnLayout {
                         color: root.heat(modelData.p, 100)
                         Behavior on height { NumberAnimation { duration: 250 } }
                     }
-                    Controls.ToolTip.visible: coreHover.hovered
-                    Controls.ToolTip.text: modelData.p + "%  ·  " + modelData.f + " MHz"
+                    Tip { shown: coreHover.hovered; text: modelData.p + "%  ·  " + modelData.f + " MHz" }
                     HoverHandler { id: coreHover }
                 }
             }

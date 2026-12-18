@@ -336,8 +336,7 @@ ColumnLayout {
             text: "New"
             icon.name: "list-add"
             font.pixelSize: pal.fw(11)
-            ToolTip.visible: hovered
-            ToolTip.text: "Add a host by hand"
+            Tip { shown: parent.hovered; text: "Add a host by hand" }
             onClicked: root.startNew()
         }
         Controls.ToolButton {
@@ -345,8 +344,7 @@ ColumnLayout {
             text: root.mode === "discover" ? "Back" : "Discover"
             icon.name: root.mode === "discover" ? "go-previous" : "edit-find"
             font.pixelSize: pal.fw(11)
-            ToolTip.visible: hovered
-            ToolTip.text: "Find hosts: tailnet machines, known_hosts, ~/.ssh/config"
+            Tip { shown: parent.hovered; text: "Find hosts: tailnet machines, known_hosts, ~/.ssh/config" }
             onClicked: root.mode === "discover" ? root.mode = "list" : root.openDiscover()
         }
     }
@@ -486,8 +484,7 @@ ColumnLayout {
                 Rectangle {
                     width: 8; height: 8; radius: 4
                     color: !row.known ? pal.faint : (row.up ? pal.positive : pal.negative)
-                    Controls.ToolTip.visible: dotHover.hovered
-                    Controls.ToolTip.text: !row.known ? "not checked yet" : (row.up ? "reachable" : "not reachable")
+                    Tip { shown: dotHover.hovered; text: !row.known ? "not checked yet" : (row.up ? "reachable" : "not reachable") }
                     HoverHandler { id: dotHover }
                 }
                 ColumnLayout {
@@ -512,8 +509,7 @@ ColumnLayout {
                     text: "Run"
                     icon.name: "utilities-terminal"
                     onClicked: runMenu.popup()
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Open a tool on that machine: htop, tmux, logs, your own commands"
+                    Tip { shown: parent.hovered; text: "Open a tool on that machine: htop, tmux, logs, your own commands" }
                 }
                 Controls.Button {
                     implicitHeight: 26
@@ -582,8 +578,7 @@ ColumnLayout {
                 implicitHeight: 26
                 font.pixelSize: pal.fw(10)
                 enabled: cmdField.text.trim() !== ""
-                ToolTip.visible: hovered
-                ToolTip.text: "Keep it in this host's Run menu"
+                Tip { shown: parent.hovered; text: "Keep it in this host's Run menu" }
                 onClicked: { root.addCommand(cmdPrompt.target, cmdField.text.trim().split(" ").slice(0, 3).join(" "), cmdField.text.trim()); cmdPrompt.visible = false }
             }
             Controls.ToolButton { icon.name: "dialog-close"; display: Controls.AbstractButton.IconOnly; onClicked: cmdPrompt.visible = false }

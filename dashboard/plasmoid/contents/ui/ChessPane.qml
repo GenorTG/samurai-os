@@ -217,9 +217,7 @@ Item {
         border.color: ma.containsMouse ? pal.lineHot : pal.line
         Text { id: t; anchors.centerIn: parent; text: b.label; color: pal.text; font.pixelSize: pal.fw(12) }
         MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; onClicked: b.clicked() }
-        Controls.ToolTip.visible: ma.containsMouse && b.tip !== ""
-        Controls.ToolTip.text: b.tip
-        Controls.ToolTip.delay: 600
+        Tip { shown: ma.containsMouse && b.tip !== ""; text: b.tip }
     }
 
     component PlayerBar: RowLayout {

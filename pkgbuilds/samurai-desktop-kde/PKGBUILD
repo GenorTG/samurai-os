@@ -86,6 +86,8 @@ package() {
     # polkit-guarded root helper that writes scaling_max_freq
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/CpuCapButton.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/CpuCapButton.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/Tip.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/Tip.qml"
     install -m644 "$repo_root/dashboard/plasmoid/contents/code/cpucap-logic.js" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/cpucap-logic.js"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/cpucap-read.sh" \

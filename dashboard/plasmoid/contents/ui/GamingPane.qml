@@ -318,8 +318,7 @@ Item {
                 }
             }
         }
-        Controls.ToolTip.visible: coverMouse.containsMouse && !cv.big
-        Controls.ToolTip.text: cv.game ? cv.game.name + " — " + root.ago(cv.game.played) : ""
+        Tip { shown: coverMouse.containsMouse && !cv.big; text: cv.game ? cv.game.name + " — " + root.ago(cv.game.played) : "" }
     }
 
     component Toggle: Rectangle {

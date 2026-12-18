@@ -209,8 +209,7 @@ ColumnLayout {
                 implicitHeight: 24
                 text: "\u2715"
                 font.pixelSize: pal.fw(10)
-                ToolTip.visible: hovered
-                ToolTip.text: "Clear"
+                Tip { shown: parent.hovered; text: "Clear" }
                 onClicked: {
                     field.text = ""
                     if (field.Window.window) field.Window.window.requestActivate()

@@ -237,8 +237,7 @@ ColumnLayout {
             Controls.ToolButton {
                 text: "+"
                 implicitHeight: 18; implicitWidth: 22
-                Controls.ToolTip.visible: hovered
-                Controls.ToolTip.text: "New session in this project"
+                Tip { shown: parent.hovered; text: "New session in this project" }
                 onClicked: root.newIn(section)
             }
         }
@@ -262,8 +261,7 @@ ColumnLayout {
                 }
             }
             MouseArea { id: smouse; anchors.fill: parent; hoverEnabled: true; onClicked: root.resume(srow.modelData) }
-            Controls.ToolTip.visible: smouse.containsMouse
-            Controls.ToolTip.text: "Resume in " + root.shortDir(srow.modelData.dir)
+            Tip { shown: smouse.containsMouse; text: "Resume in " + root.shortDir(srow.modelData.dir) }
         }
         Controls.Label {
             anchors.centerIn: parent

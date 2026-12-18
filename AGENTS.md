@@ -37,6 +37,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Tooltips (2026-12-18): never use the attached `ToolTip.visible/text` form in dashboard QML; it opens at the pointer, on top of the item, so the item cannot be clicked. Use `Tip { shown: ...; text: ... }` (`dashboard/plasmoid/contents/ui/Tip.qml`, below the item, clear of the pointer). Any plasmoid dir that uses it must get Tip.qml in its PKGBUILD install list.
 - VM OCR (`toolbox_gui.Desktop.find`) matches whole words after stripping punctuation: a
   phrase that ends inside a word ("Type the computer" vs "computer's") never matches. Pick
   phrases on word boundaries (2026-12-08).
