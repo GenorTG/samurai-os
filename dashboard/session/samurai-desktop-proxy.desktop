@@ -2,6 +2,6 @@
 Type=Application
 Name=Samurai Desktop
 Comment=Stand-in window so Alt+Tab can reach the desktop
-Icon=user-desktop
+Icon=samurai-desktop-proxy
 NoDisplay=true
 StartupNotify=false

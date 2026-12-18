@@ -101,13 +101,17 @@ ColumnLayout {
                         font.bold: tab.current
                     }
                     Controls.Label {
-                        visible: (tab.current || tabMouse.containsMouse) && tab.modelData.pinned !== true
+                        // always takes its room (just invisible): showing it only on hover made every tab
+                        // change width as the pointer moved across them
+                        visible: tab.modelData.pinned !== true
+                        opacity: (tab.current || tabMouse.containsMouse) ? 1 : 0
                         text: "\u2715"
                         color: tabMouse.containsMouse ? pal.text : pal.faint
                         font.pixelSize: pal.fw(10)
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -8
+                            enabled: parent.opacity > 0
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: root.closeRequested(tab.modelData.id)
