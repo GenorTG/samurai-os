@@ -1372,6 +1372,12 @@ Item {
             }
             Controls.CheckBox {
                 Layout.fillWidth: true
+                text: "Show in the taskbar: click its entry to open this widget expanded"
+                checked: root.settingsDraft.taskbar === true
+                onToggled: root.settingsDraft.taskbar = checked
+            }
+            Controls.CheckBox {
+                Layout.fillWidth: true
                 text: "Scroll inside: lay the widget out at full size and scroll it"
                 checked: root.settingsDraft.scroll === true
                 onToggled: root.settingsDraft.scroll = checked

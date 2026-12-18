@@ -181,6 +181,7 @@ PlasmaCore.Dialog {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
                 SqButton {
+                    centered: true
                     icon.name: "view-list-details"
                     checkable: true
                     checked: dlg.look === "text"
@@ -189,6 +190,7 @@ PlasmaCore.Dialog {
                     onClicked: dlg.setLook("text")
                 }
                 SqButton {
+                    centered: true
                     icon.name: "view-list-icons"
                     checkable: true
                     checked: dlg.look === "icons"
@@ -198,6 +200,7 @@ PlasmaCore.Dialog {
                 }
                 Item { Layout.fillWidth: true }
                 SqButton {
+                    centered: true
                     icon.name: "configure"
                     checkable: true
                     checked: dlg.showSettings
@@ -267,6 +270,7 @@ PlasmaCore.Dialog {
                 Repeater {
                     model: dlg.groups
                     delegate: SqButton {
+                        centered: true
                         required property string modelData
                         text: modelData
                         checkable: true
@@ -371,6 +375,7 @@ PlasmaCore.Dialog {
                 Repeater {
                     model: ["compact", "normal", "large"]
                     delegate: SqButton {
+                        centered: true
                         required property string modelData
                         text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                         checkable: true

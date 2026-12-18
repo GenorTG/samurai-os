@@ -121,6 +121,33 @@ PlasmoidItem {
         orderStore.connectSource(root.stateSh + " write " + root.confPath + " "
             + JSON.stringify(JSON.stringify({ order: value })))
     }
+    // ---- desktop widgets that asked for a taskbar entry (widget settings: "Show in the taskbar")
+    property var widgetTabs: []
+    P5Support.DataSource {
+        id: widgetStore
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            try {
+                const c = JSON.parse(data.stdout)
+                root.widgetTabs = (c.panes || []).filter(p => p.settings && p.settings.taskbar === true)
+                    .map(p => ({ type: p.type, title: p.title || p.type }))
+            } catch (e) { root.widgetTabs = [] }
+        }
+    }
+    Timer {
+        interval: 2500
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: widgetStore.connectSource(root.stateSh + " read ~/.config/samurai/dashboard.json #" + Date.now())
+    }
+    // Open a widget expanded: show the desktop first (windows out of the way), then ask the desktop.
+    function openWidget(type) {
+        if (windowRows().some(r => !r.min)) root.toggleDesktop()
+        orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
+            + JSON.stringify(JSON.stringify({ action: "show", pane: type, at: Date.now() })))
+    }
     property int menuRow: -1
     PlasmaExtras.Menu {
         id: taskMenu
@@ -401,6 +428,42 @@ PlasmoidItem {
                 color: pal.faint
                 font.pixelSize: pal.fb(10)
                 horizontalAlignment: Text.AlignHCenter
+            }
+
+            // ---- widgets pinned to the taskbar: open the widget expanded
+            Repeater {
+                model: root.widgetTabs
+                delegate: Rectangle {
+                    id: wtab
+                    required property var modelData
+                    Layout.preferredWidth: 150
+                    Layout.preferredHeight: 34
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: pal.r(8)
+                    color: wm.containsMouse ? root.cSurfaceHi : pal.surface
+                    border.width: 1
+                    border.color: wm.containsMouse ? root.cAccent : pal.line
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 6
+                        Rectangle { width: 6; height: 6; radius: pal.r(3); color: root.cAccent }
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: wtab.modelData.title
+                            color: root.cText
+                            font.pixelSize: pal.fb(11)
+                            elide: Text.ElideRight
+                        }
+                    }
+                    MouseArea {
+                        id: wm
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.openWidget(wtab.modelData.type)
+                    }
+                }
             }
 
             // ---- back to the desktop: same toggle as Meta+D, labelled and with an icon

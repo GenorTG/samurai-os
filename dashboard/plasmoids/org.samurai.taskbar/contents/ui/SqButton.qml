@@ -15,7 +15,11 @@ Controls.AbstractButton {
     id: b
     hoverEnabled: true
     implicitHeight: 32
-    implicitWidth: row.implicitWidth + 16
+    // centred buttons (tabs, chips, icon buttons) centre their content; list entries keep it at the left
+    property bool centered: false
+    leftPadding: 10
+    rightPadding: 10
+    implicitWidth: row.implicitWidth + leftPadding + rightPadding
     readonly property bool lit: b.checked || b.highlighted
 
     background: Rectangle {
@@ -25,8 +29,14 @@ Controls.AbstractButton {
         border.width: b.lit ? 1 : 0
         border.color: b.palette.highlight
     }
-    contentItem: RowLayout {
+    contentItem: Item {
+      implicitWidth: row.implicitWidth
+      implicitHeight: row.implicitHeight
+      RowLayout {
         id: row
+        anchors.verticalCenter: parent.verticalCenter
+        x: b.centered ? Math.max(0, (parent.width - width) / 2) : 0
+        width: b.centered ? implicitWidth : parent.width
         spacing: 8
         Kirigami.Icon {
             visible: b.icon.name !== ""
@@ -41,8 +51,9 @@ Controls.AbstractButton {
             font: b.font
             color: b.palette.buttonText
             elide: Text.ElideRight
-            Layout.fillWidth: true
+            Layout.fillWidth: !b.centered
             Layout.alignment: Qt.AlignVCenter
         }
+      }
     }
 }
