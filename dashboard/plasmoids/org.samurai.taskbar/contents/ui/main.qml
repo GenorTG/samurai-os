@@ -136,13 +136,25 @@ PlasmoidItem {
             } catch (e) { root.widgetTabs = [] }
         }
     }
-    Timer {
-        interval: 2500
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: widgetStore.connectSource(root.stateSh + " read ~/.config/samurai/dashboard.json #" + Date.now())
+    // dashboard.json (which widgets want a taskbar entry): read on start and whenever it is rewritten
+    // (inotifywait sleeps in the kernel); it was re-read every 2.5 s.
+    function readWidgets() { widgetStore.connectSource(root.stateSh + " read ~/.config/samurai/dashboard.json #" + Date.now()) }
+    P5Support.DataSource {
+        id: dashWatch
+        engine: "executable"
+        function arm() {
+            connectSource("sh -c 'c=${XDG_CONFIG_HOME:-$HOME/.config}; mkdir -p \"$c/samurai\"; inotifywait -qq -e close_write -e moved_to --include \".*/dashboard\\.json$\" \"$c/samurai\"' #" + Date.now())
+        }
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if (data["exit code"] !== undefined && data["exit code"] !== 0) { dashRetry.start(); return }
+            arm()
+            root.readWidgets()
+        }
+        Component.onCompleted: { arm(); root.readWidgets() }
     }
+    Timer { id: dashRetry; interval: 5000; onTriggered: dashWatch.arm() }
+    ThemeWatch { }
     // ---- proxy windows: one tiny window per flagged widget, so Alt+Tab can reach it
     readonly property string proxyQml: decodeURIComponent(
         Qt.resolvedUrl("../code/widget-proxy.qml").toString().replace(/^file:\/\//, ""))

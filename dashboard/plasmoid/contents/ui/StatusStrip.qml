@@ -67,6 +67,7 @@ Rectangle {
         onNewData: (source, data) => disconnectSource(source)  // one-shot: a source left connected never runs the same command again
     }
 
+    ThemeWatch { }
     DesktopState {
         id: daemon
         interval: 2000
@@ -321,10 +322,14 @@ Rectangle {
             Timer {
                 id: clockTimer
                 property var now: new Date()
+                // the strip shows HH:mm: wake once a minute, on the minute (it woke every second)
                 interval: 1000
                 running: true
                 repeat: true
-                onTriggered: now = new Date()
+                onTriggered: {
+                    now = new Date()
+                    interval = 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 40
+                }
             }
         }
 

@@ -82,6 +82,7 @@ ColumnLayout {
 
     DesktopState {
         id: daemon
+        awake: root.visible
         interval: Math.max(1000, root.interval)
         onSnapshotChanged: {
             const m = daemon.metrics
@@ -116,7 +117,7 @@ ColumnLayout {
         id: probe
         engine: "executable"
         interval: root.interval
-        connectedSources: daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.helperPath)] : []
+        connectedSources: root.visible && daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.helperPath)] : []
         onNewData: (source, data) => {
             const lines = (data["stdout"] || "").trim().split("\n")
             for (let n = 0; n < lines.length; n++) {

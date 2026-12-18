@@ -117,6 +117,7 @@ Item {
         return -1
     }
     // The widget the user clicked into: only there does the wheel scroll the widget's own lists.
+    ThemeWatch { }
     property int focusedPane: -1
     // bumped whenever the desktop is brought forward (Alt+Tab, taskbar entry): the open console takes the keyboard
     property int focusSeq: 0

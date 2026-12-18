@@ -19,16 +19,18 @@ source=(
     50-samurai-timeout.conf
     50-samurai-zram.conf
     50-samurai-oomd-user.conf
+    50-samurai-idle.conf
     LICENSE
 )
 sha256sums=(
-    'b10e6f1bdd4c81743af76d3015edd4782b87e1409509290d5572c8f479d35a95'
+    'a33d400306a89b27487e478e30b9aa6d5078ae0162e4a77961581b0a29564cec'
     'a344019d3424f128a1cde1f9650ff805e630f8960438bf1393025abc9f235ac6'
     'a7ba8216c7bd51ad53845146f4dc38d3c3fa75908700481ad31c803d6577c284'
     'e5dc26483ddeb63f62e13e4ad7ea11ca7ea233b428419811831a574c21d16a84'
     'beffa0db4681012bb47fad54ad3f8df8d8d3e44353cc6914c964783662c83dd1'
     'e1ab0a150a160693f62e8a0b09b4c26656414f8b2c04d32fcf62f1dfddc047f6'
     'c75414bf888575c36db6336578c03208138ce4f5c952e95e7a7770c14e461b93'
+    'aa2c9a1948750b9eb635fac39107268efcc4876e6971ef025ee1d9c249bfc7f8'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
 )
 
@@ -43,4 +45,8 @@ package() {
     install -Dm644 50-samurai-timeout.conf "$pkgdir/usr/lib/systemd/user.conf.d/50-samurai-timeout.conf"
     install -Dm644 50-samurai-zram.conf "$pkgdir/usr/lib/systemd/zram-generator.conf.d/50-samurai.conf"
     install -Dm644 50-samurai-oomd-user.conf "$pkgdir/usr/lib/systemd/system/user@.service.d/50-samurai-oomd.conf"
+    local svc
+    for svc in man-db plocate-updatedb; do
+        install -Dm644 50-samurai-idle.conf "$pkgdir/usr/lib/systemd/system/$svc.service.d/50-samurai-idle.conf"
+    done
 }

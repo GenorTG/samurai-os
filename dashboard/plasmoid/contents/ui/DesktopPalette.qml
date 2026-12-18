@@ -17,6 +17,7 @@ component with that name silently resolves to Qt's instead of this file.
 */
 import QtQuick
 import org.kde.plasma.plasma5support as P5Support
+import "theme-cache.js" as Cache
 
 Item {
     id: pal
@@ -60,34 +61,39 @@ Item {
 
     readonly property string themeSh: Qt.resolvedUrl("../code/theme.sh").toString().replace(/^file:\/\//, "")
 
-    // One tiny read every half minute: a colour-scheme change then lands without a shell
-    // restart, and fifteen widgets cost one awk on a small file each.
+    // The theme is read once for the whole process (theme-cache.js) and re-published by ThemeWatch when
+    // it changes; a palette only applies the shared values. It used to spawn `sh theme.sh` every 5 s,
+    // and every pane, button and dialog owns one.
+    function apply(v) {
+        if (v.bg) pal.bg = v.bg
+        if (v.text) pal.text = v.text
+        if (v.faint) pal.faintBase = v.faint
+        if (v.accent) pal.accent = v.accent
+        if (v.textOnAccent) pal.textOnAccent = v.textOnAccent
+        if (v.positive) pal.positive = v.positive
+        if (v.negative) pal.negative = v.negative
+        if (v.neutral) pal.neutral = v.neutral
+        if (v.view) pal.view = v.view
+        if (v.corners !== undefined) pal.rounded = (v.corners === "rounded")
+        if (v.barScale !== undefined) pal.barScale = Math.max(0.7, Math.min(2.0, parseFloat(v.barScale) || 1.0))
+        if (v.widgetScale !== undefined) pal.widgetScale = Math.max(0.7, Math.min(2.0, parseFloat(v.widgetScale) || 1.0))
+    }
+    Component.onCompleted: {
+        Cache.subscribe(pal.apply)
+        const have = Cache.get()
+        if (have) pal.apply(have)
+        else if (Cache.claim()) { probe.connectSource("sh " + JSON.stringify(pal.themeSh) + " colors"); giveUp.start() }
+    }
+    Component.onDestruction: Cache.unsubscribe(pal.apply)
+    // the claimant's one spawn failed or hung: let the next palette try
+    Timer { id: giveUp; interval: 4000; onTriggered: Cache.release() }
     P5Support.DataSource {
         id: probe
         engine: "executable"
-        interval: 5000
-        connectedSources: ["sh " + JSON.stringify(pal.themeSh) + " colors"]
         onNewData: (source, data) => {
-            const lines = (data["stdout"] || "").split("\n")
-            for (let i = 0; i < lines.length; i++) {
-                const at = lines[i].indexOf("=")
-                if (at < 1)
-                    continue
-                const key = lines[i].slice(0, at)
-                const value = lines[i].slice(at + 1).trim()
-                if (key === "bg") pal.bg = value
-                else if (key === "text") pal.text = value
-                else if (key === "faint") pal.faintBase = value
-                else if (key === "accent") pal.accent = value
-                else if (key === "textOnAccent") pal.textOnAccent = value
-                else if (key === "positive") pal.positive = value
-                else if (key === "negative") pal.negative = value
-                else if (key === "neutral") pal.neutral = value
-                else if (key === "view") pal.view = value
-                else if (key === "corners") pal.rounded = (value === "rounded")
-                else if (key === "barScale") pal.barScale = Math.max(0.7, Math.min(2.0, parseFloat(value) || 1.0))
-                else if (key === "widgetScale") pal.widgetScale = Math.max(0.7, Math.min(2.0, parseFloat(value) || 1.0))
-            }
+            disconnectSource(source)
+            giveUp.stop()
+            Cache.publish(Cache.parse(data["stdout"] || ""))
         }
     }
 

@@ -85,7 +85,7 @@ ColumnLayout {
     property string lastStore: ""
     Timer {
         interval: 3000
-        running: storeHome.homeDir !== ""
+        running: storeHome.homeDir !== "" && root.visible
         repeat: true
         onTriggered: {
             const xhr = new XMLHttpRequest()
@@ -149,7 +149,7 @@ ColumnLayout {
 
     // the picker lists samurai-desktopd's app index (apps.json, the same as Search):
     // no shell scan; shortcuts.sh only without the daemon
-    DesktopState { id: daemon; interval: 10000 }
+    DesktopState { id: daemon; interval: 10000; awake: root.visible }
     function openPicker() {
         root.picking = true
         root.filter = ""

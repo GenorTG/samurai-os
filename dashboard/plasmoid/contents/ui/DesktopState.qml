@@ -15,6 +15,10 @@ Item {
     visible: false
 
     property int interval: 1000
+    // a widget that is not on screen (another widget is open full-size, the grid is hidden) sets this
+    // false: no timer fires, no file is read, nothing is parsed. It reads once when it wakes.
+    property bool awake: true
+    onAwakeChanged: if (awake) ds.read()
     property var snapshot: null
     property bool live: false
     property string runtimeDir: ""
@@ -63,7 +67,7 @@ Item {
 
     Timer {
         interval: ds.interval
-        running: ds.runtimeDir !== ""
+        running: ds.runtimeDir !== "" && ds.awake
         repeat: true
         onTriggered: ds.read()
     }

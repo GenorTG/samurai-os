@@ -40,7 +40,7 @@ ColumnLayout {
     // samurai-desktopd keeps both unit lists in services.json (systemd over D-Bus, every
     // 15 s and right after an action); reading it costs no process. services.sh is the
     // fallback without the daemon (91/129 ms of systemctl + awk per refresh).
-    DesktopState { id: daemon; interval: 5000 }
+    DesktopState { id: daemon; interval: 5000; awake: root.visible }
     function readDaemon() {
         const xhr = new XMLHttpRequest()
         xhr.onreadystatechange = function () {
@@ -117,7 +117,7 @@ ColumnLayout {
     Timer {
         // the daemon file is re-read often (no process); the shell fallback every 15 s
         interval: daemon.live ? 3000 : 15000
-        running: true
+        running: root.visible
         repeat: true
         onTriggered: if (!root.busy) root.refresh()
     }

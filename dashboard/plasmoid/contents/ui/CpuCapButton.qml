@@ -113,7 +113,7 @@ Rectangle {
     Component.onCompleted: runner.connectSource(stateSh + " read " + confPath)
 
     Timer {
-        interval: cap.autoOn ? 2000 : 10000
+        interval: cap.autoOn ? 3000 : 30000
         running: true
         repeat: true
         triggeredOnStart: true

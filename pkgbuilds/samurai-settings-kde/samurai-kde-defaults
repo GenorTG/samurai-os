@@ -41,6 +41,16 @@ BASE_KEYS = {
         # file names only: content indexing causes I/O and CPU spikes
         "General": {"only basic indexing": "true"},
     },
+    # binds the desktop's Alt+Tab stand-in window (taskbar plugin widget-proxy.qml) to its desktop entry
+    # (name + Samurai icon); without it Alt+Tab shows the generic Qt icon
+    "etc/xdg/kwinrulesrc": {
+        "General": {"count": "1", "rules": "samurai-desktop-proxy"},
+        "samurai-desktop-proxy": {
+            "Description": "Samurai desktop proxy",
+            "wmclass": "org.qt-project.qml", "wmclassmatch": "1",
+            "desktopfile": "samurai-desktop-proxy", "desktopfilerule": "2",
+        },
+    },
     "etc/xdg/konsolerc": {
         "Desktop Entry": {"DefaultProfile": "Samurai.profile"},
     },

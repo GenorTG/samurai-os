@@ -36,7 +36,7 @@ ColumnLayout {
         engine: "executable"
         interval: 3000
         // only without samurai-desktopd (up to eight playerctl calls per refresh)
-        connectedSources: daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.scriptPath) + " status"] : []
+        connectedSources: root.visible && daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.scriptPath) + " status"] : []
         onNewData: (source, data) => {
             const lines = (data["stdout"] || "").trim().split("\n")
             let seen = {}
@@ -65,6 +65,7 @@ ColumnLayout {
 
     DesktopState {
         id: daemon
+        awake: root.visible
         interval: 1000
         onSnapshotChanged: {
             const m = daemon.snapshot ? daemon.snapshot.media : null

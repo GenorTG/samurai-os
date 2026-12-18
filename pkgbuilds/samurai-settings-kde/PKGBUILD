@@ -37,7 +37,7 @@ source=(
     samurai-your-kde.desktop
 )
 sha256sums=(
-    '881f0963ec5d15bc129718caca870d2983c57e9e79c34a4a0fec729128587272'
+    '61d99d8469281703b4cc2da13335f4f73e1dca79218eb1c999108ec176ca6d6a'
     '5c1ea5df4e49c5b77a6f96d8924cfb348ea7759dacb1247a8a09be0a62566a7c'
     '2a8d901f4a4de23379f10f91ff618bed3feb9882bfe562898a5e9988e33ea6d9'
     'd5c39c265c8abd689065d040b8cd7dbb5e34c1b5447b1c8aa1d269bca1bec43e'
@@ -72,6 +72,14 @@ package() {
     install -Dm644 samurai-your-kde.desktop "$pkgdir/usr/share/wayland-sessions/samurai-your-kde.desktop"
     install -Dm644 samurai-plasma-layout.desktop \
         "$pkgdir/etc/skel/.config/autostart/samurai-plasma-layout.desktop"
+    # Plasma autostart items the Samurai desktop does not use (each is a resident process): a Hidden
+    # entry with the same file name in the user's autostart overrides the system one. New users only;
+    # the migrator and the toolbox's Startup page manage existing accounts.
+    local hidden
+    for hidden in kup-daemon print-applet org.kde.discover.notifier kaccess; do
+        printf '[Desktop Entry]\nType=Application\nName=%s (off in Samurai)\nHidden=true\n' "$hidden" \
+            | install -Dm644 /dev/stdin "$pkgdir/etc/skel/.config/autostart/$hidden.desktop"
+    done
     install -Dm644 Samurai.profile "$pkgdir/usr/share/konsole/Samurai.profile"
     install -Dm644 Samurai.colorscheme "$pkgdir/usr/share/konsole/Samurai.colorscheme"
     install -Dm644 zz-samurai.conf "$pkgdir/usr/lib/sddm/sddm.conf.d/zz-samurai.conf"

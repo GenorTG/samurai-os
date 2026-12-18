@@ -22,6 +22,8 @@ depends=(
     # (dashboard/plasmoid NativeTerminal.qml) inside a tmux session, playerctl feeds the
     # media pane
     qmltermwidget tmux playerctl
+    # event-driven desktop: request files, theme and dock events wake on inotify instead of polling
+    inotify-tools
     # console profiles for agentic tools: a real bubblewrap jail, not a wrapper script
     bubblewrap
     # confirmation before log out / restart / shut down (actions.sh)
@@ -75,6 +77,10 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/DesktopPalette.qml"
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/DesktopState.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/DesktopState.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/ThemeWatch.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/ThemeWatch.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/theme-cache.js" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/theme-cache.js"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/theme.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/theme.sh"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/status.sh" \
@@ -100,6 +106,10 @@ package() {
           "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/"
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/DesktopPalette.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/DesktopPalette.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/ThemeWatch.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/ThemeWatch.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/theme-cache.js" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/theme-cache.js"
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/theme.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/theme.sh"
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/state.sh" \
@@ -110,6 +120,13 @@ package() {
     # the start menu runs every item through actions.sh (it was missing: no item did anything)
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/actions.sh"
+
+    # Alt+Tab entry for the desktop: the proxy window's desktop entry (name + icon; the KWin rule that
+    # binds it is in samurai-settings-kde's kwinrulesrc default)
+    install -Dm644 "$repo_root/dashboard/session/samurai-desktop-proxy.desktop" \
+        "$pkgdir/usr/share/applications/samurai-desktop-proxy.desktop"
+    install -Dm644 "$repo_root/dashboard/session/samurai-desktop.png" \
+        "$pkgdir/usr/share/icons/hicolor/256x256/apps/samurai-desktop-proxy.png"
 
     # Konsole tabs of the Samurai profile run in the desktop console's tmux server (movable into the widget)
     install -Dm755 "$repo_root/dashboard/console/konsole-shell" "$pkgdir/usr/lib/samurai/console/konsole-shell"

@@ -22,7 +22,7 @@ ColumnLayout {
     spacing: 8
 
     DesktopPalette { id: pal }
-    DesktopState { id: daemon; interval: 1500 }
+    DesktopState { id: daemon; interval: 1500; awake: root.visible }
 
     readonly property var apps: daemon.messaging ? daemon.messaging.apps : []
     readonly property bool dnd: daemon.messaging ? daemon.messaging.dnd : false

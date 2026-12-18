@@ -98,7 +98,7 @@ ColumnLayout {
     property string lastStore: ""
     Timer {
         interval: 3000
-        running: storeHome.homeDir !== ""
+        running: storeHome.homeDir !== "" && root.visible
         repeat: true
         onTriggered: {
             const xhr = new XMLHttpRequest()
