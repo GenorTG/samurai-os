@@ -326,3 +326,4 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Order inside an import matters: packages first, then /etc leftovers, then enabling units. Anything that
   assumes a package exists must skip and report when it does not. Never let one item's failure block the rest.
 - Tooltips inside a Plasma PANEL applet (strip/taskbar, 46 px window) must be `PlasmaCore.ToolTipArea`; a QtQuick `ToolTip`/`Tip` popup is clipped or re-placed there and blinks. `Tip.qml` is for tall windows only.
+- QML `containmentMask: QtObject { function contains(point: point) : bool }` must be typed exactly like that; an untyped `contains(point)` is silently never called (2026-12-18, cost three rounds on the console wheel). Prove it with a one-line `console.log` before trusting it.

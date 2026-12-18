@@ -480,15 +480,16 @@ Item {
             return c
         }
         containmentMask: QtObject {
-            function contains(point) {
+            function contains(point: point) : bool {
                 const list = root.panes
                 for (let i = 0; i < list.length; ++i) {
                     if (!list[i] || list[i].type !== "console") continue
                     const cell = wheelGate.consoleCell(i)
                     if (!cell || !cell.visible) continue
                     const o = cell.mapToItem(wheelGate, 0, 0)
-                    if (point.x >= o.x && point.x <= o.x + cell.width && point.y >= o.y && point.y <= o.y + cell.height)
+                    if (point.x >= o.x && point.x <= o.x + cell.width && point.y >= o.y && point.y <= o.y + cell.height) {
                         return false
+                    }
                 }
                 return true
             }
