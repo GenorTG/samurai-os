@@ -17,6 +17,7 @@ Window {
     property string pane: "desktop"
     property string label: "Desktop"
     property real seq: 0
+    property string snapFile: ""
     property bool armed: false
     readonly property string marker: "\u2063"   // invisible; the KWin script finds the window by it
 
@@ -32,20 +33,21 @@ Window {
             if (a[i] === "--pane") win.pane = a[i + 1].replace(/[^a-z0-9]/g, "")
             if (a[i] === "--title") win.label = a[i + 1]
         }
-        arm.start()
+        armTimer.start()
+        readTitle()
         titleWatch.arm()
     }
-    Timer { id: arm; interval: 2500; onTriggered: win.armed = true }
+    Timer { id: armTimer; interval: 2500; onTriggered: win.armed = true }
 
     Image {
         anchors.fill: parent
-        source: win.seq > 0 ? "file:///tmp/samurai-desktop-snap.png?" + win.seq : ""
+        source: win.snapFile !== "" ? "file://" + win.snapFile : ""
         cache: false
         fillMode: Image.PreserveAspectCrop
     }
     Text {
         anchors.centerIn: parent
-        visible: win.seq === 0
+        visible: win.snapFile === ""
         text: win.label
         color: "#ede4d3"
         font.pixelSize: 26
@@ -58,6 +60,7 @@ Window {
         try {
             const j = JSON.parse(xhr.responseText)
             if (j.title) win.label = j.title
+            if (j.file) win.snapFile = j.file
             win.seq = j.seq || Date.now()
         } catch (e) { }
     }
@@ -74,7 +77,7 @@ Window {
         onNewData: (source, data) => {
             disconnectSource(source)
             win.readTitle()
-            if (Date.now() - armedAt < 400) retry.start(); else arm()
+            if (Date.now() - armedAt < 400) retry.start(); else titleWatch.arm()
         }
     }
     Timer { id: retry; interval: 3000; onTriggered: titleWatch.arm() }

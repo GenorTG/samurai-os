@@ -45,12 +45,16 @@ Item {
     // What Alt+Tab shows for the desktop: a picture of it plus the name of what is open. The
     // proxy window (taskbar plugin) displays both; KWin only draws live thumbnails of windows.
     Timer { id: snapTimer; interval: 450; onTriggered: root.snapshot() }
+    property bool snapFlip: false
     function snapshot() {
         if (root.width < 10 || root.height < 10) return
         const title = (root.expanded >= 0 && root.panes[root.expanded]) ? root.panes[root.expanded].title : "Desktop"
+        // alternate two file names: the viewer reloads by name, and a URL query is not allowed on file://
+        root.snapFlip = !root.snapFlip
+        const file = "/tmp/samurai-desktop-snap-" + (root.snapFlip ? "a" : "b") + ".png"
         root.grabToImage(function (result) {
-            result.saveToFile("/tmp/samurai-desktop-snap.png")
-            root.writeState("/tmp/samurai-desktop-title.json", { title: title, seq: Date.now() })
+            result.saveToFile(file)
+            root.writeState("/tmp/samurai-desktop-title.json", { title: title, file: file, seq: Date.now() })
         }, Qt.size(640, Math.round(640 * root.height / root.width)))
     }
     function zoomIndexSafe() { return lastExpanded }
