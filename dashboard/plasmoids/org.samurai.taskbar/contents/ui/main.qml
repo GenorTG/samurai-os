@@ -153,7 +153,7 @@ PlasmoidItem {
             if (root.proxyTypes.indexOf(t) >= 0) return
             const title = t === "desktop" ? "Samurai Desktop" : root.widgetTabs.find(w => w.type === t).title
             // pgrep first: a proxy that is already running (shell restart) is kept
-            runner.connectSource("sh -c " + JSON.stringify("pgrep -f '^qml6 .*widget-proxy.qml.*--pane " + t + "' >/dev/null || setsid qml6 "
+            runner.connectSource("sh -c " + JSON.stringify("pgrep -f '^qml6 .*widget-proxy.qml.*--pane " + t + "' >/dev/null || QML_XHR_ALLOW_FILE_READ=1 setsid qml6 "
                 + JSON.stringify(root.proxyQml) + " -- --pane " + t + " --title " + JSON.stringify(title) + " >/dev/null 2>&1 &") + " #p" + Date.now())
         })
         root.proxyTypes.filter(t => want.indexOf(t) < 0).forEach(t =>

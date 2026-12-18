@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Samurai Desktop
+Comment=Stand-in window so Alt+Tab can reach the desktop
+Icon=user-desktop
+NoDisplay=true
+StartupNotify=false
