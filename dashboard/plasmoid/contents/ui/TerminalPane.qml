@@ -60,6 +60,8 @@ ColumnLayout {
             id: tabs
             Layout.fillWidth: true
             Layout.minimumWidth: 60
+            leftMargin: 2      // the first tab's border sat on the clip edge and was cut
+            rightMargin: 2
             Layout.preferredHeight: 28
             orientation: ListView.Horizontal
             spacing: 4
@@ -624,7 +626,9 @@ ColumnLayout {
                 readonly property bool current: modelData.id === root.activeId
                 anchors.fill: parent
                 visible: term.current && !modelData.popped
-                active: term.current && !modelData.popped
+                // only while this pane is on screen: the hidden full-size copy used to start its own tmux client
+                // for every tab you switched to (two clients per switch, 284x55 beside 187x20)
+                active: term.current && !modelData.popped && root.visible
                 session: modelData.id
                 command: modelData.command
                 fontPx: root.fontPx

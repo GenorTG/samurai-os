@@ -60,6 +60,11 @@ Item {
     QMLTermWidget {
         id: term
         anchors.fill: parent
+        // text must not touch the frame
+        anchors.leftMargin: 12
+        anchors.topMargin: 8
+        anchors.rightMargin: 8
+        anchors.bottomMargin: 6
         // one assignment, not two: setting family and then size makes the widget look at a
         // half-built QFont (default family, no size) and warn about a variable-width font
         font: Qt.font({ family: "Noto Sans Mono", pixelSize: root.fontPx })
