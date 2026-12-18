@@ -115,7 +115,7 @@ PlasmoidItem {
             }
         }
     }
-    Component.onCompleted: orderStore.connectSource(root.stateSh + " read " + root.confPath)
+    Component.onCompleted: { orderStore.connectSource(root.stateSh + " read " + root.confPath); root.syncProxies() }
     function setOrder(value) {
         root.order = value
         orderStore.connectSource(root.stateSh + " write " + root.confPath + " "
@@ -148,10 +148,10 @@ PlasmoidItem {
         Qt.resolvedUrl("../code/widget-proxy.qml").toString().replace(/^file:\/\//, ""))
     property var proxyTypes: []
     function syncProxies() {
-        const want = root.widgetTabs.map(t => t.type)
+        const want = ["desktop"].concat(root.widgetTabs.map(t => t.type))
         want.forEach(t => {
             if (root.proxyTypes.indexOf(t) >= 0) return
-            const title = root.widgetTabs.find(w => w.type === t).title
+            const title = t === "desktop" ? "Samurai Desktop" : root.widgetTabs.find(w => w.type === t).title
             // pgrep first: a proxy that is already running (shell restart) is kept
             runner.connectSource("sh -c " + JSON.stringify("pgrep -f '^qml6 .*widget-proxy.qml.*--pane " + t + "' >/dev/null || setsid qml6 "
                 + JSON.stringify(root.proxyQml) + " -- --pane " + t + " --title " + JSON.stringify(title) + " >/dev/null 2>&1 &") + " #p" + Date.now())
@@ -162,22 +162,38 @@ PlasmoidItem {
     }
     onWidgetTabsChanged: root.syncProxies()
     property string lastProxyRequest: ""
-    Timer {
-        interval: 250
-        running: root.widgetTabs.length > 0
-        repeat: true
-        onTriggered: {
-            const xhr = new XMLHttpRequest()
+    function checkProxyRequest() {
+        const xhr = new XMLHttpRequest()
             try { xhr.open("GET", "file:///tmp/samurai-taskbar-request.json", false); xhr.send() } catch (e) { return }
             const body = (xhr.responseText || "").trim()
             if (body === "" || body === root.lastProxyRequest) return
             root.lastProxyRequest = body
             try {
                 const r = JSON.parse(body)
-                if (Math.abs(Date.now() - r.at) < 4000 && root.widgetTabs.some(t => t.type === r.pane)) root.openWidget(r.pane)
+                if (Math.abs(Date.now() - r.at) < 4000) {
+                    if (r.pane === "desktop") { if (windowRows().some(w => !w.min)) root.toggleDesktop() }
+                    else if (root.widgetTabs.some(t => t.type === r.pane)) root.openWidget(r.pane)
+                }
             } catch (e) { }
-        }
     }
+    // Event-driven: one inotifywait sleeps in the kernel until the file is written, so nothing
+    // polls. If inotifywait is missing or fails at once, retry slowly instead of spinning.
+    P5Support.DataSource {
+        id: reqWatch
+        engine: "executable"
+        property double armedAt: 0
+        function arm() {
+            armedAt = Date.now()
+            connectSource("sh -c 'touch /tmp/samurai-taskbar-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-taskbar-request.json' #" + armedAt)
+        }
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            root.checkProxyRequest()
+            if (Date.now() - armedAt < 400) reqRetry.start(); else arm()
+        }
+        Component.onCompleted: arm()
+    }
+    Timer { id: reqRetry; interval: 3000; onTriggered: reqWatch.arm() }
     // Open a widget expanded: show the desktop first (windows out of the way), then ask the desktop.
     function openWidget(type) {
         if (windowRows().some(r => !r.min)) root.toggleDesktop()
@@ -539,8 +555,6 @@ PlasmoidItem {
                     onClicked: {
                         const restoring = root.stashedWins.length > 0 && !windowRows().some(r => !r.min)
                         root.toggleDesktop()
-                        if (!restoring) orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
-                            + JSON.stringify(JSON.stringify({ action: "collapse", at: Date.now() })))
                     }
                 }
             }

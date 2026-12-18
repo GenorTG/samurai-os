@@ -265,12 +265,24 @@ Item {
         root.writeState("/tmp/samurai-desktop-request.json", { at: 0 })
     }
 
-    Timer {
-        interval: 700
-        running: true
-        repeat: true
-        onTriggered: root.pollRequests()
+    // Event-driven: one inotifywait sleeps in the kernel until the file is written, so nothing
+    // polls. If inotifywait is missing or fails at once, retry slowly instead of spinning.
+    P5Support.DataSource {
+        id: reqWatch
+        engine: "executable"
+        property double armedAt: 0
+        function arm() {
+            armedAt = Date.now()
+            connectSource("sh -c 'touch /tmp/samurai-desktop-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-request.json' #" + armedAt)
+        }
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            root.pollRequests()
+            if (Date.now() - armedAt < 400) reqRetry.start(); else arm()
+        }
+        Component.onCompleted: arm()
     }
+    Timer { id: reqRetry; interval: 3000; onTriggered: reqWatch.arm() }
 
     // The first moments belong to loading the layout; a request file from the previous
     // session is history, not a command.

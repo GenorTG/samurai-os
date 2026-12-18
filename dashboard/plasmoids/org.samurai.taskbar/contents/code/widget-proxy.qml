@@ -21,7 +21,6 @@ Window {
     height: 160
     title: label + " (desktop widget)"
     color: "#171c27"
-    visible: false
 
     Component.onCompleted: {
         const a = Qt.application.arguments
@@ -29,11 +28,13 @@ Window {
             if (a[i] === "--pane") win.pane = a[i + 1].replace(/[^a-z0-9]/g, "")
             if (a[i] === "--title") win.label = a[i + 1]
         }
-        win.visibility = Window.Minimized
+        // Mapped normally first: a window that starts minimized is never announced to KWin's
+        // window list, so Alt+Tab would not know it. Minimize it once it has been shown.
         win.visible = true
-        arm.start()
+        settle.start()
     }
-    Timer { id: arm; interval: 2000; onTriggered: win.armed = true }
+    Timer { id: settle; interval: 900; onTriggered: { win.visibility = Window.Minimized; arm.start() } }
+    Timer { id: arm; interval: 1200; onTriggered: win.armed = true }
 
     Rectangle {
         anchors.fill: parent
