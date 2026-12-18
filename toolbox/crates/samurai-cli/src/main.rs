@@ -715,6 +715,18 @@ fn firewall_command(sys: &RealSystem, cmd: firewall::Cmd) -> Result<String, Stri
             }
         }),
         firewall::Cmd::Presets { json } => Ok(firewall::render_presets(sys, json)),
+        firewall::Cmd::Listening { json } => firewall::listening(sys, json),
+        firewall::Cmd::Power { enable, flags } => {
+            may_change(
+                flags,
+                if enable {
+                    "turn the firewall on"
+                } else {
+                    "turn the firewall off"
+                },
+            )?;
+            firewall::set_enabled(sys, enable)
+        }
         firewall::Cmd::Change {
             open,
             target,
@@ -1538,6 +1550,10 @@ fn main() -> ExitCode {
         Action::Welcome => run_welcome(&rest),
         Action::OpenClaw => ExitCode::from(samurai_core::openclaw::main(&rest) as u8),
         Action::Migrate => ExitCode::from(samurai_core::migrate::main(&rest) as u8),
+        Action::Maintain => ExitCode::from(samurai_core::maintain::main(&rest) as u8),
+        Action::Services => ExitCode::from(samurai_core::services::main(&rest) as u8),
+        Action::Perf => ExitCode::from(samurai_core::perf::main(&rest) as u8),
+        Action::Ui => ExitCode::from(samurai_core::ui::main(&rest) as u8),
         Action::Version => {
             let v = read_version_file(Path::new(TOOLS_VERSION_FILE)).or_else(pacman_version);
             println!("{}", version_line(v.as_deref()));

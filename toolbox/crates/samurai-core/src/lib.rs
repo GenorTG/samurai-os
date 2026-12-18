@@ -12,13 +12,17 @@ pub mod fix;
 pub mod health;
 pub mod hw;
 pub mod kernel;
+pub mod maintain;
 pub mod migrate;
 pub mod mirrors;
 pub mod openclaw;
 pub mod pacnew;
 pub mod passkeys;
+pub mod perf;
 pub mod security;
+pub mod services;
 pub mod status;
+pub mod ui;
 pub mod welcome;
 
 use std::fs;
@@ -51,6 +55,10 @@ commands
   rec         record a console tab's commands as a script, service or timer (samurai rec --help)
   security    security state of this machine: samurai security status
   firewall    zones, ports and one-step presets (samurai firewall --help)
+  maintain    routine upkeep: trim, verify, btrfs scrub/balance, journal, initramfs (samurai maintain --help)
+  services    list and control systemd units, boot time per unit (samurai services --help)
+  perf        CPU governor, zram, swappiness, I/O scheduler, hugepages, startup apps, GPU (samurai perf --help)
+  ui          the Samurai desktop's corners and text sizes (samurai ui --help)
   browser     the browser that opens links (samurai browser --help)
   pacnew      review and merge .pacnew files (samurai pacnew --help)
   passkeys    sign in to websites with passkeys (samurai passkeys --help)
@@ -104,6 +112,14 @@ pub enum Action {
     Migrate,
     /// `samurai openclaw node`: OpenClaw node host setup.
     OpenClaw,
+    /// `samurai maintain`: routine maintenance tasks.
+    Maintain,
+    /// `samurai services`: systemd units and boot time.
+    Services,
+    /// `samurai perf`: performance and power settings.
+    Perf,
+    /// `samurai ui`: the Samurai desktop's look.
+    Ui,
     Version,
     Help,
     Unknown(String),
@@ -165,6 +181,10 @@ pub fn parse(cmd: &str) -> Action {
         "welcome" => Action::Welcome,
         "migrate" => Action::Migrate,
         "openclaw" => Action::OpenClaw,
+        "maintain" => Action::Maintain,
+        "services" => Action::Services,
+        "perf" => Action::Perf,
+        "ui" => Action::Ui,
         "version" | "--version" | "-V" => Action::Version,
         "help" | "--help" | "-h" => Action::Help,
         other => Action::Unknown(other.to_string()),
@@ -252,6 +272,10 @@ mod tests {
         assert_eq!(parse("security"), Action::Security);
         assert_eq!(parse("firewall"), Action::Firewall);
         assert_eq!(parse("welcome"), Action::Welcome);
+        assert_eq!(parse("maintain"), Action::Maintain);
+        assert_eq!(parse("services"), Action::Services);
+        assert_eq!(parse("perf"), Action::Perf);
+        assert_eq!(parse("ui"), Action::Ui);
         for v in ["version", "--version", "-V"] {
             assert_eq!(parse(v), Action::Version);
         }

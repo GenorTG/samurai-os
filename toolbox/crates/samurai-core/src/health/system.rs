@@ -24,6 +24,10 @@ pub trait System {
     /// Replace a file atomically (temp file + rename in the same directory).
     fn write(&self, path: &str, content: &str) -> Result<(), String>;
     fn remove(&self, path: &str) -> Result<(), String>;
+    /// Write straight into an existing file (sysfs, procfs): no temp file, no rename.
+    fn write_raw(&self, path: &str, content: &str) -> Result<(), String> {
+        self.write(path, content)
+    }
     /// `None` when the program cannot be started (missing). A non-zero exit is still `Some`.
     fn run(&self, prog: &str, args: &[&str]) -> Option<CmdOut>;
     /// Run with the terminal attached (long, chatty commands such as pacman). Returns the exit code.
@@ -110,6 +114,10 @@ impl System for RealSystem {
 
     fn remove(&self, path: &str) -> Result<(), String> {
         fs::remove_file(path).map_err(|e| format!("cannot remove {path}: {e}"))
+    }
+
+    fn write_raw(&self, path: &str, content: &str) -> Result<(), String> {
+        fs::write(path, content).map_err(|e| format!("cannot write {path}: {e}"))
     }
 
     fn mtime(&self, path: &str) -> Option<u64> {

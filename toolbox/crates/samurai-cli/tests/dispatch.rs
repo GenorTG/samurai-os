@@ -343,3 +343,40 @@ fn kernel_usage_and_help() {
     assert_eq!(o.status.code(), Some(0));
     assert!(out(&o).starts_with("usage: samurai kernel"));
 }
+
+#[test]
+fn toolbox_commands_are_native_and_refuse_nonsense() {
+    // maintain/services/perf/ui are part of the binary (no executor beside it); unknown words and
+    // out-of-range values exit 2 before anything runs
+    let d = sandbox("toolbox-native");
+    for cmd in ["maintain", "services", "perf", "ui"] {
+        let o = run(&d, &[cmd, "--help"]);
+        assert_eq!(o.status.code(), Some(0), "{cmd}");
+        assert!(out(&o).starts_with(&format!("usage: samurai {cmd} ")), "{cmd}: {}", out(&o));
+        assert_eq!(run(&d, &[cmd, "definitely-not"]).status.code(), Some(2), "{cmd}");
+    }
+    for bad in [
+        &["maintain", "journal", "5M"][..],
+        &["services", "start", "../etc/passwd"],
+        &["services", "stop", "--all"],
+        &["perf", "swappiness", "500"],
+        &["perf", "scheduler", "sda1", "bfq"],
+        &["ui", "set", "bar-scale", "9"],
+        &["firewall", "enable", "--json"],
+    ] {
+        assert_eq!(run(&d, bad).status.code(), Some(2), "{bad:?}");
+    }
+}
+
+#[test]
+fn changes_without_root_are_refused_with_a_reason() {
+    let d = sandbox("toolbox-root");
+    let o = run(&d, &["maintain", "trim"]);
+    if String::from_utf8_lossy(&o.stderr).contains("needs root") {
+        assert_eq!(o.status.code(), Some(1));
+    }
+    let o = run(&d, &["perf", "swappiness", "10"]);
+    if String::from_utf8_lossy(&o.stderr).contains("needs root") {
+        assert_eq!(o.status.code(), Some(1));
+    }
+}

@@ -10,6 +10,7 @@
 #   samurai desktop enable            use the Samurai desktop
 #   samurai desktop disable           restore the stock Plasma desktop
 #   samurai desktop layout            print the current pane layout
+#   samurai desktop restart           restart plasmashell (windows stay open)
 #
 # Exit codes: 0 done, 1 failed, 2 usage.
 set -uo pipefail
@@ -30,6 +31,7 @@ commands
   enable    make the Samurai desktop the desktop (backs up the current setup)
   disable   restore the desktop configuration saved before enabling
   layout    print the pane layout of the Samurai desktop
+  restart   restart plasmashell so the desktop reloads (open windows stay)
 
 The Samurai desktop is a Plasma containment: enabling it points the desktop at
 org.samurai.desktop and removes the panel, whose contents the status strip carries.
@@ -271,11 +273,21 @@ PY
     fi
 }
 
+cmd_restart() {
+    restart_shell
+    if pgrep -x plasmashell >/dev/null 2>&1; then
+        printf 'shell       restarted\n'
+    else
+        die "plasmashell did not come back; start it with: plasmashell --replace"
+    fi
+}
+
 case "${1:-help}" in
 status)  cmd_status ;;
 enable)  cmd_enable ;;
 disable) cmd_disable ;;
 layout)  cmd_layout ;;
+restart) cmd_restart ;;
 help | --help | -h) usage ;;
 *) usage >&2; exit 2 ;;
 esac
