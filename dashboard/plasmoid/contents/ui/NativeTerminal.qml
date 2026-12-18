@@ -67,7 +67,7 @@ Item {
         anchors.bottomMargin: 6
         // one assignment, not two: setting family and then size makes the widget look at a
         // half-built QFont (default family, no size) and warn about a variable-width font
-        font: Qt.font({ family: "Noto Sans Mono", pixelSize: root.fontPx })
+        font: Qt.font({ family: "JetBrainsMono Nerd Font Mono", families: ["JetBrainsMono Nerd Font Mono", "Noto Sans Mono"], pixelSize: root.fontPx })
         colorScheme: "BreezeModified"
         blinkingCursor: true
         session: QMLTermSession {

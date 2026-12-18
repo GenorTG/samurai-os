@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Samurai OS contributors
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Samurai console tabs: recording (Record button / samurai rec) and the current directory.
-# Active only inside a desktop console tab (fish_history=samurai_<tab>).
-string match -qr '^samurai_[A-Za-z0-9]+$' -- "$fish_history"; or return
+# Active only inside a desktop console tab (console.sh exports SAMURAI_TAB; fish history stays the
+# user's own, shared by every tab -- it used to be fish_history=samurai_<tab>, which hid a migrated
+# profile's history and suggestions in the console).
+set -q SAMURAI_TAB; and string match -qr '^[A-Za-z0-9]+$' -- "$SAMURAI_TAB"; or return
 
-set -g __samurai_tab (string replace -r '^samurai_' '' -- $fish_history)
+set -g __samurai_tab $SAMURAI_TAB
 set -g __samurai_state (set -q XDG_STATE_HOME; and echo $XDG_STATE_HOME; or echo $HOME/.local/state)/samurai/console
 
 function __samurai_json

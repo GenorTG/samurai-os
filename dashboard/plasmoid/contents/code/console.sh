@@ -190,6 +190,9 @@ fi
 # `mouse on`: the wheel scrolls tmux's scrollback (copy mode), a drag selects and copies to
 # the clipboard, and only a program that asked for the mouse (htop, vim) gets events. The
 # shells reset a stale mode at every prompt; the command loop below does it when a command ends.
+# Inside the console TERM is xterm-256color, not tmux-256color: the first is in every terminfo database,
+# so ssh to a machine without the tmux entry (or with a half-matching one) no longer garbles the screen.
+"$tmux_bin" -L samurai-desktop set -g default-terminal xterm-256color >/dev/null 2>&1 || true
 "$tmux_bin" -L samurai-desktop set -g mouse on \; set -s set-clipboard on >/dev/null 2>&1 || true
 # A selection (mouse drag in the widget) is copied by tmux through this command; the widget itself
 # ignores tmux's OSC 52 clipboard escape, so without it nothing ever reached the clipboard.
@@ -246,7 +249,6 @@ shell_line() {
     esac
     printf 'exec %s\n' "$shell"
 }
-case ${shell##*/} in zsh) histfile=$state_dir/$id.zsh_history ;; *) histfile=$state_dir/$id.bash_history ;; esac
 session_script=$state_dir/$id.sh
 {
     if [ "$restore" -eq 1 ]; then
@@ -294,8 +296,9 @@ session_script=$state_dir/$id.sh
         shell_line
     fi
 } > "$session_script"
-# per-tab shell history; fish never saves a command typed with a leading space, and the
-# daemon drops history lines that look like secrets
+# Shell history is the user's own (fish_history / ~/.bash_history / ~/.zsh_history), shared by every
+# tab like in any terminal: a per-tab history (the first design) left a migrated profile's history,
+# suggestions and completions invisible in the console (Genor, 2026-12-18).
 exec "$tmux_bin" -L samurai-desktop new-session -A -s "samurai-$id" -c "$cwd" \
-    -e "fish_history=samurai_$id" -e "HISTFILE=$histfile" -e "SAMURAI_TAB=$id" \
+    -e "SAMURAI_TAB=$id" \
     "sh '$session_script'"
