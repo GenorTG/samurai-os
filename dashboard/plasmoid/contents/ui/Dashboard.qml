@@ -406,8 +406,11 @@ Item {
         property var owner: null        // the list being scrolled, or null for the desktop
         property double last: 0
         // a click picks the widget whose lists the wheel may scroll (clicking the desktop clears it)
-        TapHandler {
-            onTapped: (point) => {
+        // PointHandler only watches: a TapHandler took the click away from the widgets below (no focus,
+        // no buttons), which is the one thing this layer must never do.
+        PointHandler {
+            acceptedButtons: Qt.LeftButton
+            onActiveChanged: if (active) {
                 const p = gridFlick.mapFromItem(wheelGate, point.position.x, point.position.y)
                 root.focusedPane = root.cellAt(p.x, p.y)
             }
