@@ -65,6 +65,16 @@ Item {
         const max = it.contentHeight - it.height
         return delta > 0 ? it.contentY > 0.5 : it.contentY < max - 0.5
     }
+    // The grid cell (pane index) under a point of the grid viewport, or -1.
+    function cellAt(px, py) {
+        const a = gridArea.mapFromItem(gridFlick, px, py)
+        for (let it = root.deepAt(gridArea, a.x, a.y); it && it !== gridArea; it = it.parent)
+            if (it.objectName && it.objectName.indexOf("cell-") === 0)
+                return parseInt(it.objectName.slice(5))
+        return -1
+    }
+    // The widget the user clicked into: only there does the wheel scroll the widget's own lists.
+    property int focusedPane: -1
     // The innermost scrollable list under a point of the grid viewport that can still move in this
     // direction, or null (the desktop itself). A list that is already at its end does not hold on to
     // the wheel: the gesture chains to the next one out, like a browser's scroll chaining.
@@ -395,6 +405,13 @@ Item {
         enabled: root.expanded < 0 && !root.zooming
         property var owner: null        // the list being scrolled, or null for the desktop
         property double last: 0
+        // a click picks the widget whose lists the wheel may scroll (clicking the desktop clears it)
+        TapHandler {
+            onTapped: (point) => {
+                const p = gridFlick.mapFromItem(wheelGate, point.position.x, point.position.y)
+                root.focusedPane = root.cellAt(p.x, p.y)
+            }
+        }
         WheelHandler {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: (event) => {
@@ -405,7 +422,8 @@ Item {
                 if (d === 0) return
                 if (now - wheelGate.last > 350) {   // a new gesture: the nearest list that can still move this way, else the desktop
                     const p = gridFlick.mapFromItem(wheelGate, event.x, event.y)
-                    wheelGate.owner = root.scrollableAt(p.x, p.y, d)
+                    wheelGate.owner = (root.focusedPane >= 0 && root.cellAt(p.x, p.y) === root.focusedPane)
+                                      ? root.scrollableAt(p.x, p.y, d) : null
                 }
                 wheelGate.last = now
                 const t = wheelGate.owner || gridFlick
