@@ -45,6 +45,24 @@ function currentState(r) {
     return even ? formatGhz(cap) : "mixed"
 }
 
+// What the button shows: the cap the user CHOSE (stored by the app), never the clock. sysfs
+// scaling_max_freq also drops when the kernel throttles for heat (2.93 GHz, "mixed" values), so
+// reading it back as "the cap" made the badge jump around and left no menu entry ticked.
+// The stored choice is trusted unless the CPU's limit is now ABOVE it (reboot reset it, or
+// something raised it): then what is really in force is shown. "" until the first read.
+function shownCap(r, stored) {
+    if (!r.cpus.length)
+        return ""
+    var eff = ceiling(r)
+    var top = Math.max.apply(null, r.cpus.map(function (c) { return c.top }))
+    if (stored && stored !== "uncap" && toKhz(stored) < top) {
+        if (eff <= toKhz(stored) + 10000)
+            return formatGhz(toKhz(stored))
+        return eff >= top ? "uncap" : formatGhz(eff)
+    }
+    return "uncap"
+}
+
 // Accepts "3.0, 3.2 3.45"; decimals use a dot
 function parseSteps(text) {
     var steps = [], invalid = []
@@ -81,8 +99,10 @@ function throttleLimit(r, useCustom, custom) {
 }
 
 // The highest step below the present limit, or null at the bottom
-function nextStepDown(r, steps) {
+function nextStepDown(r, steps, capGhz) {
     var cap = ceiling(r)
+    if (capGhz && capGhz !== "uncap")
+        cap = toKhz(capGhz)      // step down from the chosen cap, not from a heat-clamped reading
     var lower = usableSteps(steps, r).filter(function (s) { return toKhz(s) < cap })
     return lower.length ? lower[lower.length - 1] : null
 }

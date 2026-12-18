@@ -21,7 +21,9 @@ Rectangle {
 
     DesktopPalette { id: pal }
 
-    property string current: ""        // "uncap", "3.4", "mixed", "" before the first read
+    property string storedCap: "uncap" // the cap the user chose (saved in cpucap.json), "uncap" or e.g. "3.4"
+    property string pendingCap: ""
+    readonly property string current: Logic.shownCap(reading, storedCap)   // "uncap", "3.4", "" before the first read
     property string error: ""
     property string lastAction: ""
     property var reading: Logic.parseReading("")
@@ -33,8 +35,8 @@ Rectangle {
 
     readonly property var steps: Logic.usableSteps(Logic.parseSteps(stepList).steps, reading)
     readonly property var limit: Logic.throttleLimit(reading, false, 90)
-    readonly property string badge: current === "uncap" ? "MAX" : (current === "mixed" || current === "" ? "?" : current)
-    readonly property bool capped: current !== "uncap" && current !== "" && current !== "mixed"
+    readonly property string badge: current === "uncap" ? "MAX" : (current === "" ? "?" : current)
+    readonly property bool capped: current !== "uncap" && current !== ""
     readonly property string tempText: reading.temp === null ? "no CPU temperature sensor"
         : "CPU " + Math.round(reading.temp) + "\u00b0C, limit " + limit.limit + "\u00b0C"
 
@@ -60,12 +62,13 @@ Rectangle {
         error = ""
         applying = true
         lastChange = Date.now()
+        pendingCap = key
         runner.connectSource("pkexec /usr/lib/samurai/cpucap-set " + key)
     }
     function choose(key) { lastAction = ""; apply(key) }
     function saveConf() {
         runner.connectSource(stateSh + " write " + confPath + " "
-            + JSON.stringify(JSON.stringify({ auto: autoOn, delay: stepDelay, steps: stepList })))
+            + JSON.stringify(JSON.stringify({ auto: autoOn, delay: stepDelay, steps: stepList, cap: storedCap })))
     }
     function autoStep() {
         if (!autoOn || applying || !reading.cpus.length)
@@ -73,7 +76,7 @@ Rectangle {
         const now = Date.now()
         if (!Logic.isHit(reading, limit.trigger, now, lastChange, stepDelay))
             return
-        const next = Logic.nextStepDown(reading, steps)
+        const next = Logic.nextStepDown(reading, steps, storedCap)
         const seen = Qt.formatTime(new Date(now), "HH:mm") + ": " + Math.round(reading.temp) + "\u00b0C, "
         if (next === null) {
             lastAction = seen + "already at the lowest step"
@@ -93,7 +96,6 @@ Rectangle {
             } else if (source === cap.readCommand) {
                 if (data["exit code"] === 0) {
                     cap.reading = Logic.parseReading(data.stdout)
-                    cap.current = Logic.currentState(cap.reading)
                     cap.autoStep()
                 }
             } else if (source.indexOf(" read ") > 0) {
@@ -102,11 +104,17 @@ Rectangle {
                     cap.autoOn = c.auto === true
                     if (c.delay > 0) cap.stepDelay = c.delay
                     if (c.steps) cap.stepList = c.steps
+                    if (c.cap) cap.storedCap = c.cap
                 } catch (e) { /* no saved settings yet */ }
             } else if (source.indexOf("cpucap-set") > 0) {
                 cap.applying = false
-                if (data["exit code"] !== 0)
+                if (data["exit code"] !== 0) {
                     cap.error = (data.stderr || "").trim() || "Could not set the limit"
+                } else if (cap.pendingCap !== "") {
+                    cap.storedCap = cap.pendingCap      // remembered, so the badge shows the choice, not the clock
+                    cap.saveConf()
+                }
+                cap.pendingCap = ""
                 cap.refresh()
             }
         }
@@ -162,18 +170,18 @@ Rectangle {
         placement: PlasmaExtras.Menu.BottomPosedRightAlignedPopup
         PlasmaExtras.MenuItem { text: cap.tempText; enabled: false }
         PlasmaExtras.MenuItem { separator: true }
-        PlasmaExtras.MenuItem { text: "Uncapped"; checkable: true; checked: cap.current === "uncap"; onClicked: cap.choose("uncap") }
-        PlasmaExtras.MenuItem { text: "Cap at 3.8 GHz"; visible: cap.steps.indexOf("3.8") >= 0; checkable: true; checked: cap.current === "3.8"; onClicked: cap.choose("3.8") }
-        PlasmaExtras.MenuItem { text: "Cap at 3.6 GHz"; visible: cap.steps.indexOf("3.6") >= 0; checkable: true; checked: cap.current === "3.6"; onClicked: cap.choose("3.6") }
-        PlasmaExtras.MenuItem { text: "Cap at 3.4 GHz"; visible: cap.steps.indexOf("3.4") >= 0; checkable: true; checked: cap.current === "3.4"; onClicked: cap.choose("3.4") }
-        PlasmaExtras.MenuItem { text: "Cap at 3.2 GHz"; visible: cap.steps.indexOf("3.2") >= 0; checkable: true; checked: cap.current === "3.2"; onClicked: cap.choose("3.2") }
-        PlasmaExtras.MenuItem { text: "Cap at 3.0 GHz"; visible: cap.steps.indexOf("3.0") >= 0; checkable: true; checked: cap.current === "3.0"; onClicked: cap.choose("3.0") }
+        PlasmaExtras.MenuItem { text: "Uncapped"; checkable: true; checked: cap.current === "uncap"; onClicked: { cap.choose("uncap"); checked = Qt.binding(() => cap.current === "uncap") } }
+        PlasmaExtras.MenuItem { text: "Cap at 3.8 GHz"; visible: cap.steps.indexOf("3.8") >= 0; checkable: true; checked: cap.current === "3.8"; onClicked: { cap.choose("3.8"); checked = Qt.binding(() => cap.current === "3.8") } }
+        PlasmaExtras.MenuItem { text: "Cap at 3.6 GHz"; visible: cap.steps.indexOf("3.6") >= 0; checkable: true; checked: cap.current === "3.6"; onClicked: { cap.choose("3.6"); checked = Qt.binding(() => cap.current === "3.6") } }
+        PlasmaExtras.MenuItem { text: "Cap at 3.4 GHz"; visible: cap.steps.indexOf("3.4") >= 0; checkable: true; checked: cap.current === "3.4"; onClicked: { cap.choose("3.4"); checked = Qt.binding(() => cap.current === "3.4") } }
+        PlasmaExtras.MenuItem { text: "Cap at 3.2 GHz"; visible: cap.steps.indexOf("3.2") >= 0; checkable: true; checked: cap.current === "3.2"; onClicked: { cap.choose("3.2"); checked = Qt.binding(() => cap.current === "3.2") } }
+        PlasmaExtras.MenuItem { text: "Cap at 3.0 GHz"; visible: cap.steps.indexOf("3.0") >= 0; checkable: true; checked: cap.current === "3.0"; onClicked: { cap.choose("3.0"); checked = Qt.binding(() => cap.current === "3.0") } }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem {
             text: "Auto step down when hot"
             checkable: true
             checked: cap.autoOn
-            onClicked: { cap.autoOn = !cap.autoOn; cap.lastChange = 0; cap.lastAction = ""; cap.saveConf() }
+            onClicked: { checked = Qt.binding(() => cap.autoOn); cap.autoOn = !cap.autoOn; cap.lastChange = 0; cap.lastAction = ""; cap.saveConf() }
         }
     }
 }

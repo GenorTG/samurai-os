@@ -1,0 +1,13 @@
+import fs from 'fs'
+const src=fs.readFileSync(process.argv[2],'utf8').replace('.pragma library','')
+const L=new Function(src+';return {parseReading,shownCap,nextStepDown}')()
+const mk=(cur,top=4600000)=>L.parseReading(Array(16).fill(`freq ${cur} ${top} 800000`).join('\n'))
+const t=(n,a,b)=>console.log(a===b?'ok  ':'FAIL',n,a,b)
+t('uncap',L.shownCap(mk(4600000),'uncap'),'uncap')
+t('thermal clamp while uncapped',L.shownCap(mk(2930000),'uncap'),'uncap')
+t('thermal clamp under 3.4 cap',L.shownCap(mk(2930000),'3.4'),'3.4')
+t('cap in force',L.shownCap(mk(3400000),'3.4'),'3.4')
+t('reboot reset (stored 3.4, hw at top)',L.shownCap(mk(4600000),'3.4'),'uncap')
+t('raised externally',L.shownCap(mk(3800000),'3.4'),'3.8')
+t('no read',L.shownCap(L.parseReading(''),'3.4'),'')
+t('step down from stored cap',L.nextStepDown(mk(2930000),['3.0','3.2','3.4'],'3.4'),'3.2')
