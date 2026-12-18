@@ -30,6 +30,58 @@ Kirigami.ScrollablePage {
           text: "Rebuilds DKMS modules (for example NVIDIA) for the installed kernels." }
     ]
 
+    // Extra "Fix it" buttons per finding, for the checks that report a problem the Toolbox can
+    // act on but that are not repaired by `health --fix` on their own (manual-only checks), or
+    // that have a better home on another page. verb/args run through the helper after a
+    // confirmation; `page` jumps to the page that handles it.
+    readonly property var quick: ({
+        "services.failed": [
+            { label: "Clear failed state", verb: "service-reset-failed", args: [], title: "Clear failed service states",
+              message: "The units stay stopped; only the failure marks go away." },
+            { label: "Open Services", page: "services" }],
+        "pacman.keyring": [
+            { label: "Refresh keys", verb: "fix-keyring", args: [], title: "Refresh the signing keys",
+              message: "Re-populates the pacman keyring from the installed key packages." }],
+        "pacman.mirrors": [
+            { label: "Update mirrors", verb: "mirrors-refresh", args: [], title: "Update the mirror list",
+              message: "Fetches the current mirror list and keeps the fastest servers." }],
+        "packages.outdated": [{ label: "Open Updates", page: "updates" }],
+        "packages.partial-upgrade": [{ label: "Open Updates", page: "updates" }],
+        "storage.disk-free": [
+            { label: "Clean package cache", verb: "clean", args: ["pkgcache"], title: "Clean the package cache",
+              message: "Old cached package files are deleted. Installed packages are not touched.", destructive: true },
+            { label: "Open Cleanup", page: "cleanup" }],
+        "storage.btrfs-errors": [
+            { label: "Start a scrub", verb: "maintain-scrub-start", args: [], title: "Start a btrfs scrub",
+              message: "Checks every block of the system disk. It keeps running after this window closes." },
+            { label: "Open Maintenance", page: "maintenance" }],
+        "boot.kernels-present": [{ label: "Open Kernels & boot", page: "kernels" }],
+        "boot.esp-space": [{ label: "Open Kernels & boot", page: "kernels" }],
+        "boot.pending-reboot": [{ label: "Open Updates", page: "updates" }],
+        "drivers.microcode": [
+            { label: "Install microcode", verb: "maintain-microcode", args: [], title: "Install CPU microcode",
+              message: "Installs the microcode package for this CPU and refreshes the boot entries. A restart applies it." }],
+        "drivers.gpu-unlock": [{ label: "Open Hardware", page: "hardware" }],
+        "hardware.gamepads": [{ label: "Open Hardware", page: "hardware" }],
+        "security.firewall": [{ label: "Open Network", page: "network" }],
+        "security.listening": [{ label: "Open Network", page: "network" }],
+        "pacman.pacnew": [{ label: "Open Maintenance", page: "maintenance" }],
+        "snapshots.services": [{ label: "Open Snapshots", page: "snapshots" }]
+    })
+
+    function runQuick(item) {
+        if (item.page !== undefined) {
+            win.currentPage = item.page
+            return
+        }
+        win.confirmRun("health", {
+            title: item.title,
+            message: item.message,
+            confirmText: item.label,
+            destructive: item.destructive === true,
+            steps: [{ title: item.title, verb: item.verb, args: item.args }]
+        })
+    }
     function reload() {
         loading = true
         win.readSystem("health-read", ["health", "--json"], (code, out, err, asRoot) => {
@@ -180,6 +232,21 @@ Kirigami.ScrollablePage {
                                     visible: pacRow.modelData.endsWith(".pacnew")
                                     enabled: !Backend.busy
                                     onClicked: page.pacnewSettle("pacnew-take", pacRow.modelData)
+                                }
+                            }
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: Washi.s2
+                            visible: quickList.count > 0
+                            Repeater {
+                                id: quickList
+                                model: page.quick[finding.modelData.id] || []
+                                WButton {
+                                    required property var modelData
+                                    text: modelData.label + (modelData.page === undefined ? "…" : "")
+                                    enabled: modelData.page !== undefined || !Backend.busy
+                                    onClicked: page.runQuick(modelData)
                                 }
                             }
                         }

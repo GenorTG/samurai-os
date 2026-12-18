@@ -75,6 +75,7 @@ set(qml_files
     qml/components/Washi.qml
     ${washi_files}
     qml/components/Card.qml
+    qml/components/ActionRow.qml
     qml/components/ConfirmDialog.qml
     qml/components/LogPanel.qml
     qml/components/Plain.qml
@@ -83,6 +84,11 @@ set(qml_files
     qml/pages/HealthPage.qml
     qml/pages/AppsPage.qml
     qml/pages/CleanupPage.qml
+    qml/pages/MaintenancePage.qml
+    qml/pages/PerformancePage.qml
+    qml/pages/ServicesPage.qml
+    qml/pages/NetworkPage.qml
+    qml/pages/DesktopPage.qml
     qml/pages/KernelsPage.qml
     qml/pages/UpdatesPage.qml
     qml/pages/SnapshotsPage.qml
