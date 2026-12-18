@@ -466,16 +466,31 @@ Item {
         z: 10
         enabled: root.expanded < 0 && !root.zooming
         // The gate takes every wheel turn, and a handler that declines a wheel event does not pass it to
-        // the items below, so the console you clicked into never got its scrollback wheel. Instead the
-        // gate simply is not there over that console: events inside its rectangle reach the terminal.
+        // the items below, so a console never got its scrollback wheel. Instead the gate simply is not
+        // there over any console widget: a wheel turn over a console reaches its terminal at once, with
+        // no click first (the click-first rule left the small console dead, 2026-12-18).
+        // Cell items are looked up once and cached (this runs for every pointer event over the grid).
+        property var consoleCells: ({})
+        function consoleCell(i) {
+            let c = consoleCells[i]
+            if (!c || c.objectName !== "cell-" + i) {
+                c = root.findCell(gridArea, "cell-" + i)
+                consoleCells[i] = c
+            }
+            return c
+        }
         containmentMask: QtObject {
             function contains(point) {
-                const fp = root.focusedPane
-                if (fp < 0 || !root.panes[fp] || root.panes[fp].type !== "console") return true
-                const cell = root.findCell(gridArea, "cell-" + fp)
-                if (!cell) return true
-                const o = cell.mapToItem(wheelGate, 0, 0)
-                return !(point.x >= o.x && point.x <= o.x + cell.width && point.y >= o.y && point.y <= o.y + cell.height)
+                const list = root.panes
+                for (let i = 0; i < list.length; ++i) {
+                    if (!list[i] || list[i].type !== "console") continue
+                    const cell = wheelGate.consoleCell(i)
+                    if (!cell || !cell.visible) continue
+                    const o = cell.mapToItem(wheelGate, 0, 0)
+                    if (point.x >= o.x && point.x <= o.x + cell.width && point.y >= o.y && point.y <= o.y + cell.height)
+                        return false
+                }
+                return true
             }
         }
         property var owner: null        // the list being scrolled, or null for the desktop
