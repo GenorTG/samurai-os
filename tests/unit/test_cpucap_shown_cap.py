@@ -14,4 +14,4 @@ def test_shown_cap_cases():
         ["node", str(ROOT / "tests/unit/cpucap_shown_cap.mjs"),
          str(ROOT / "dashboard/plasmoid/contents/code/cpucap-logic.js")],
         capture_output=True, text=True, check=True).stdout
-    assert "FAIL" not in out and out.count("ok") >= 8, out
+    assert "FAIL" not in out and out.count("ok") >= 9, out

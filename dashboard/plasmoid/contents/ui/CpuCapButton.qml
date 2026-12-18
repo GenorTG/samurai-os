@@ -23,7 +23,9 @@ Rectangle {
 
     property string storedCap: "uncap" // the cap the user chose (saved in cpucap.json), "uncap" or e.g. "3.4"
     property string pendingCap: ""
-    readonly property string current: Logic.shownCap(reading, storedCap)   // "uncap", "3.4", "" before the first read
+    property int enforceTries: 0
+    property double lastEnforce: 0
+    readonly property string current: Logic.shownCap(reading, storedCap, enforceTries < 3)   // "uncap", "3.4", "" before the first read
     property string error: ""
     property string lastAction: ""
     property var reading: Logic.parseReading("")
@@ -65,7 +67,25 @@ Rectangle {
         pendingCap = key
         runner.connectSource("pkexec /usr/lib/samurai/cpucap-set " + key)
     }
-    function choose(key) { lastAction = ""; apply(key) }
+    function choose(key) { lastAction = ""; enforceTries = 0; apply(key) }
+    // The cap is a setting, not a snapshot: when anything raises the CPU's limit above what the user
+    // chose (a reboot, a power-profile or AC change, another tool) the app puts the chosen cap back.
+    // Three tries, 10 s apart, then it stops and shows what is really in force.
+    function enforce() {
+        if (applying || storedCap === "uncap" || !reading.cpus.length)
+            return
+        if (Logic.ceiling(reading) <= Logic.toKhz(storedCap) + 10000) {
+            enforceTries = 0
+            return
+        }
+        const now = Date.now()
+        if (enforceTries >= 3 || now - lastEnforce < 10000)
+            return
+        lastEnforce = now
+        enforceTries++
+        lastAction = "limit was raised to " + Logic.formatGhz(Logic.ceiling(reading)) + " GHz, set back to " + storedCap + " GHz"
+        apply(storedCap)
+    }
     function saveConf() {
         runner.connectSource(stateSh + " write " + confPath + " "
             + JSON.stringify(JSON.stringify({ auto: autoOn, delay: stepDelay, steps: stepList, cap: storedCap })))
@@ -97,6 +117,7 @@ Rectangle {
             } else if (source === cap.readCommand) {
                 if (data["exit code"] === 0) {
                     cap.reading = Logic.parseReading(data.stdout)
+                    cap.enforce()
                     cap.autoStep()
                 }
             } else if (source.indexOf(" read ") > 0) {
@@ -123,7 +144,7 @@ Rectangle {
     Component.onCompleted: runner.connectSource(stateSh + " read " + confPath)
 
     Timer {
-        interval: cap.autoOn ? 3000 : 30000
+        interval: cap.autoOn ? 3000 : (cap.storedCap !== "uncap" ? 10000 : 30000)
         running: true
         repeat: true
         triggeredOnStart: true

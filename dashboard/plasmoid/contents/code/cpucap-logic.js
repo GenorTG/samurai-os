@@ -49,8 +49,9 @@ function currentState(r) {
 // scaling_max_freq also drops when the kernel throttles for heat (2.93 GHz, "mixed" values), so
 // reading it back as "the cap" made the badge jump around and left no menu entry ticked.
 // The stored choice is trusted unless the CPU's limit is now ABOVE it (reboot reset it, or
-// something raised it): then what is really in force is shown. "" until the first read.
-function shownCap(r, stored) {
+// something raised it): the app then re-applies the cap (hold = still trying), and only after it
+// gave up is what is really in force shown. "" until the first read.
+function shownCap(r, stored, hold) {
     if (!r.cpus.length)
         return ""
     var eff = ceiling(r)
@@ -58,6 +59,8 @@ function shownCap(r, stored) {
     if (stored && stored !== "uncap" && toKhz(stored) < top) {
         if (eff <= toKhz(stored) + 10000)
             return formatGhz(toKhz(stored))
+        if (hold)
+            return formatGhz(toKhz(stored))      // something raised the limit; the app is putting the cap back
         return eff >= top ? "uncap" : formatGhz(eff)
     }
     return "uncap"
