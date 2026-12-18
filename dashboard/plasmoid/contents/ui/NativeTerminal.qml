@@ -93,6 +93,20 @@ Item {
         }
     }
 
+    // Copy and paste. The widget does not bind these itself, so Ctrl+Shift+V did nothing at all
+    // (QA 2026-12-18: no way to paste text into an ssh'd Claude session). Plain Ctrl+C / Ctrl+V
+    // stay with the program in the terminal (interrupt; Claude's own image paste).
+    Shortcut {
+        sequences: ["Ctrl+Shift+V", "Shift+Ins"]
+        enabled: root.active && term.activeFocus
+        onActivated: term.pasteClipboard()
+    }
+    Shortcut {
+        sequences: ["Ctrl+Shift+C", "Ctrl+Ins"]
+        enabled: root.active && term.activeFocus
+        onActivated: term.copyClipboard()
+    }
+
     // The press is taken, the keyboard handed to the terminal, and the event then ignored
     // here so the widget underneath still receives it: selection, links and mouse
     // reporting keep working.
