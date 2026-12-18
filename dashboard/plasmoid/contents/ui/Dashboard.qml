@@ -19,6 +19,7 @@ import org.kde.plasma.plasma5support as P5Support
 
 Item {
     id: root
+    objectName: "samuraiDesktop"
 
     // ------------------------------------------------------------------ palette
     // Every colour comes from the active KDE colour scheme. See Palette.qml.
