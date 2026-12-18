@@ -7,6 +7,7 @@ row reads as one line: same height, same border, same hover fill, text centred a
 */
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Layouts
 
 Controls.AbstractButton {
     id: btn
@@ -18,6 +19,8 @@ Controls.AbstractButton {
 
     implicitHeight: 28
     implicitWidth: Math.max(28, label.implicitWidth + 20)
+    // never squeezed below its natural size: in a narrow widget the row shrinks its tab strip first
+    Layout.minimumWidth: implicitWidth
     hoverEnabled: true
     opacity: enabled ? 1 : 0.45
 

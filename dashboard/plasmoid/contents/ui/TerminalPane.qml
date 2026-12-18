@@ -59,6 +59,7 @@ ColumnLayout {
         ListView {
             id: tabs
             Layout.fillWidth: true
+            Layout.minimumWidth: 60
             Layout.preferredHeight: 28
             orientation: ListView.Horizontal
             spacing: 4
@@ -191,6 +192,7 @@ ColumnLayout {
             id: remoteButton
             Layout.alignment: Qt.AlignVCenter
             Layout.maximumWidth: 260
+            Layout.minimumWidth: 96
             visible: root.activeTab !== null && root.activeTab.kind === "ssh"
             readonly property var remote: root.activeTab ? (root.terminalState[root.activeTab.id] || {}).remote : undefined
             text: remote ? "\uD83D\uDCC1 " + remote.host + ":" + remote.path : "\uD83D\uDCC1 Remote folder"

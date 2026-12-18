@@ -14,6 +14,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
 
@@ -39,24 +40,49 @@ Item {
     property var panes: []
     property int expanded: -1
     property int lastExpanded: -1
-    onExpandedChanged: { if (expanded >= 0) lastExpanded = expanded; snapTimer.restart() }
-    onPanesChanged: snapTimer.restart()
-    onEditModeChanged: snapTimer.restart()
-    // What Alt+Tab shows for the desktop: a picture of it plus the name of what is open. The
-    // proxy window (taskbar plugin) displays both; KWin only draws live thumbnails of windows.
-    Timer { id: snapTimer; interval: 450; onTriggered: root.snapshot() }
+    // The console keeps its enlarged instance alive after zooming out (building a terminal, a tmux
+    // attach and a QMLTermWidget on every zoom cost ~0.5 s of CPU per switch); any other widget is
+    // rebuilt on demand as before.
+    property string lastEnlargedType: ""
+    onExpandedChanged: {
+        if (expanded >= 0) {
+            lastExpanded = expanded
+            lastEnlargedType = root.panes[expanded] ? root.panes[expanded].type : ""
+        }
+        titleTimer.restart()
+    }
+    // What Alt+Tab shows for the desktop: its name (the widget open full-size, "Desktop" otherwise)
+    // and a picture. The name is a tiny write on change; the picture is taken once, at the moment
+    // the desktop is covered (a full-scene grab is too costly to do on every change). The proxy
+    // window (taskbar plugin) displays both.
+    property string snapFile: ""
     property bool snapFlip: false
+    function snapTitle() {
+        return (root.expanded >= 0 && root.panes[root.expanded]) ? root.panes[root.expanded].title : "Desktop"
+    }
+    Timer {
+        id: titleTimer
+        interval: 350
+        onTriggered: root.writeState("/tmp/samurai-desktop-title.json", { title: root.snapTitle(), file: root.snapFile, seq: Date.now() })
+    }
     function snapshot() {
         if (root.width < 10 || root.height < 10) return
-        const title = (root.expanded >= 0 && root.panes[root.expanded]) ? root.panes[root.expanded].title : "Desktop"
+        const title = root.snapTitle()
         // alternate two file names: the viewer reloads by name, and a URL query is not allowed on file://
         root.snapFlip = !root.snapFlip
         const file = "/tmp/samurai-desktop-snap-" + (root.snapFlip ? "a" : "b") + ".png"
         root.grabToImage(function (result) {
             result.saveToFile(file)
+            root.snapFile = file
             root.writeState("/tmp/samurai-desktop-title.json", { title: title, file: file, seq: Date.now() })
         }, Qt.size(640, Math.round(640 * root.height / root.width)))
     }
+    Connections {
+        target: root.Window.window
+        ignoreUnknownSignals: true
+        function onActiveChanged() { if (root.Window.window && !root.Window.window.active && root.visible) snapTimer.restart() }
+    }
+    Timer { id: snapTimer; interval: 150; onTriggered: root.snapshot() }
     function zoomIndexSafe() { return lastExpanded }
     property bool editMode: false
 
@@ -438,6 +464,19 @@ Item {
         anchors.fill: parent
         z: 10
         enabled: root.expanded < 0 && !root.zooming
+        // The gate takes every wheel turn, and a handler that declines a wheel event does not pass it to
+        // the items below, so the console you clicked into never got its scrollback wheel. Instead the
+        // gate simply is not there over that console: events inside its rectangle reach the terminal.
+        containmentMask: QtObject {
+            function contains(point) {
+                const fp = root.focusedPane
+                if (fp < 0 || !root.panes[fp] || root.panes[fp].type !== "console") return true
+                const cell = root.findCell(gridArea, "cell-" + fp)
+                if (!cell) return true
+                const o = cell.mapToItem(wheelGate, 0, 0)
+                return !(point.x >= o.x && point.x <= o.x + cell.width && point.y >= o.y && point.y <= o.y + cell.height)
+            }
+        }
         property var owner: null        // the list being scrolled, or null for the desktop
         property double last: 0
         // a click picks the widget whose lists the wheel may scroll (clicking the desktop clears it)
@@ -1198,7 +1237,9 @@ Item {
 
             ParallelAnimation {
                 id: zoomInAnim
-                readonly property int ms: 280
+                // 0: the animation resized the whole widget every frame (~17 relayouts, and for the console a terminal
+                // resize + tmux redraw each time = ~0.5 s of CPU per switch). Instant is the lightweight choice.
+                readonly property int ms: 0
                 NumberAnimation { target: enlarged; property: "x"; to: zoomLayer.x; duration: zoomInAnim.ms; easing.type: Easing.OutCubic }
                 NumberAnimation { target: enlarged; property: "y"; to: zoomLayer.y; duration: zoomInAnim.ms; easing.type: Easing.OutCubic }
                 NumberAnimation { target: enlarged; property: "width"; to: zoomLayer.width; duration: zoomInAnim.ms; easing.type: Easing.OutCubic }
@@ -1207,7 +1248,7 @@ Item {
             }
             ParallelAnimation {
                 id: zoomOutAnim
-                readonly property int ms: 240
+                readonly property int ms: 0
                 NumberAnimation { target: enlarged; property: "x"; to: zoomLayer.x + root.zoomFrom.x; duration: zoomOutAnim.ms; easing.type: Easing.InOutCubic }
                 NumberAnimation { target: enlarged; property: "y"; to: zoomLayer.y + root.zoomFrom.y; duration: zoomOutAnim.ms; easing.type: Easing.InOutCubic }
                 NumberAnimation { target: enlarged; property: "width"; to: root.zoomFrom.width; duration: zoomOutAnim.ms; easing.type: Easing.InOutCubic }
@@ -1219,7 +1260,7 @@ Item {
                 id: enlarged
                 z: 5
                 visible: root.expanded >= 0 && root.expanded < root.panes.length
-                paneType: visible ? root.panes[root.expanded].type : ""
+                paneType: visible ? root.panes[root.expanded].type : (root.lastEnlargedType === "console" ? "console" : "")
                 title: visible ? root.panes[root.expanded].title : ""
                 expanded: true
                 editMode: false
