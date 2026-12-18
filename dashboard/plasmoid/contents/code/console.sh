@@ -54,6 +54,37 @@ if [ "$command" = "close" ]; then
     exec "$tmux_bin" -L samurai-desktop kill-session -t "samurai-$id" 2>/dev/null
 fi
 
+# `busy <id>`: what is still running in a tab (names of the programs under its shell, "ssh", "sleep",
+# a build), empty when the tab only sits at a prompt. The widget asks before closing a busy tab.
+if [ "$command" = "busy" ]; then
+    id=${1:?session id}
+    case $id in *[!A-Za-z0-9]*) exit 0 ;; esac
+    tmux_bin=$(command -v tmux 2>/dev/null || true)
+    [ -n "$tmux_bin" ] || tmux_bin=$HOME/.local/tmux/usr/bin/tmux
+    [ -x "$tmux_bin" ] || exit 0
+    pid=$("$tmux_bin" -L samurai-desktop display-message -p -t "samurai-$id" '#{pane_pid}' 2>/dev/null) || exit 0
+    [ -n "$pid" ] || exit 0
+    # every descendant of the pane's process (children, grandchildren, ...), by name
+    names=""
+    todo=$pid
+    n=0
+    while [ -n "$todo" ] && [ "$n" -lt 200 ]; do
+        next=""
+        for p in $todo; do
+            for c in $(pgrep -P "$p" 2>/dev/null); do
+                n=$((n + 1))
+                name=$(cat "/proc/$c/comm" 2>/dev/null || true)
+                [ "$name" = sh ] && { next="$next $c"; continue; }   # the tab's own launcher script
+                [ -n "$name" ] && case " $names " in *" $name "*) ;; *) names="$names $name" ;; esac
+                next="$next $c"
+            done
+        done
+        todo=$next
+    done
+    printf '%s\n' "${names# }"
+    exit 0
+fi
+
 # Konsole tabs that run inside the desktop's tmux server (konsole-shell) can be moved into the
 # Console widget: `konsole-list` prints `name|cwd|command`, `adopt <name> <id>` renames the session
 # to the tab's own name and detaches Konsole's client, so that tab closes and the console widget

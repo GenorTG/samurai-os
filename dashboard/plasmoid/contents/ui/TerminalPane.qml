@@ -117,7 +117,7 @@ ColumnLayout {
                             enabled: parent.opacity > 0
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.closeRequested(tab.modelData.id)
+                            onClicked: root.askClose(tab.modelData.id)
                         }
                     }
                 }
@@ -131,7 +131,7 @@ ColumnLayout {
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     onClicked: (mouse) => {
-                        if (mouse.button === Qt.MiddleButton && tab.modelData.pinned !== true) { root.closeRequested(tab.modelData.id); return }
+                        if (mouse.button === Qt.MiddleButton && tab.modelData.pinned !== true) { root.askClose(tab.modelData.id); return }
                         root.select(tab.modelData.id)
                         if (mouse.button === Qt.RightButton) { tabMenu.tabId = tab.modelData.id; tabMenu.pinned = tab.modelData.pinned === true; tabMenu.popup() }
                     }
@@ -489,6 +489,30 @@ ColumnLayout {
         root.select(t.id)
     }
     function focusActive() { }
+    // Closing a tab ends what runs in it (an ssh login, a build, an editor): ask first when something
+    // does, close at once when the tab only sits at a prompt.
+    property string closeId: ""
+    property string closeBusy: ""
+    function askClose(id) {
+        closeId = id
+        closeProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " busy " + id + " #" + Date.now())
+    }
+    function tabLabel(id) {
+        for (let i = 0; i < root.sessions.length; ++i)
+            if (root.sessions[i].id === id) return root.sessions[i].label
+        return id
+    }
+    P5Support.DataSource {
+        id: closeProbe
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const busy = (data["stdout"] || "").trim()
+            if (busy === "") { root.closeRequested(root.closeId); root.closeId = ""; return }
+            root.closeBusy = busy
+            closeDialog.visible = true
+        }
+    }
     signal closeRequested(string id)
     signal popRequested(string id, bool out)
     readonly property var activeTab: root.sessions.find(t => t.id === root.activeId) || null
@@ -646,6 +670,36 @@ ColumnLayout {
                 Layout.alignment: Qt.AlignHCenter
                 Controls.Button { text: "Bring it back here"; highlighted: true; onClicked: root.dockBack(root.activeTab) }
                 Controls.Button { text: "Show the window again"; onClicked: root.popOut(root.activeTab) }
+            }
+        }
+
+        // ---- confirm closing a tab that is still running something
+        Rectangle {
+            id: closeDialog
+            visible: false
+            z: 11
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 24, 420)
+            height: closeCol.implicitHeight + 24
+            color: pal.bg
+            border.width: 1; border.color: pal.accent; radius: pal.r(8)
+            MouseArea { anchors.fill: parent }
+            ColumnLayout {
+                id: closeCol
+                anchors.fill: parent; anchors.margins: 12
+                spacing: 8
+                Controls.Label { text: "Close \u201c" + root.tabLabel(root.closeId) + "\u201d?"; color: pal.text; font.bold: true; font.pixelSize: pal.fw(13) }
+                Controls.Label {
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap; color: pal.dim; font.pixelSize: pal.fw(10)
+                    text: "Still running in this tab: " + root.closeBusy + ". Closing the tab ends it."
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Item { Layout.fillWidth: true }
+                    Controls.Button { text: "Keep it open"; onClicked: { closeDialog.visible = false; root.closeId = "" } }
+                    Controls.Button { text: "Close the tab"; onClicked: { closeDialog.visible = false; root.closeRequested(root.closeId); root.closeId = "" } }
+                }
             }
         }
 
