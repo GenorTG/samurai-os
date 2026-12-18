@@ -197,6 +197,12 @@ clip=$(dirname "$0")/clip-copy.sh
 if [ -r "$clip" ]; then
     "$tmux_bin" -L samurai-desktop set -s copy-command "sh $clip" >/dev/null 2>&1
 fi
+# Programs in a pane (Claude Code over ssh, vim) copy with the OSC 52 escape; the widget ignores it.
+# One watcher per desktop session turns every new tmux buffer into a clipboard copy (event-driven).
+watch=$(dirname "$0")/clip-watch.sh
+if [ -r "$watch" ] && ! pgrep -f "sh $watch" >/dev/null 2>&1; then
+    setsid -f sh "$watch" >/dev/null 2>&1 </dev/null || true
+fi
 for w in $("$tmux_bin" -L samurai-desktop list-windows -a -F '#{window_id}' 2>/dev/null); do
     "$tmux_bin" -L samurai-desktop set -wu -t "$w" window-size >/dev/null 2>&1
 done
