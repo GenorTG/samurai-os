@@ -280,7 +280,7 @@ PlasmoidItem {
                     readonly property bool activeWindow: model.IsActive === true
                     readonly property bool minimized: model.IsMinimized === true
 
-                    width: Math.min(220, Math.max(130, label.implicitWidth + 46))
+                    width: 180   // fixed: a title that changes (a chat flashing a new message) must not resize the row
                     height: 34
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     radius: pal.r(8)
