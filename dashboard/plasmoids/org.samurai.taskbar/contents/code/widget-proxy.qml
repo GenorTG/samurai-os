@@ -77,7 +77,10 @@ Window {
         onNewData: (source, data) => {
             disconnectSource(source)
             win.readTitle()
-            if (Date.now() - armedAt < 400) retry.start(); else titleWatch.arm()
+            // inotifywait exits 0 on an event; anything else means it could not run: retry slowly
+            if (data["exit code"] !== undefined && data["exit code"] !== 0) { retry.start(); return }
+            titleWatch.arm()
+            win.readTitle()
         }
     }
     Timer { id: retry; interval: 3000; onTriggered: titleWatch.arm() }

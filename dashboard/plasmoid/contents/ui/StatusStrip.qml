@@ -237,9 +237,16 @@ Rectangle {
                     if (mouse.button === Qt.RightButton)
                         root.actDetached("kcm kcm_pulseaudio")
                     else
+                    {
+                        root.muted = !root.muted      // shown at once; the next status read confirms it
                         root.act("volume mute")
+                    }
                 }
-                onWheel: (wheel) => root.act("volume " + (wheel.angleDelta.y > 0 ? "up" : "down"))
+                onWheel: (wheel) => {
+                    root.muted = false
+                    root.vol = Math.max(0, Math.min(100, (root.vol < 0 ? 0 : root.vol) + (wheel.angleDelta.y > 0 ? 5 : -5)))
+                    root.act("volume " + (wheel.angleDelta.y > 0 ? "up" : "down"))
+                }
             }
         }
 
@@ -249,7 +256,7 @@ Rectangle {
             implicitHeight: 34
             radius: pal.r(9)
             color: root.battery <= 15 && root.batteryState !== "Charging"
-                   ? pal.alpha(pal.negative, 0.18) : "transparent"
+                   ? pal.alpha(pal.negative, 0.18) : batteryMouse.containsMouse ? root.cSurfaceHi : "transparent"
             border.width: 1
             border.color: root.battery <= 15 && root.batteryState !== "Charging"
                           ? pal.alpha(pal.negative, 0.5) : pal.line
@@ -271,6 +278,12 @@ Rectangle {
                     font.pixelSize: pal.fw(12)
                     font.bold: true
                 }
+            }
+            MouseArea {
+                id: batteryMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.actDetached("kcm kcm_energyinfo")
             }
         }
 

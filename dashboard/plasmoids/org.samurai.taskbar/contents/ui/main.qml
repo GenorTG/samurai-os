@@ -189,7 +189,10 @@ PlasmoidItem {
         onNewData: (source, data) => {
             disconnectSource(source)
             root.checkProxyRequest()
-            if (Date.now() - armedAt < 400) reqRetry.start(); else arm()
+            // inotifywait exits 0 on an event; anything else means it could not run: retry slowly
+            if (data["exit code"] !== undefined && data["exit code"] !== 0) { reqRetry.start(); return }
+            arm()
+            root.checkProxyRequest()
         }
         Component.onCompleted: arm()
     }

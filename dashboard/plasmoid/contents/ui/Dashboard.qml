@@ -298,7 +298,10 @@ Item {
         onNewData: (source, data) => {
             disconnectSource(source)
             root.pollRequests()
-            if (Date.now() - armedAt < 400) reqRetry.start(); else arm()
+            // inotifywait exits 0 on an event; anything else means it could not run: retry slowly
+            if (data["exit code"] !== undefined && data["exit code"] !== 0) { reqRetry.start(); return }
+            arm()
+            root.pollRequests()
         }
         Component.onCompleted: arm()
     }
@@ -480,24 +483,35 @@ Item {
     // times a second (a file read, not a process) so the console widget can light up under a dragged
     // Konsole window and take it in on the drop.
     property var dock: ({ ev: "", pid: 0, x: 0, y: 0, seq: 0 })
-    Timer {
-        interval: 100
-        repeat: true
-        running: root.panes.some(p => p.type === "console")
-        onTriggered: {
-            const xhr = new XMLHttpRequest()
-            try {
-                xhr.open("GET", "file:///tmp/samurai-dock.json", false)
-                xhr.send()
-                const body = (xhr.responseText || "").trim()
-                if (body === "") return
-                const e = JSON.parse(body)
-                // a file left from before (or a missed 'end') must never light the widget
-                if (e.seq !== root.dock.seq && Math.abs(Date.now() - (e.at || 0)) < 3000) root.dock = e
-                else if (e.seq !== root.dock.seq) root.dock = Object.assign({}, root.dock, { seq: e.seq, ev: "" })
-            } catch (err) { }
-        }
+    function readDock() {
+        const xhr = new XMLHttpRequest()
+        try {
+            xhr.open("GET", "file:///tmp/samurai-dock.json", false)
+            xhr.send()
+            const body = (xhr.responseText || "").trim()
+            if (body === "") return
+            const e = JSON.parse(body)
+            // a file left from before (or a missed 'end') must never light the widget
+            if (e.seq !== root.dock.seq && Math.abs(Date.now() - (e.at || 0)) < 3000) root.dock = e
+            else if (e.seq !== root.dock.seq) root.dock = Object.assign({}, root.dock, { seq: e.seq, ev: "" })
+        } catch (err) { }
     }
+    // woken by the kernel when dock-watch writes an event: no timer, nothing runs while no window is dragged
+    P5Support.DataSource {
+        id: dockWatch
+        engine: "executable"
+        function arm() {
+            connectSource("sh -c 'touch /tmp/samurai-dock.json; inotifywait -qq -e close_write -e moved_to -e delete_self -e move_self /tmp/samurai-dock.json' #" + Date.now())
+        }
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if (data["exit code"] !== undefined && data["exit code"] !== 0) { dockRetry.start(); return }
+            arm()
+            root.readDock()
+        }
+        Component.onCompleted: arm()
+    }
+    Timer { id: dockRetry; interval: 3000; onTriggered: dockWatch.arm() }
 
     // ---------------------------------------------------------------- layout
     // Every widget's rectangle, from an order (pane indices) and the room available.
