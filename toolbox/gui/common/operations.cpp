@@ -176,9 +176,103 @@ bool disk_node(const std::string &s)
                        [](char c) { return lower(c) || digit(c); });
 }
 
+/// `200M`, `1G`: digits without a leading zero and one unit, 16 MiB to 64 GiB (`journalctl --vacuum-size`).
+bool journal_size(const std::string &s)
+{
+    if (s.size() < 2 || s.size() > 6) {
+        return false;
+    }
+    const char unit = s.back();
+    const std::string digits = s.substr(0, s.size() - 1);
+    if ((unit != 'M' && unit != 'G') || digits.front() == '0'
+        || !std::all_of(digits.begin(), digits.end(), digit)) {
+        return false;
+    }
+    const long n = std::stol(digits) * (unit == 'G' ? 1024 : 1);
+    return n >= 16 && n <= 64 * 1024;
+}
+
+/// `name.service|timer|socket`: the CLI also refuses units the session depends on.
+bool unit_name(const std::string &s)
+{
+    constexpr std::string_view extra = "-_.@:\\";
+    const auto ends = [&](std::string_view e) {
+        return s.size() > e.size() && s.compare(s.size() - e.size(), e.size(), e) == 0;
+    };
+    return !s.empty() && s.size() <= 120 && s.front() != '-' && s.front() != '.'
+        && (ends(".service") || ends(".timer") || ends(".socket"))
+        && std::all_of(s.begin(), s.end(), [&](char c) {
+               return alnum(c) || extra.find(c) != std::string_view::npos;
+           });
+}
+
+/// A kernel-provided choice such as a CPU governor or I/O scheduler: the CLI checks it against
+/// the list the kernel offers for this machine.
+bool choice_word(const std::string &s)
+{
+    return !s.empty() && s.size() <= 30 && s.front() != '-'
+        && std::all_of(s.begin(), s.end(), [](char c) { return alnum(c) || c == '-' || c == '_'; });
+}
+
+bool number_in(const std::string &s, long lo, long hi)
+{
+    if (s.empty() || s.size() > 7 || !std::all_of(s.begin(), s.end(), digit)
+        || (s.size() > 1 && s.front() == '0')) {
+        return false;
+    }
+    const long n = std::stol(s);
+    return n >= lo && n <= hi;
+}
+
+bool swappiness_value(const std::string &s) { return number_in(s, 0, 200); }
+bool zram_mib(const std::string &s) { return number_in(s, 256, 131072); }
+
+bool thp_mode(const std::string &s) { return s == "always" || s == "madvise" || s == "never"; }
+
+/// A whole-disk name for the I/O scheduler: sda, vdb, nvme0n1, mmcblk0 (never a partition or path).
+bool block_disk(const std::string &s)
+{
+    const auto letters = [](std::string_view t) {
+        return !t.empty() && t.size() <= 3 && std::all_of(t.begin(), t.end(), lower);
+    };
+    const auto digits = [](std::string_view t) {
+        return !t.empty() && t.size() <= 3 && std::all_of(t.begin(), t.end(), digit);
+    };
+    const std::string_view v{s};
+    for (const std::string_view p : {"sd", "vd", "xvd", "hd"}) {
+        if (v.rfind(p, 0) == 0) {
+            return letters(v.substr(p.size()));
+        }
+    }
+    if (v.rfind("nvme", 0) == 0) {
+        const auto rest = v.substr(4);
+        const auto n = rest.find('n');
+        return n != std::string_view::npos && digits(rest.substr(0, n)) && digits(rest.substr(n + 1));
+    }
+    return v.rfind("mmcblk", 0) == 0 && digits(v.substr(6));
+}
+
+/// A firewall preset name or `port/proto` (`8080/tcp`, `1714-1764/udp`); the CLI resolves presets
+/// against its own list and parses ports strictly.
+bool firewall_target(const std::string &s)
+{
+    if (s.empty() || s.size() > 40 || s.front() == '-') {
+        return false;
+    }
+    const auto slash = s.find('/');
+    if (slash == std::string::npos) {
+        return std::all_of(s.begin(), s.end(), [](char c) { return lower(c) || digit(c) || c == '-'; });
+    }
+    const std::string proto = s.substr(slash + 1);
+    const std::string ports = s.substr(0, slash);
+    return (proto == "tcp" || proto == "udp") && !ports.empty()
+        && std::all_of(ports.begin(), ports.end(), [](char c) { return digit(c) || c == '-'; });
+}
+
 enum class Arity { None, One, Many, Fields };
 
-/// Arity::Fields: exactly one value per field, each written as `flag value`.
+/// Arity::Fields: exactly one value per field, each written as `flag value` (just the value when
+/// the flag is empty: a positional argument).
 struct Field {
     std::string_view flag;
     Validator valid;
@@ -256,6 +350,47 @@ const std::vector<Operation> &table()
         // migration prep: write the stick (the CLI refuses fixed, mounted or small disks)
         {"migrate-usb", Arity::Fields, nullptr, {"migrate", "prep", "usb", "--yes"}, {},
          {{"--iso", iso_path}, {"--answers", answers_path}, {"--target", disk_node}}},
+        // routine maintenance (spec 04): fixed commands, one size value at most
+        {"maintain-status", Arity::None, nullptr, {"maintain", "status", "--json"}, {}},
+        {"maintain-verify", Arity::None, nullptr, {"maintain", "verify", "--json"}, {}},
+        {"maintain-scrub-status", Arity::None, nullptr, {"maintain", "scrub", "status"}, {}},
+        {"maintain-balance-status", Arity::None, nullptr, {"maintain", "balance", "status"}, {}},
+        {"maintain-trim", Arity::None, nullptr, {"maintain", "trim"}, {}},
+        {"maintain-scrub-start", Arity::None, nullptr, {"maintain", "scrub", "start"}, {}},
+        {"maintain-balance-start", Arity::None, nullptr, {"maintain", "balance", "start"}, {}},
+        {"maintain-initramfs", Arity::None, nullptr, {"maintain", "initramfs"}, {}},
+        {"maintain-bootloader", Arity::None, nullptr, {"maintain", "bootloader"}, {}},
+        {"maintain-microcode", Arity::None, nullptr, {"maintain", "microcode"}, {}},
+        {"maintain-journal", Arity::One, journal_size, {"maintain", "journal"}, {}},
+        // systemd units: system scope only (user units run as the user, without the helper)
+        {"services-list", Arity::None, nullptr, {"services", "list", "--json"}, {}},
+        {"services-blame", Arity::None, nullptr, {"services", "blame", "--json", "--top", "40"}, {}},
+        {"service-start", Arity::One, unit_name, {"services", "start"}, {}},
+        {"service-stop", Arity::One, unit_name, {"services", "stop"}, {}},
+        {"service-restart", Arity::One, unit_name, {"services", "restart"}, {}},
+        {"service-enable", Arity::One, unit_name, {"services", "enable"}, {}},
+        {"service-disable", Arity::One, unit_name, {"services", "disable"}, {}},
+        {"service-reset-failed", Arity::None, nullptr, {"services", "reset-failed"}, {}},
+        {"service-reset-failed-unit", Arity::One, unit_name, {"services", "reset-failed"}, {}},
+        // performance and power: values are checked again against what the kernel offers
+        {"perf-status", Arity::None, nullptr, {"perf", "status", "--json"}, {}},
+        {"perf-gpu", Arity::None, nullptr, {"perf", "gpu", "--json"}, {}},
+        {"perf-governor", Arity::One, choice_word, {"perf", "governor"}, {}},
+        {"perf-swappiness", Arity::One, swappiness_value, {"perf", "swappiness"}, {}},
+        {"perf-thp", Arity::One, thp_mode, {"perf", "thp"}, {}},
+        {"perf-scheduler", Arity::Fields, nullptr, {"perf", "scheduler"}, {},
+         {{"", block_disk}, {"", choice_word}}},
+        {"perf-zram-on", Arity::None, nullptr, {"perf", "zram", "on"}, {}},
+        {"perf-zram-on-size", Arity::One, zram_mib, {"perf", "zram", "on", "--size"}, {}},
+        {"perf-zram-off", Arity::None, nullptr, {"perf", "zram", "off"}, {}},
+        // firewall: presets and ports only; the CLI parses them again
+        {"net-listening", Arity::None, nullptr, {"firewall", "listening", "--json"}, {}},
+        {"firewall-status", Arity::None, nullptr, {"firewall", "status", "--json"}, {}},
+        {"firewall-presets", Arity::None, nullptr, {"firewall", "presets", "--json"}, {}},
+        {"firewall-open", Arity::One, firewall_target, {"firewall", "open"}, {"--yes"}},
+        {"firewall-close", Arity::One, firewall_target, {"firewall", "close"}, {"--yes"}},
+        {"firewall-enable", Arity::None, nullptr, {"firewall", "enable", "--yes"}, {}},
+        {"firewall-disable", Arity::None, nullptr, {"firewall", "disable", "--yes"}, {}},
         {"fix-keyring", Arity::None, nullptr, {"fix", "keyring"}, {}},
         {"fix-keyring-reset", Arity::None, nullptr, {"fix", "keyring", "--reset", "--yes"}, {}},
         {"fix-dkms", Arity::None, nullptr, {"fix", "dkms"}, {}},
@@ -315,7 +450,9 @@ std::optional<std::vector<std::string>> build(const std::string &verb, const Arg
                 error = verb + ": argument not allowed";
                 return std::nullopt;
             }
-            out.emplace_back(op->fields[i].flag);
+            if (!op->fields[i].flag.empty()) {
+                out.emplace_back(op->fields[i].flag);
+            }
             out.push_back(args[i]);
         }
         out.insert(out.end(), op->after.begin(), op->after.end());

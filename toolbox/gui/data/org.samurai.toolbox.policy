@@ -620,4 +620,436 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">passkeys-off</annotate>
   </action>
+  <action id="org.samurai.toolbox.maintain-status">
+    <description>Read the maintenance status</description>
+    <message>Authentication is required to read the maintenance status</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-status</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-verify">
+    <description>Verify installed packages</description>
+    <message>Authentication is required to verify the installed package files</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-verify</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-scrub-status">
+    <description>Read the btrfs scrub status</description>
+    <message>Authentication is required to read the btrfs scrub status</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-scrub-status</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-balance-status">
+    <description>Read the btrfs balance status</description>
+    <message>Authentication is required to read the btrfs balance status</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-balance-status</annotate>
+  </action>
+  <action id="org.samurai.toolbox.services-list">
+    <description>List system services</description>
+    <message>Authentication is required to list the system services</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">services-list</annotate>
+  </action>
+  <action id="org.samurai.toolbox.services-blame">
+    <description>Read the boot time per service</description>
+    <message>Authentication is required to read how long each service took at boot</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">services-blame</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-status">
+    <description>Read the performance settings</description>
+    <message>Authentication is required to read the performance settings</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-status</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-gpu">
+    <description>Read the graphics card status</description>
+    <message>Authentication is required to read the graphics card status</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-gpu</annotate>
+  </action>
+  <action id="org.samurai.toolbox.net-listening">
+    <description>List listening network ports</description>
+    <message>Authentication is required to list the programs waiting for network connections</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">net-listening</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-trim">
+    <description>Trim free space on SSDs</description>
+    <message>Authentication is required to trim the free space of the disks</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-trim</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-scrub-start">
+    <description>Start a btrfs scrub</description>
+    <message>Authentication is required to start a btrfs scrub of the system disk</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-scrub-start</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-balance-start">
+    <description>Start a btrfs balance</description>
+    <message>Authentication is required to start a btrfs balance of nearly empty chunks</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-balance-start</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-initramfs">
+    <description>Rebuild the initramfs</description>
+    <message>Authentication is required to rebuild the initramfs of every kernel</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-initramfs</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-bootloader">
+    <description>Regenerate the boot menu</description>
+    <message>Authentication is required to regenerate the boot menu entries</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-bootloader</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-microcode">
+    <description>Install CPU microcode</description>
+    <message>Authentication is required to install the CPU microcode package</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-microcode</annotate>
+  </action>
+  <action id="org.samurai.toolbox.maintain-journal">
+    <description>Shrink the system journal</description>
+    <message>Authentication is required to shrink the system journal</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">maintain-journal</annotate>
+  </action>
+  <action id="org.samurai.toolbox.service-start">
+    <description>Start a system service</description>
+    <message>Authentication is required to start a system service</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">service-start</annotate>
+  </action>
+  <action id="org.samurai.toolbox.service-stop">
+    <description>Stop a system service</description>
+    <message>Authentication is required to stop a system service</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">service-stop</annotate>
+  </action>
+  <action id="org.samurai.toolbox.service-restart">
+    <description>Restart a system service</description>
+    <message>Authentication is required to restart a system service</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">service-restart</annotate>
+  </action>
+  <action id="org.samurai.toolbox.service-enable">
+    <description>Enable a system service</description>
+    <message>Authentication is required to enable a system service at boot and start it</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">service-enable</annotate>
+  </action>
+  <action id="org.samurai.toolbox.service-disable">
+    <description>Disable a system service</description>
+    <message>Authentication is required to disable a system service and stop it</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">service-disable</annotate>
+  </action>
+  <action id="org.samurai.toolbox.service-reset-failed">
+    <description>Clear failed service states</description>
+    <message>Authentication is required to clear the failed state of all services</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">service-reset-failed</annotate>
+  </action>
+  <action id="org.samurai.toolbox.service-reset-failed-unit">
+    <description>Clear a failed service state</description>
+    <message>Authentication is required to clear the failed state of a service</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">service-reset-failed-unit</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-governor">
+    <description>Set the CPU governor</description>
+    <message>Authentication is required to set the CPU frequency governor</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-governor</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-swappiness">
+    <description>Set swappiness</description>
+    <message>Authentication is required to change how eagerly the system swaps</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-swappiness</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-thp">
+    <description>Set transparent hugepages</description>
+    <message>Authentication is required to change the transparent hugepage mode</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-thp</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-scheduler">
+    <description>Set a disk I/O scheduler</description>
+    <message>Authentication is required to change the I/O scheduler of a disk</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-scheduler</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-zram-on">
+    <description>Turn on zram swap</description>
+    <message>Authentication is required to turn on compressed swap in RAM</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-zram-on</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-zram-on-size">
+    <description>Turn on zram swap with a size</description>
+    <message>Authentication is required to turn on compressed swap in RAM with a chosen size</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-zram-on-size</annotate>
+  </action>
+  <action id="org.samurai.toolbox.perf-zram-off">
+    <description>Turn off zram swap</description>
+    <message>Authentication is required to turn off compressed swap in RAM</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">perf-zram-off</annotate>
+  </action>
+  <action id="org.samurai.toolbox.firewall-open">
+    <description>Open a firewall port</description>
+    <message>Authentication is required to allow incoming connections through the firewall</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall-open</annotate>
+  </action>
+  <action id="org.samurai.toolbox.firewall-close">
+    <description>Close a firewall port</description>
+    <message>Authentication is required to remove an allowance from the firewall</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall-close</annotate>
+  </action>
+  <action id="org.samurai.toolbox.firewall-enable">
+    <description>Turn the firewall on</description>
+    <message>Authentication is required to turn the firewall on</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall-enable</annotate>
+  </action>
+  <action id="org.samurai.toolbox.firewall-disable">
+    <description>Turn the firewall off</description>
+    <message>Authentication is required to turn the firewall off</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall-disable</annotate>
+  </action>
+  <action id="org.samurai.toolbox.firewall-status">
+    <description>Read the firewall zones</description>
+    <message>Authentication is required to read the firewall zones</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall-status</annotate>
+  </action>
+  <action id="org.samurai.toolbox.firewall-presets">
+    <description>Read the firewall presets</description>
+    <message>Authentication is required to read the firewall presets</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firewall-presets</annotate>
+  </action>
 </policyconfig>
