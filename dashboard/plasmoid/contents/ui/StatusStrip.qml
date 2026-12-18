@@ -82,8 +82,8 @@ Rectangle {
             root.gpuPct = m.gpu && m.gpu.util !== null && m.gpu.util !== undefined ? m.gpu.util : -1
             root.gpuTemp = m.gpu && m.gpu.temp !== null && m.gpu.temp !== undefined ? m.gpu.temp : -1
             root.memPct = m.mem_total_mib > 0 ? Math.round(100 * m.mem_used_mib / m.mem_total_mib) : 0
-            root.vol = m.volume === null ? -1 : m.volume
-            root.muted = m.muted
+            // volume and mute are NOT taken from the daemon's snapshot: it is up to two intervals
+            // old and overwrote what a click had just done (see the volume watcher below)
             root.battery = m.battery === null ? -1 : m.battery
             root.batteryState = m.battery_status || ""
         }
@@ -109,17 +109,6 @@ Rectangle {
                     root.cpuPct = parseInt(parts[0]) || 0
                 } else if (key === "mem_pct") {
                     root.memPct = parseInt(parts[0]) || 0
-                } else if (key === "vol") {
-                    if (parts[0] === "muted") {
-                        root.muted = true
-                        root.vol = parseInt(parts[1]) || 0
-                    } else if (parts[0] === "na" || parts[0] === "") {
-                        root.vol = -1
-                        root.muted = false
-                    } else {
-                        root.muted = false
-                        root.vol = parseInt(parts[0]) || 0
-                    }
                 } else if (key === "battery") {
                     root.battery = parts[0] === "na" ? -1 : (parseInt(parts[0]) || -1)
                     root.batteryState = parts[1] || ""
@@ -127,6 +116,40 @@ Rectangle {
             }
         }
     }
+
+    // Volume and mute are read from the audio server itself, the moment it changes: `pactl subscribe`
+    // (PipeWire's pulse layer) prints an event line for every sink change, whoever caused it (this
+    // bar, a media key, another app). One blocking command waits for the next event and then prints
+    // the real state; it is re-armed right away and read once more to close the gap between the two.
+    // No timer runs while the volume does not change; a retry timer only backs off when pactl fails.
+    function applyVolume(text) {
+        const m = /Volume:\s*([0-9.]+)/.exec(text || "")
+        if (!m) return false
+        root.vol = Math.round(parseFloat(m[1]) * 100)
+        root.muted = (text || "").indexOf("[MUTED]") >= 0
+        return true
+    }
+    readonly property string volScript: "bash " + JSON.stringify(Qt.resolvedUrl("../code/volume-wait.sh").toString().replace(/^file:\/\//, ""))
+    property int volSeq: 0
+    function volCmd(mode) { return root.volScript + " " + mode + " " + (++root.volSeq) }
+    function volArm() { volSource.connectSource(root.volCmd("now")); volSource.connectSource(root.volCmd("wait")) }
+    P5Support.DataSource {
+        id: volSource
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const ok = root.applyVolume(data["stdout"])
+            if (source.indexOf(" wait ") > 0) {
+                if (ok && data["exit code"] === 0) {
+                    root.volArm()    // re-arm, and read once more to close the gap while it was not armed
+                } else {
+                    volRetry.start()
+                }
+            }
+        }
+    }
+    Timer { id: volRetry; interval: 5000; onTriggered: root.volArm() }
+    Component.onCompleted: root.volArm()
 
     P5Support.DataSource {
         id: hibernateProbe

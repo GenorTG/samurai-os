@@ -93,6 +93,7 @@ Rectangle {
             disconnectSource(source)
             if (source === cap.detectCommand) {
                 cap.installed = data.stdout.trim() === "yes"
+                if (cap.installed) cap.refresh()      // first reading at once, not one timer interval later
             } else if (source === cap.readCommand) {
                 if (data["exit code"] === 0) {
                     cap.reading = Logic.parseReading(data.stdout)
@@ -126,7 +127,7 @@ Rectangle {
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: { cap.detect(); if (cap.installed) cap.refresh() }
+        onTriggered: { if (cap.installed) cap.refresh(); else cap.detect() }
     }
 
     RowLayout {

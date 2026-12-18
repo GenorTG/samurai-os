@@ -87,6 +87,8 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/status.sh"
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/actions.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/actions.sh"
+    install -m755 "$repo_root/dashboard/plasmoid/contents/code/volume-wait.sh" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/volume-wait.sh"
 
     # CPU speed cap button of the strip: its logic and reader, the state helper, and the
     # polkit-guarded root helper that writes scaling_max_freq
