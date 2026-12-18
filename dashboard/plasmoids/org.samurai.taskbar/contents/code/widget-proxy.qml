@@ -87,8 +87,15 @@ Window {
         engine: "executable"
         onNewData: (source, data) => disconnectSource(source)
     }
+    // after the taskbar has shown the desktop, hand the keyboard to it (KWin script shortcut)
+    Timer {
+        id: handoff
+        interval: 450
+        onTriggered: runner.connectSource("sh -c 'busctl --user call org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component invokeShortcut s SamuraiFocusDesktop' #h" + Date.now())
+    }
     onActiveChanged: {
         if (!active || !armed) return
+        handoff.restart()
         runner.connectSource("sh -c 'printf \"{\\\"pane\\\":\\\"" + win.pane + "\\\",\\\"at\\\":%s}\" \"$(date +%s%3N)\" > /tmp/samurai-taskbar-request.json' #" + Date.now())
     }
 }

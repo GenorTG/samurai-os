@@ -61,8 +61,8 @@ function hookProxy(w) {
 workspace.windowList().forEach(hookProxy);
 workspace.windowAdded.connect(hookProxy);
 
-// Alt+Tab lands on the proxy, which only exists so the switcher has an entry. Hand the keyboard on
-// to the real desktop at once, or typing goes to a parked window until the desktop is clicked.
+// Alt+Tab lands on the proxy, which only exists so the switcher has an entry. Once the desktop is
+// showing, the keyboard is handed on to it (see the shortcut below), or typing would go to a parked window.
 function desktopWindow() {
     var list = workspace.windowList();
     for (var i = 0; i < list.length; i++)
@@ -70,9 +70,9 @@ function desktopWindow() {
             return list[i];
     return null;
 }
-workspace.windowActivated.connect(function (w) {
-    if (!isProxy(w))
-        return;
+// Invoked over D-Bus by the proxy a moment after it asked the taskbar to show the desktop (doing it
+// at the instant of activation meant the proxy never saw itself active, so it never sent the request).
+registerShortcut("SamuraiFocusDesktop", "Samurai: focus the desktop", "", function () {
     var d = desktopWindow();
     if (d)
         workspace.activeWindow = d;
