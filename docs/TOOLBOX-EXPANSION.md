@@ -42,7 +42,7 @@ Persistent settings (delete the file to undo): `/etc/sysctl.d/99-samurai-swappin
 `/etc/tmpfiles.d/samurai-thp.conf`, `/etc/udev/rules.d/60-samurai-ioscheduler.rules`,
 `/etc/systemd/zram-generator.conf` (marked `# samurai-managed`).
 
-### Privileged verbs (`operations.cpp`; policy: one action each)
+### Privileged verbs (36 new in `operations.cpp`; policy: one action each)
 Read-only, no password in the active session: `maintain-status`, `maintain-verify`,
 `maintain-scrub-status`, `maintain-balance-status`, `services-list`, `services-blame`, `perf-status`,
 `perf-gpu`, `net-listening`, `firewall-status`, `firewall-presets`.

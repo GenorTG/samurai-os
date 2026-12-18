@@ -93,7 +93,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   (`docs/reviews/toolbox-gui-threat-review.md`).
 - **Toolbox expansion (branch openclaw/toolbox-expand, 2026-12-18, not merged/built/clicked yet):**
   `docs/TOOLBOX-EXPANSION.md` has the audit and plan. New native commands `samurai maintain|services|perf|ui`
-  and `firewall listening|enable|disable`, `desktop restart`; 47 new helper verbs (+policy, tests in
+  and `firewall listening|enable|disable`, `desktop restart`; 36 new helper verbs (+policy, tests in
   `test_gui_helper.py`); pages Maintenance, Performance & power, Services & startup, Network & firewall,
   Desktop; Health quick-fix buttons. Cargo: `.tmp/cargo2.sh`-style container run (fmt+clippy+test green).
   Open: build + click the GUI on stealth-dragon, a VM test per feature (spec 11), zram-off check on real hw.
