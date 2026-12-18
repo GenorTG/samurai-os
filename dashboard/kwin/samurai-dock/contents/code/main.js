@@ -33,3 +33,26 @@ function hook(w) {
 
 workspace.windowList().forEach(hook);
 workspace.windowAdded.connect(hook);
+
+// The desktop's Alt+Tab stand-in (taskbar plugin, widget-proxy.qml): keep it mapped but parked
+// off-screen and out of the taskbar, so the switcher can draw a thumbnail without anything showing.
+function isProxy(w) {
+    return w && w.caption && String(w.caption).indexOf("\u2063") >= 0;
+}
+function park(w) {
+    if (!isProxy(w))
+        return;
+    w.skipTaskbar = true;
+    w.skipPager = true;
+    w.keepBelow = true;
+    var g = w.frameGeometry;
+    if (g.x > -2500)
+        w.frameGeometry = { x: -3000, y: 0, width: g.width, height: g.height };
+}
+function hookProxy(w) {
+    w.captionChanged.connect(function () { park(w); });
+    w.frameGeometryChanged.connect(function () { park(w); });
+    park(w);
+}
+workspace.windowList().forEach(hookProxy);
+workspace.windowAdded.connect(hookProxy);

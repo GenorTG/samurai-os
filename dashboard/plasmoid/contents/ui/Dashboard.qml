@@ -39,7 +39,20 @@ Item {
     property var panes: []
     property int expanded: -1
     property int lastExpanded: -1
-    onExpandedChanged: if (expanded >= 0) lastExpanded = expanded
+    onExpandedChanged: { if (expanded >= 0) lastExpanded = expanded; snapTimer.restart() }
+    onPanesChanged: snapTimer.restart()
+    onEditModeChanged: snapTimer.restart()
+    // What Alt+Tab shows for the desktop: a picture of it plus the name of what is open. The
+    // proxy window (taskbar plugin) displays both; KWin only draws live thumbnails of windows.
+    Timer { id: snapTimer; interval: 450; onTriggered: root.snapshot() }
+    function snapshot() {
+        if (root.width < 10 || root.height < 10) return
+        const title = (root.expanded >= 0 && root.panes[root.expanded]) ? root.panes[root.expanded].title : "Desktop"
+        root.grabToImage(function (result) {
+            result.saveToFile("/tmp/samurai-desktop-snap.png")
+            root.writeState("/tmp/samurai-desktop-title.json", { title: title, seq: Date.now() })
+        }, Qt.size(640, Math.round(640 * root.height / root.width)))
+    }
     function zoomIndexSafe() { return lastExpanded }
     property bool editMode: false
 

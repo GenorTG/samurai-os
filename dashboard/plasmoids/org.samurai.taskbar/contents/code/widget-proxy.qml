@@ -1,26 +1,30 @@
 // SPDX-FileCopyrightText: 2026 Samurai OS contributors
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
-// A stand-in window for a desktop widget that is shown in the taskbar. The desktop is not a window,
-// so KWin's Alt+Tab cannot list its widgets; this tiny window can. It sits minimized. When Alt+Tab
-// (or anything else) activates it, it asks the taskbar to show the desktop with that widget
-// expanded, and minimizes itself again.
+// The desktop's stand-in for KWin's Alt+Tab. The desktop is not a window, so the switcher cannot
+// list it; this window can. It shows a picture of the desktop (written by the desktop itself) and is
+// named after whatever is open full-size ("Desktop" when nothing is). The samurai-dock KWin script
+// parks it off-screen and out of the taskbar, so it stays mapped (KWin only draws live thumbnails
+// of mapped windows) without ever showing. Activating it shows the desktop.
 //
-//   qml6 widget-proxy.qml -- --pane <type> --title <text>
+//   qml6 widget-proxy.qml -- --pane desktop --title Desktop
 import QtQuick
 import QtQuick.Window
 import org.kde.plasma.plasma5support as P5Support
 
 Window {
     id: win
-    property string pane: "console"
-    property string label: "Widget"
+    property string pane: "desktop"
+    property string label: "Desktop"
+    property real seq: 0
     property bool armed: false
+    readonly property string marker: "\u2063"   // invisible; the KWin script finds the window by it
 
-    width: 320
-    height: 160
-    title: label + " (desktop widget)"
+    width: 640
+    height: 360
+    title: label + marker
     color: "#171c27"
+    visible: true
 
     Component.onCompleted: {
         const a = Qt.application.arguments
@@ -28,27 +32,52 @@ Window {
             if (a[i] === "--pane") win.pane = a[i + 1].replace(/[^a-z0-9]/g, "")
             if (a[i] === "--title") win.label = a[i + 1]
         }
-        // Mapped normally first: a window that starts minimized is never announced to KWin's
-        // window list, so Alt+Tab would not know it. Minimize it once it has been shown.
-        win.visible = true
-        settle.start()
+        arm.start()
+        titleWatch.arm()
     }
-    Timer { id: settle; interval: 900; onTriggered: { win.visibility = Window.Minimized; arm.start() } }
-    Timer { id: arm; interval: 1200; onTriggered: win.armed = true }
+    Timer { id: arm; interval: 2500; onTriggered: win.armed = true }
 
-    Rectangle {
+    Image {
         anchors.fill: parent
-        color: "#171c27"
-        border.width: 3
-        border.color: "#f06a4f"
-        Text {
-            anchors.centerIn: parent
-            text: win.label
-            color: "#ede4d3"
-            font.pixelSize: 26
-            font.bold: true
+        source: win.seq > 0 ? "file:///tmp/samurai-desktop-snap.png?" + win.seq : ""
+        cache: false
+        fillMode: Image.PreserveAspectCrop
+    }
+    Text {
+        anchors.centerIn: parent
+        visible: win.seq === 0
+        text: win.label
+        color: "#ede4d3"
+        font.pixelSize: 26
+        font.bold: true
+    }
+
+    function readTitle() {
+        const xhr = new XMLHttpRequest()
+        try { xhr.open("GET", "file:///tmp/samurai-desktop-title.json", false); xhr.send() } catch (e) { return }
+        try {
+            const j = JSON.parse(xhr.responseText)
+            if (j.title) win.label = j.title
+            win.seq = j.seq || Date.now()
+        } catch (e) { }
+    }
+
+    // event-driven, like the request files: inotifywait sleeps until the desktop writes the title
+    P5Support.DataSource {
+        id: titleWatch
+        engine: "executable"
+        property double armedAt: 0
+        function arm() {
+            armedAt = Date.now()
+            connectSource("sh -c 'touch /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + armedAt)
+        }
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            win.readTitle()
+            if (Date.now() - armedAt < 400) retry.start(); else arm()
         }
     }
+    Timer { id: retry; interval: 3000; onTriggered: titleWatch.arm() }
 
     P5Support.DataSource {
         id: runner
@@ -58,6 +87,5 @@ Window {
     onActiveChanged: {
         if (!active || !armed) return
         runner.connectSource("sh -c 'printf \"{\\\"pane\\\":\\\"" + win.pane + "\\\",\\\"at\\\":%s}\" \"$(date +%s%3N)\" > /tmp/samurai-taskbar-request.json' #" + Date.now())
-        win.visibility = Window.Minimized
     }
 }

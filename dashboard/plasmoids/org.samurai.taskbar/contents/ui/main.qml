@@ -148,7 +148,7 @@ PlasmoidItem {
         Qt.resolvedUrl("../code/widget-proxy.qml").toString().replace(/^file:\/\//, ""))
     property var proxyTypes: []
     function syncProxies() {
-        const want = ["desktop"].concat(root.widgetTabs.map(t => t.type))
+        const want = ["desktop"]   // one Alt+Tab entry for the whole desktop
         want.forEach(t => {
             if (root.proxyTypes.indexOf(t) >= 0) return
             const title = t === "desktop" ? "Samurai Desktop" : root.widgetTabs.find(w => w.type === t).title
@@ -359,7 +359,7 @@ PlasmoidItem {
                     readonly property bool activeWindow: model.IsActive === true
                     readonly property bool minimized: model.IsMinimized === true
 
-                    readonly property bool proxyWin: String(model.display).indexOf("(desktop widget)") >= 0
+                    readonly property bool proxyWin: String(model.display).indexOf("\u2063") >= 0
                     visible: !proxyWin
                     width: proxyWin ? 0 : 180   // fixed: a title that changes (a chat flashing a new message) must not resize the row
                     height: 34
