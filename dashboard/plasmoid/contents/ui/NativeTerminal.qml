@@ -57,31 +57,66 @@ Item {
         { if (term.Window.window) term.Window.window.requestActivate(); term.forceActiveFocus() }
     }
 
-    QMLTermWidget {
-        id: term
+    // The device pixel ratio the window really renders with, measured (a grab of a 100 px item is
+    // 100 * dpr pixels wide): the QML Screen properties report a rounded value under fractional scaling.
+    property real dpr: 1
+    Item {
+        id: dprProbe
+        width: 100; height: 100
+        opacity: 0
+        function measure() {
+            grabToImage(function (r) {
+                const d = r.image.width / 100
+                if (d >= 1 && d <= 4 && Math.abs(d - root.dpr) > 0.001) root.dpr = d
+            })
+        }
+        Component.onCompleted: Qt.callLater(measure)
+        Connections {
+            target: dprProbe.Window.window
+            ignoreUnknownSignals: true
+            function onScreenChanged() { Qt.callLater(dprProbe.measure) }
+        }
+    }
+
+    // text must not touch the frame
+    Item {
+        id: termBox
         anchors.fill: parent
-        // text must not touch the frame
         anchors.leftMargin: 12
         anchors.topMargin: 8
         anchors.rightMargin: 8
         anchors.bottomMargin: 6
-        // one assignment, not two: setting family and then size makes the widget look at a
-        // half-built QFont (default family, no size) and warn about a variable-width font
-        font: Qt.font({ family: "JetBrainsMono Nerd Font Mono", families: ["JetBrainsMono Nerd Font Mono", "Noto Sans Mono"], pixelSize: root.fontPx })
-        colorScheme: "BreezeModified"
-        blinkingCursor: true
-        session: QMLTermSession {
-            id: termSession
-            initialWorkingDirectory: "$HOME"
-            // The tmux client ended (server restarted, client killed, shell exited): the
-            // widget stays in the client's alternate screen with no reader, so every wheel
-            // turn became Up/Down and the idle tty echoed `^[[A^[[B` (2026-12-09). Reattach.
-            onFinished: {
-                root.started = false
-                root.restarts = (Date.now() - root.lastRestart < 10000) ? root.restarts + 1 : 0
-                if (root.active && root.restarts < 3)
-                    reattach.restart()
+        clip: true
+
+        QMLTermWidget {
+            id: term
+            // Drawn at the screen's real resolution: the widget paints in whole logical pixels, so at 1.25x
+            // scaling every glyph was resampled (blurry) and a 7.2 px cell was squeezed to 7 (squished).
+            // It is made dpr times bigger with a dpr-times bigger font and shown at 1/dpr, which lands
+            // exactly on device pixels with whole-pixel cells.
+            width: termBox.width * root.dpr
+            height: termBox.height * root.dpr
+            scale: 1 / root.dpr
+            transformOrigin: Item.TopLeft
+            // one assignment, not two: setting family and then size makes the widget look at a
+            // half-built QFont (default family, no size) and warn about a variable-width font
+            font: Qt.font({ family: "JetBrainsMono Nerd Font Mono", families: ["JetBrainsMono Nerd Font Mono", "Noto Sans Mono"], pixelSize: Math.round(root.fontPx * root.dpr) })
+            colorScheme: "BreezeModified"
+            blinkingCursor: true
+            session: QMLTermSession {
+                id: termSession
+                initialWorkingDirectory: "$HOME"
+                // The tmux client ended (server restarted, client killed, shell exited): the
+                // widget stays in the client's alternate screen with no reader, so every wheel
+                // turn became Up/Down and the idle tty echoed `^[[A^[[B` (2026-12-09). Reattach.
+                onFinished: {
+                    root.started = false
+                    root.restarts = (Date.now() - root.lastRestart < 10000) ? root.restarts + 1 : 0
+                    if (root.active && root.restarts < 3)
+                        reattach.restart()
+                }
             }
+    
         }
     }
 
