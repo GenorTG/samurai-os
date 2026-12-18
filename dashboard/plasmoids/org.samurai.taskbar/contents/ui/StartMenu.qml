@@ -110,7 +110,9 @@ PlasmaCore.Dialog {
         id: shell
         readonly property real listWidth: dlg.size === "compact" ? 320 : (dlg.size === "large" ? 460 : 380)
         implicitWidth: (dlg.look === "icons" ? 56 : 188) + 12 + listWidth + 28
-        implicitHeight: (dlg.size === "compact" ? 420 : (dlg.size === "large" ? 580 : 490)) + 0
+        // the dialog window ends a few px inside the bar; the surface is lifted by `lift` so its border rests on the bar
+        readonly property real lift: 5.6
+        implicitHeight: (dlg.size === "compact" ? 420 : (dlg.size === "large" ? 580 : 490)) + lift
 
         DesktopPalette { id: pal }
         readonly property color accent: ({ samurai: pal.accent, orange: "#ff8a3d", blue: "#4c9aff",
@@ -118,16 +120,18 @@ PlasmaCore.Dialog {
 
         Rectangle {
             anchors.fill: parent
+            anchors.bottomMargin: shell.lift
             radius: dlg.cornerRadius
             color: Qt.rgba(pal.surface.r, pal.surface.g, pal.surface.b, 1 - dlg.transparency / 100)
             border.width: pal.borderWidth
-            border.color: pal.edge
+            border.color: shell.accent
         }
 
     RowLayout {
         id: body
         anchors.fill: parent
         anchors.margins: 14
+        anchors.bottomMargin: 14 + shell.lift
         spacing: Kirigami.Units.largeSpacing
         // explicit colours: a panel's Qt palette resolves to black on the dark surface
         palette.windowText: pal.text
