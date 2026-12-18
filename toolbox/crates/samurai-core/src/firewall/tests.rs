@@ -209,3 +209,85 @@ fn samurai_services_named_by_presets_are_shipped() {
         }
     }
 }
+
+const SS: &str = "\
+udp   UNCONN 0      0       127.0.0.53%lo:53         0.0.0.0:*    users:((\"systemd-resolve\",pid=611,fd=13))
+tcp   LISTEN 0      128           0.0.0.0:22         0.0.0.0:*    users:((\"sshd\",pid=700,fd=3))
+tcp   LISTEN 0      128              [::]:22            [::]:*    users:((\"sshd\",pid=700,fd=4))
+tcp   LISTEN 0      4096        127.0.0.1:631        0.0.0.0:*
+tcp   ESTAB  0      0           10.0.0.2:22        10.0.0.9:5000
+udp   UNCONN 0      0               [::1]:323           [::]:*    users:((\"chronyd\",pid=5,fd=7))
+junk line
+";
+
+#[test]
+fn listening_sockets_are_parsed() {
+    let rows = parse_listening(SS);
+    assert_eq!(rows.len(), 5);
+    let ssh: Vec<_> = rows.iter().filter(|r| r.port == 22).collect();
+    assert_eq!(ssh.len(), 2);
+    assert!(ssh.iter().all(|r| r.exposed && r.process == "sshd"));
+    let dns = rows.iter().find(|r| r.port == 53).unwrap();
+    assert_eq!((dns.address.as_str(), dns.exposed), ("127.0.0.53", false));
+    let cups = rows.iter().find(|r| r.port == 631).unwrap();
+    assert_eq!(cups.process, "");
+    assert!(!cups.exposed);
+    assert!(!rows.iter().find(|r| r.port == 323).unwrap().exposed);
+    assert!(rows.windows(2).all(|w| w[0].port <= w[1].port));
+}
+
+#[test]
+fn listening_report_includes_the_firewall_state() {
+    let sys = Fake::default()
+        .cmd("ss -H -tulnp", 0, SS)
+        .cmd("systemctl is-active firewalld", 3, "inactive\n")
+        .path("/usr/lib/systemd/system/firewalld.service");
+    let j = listening(&sys, true).unwrap();
+    assert!(j.starts_with("{\"firewalld\":\"inactive\",\"listening\":["));
+    assert!(j.contains("\"port\":22,\"process\":\"sshd\",\"exposed\":true"));
+    let t = listening(&sys, false).unwrap();
+    assert!(t.contains("reachable from the network") && t.contains("this computer only"));
+    let gone =
+        Fake::default()
+            .cmd("ss -H -tulnp", 0, "")
+            .cmd("systemctl is-active firewalld", 3, "");
+    assert!(listening(&gone, true)
+        .unwrap()
+        .contains("\"firewalld\":\"missing\""));
+}
+
+#[test]
+fn enable_and_disable() {
+    assert_eq!(
+        args(&["enable", "--yes"]),
+        Ok(Cmd::Power {
+            enable: true,
+            flags: Flags {
+                dry_run: false,
+                yes: true
+            }
+        })
+    );
+    assert!(matches!(
+        args(&["disable"]),
+        Ok(Cmd::Power { enable: false, .. })
+    ));
+    assert!(args(&["enable", "--json"]).is_err());
+    assert!(args(&["enable", "--zone=home"]).is_err());
+    assert!(args(&["disable", "--dry-run"]).is_err());
+    assert_eq!(
+        args(&["listening", "--json"]),
+        Ok(Cmd::Listening { json: true })
+    );
+    let sys = Fake::default()
+        .cmd("systemctl is-active firewalld", 3, "")
+        .path("/usr/lib/systemd/system/firewalld.service")
+        .cmd("systemctl enable --now firewalld", 0, "");
+    assert!(set_enabled(&sys, true).unwrap().contains("on"));
+    let none = Fake::default().cmd("systemctl is-active firewalld", 4, "");
+    assert!(set_enabled(&none, true)
+        .unwrap_err()
+        .contains("not installed"));
+    let off = Fake::default().cmd("systemctl disable --now firewalld", 0, "");
+    assert!(set_enabled(&off, false).unwrap().contains("off"));
+}

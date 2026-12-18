@@ -17,6 +17,8 @@ pub const USAGE: &str = "usage: samurai firewall <command>
   open  <preset|port/proto> [--zone Z]     allow inbound connections
   close <preset|port/proto> [--zone Z]     remove that allowance
   zone  <interface> <zone>                 choose how much a network is trusted
+  listening [--json]                       programs waiting for connections, and who can reach them
+  enable | disable                         start/stop firewalld, now and at boot (root; --yes)
 
 open, close and zone take --dry-run (show the commands, change nothing) and --yes (do not ask).
 Without --zone the default zone is used. A port is 8080/tcp or 1714-1764/udp.
@@ -137,6 +139,13 @@ pub enum Cmd {
         zone: String,
         flags: Flags,
     },
+    Listening {
+        json: bool,
+    },
+    Power {
+        enable: bool,
+        flags: Flags,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -201,6 +210,13 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
         [] | ["help"] => Ok(Cmd::Help),
         ["status"] if !changes => Ok(Cmd::Status { json }),
         ["presets"] if !changes => Ok(Cmd::Presets { json }),
+        ["listening"] if !changes => Ok(Cmd::Listening { json }),
+        [verb @ ("enable" | "disable")] if !json && zone.is_none() && !flags.dry_run => {
+            Ok(Cmd::Power {
+                enable: *verb == "enable",
+                flags,
+            })
+        }
         [verb @ ("open" | "close"), what] if !json => {
             let target = match preset(what) {
                 Some(p) => Target::Preset(p.name),
@@ -230,7 +246,7 @@ pub fn parse_args(args: &[String]) -> Result<Cmd, String> {
             })
         }
         _ => Err(
-            "expected: status | presets | open <what> | close <what> | zone <interface> <zone>"
+            "expected: status | presets | open <what> | close <what> | zone <interface> <zone> | listening | enable | disable"
                 .into(),
         ),
     }
@@ -483,6 +499,135 @@ pub struct Zone {
 }
 
 /// The default zone, the tailnet zone and every zone with an interface or a source.
+/// One socket somebody is listening on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listener {
+    pub proto: String,
+    pub address: String,
+    pub port: u16,
+    pub process: String,
+    /// Reachable from other machines (not bound to loopback only).
+    pub exposed: bool,
+}
+
+/// Rows of `ss -H -tulnp`: `Netid State Recv-Q Send-Q Local:Port Peer:Port [users:((\"name\",pid=1,fd=3))]`.
+pub fn parse_listening(out: &str) -> Vec<Listener> {
+    let mut rows: Vec<Listener> = Vec::new();
+    for line in out.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        if f.len() < 6 || !matches!(f[0], "tcp" | "udp") {
+            continue;
+        }
+        // UDP sockets show UNCONN, TCP LISTEN; anything else is not a waiting socket
+        if f[0] == "tcp" && f[1] != "LISTEN" {
+            continue;
+        }
+        let Some((addr, port)) = f[4].rsplit_once(':') else {
+            continue;
+        };
+        let Ok(port) = port.parse::<u16>() else {
+            continue;
+        };
+        let addr = addr.trim_matches(['[', ']']).to_string();
+        let addr = addr.split('%').next().unwrap_or("").to_string();
+        let process = f
+            .get(6)
+            .and_then(|u| u.split("((\"").nth(1))
+            .and_then(|u| u.split('"').next())
+            .unwrap_or("")
+            .to_string();
+        let exposed = !(addr.starts_with("127.") || addr == "::1");
+        let row = Listener {
+            proto: f[0].to_string(),
+            address: addr,
+            port,
+            process,
+            exposed,
+        };
+        if !rows.contains(&row) {
+            rows.push(row);
+        }
+    }
+    rows.sort_by(|a, b| (a.port, &a.proto, &a.address).cmp(&(b.port, &b.proto, &b.address)));
+    rows
+}
+
+/// `active`, `inactive` or `missing` for firewalld.
+pub fn firewalld_state(sys: &dyn System) -> &'static str {
+    match sys.run("systemctl", &["is-active", "firewalld"]) {
+        Some(o) if o.code == 0 => "active",
+        Some(_) if sys.exists("/usr/lib/systemd/system/firewalld.service") => "inactive",
+        Some(_) => "missing",
+        None => "missing",
+    }
+}
+
+pub fn listening(sys: &dyn System, json: bool) -> Result<String, String> {
+    let out = sys
+        .run("ss", &["-H", "-tulnp"])
+        .ok_or("ss (iproute2) is not installed")?;
+    let rows = parse_listening(&out.stdout);
+    let state = firewalld_state(sys);
+    if json {
+        let items: Vec<String> = rows
+            .iter()
+            .map(|l| {
+                format!(
+                    "{{\"proto\":\"{}\",\"address\":\"{}\",\"port\":{},\"process\":\"{}\",\"exposed\":{}}}",
+                    l.proto,
+                    json_escape(&l.address),
+                    l.port,
+                    json_escape(&l.process),
+                    l.exposed
+                )
+            })
+            .collect();
+        return Ok(format!(
+            "{{\"firewalld\":\"{state}\",\"listening\":[{}]}}\n",
+            items.join(",")
+        ));
+    }
+    let mut text = format!("firewalld: {state}\n");
+    for l in &rows {
+        text.push_str(&format!(
+            "{:<4} {:>5}  {:<28} {:<16} {}\n",
+            l.proto,
+            l.port,
+            l.address,
+            l.process,
+            if l.exposed {
+                "reachable from the network"
+            } else {
+                "this computer only"
+            }
+        ));
+    }
+    Ok(text)
+}
+
+/// Start or stop firewalld now and at boot.
+pub fn set_enabled(sys: &dyn System, enable: bool) -> Result<String, String> {
+    if enable && firewalld_state(sys) == "missing" {
+        return Err("firewalld is not installed (pacman -S firewalld)".into());
+    }
+    let verb = if enable { "enable" } else { "disable" };
+    match sys.run("systemctl", &[verb, "--now", "firewalld"]) {
+        Some(o) if o.code == 0 => Ok(format!(
+            "done: firewalld is {}\n",
+            if enable {
+                "on"
+            } else {
+                "off: this computer accepts every connection its services listen for"
+            }
+        )),
+        Some(o) => Err(format!(
+            "systemctl {verb} --now firewalld exited {}",
+            o.code
+        )),
+        None => Err("systemctl is not installed".into()),
+    }
+}
+
 pub fn status(sys: &dyn System) -> Result<Vec<Zone>, String> {
     require_running(sys)?;
     let default = query(sys, &["--get-default-zone"])?;
