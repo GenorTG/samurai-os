@@ -276,7 +276,7 @@ PlasmaCore.Dialog {
                         checkable: true
                         checked: dlg.group === modelData
                         font.pixelSize: pal.fb(11)
-                        implicitHeight: 24
+                        implicitHeight: 30
                         onClicked: dlg.group = modelData
                     }
                 }
@@ -302,7 +302,11 @@ PlasmaCore.Dialog {
                     required property var modelData
                     required property int index
                     width: appList.width - 10
-                    height: 40
+                    height: dlg.showDescriptions ? 56 : 42
+                    topPadding: 8
+                    bottomPadding: 8
+                    leftPadding: 12
+                    rightPadding: 12
                     highlighted: ListView.isCurrentItem
                     contentItem: RowLayout {
                         spacing: 10
