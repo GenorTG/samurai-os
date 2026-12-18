@@ -41,7 +41,6 @@ Item {
             { if (term.Window.window) term.Window.window.requestActivate(); term.forceActiveFocus() }
         }
     }
-    Component.onCompleted: if (root.active) root.start()
 
     function start() {
         if (root.started || root.session === "")
@@ -79,6 +78,33 @@ Item {
                     reattach.restart()
             }
         }
+    }
+
+    // The terminal takes the keyboard by itself when the desktop is brought forward (Alt+Tab, the
+    // taskbar's Desktop / widget button) while this console is the one open full-size; before,
+    // typing did nothing until a click.
+    function grabKeyboard() {
+        if (!root.active || !root.visible || root.width < 50)
+            return
+        if (term.Window.window) term.Window.window.requestActivate()
+        term.forceActiveFocus()
+    }
+    Timer { id: grabTimer; interval: 120; onTriggered: root.grabKeyboard() }
+    Connections {
+        target: term.Window.window
+        function onActiveChanged() { if (term.Window.window && term.Window.window.active) grabTimer.restart() }
+    }
+    property var desk: null
+    Component.onCompleted: {
+        let p = root.parent
+        while (p && p.objectName !== "samuraiDesktop") p = p.parent
+        root.desk = p
+        if (root.active) root.start()
+    }
+    Connections {
+        target: root.desk
+        ignoreUnknownSignals: true
+        function onFocusSeqChanged() { grabTimer.restart() }
     }
 
     property int restarts: 0

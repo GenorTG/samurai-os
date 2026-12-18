@@ -92,6 +92,8 @@ Item {
     }
     // The widget the user clicked into: only there does the wheel scroll the widget's own lists.
     property int focusedPane: -1
+    // bumped whenever the desktop is brought forward (Alt+Tab, taskbar entry): the open console takes the keyboard
+    property int focusSeq: 0
     // The innermost scrollable list under a point of the grid viewport that can still move in this
     // direction, or null (the desktop itself). A list that is already at its end does not hold on to
     // the wheel: the gesture chains to the next one out, like a browser's scroll chaining.
@@ -267,6 +269,7 @@ Item {
             }
             if (at >= 0 && root.panes[at].type === request.pane)
                 root.zoomToIndex(at, false)
+            root.focusSeq++
         } else if (request.action === "arrange") {
             root.editMode = !root.editMode
         } else if (request.action === "settings") {
