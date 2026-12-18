@@ -91,6 +91,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   `samurai apps` = `updates/samurai-apps` (never `-Sy`, catalog `catalog/`).
 - GUI `toolbox/gui` (Kirigami): CLI `--json` only; `pkexec` helper allowlist, one polkit action per verb
   (`docs/reviews/toolbox-gui-threat-review.md`).
+- **Toolbox expansion (branch openclaw/toolbox-expand, 2026-12-18, not merged/built/clicked yet):**
+  `docs/TOOLBOX-EXPANSION.md` has the audit and plan. New native commands `samurai maintain|services|perf|ui`
+  and `firewall listening|enable|disable`, `desktop restart`; 47 new helper verbs (+policy, tests in
+  `test_gui_helper.py`); pages Maintenance, Performance & power, Services & startup, Network & firewall,
+  Desktop; Health quick-fix buttons. Cargo: `.tmp/cargo2.sh`-style container run (fmt+clippy+test green).
+  Open: build + click the GUI on stealth-dragon, a VM test per feature (spec 11), zram-off check on real hw.
 - Security default: firewalld public zone (dhcpv6-client; ssh only with ssh_server).
 - **Root hardening rules (keep):** programs resolve only from `TRUSTED_PATH` with a scrubbed env; under
   sudo `diag bundle --out` stays inside the caller's home and user-file targets run via `System::run_as`;
