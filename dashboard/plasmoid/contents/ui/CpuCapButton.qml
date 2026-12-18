@@ -143,6 +143,8 @@ Rectangle {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
+        // right-click is ours too: left unaccepted it falls through to Plasma's "Configure Samurai strip"
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
         Controls.ToolTip.visible: containsMouse
         Controls.ToolTip.text: "CPU speed cap: " + (cap.current === "uncap" ? "uncapped" : cap.badge + " GHz")
             + (cap.autoOn ? ", auto step down on" : "") + "\n" + cap.tempText
