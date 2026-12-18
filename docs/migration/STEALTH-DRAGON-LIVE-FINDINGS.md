@@ -188,3 +188,4 @@ Lesson: qmllint is not installed on genorbox1 (lint calls printed nothing); veri
 79. The console drop frame was a separate always-on-top PlasmaCore.Dialog: Wayland ignored its position, it covered the screen and stayed up. Removed; the frame is now an item inside the console widget (follows scrolling, never over other windows).
 80. Popup menus (Add a widget etc.) were laid out against the full-screen desktop window and ran under the bottom bar. SmartMenu now limits itself to the area the desktop shows (between the bars).
 81. Desktop scroll simplified (Genor's rule): the wheel always scrolls the desktop; it scrolls a widget's own lists only after clicking into that widget (clicking the desktop or another widget moves/clears the focus).
+82. Start menu still looked rounded: its Breeze-style buttons, search field and list rows drew their own rounded backgrounds. They now have square backgrounds (radius 0) in the menu's accent.

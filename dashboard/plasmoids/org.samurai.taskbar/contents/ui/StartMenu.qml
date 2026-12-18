@@ -179,6 +179,13 @@ PlasmaCore.Dialog {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
                 Controls.ToolButton {
+                    background: Rectangle {
+                        radius: 0
+                        color: (parent.checked || parent.highlighted) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22)
+                             : parent.hovered ? pal.surfaceHi : "transparent"
+                        border.width: (parent.checked || parent.highlighted) ? 1 : 0
+                        border.color: shell.accent
+                    }
                     icon.name: "view-list-details"
                     checkable: true
                     checked: dlg.look === "text"
@@ -187,6 +194,13 @@ PlasmaCore.Dialog {
                     onClicked: dlg.setLook("text")
                 }
                 Controls.ToolButton {
+                    background: Rectangle {
+                        radius: 0
+                        color: (parent.checked || parent.highlighted) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22)
+                             : parent.hovered ? pal.surfaceHi : "transparent"
+                        border.width: (parent.checked || parent.highlighted) ? 1 : 0
+                        border.color: shell.accent
+                    }
                     icon.name: "view-list-icons"
                     checkable: true
                     checked: dlg.look === "icons"
@@ -196,6 +210,13 @@ PlasmaCore.Dialog {
                 }
                 Item { Layout.fillWidth: true }
                 Controls.ToolButton {
+                    background: Rectangle {
+                        radius: 0
+                        color: (parent.checked || parent.highlighted) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22)
+                             : parent.hovered ? pal.surfaceHi : "transparent"
+                        border.width: (parent.checked || parent.highlighted) ? 1 : 0
+                        border.color: shell.accent
+                    }
                     icon.name: "configure"
                     checkable: true
                     checked: dlg.showSettings
@@ -220,6 +241,13 @@ PlasmaCore.Dialog {
                         opacity: 0.2
                     }
                     Controls.ToolButton {
+                        background: Rectangle {
+                            radius: 0
+                            color: (parent.checked || parent.highlighted) ? Qt.rgba(shell.accent.r, shell.accent.g, shell.accent.b, 0.22)
+                                 : parent.hovered ? pal.surfaceHi : "transparent"
+                            border.width: (parent.checked || parent.highlighted) ? 1 : 0
+                            border.color: shell.accent
+                        }
                         Layout.fillWidth: true
                         icon.name: row.modelData.icon
                         icon.width: 22
@@ -247,6 +275,7 @@ PlasmaCore.Dialog {
             spacing: Kirigami.Units.smallSpacing
 
             Controls.TextField {
+                background: Rectangle { radius: 0; color: pal.sunken; border.width: 1; border.color: parent.activeFocus ? shell.accent : pal.line }
                 id: search
                 Layout.fillWidth: true
                 placeholderText: "Search applications…"
@@ -343,7 +372,7 @@ PlasmaCore.Dialog {
                     model: ["samurai", "orange", "blue", "green", "purple", "pink"]
                     delegate: Rectangle {
                         required property string modelData
-                        width: 26; height: 26; radius: 13
+                        width: 26; height: 26; radius: pal.r(13)
                         color: ({ samurai: pal.accent, orange: "#ff8a3d", blue: "#4c9aff", green: "#3ecf8e",
                                   purple: "#a77bff", pink: "#ff6fae" })[modelData]
                         border.width: dlg.accentName === modelData ? 3 : 1
@@ -377,6 +406,7 @@ PlasmaCore.Dialog {
                 onToggled: { dlg.showDescriptions = checked; dlg.saveState() }
             }
             Controls.Button {
+                background: Rectangle { radius: 0; color: parent.hovered ? pal.surfaceHi : pal.sunken; border.width: 1; border.color: pal.line }
                 text: "Back to the defaults"
                 onClicked: {
                     dlg.transparency = 0; dlg.accentName = "samurai"
