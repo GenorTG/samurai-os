@@ -183,7 +183,7 @@ if ! "$tmux_bin" -L samurai-desktop has-session -t samurai-keeper 2>/dev/null; t
         sleep 0.2
     done
 fi
-"$tmux_bin" -L samurai-desktop set -g exit-empty off \; set -gw window-size largest \; set -gw aggressive-resize on >/dev/null 2>&1 || true
+"$tmux_bin" -L samurai-desktop set -g exit-empty off \; set -gw window-size largest \; set -gw aggressive-resize on \; set -g status off >/dev/null 2>&1 || true
 # Mouse: tmux owns it. With `mouse off` tmux copies a pane's mouse-reporting mode to the
 # terminal widget and hands every event to the pane, so a mode left on (a program that died,
 # a dropped ssh) typed `^[[<35;..M` into the shell on every pointer move (2026-12-09).
