@@ -45,9 +45,13 @@ function park(w) {
     w.skipTaskbar = true;
     w.skipPager = true;
     w.keepBelow = true;
+    // Mostly off-screen but with one column still on it: a window wholly outside every screen gets
+    // no frame callbacks, so it would never draw and its Alt+Tab thumbnail would stay an icon.
     var g = w.frameGeometry;
-    if (g.x > -2500)
-        w.frameGeometry = { x: -3000, y: 0, width: g.width, height: g.height };
+    var area = workspace.clientArea(KWin.FullScreenArea, w);
+    var wantX = area.x + area.width - 2;
+    if (Math.abs(g.x - wantX) > 1)
+        w.frameGeometry = { x: wantX, y: area.y, width: g.width, height: g.height };
 }
 function hookProxy(w) {
     w.captionChanged.connect(function () { park(w); });
