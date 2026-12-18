@@ -101,13 +101,15 @@ ColumnLayout {
                         font.bold: tab.current
                     }
                     Controls.Label {
-                        visible: tab.current && root.sessions.length > 1 && tab.modelData.pinned !== true
+                        visible: (tab.current || tabMouse.containsMouse) && tab.modelData.pinned !== true
                         text: "\u2715"
                         color: tabMouse.containsMouse ? pal.text : pal.faint
                         font.pixelSize: pal.fw(10)
                         MouseArea {
                             anchors.fill: parent
-                            anchors.margins: -4
+                            anchors.margins: -8
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
                             onClicked: root.closeRequested(tab.modelData.id)
                         }
                     }
@@ -120,8 +122,9 @@ ColumnLayout {
                     z: -1
                     anchors.fill: parent
                     hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     onClicked: (mouse) => {
+                        if (mouse.button === Qt.MiddleButton && tab.modelData.pinned !== true) { root.closeRequested(tab.modelData.id); return }
                         root.select(tab.modelData.id)
                         if (mouse.button === Qt.RightButton) { tabMenu.tabId = tab.modelData.id; tabMenu.pinned = tab.modelData.pinned === true; tabMenu.popup() }
                     }

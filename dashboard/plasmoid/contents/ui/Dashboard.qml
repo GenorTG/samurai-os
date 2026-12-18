@@ -415,6 +415,13 @@ Item {
         WheelHandler {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: (event) => {
+                // inside the console you clicked into, the wheel belongs to the terminal (its scrollback)
+                const pp = gridFlick.mapFromItem(wheelGate, event.x, event.y)
+                const fp = root.focusedPane >= 0 && root.cellAt(pp.x, pp.y) === root.focusedPane
+                if (fp && root.panes[root.focusedPane] && root.panes[root.focusedPane].type === "console") {
+                    event.accepted = false
+                    return
+                }
                 const now = Date.now()
                 const ownerIsDesktop = !wheelGate.owner
                 const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y
