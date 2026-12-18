@@ -325,3 +325,4 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
   with no tty, with the package step failing.
 - Order inside an import matters: packages first, then /etc leftovers, then enabling units. Anything that
   assumes a package exists must skip and report when it does not. Never let one item's failure block the rest.
+- Tooltips inside a Plasma PANEL applet (strip/taskbar, 46 px window) must be `PlasmaCore.ToolTipArea`; a QtQuick `ToolTip`/`Tip` popup is clipped or re-placed there and blinks. `Tip.qml` is for tall windows only.

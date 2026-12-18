@@ -12,6 +12,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.extras as PlasmaExtras
+import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
 import "../code/cpucap-logic.js" as Logic
 
@@ -145,8 +146,15 @@ Rectangle {
         hoverEnabled: true
         // right-click is ours too: left unaccepted it falls through to Plasma's "Configure Samurai strip"
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        Tip { shown: parent.containsMouse; text: "CPU speed cap: " + (cap.current === "uncap" ? "uncapped" : cap.badge + " GHz") + (cap.autoOn ? ", auto step down on" : "") + "\n" + cap.tempText + (cap.error ? "\n" + cap.error : (cap.lastAction ? "\n" + cap.lastAction : "")) }
         onClicked: { menu.visualParent = cap; menu.openRelative() }
+    }
+
+    // A panel is a 46 px window: a QtQuick popup would be clipped or flicker there. The native
+    // Plasma tooltip is placed by the shell, clear of the pointer, and never blinks.
+    PlasmaCore.ToolTipArea {
+        anchors.fill: parent
+        mainText: "CPU speed cap: " + (cap.current === "uncap" ? "uncapped" : cap.badge + " GHz") + (cap.autoOn ? ", auto step down on" : "")
+        subText: cap.tempText + (cap.error ? "\n" + cap.error : (cap.lastAction ? "\n" + cap.lastAction : ""))
     }
 
     PlasmaExtras.Menu {

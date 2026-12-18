@@ -18,6 +18,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.plasma.extras as PlasmaExtras
+import org.kde.plasma.core as PlasmaCore
 
 Rectangle {
     id: root
@@ -379,10 +380,9 @@ Rectangle {
             hoverEnabled: true
             onClicked: sb.activated()
         }
-        Controls.ToolTip {
-            visible: sbMouse.containsMouse
-            text: sb.tip
-            y: sb.height + 10      // below the item, never under the pointer
+        PlasmaCore.ToolTipArea {
+            anchors.fill: parent
+            mainText: sb.tip      // native tooltip: placed by the shell, never under the pointer, never clipped by the panel
         }
     }
 

@@ -22,7 +22,7 @@ Controls.AbstractButton {
     leftPadding: 10
     rightPadding: 10
     implicitWidth: row.implicitWidth + leftPadding + rightPadding
-    readonly property bool lit: b.checked || b.highlighted
+    readonly property bool lit: b.checked === true || b.highlighted === true
 
     background: Rectangle {
         radius: 0
