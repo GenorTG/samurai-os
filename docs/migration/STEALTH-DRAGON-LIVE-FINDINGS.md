@@ -193,3 +193,4 @@ Lesson: qmllint is not installed on genorbox1 (lint calls printed nothing); veri
 84. Console tabs showed tmux's status line with the session name at the bottom; it is off globally and for every session (the tab already carries the name).
 85. Widgets got no focus: the scroll layer's TapHandler took the click exclusively on release. Replaced by a PointHandler, which only observes.
 86. Search widget field lost its left border (1 px border on a fractional edge, anti-aliased away). Now 2 px like the other containers, one pixel of room around it, no anti-aliasing.
+87. The CPU cap button in the top bar kept its rounded look because the panel copy of CpuCapButton.qml was never redeployed after the corner setting (code already used pal.r). Redeployed; its dropdown is a native Plasma menu and keeps Plasma's style.
