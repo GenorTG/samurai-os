@@ -28,6 +28,7 @@ Rectangle {
     // sessions are owned by the desktop and shared with every terminal widget
     property var sessions: []
     property string activeSessionId: ""
+    signal sessionSelected(string id)
 
     signal settingsRequested()
     signal sessionOpened(string label, string command, string kind)
@@ -223,6 +224,7 @@ Rectangle {
             fontPx: root.settings.fontPx !== undefined ? root.settings.fontPx : 12
             scheme: root.settings.scheme || "BreezeModified"
             onLaunchRequested: (label, command, kind) => root.sessionOpened(label, command, kind)
+            onSelectRequested: (id) => root.sessionSelected(id)
             onSettingRequested: (key, value) => root.settingChanged(key, value)
             onCloseRequested: (id) => root.sessionClosed(id)
             onPopRequested: (id, out) => root.sessionPopped(id, out)

@@ -22,6 +22,7 @@ Item {
     property bool active: false
     property int fontPx: 12
     property string scheme: "BreezeModified"
+    signal exited()
 
     Loader {
         id: loader
@@ -33,6 +34,7 @@ Item {
             item.active = Qt.binding(() => root.active)
             item.fontPx = Qt.binding(() => root.fontPx)
             item.scheme = Qt.binding(() => root.scheme)
+            item.exited.connect(root.exited)
         }
     }
 

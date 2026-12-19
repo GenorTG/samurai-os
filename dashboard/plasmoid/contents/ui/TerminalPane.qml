@@ -51,9 +51,18 @@ ColumnLayout {
 
     Component.onCompleted: { root.rec("list"); profilesIo.connectSource("sh " + JSON.stringify(root.sandboxSh) + " list") }
 
+    // never assign activeId here: that cuts its binding to the desktop's active tab, and every
+    // later new tab was then opened without being shown (2026-12-19)
+    signal selectRequested(string id)
     function select(id) {
-        root.activeId = id
+        root.selectRequested(id)
     }
+    function revealActive() {
+        const i = root.sessions.findIndex(t => t.id === root.activeId)
+        if (i >= 0) tabs.positionViewAtIndex(i, ListView.Contain)
+    }
+    onActiveIdChanged: Qt.callLater(root.revealActive)
+    onSessionsChanged: Qt.callLater(root.revealActive)
 
     // ---------------------------------------------------------------- tab strip
     RowLayout {
@@ -62,10 +71,11 @@ ColumnLayout {
 
         HeaderButton {
             Layout.alignment: Qt.AlignVCenter
-            text: "\u2630 Connect"
+            Layout.leftMargin: 2     // its left border sat on the widget's clip edge
+            text: "\u2630 Open"
             pixelSize: pal.fw(10)
             textColor: root.sideOpen ? pal.accent : pal.text
-            Tip { shown: parent.hovered; text: "Saved launches, SSH hosts, AI tools and terminal settings" }
+            Tip { shown: parent.hovered; text: "Saved profiles and scripts, SSH hosts, AI agents, terminal settings" }
             onClicked: root.sideOpen = !root.sideOpen
         }
 
@@ -181,26 +191,6 @@ ColumnLayout {
                 else root.rec("stop " + root.recording)
             }
         }
-        HeaderButton {
-            Layout.alignment: Qt.AlignVCenter
-            visible: root.recordings.length > 0
-            text: "Recordings"
-            pixelSize: pal.fw(10)
-            onClicked: recMenu.popup()
-        }
-        SmartMenu {
-            id: recMenu
-            Repeater {
-                model: root.recordings
-                delegate: Controls.MenuItem {
-                    required property var modelData
-                    text: modelData.name + "  (" + modelData.kind + (modelData.schedule ? ", " + modelData.schedule : "") + ")"
-                    onTriggered: root.openRequested(modelData.name, modelData.kind === "script" ? modelData.script
-                                                    : "systemctl --user start " + modelData.name + ".service && journalctl --user -u " + modelData.name + " -n 30 --no-pager")
-                }
-            }
-        }
-
         // ssh tabs: the remote folder (OSC 7 from the remote shell, kept by samurai-desktopd);
         // the tab reconnects into it. The hook that reports it is opt-in, per host.
         HeaderButton {
@@ -666,6 +656,12 @@ ColumnLayout {
                 page: root.sidePage
                 fontPx: root.fontPx
                 scheme: root.scheme
+                scripts: root.recordings
+                onScriptRequested: (s) => {
+                    root.sideOpen = false
+                    root.openRequested(s.name, s.kind === "script" ? s.script
+                        : "systemctl --user start " + s.name + ".service && journalctl --user -u " + s.name + " -n 30 --no-pager")
+                }
                 onPageChanged: root.sidePage = page
                 onCloseRequested: root.sideOpen = false
                 onSettingRequested: (key, value) => root.settingRequested(key, value)
@@ -690,6 +686,7 @@ ColumnLayout {
                 command: modelData.command
                 fontPx: root.fontPx
                 scheme: root.scheme
+                onExited: if (term.modelData.pinned !== true) root.closeRequested(term.modelData.id)
             }
         }
 

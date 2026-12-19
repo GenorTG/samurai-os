@@ -178,6 +178,40 @@ fn local_host() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname").map(|h| h.trim().to_string()).unwrap_or_default()
 }
 
+/// The command line of the `ssh` running under `pid` (typed by hand in a shell tab).
+fn ssh_under(pid: u32, depth: u8) -> Option<String> {
+    let children = std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).ok()?;
+    for child in children.split_whitespace().filter_map(|c| c.parse::<u32>().ok()) {
+        if std::fs::read_to_string(format!("/proc/{child}/comm")).is_ok_and(|c| c.trim() == "ssh") {
+            let raw = std::fs::read(format!("/proc/{child}/cmdline")).ok()?;
+            let args: Vec<_> = raw.split(|b| *b == 0).filter(|a| !a.is_empty()).map(String::from_utf8_lossy).collect();
+            return Some(args.join(" "));
+        }
+        if depth > 0 {
+            if let Some(found) = ssh_under(child, depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// Remember (or forget) the hand-typed ssh login of a live tab, for the restore after a reboot.
+fn keep_ssh(d: &Path, id: &str) {
+    let pid = tmux()
+        .args(["display-message", "-p", "-t", &format!("samurai-{id}"), "#{pane_pid}"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u32>().ok());
+    let path = d.join(format!("{id}.ssh"));
+    match pid.and_then(|p| ssh_under(p, 3)) {
+        Some(cmd) => write_atomic(&path, &scrub(&cmd)),
+        None => {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 pub fn capture(id: &str) -> Option<String> {
     let o = tmux().args(["capture-pane", "-p", "-J", "-S", "-3000", "-t", &format!("samurai-{id}")]).output().ok()?;
     o.status.success().then(|| String::from_utf8_lossy(&o.stdout).trim_end().to_string())
@@ -233,6 +267,9 @@ pub fn update(home: &str, snapshot: bool, now: u64) {
                 e.remote = Some(RemoteCwd { host: h, path });
             }
         }
+        if paths.contains_key(id) {
+            keep_ssh(&d, id);
+        }
         if snapshot && paths.contains_key(id) {
             if let Some(text) = capture(id) {
                 write_atomic(&d.join(format!("{id}.scrollback")), &scrub(&text));
@@ -247,7 +284,7 @@ pub fn update(home: &str, snapshot: bool, now: u64) {
     if let Ok(rd) = std::fs::read_dir(&d) {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().to_string();
-            if let Some(id) = n.strip_suffix(".scrollback").or_else(|| n.strip_suffix(".cwd")).or_else(|| n.strip_suffix(".rcwd")).or_else(|| n.strip_suffix(".sh")) {
+            if let Some(id) = n.strip_suffix(".scrollback").or_else(|| n.strip_suffix(".cwd")).or_else(|| n.strip_suffix(".rcwd")).or_else(|| n.strip_suffix(".sh")).or_else(|| n.strip_suffix(".ssh")) {
                 if !ids.iter().any(|i| i == id) {
                     let _ = std::fs::remove_file(e.path());
                 }

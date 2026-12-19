@@ -215,6 +215,22 @@ PlasmoidItem {
         orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
             + JSON.stringify(JSON.stringify({ action: "show", pane: type, at: Date.now() })))
     }
+    // the Desktop button: every window minimised and no widget left full-size. Only when you are
+    // already there does it bring the windows back.
+    function goHome() {
+        const windowsUp = windowRows().some(r => !r.min)
+        let enlarged = false
+        const xhr = new XMLHttpRequest()
+        try {
+            xhr.open("GET", "file:///tmp/samurai-desktop-title.json", false)
+            xhr.send()
+            enlarged = JSON.parse(xhr.responseText).title !== "Desktop"
+        } catch (e) { }
+        if (windowsUp || !enlarged) root.toggleDesktop()
+        if (enlarged)
+            orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
+                + JSON.stringify(JSON.stringify({ action: "home", at: Date.now() })))
+    }
     property int menuRow: -1
     PlasmaExtras.Menu {
         id: taskMenu
@@ -567,10 +583,7 @@ PlasmoidItem {
                     id: showDesktopMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: {
-                        const restoring = root.stashedWins.length > 0 && !windowRows().some(r => !r.min)
-                        root.toggleDesktop()
-                    }
+                    onClicked: root.goHome()
                 }
             }
         }

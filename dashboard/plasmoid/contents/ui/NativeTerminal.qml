@@ -23,6 +23,7 @@ through a Loader so a missing module costs one pane, never the whole desktop.
 import QtQuick
 import QtQuick.Window
 import QMLTermWidget 2.0
+import org.kde.plasma.plasma5support as P5Support
 
 Item {
     id: root
@@ -33,6 +34,8 @@ Item {
     property int fontPx: 12
     property string scheme: "BreezeModified"
     property bool started: false
+    property double startedAt: 0
+    signal exited()                 // the tab's program ended (Ctrl+D, exit, logout)
 
     readonly property string consoleSh: Qt.resolvedUrl("../code/console.sh").toString().replace(/^file:\/\//, "")
 
@@ -47,6 +50,7 @@ Item {
         if (root.started || root.session === "")
             return
         root.started = true
+        root.startedAt = Date.now()
         const args = [root.session]
         // A plain local console runs the user's shell inside tmux; an ssh tab runs its
         // command as the session's command, so reattaching shows the same thing either way.
@@ -56,6 +60,21 @@ Item {
         termSession.shellProgramArgs = args
         termSession.startShellProgram()
         { if (term.Window.window) term.Window.window.requestActivate(); term.forceActiveFocus() }
+    }
+
+    function retry() {
+        root.restarts = (Date.now() - root.lastRestart < 10000) ? root.restarts + 1 : 0
+        if (root.active && root.restarts < 3)
+            reattach.restart()
+    }
+    P5Support.DataSource {
+        id: endProbe
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if ((data["stdout"] || "").trim() === "exited") root.exited()
+            else root.retry()
+        }
     }
 
     // The device pixel ratio the window really renders with, measured (a grab of a 100 px item is
@@ -112,9 +131,9 @@ Item {
                 // turn became Up/Down and the idle tty echoed `^[[A^[[B` (2026-12-09). Reattach.
                 onFinished: {
                     root.started = false
-                    root.restarts = (Date.now() - root.lastRestart < 10000) ? root.restarts + 1 : 0
-                    if (root.active && root.restarts < 3)
-                        reattach.restart()
+                    // a program that dies at once is a failure, not a Ctrl+D: keep the tab
+                    if (Date.now() - root.startedAt < 2000) root.retry()
+                    else endProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " ended " + root.session + " #" + Date.now())
                 }
             }
     

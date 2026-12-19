@@ -84,6 +84,25 @@ def test_ssh_reconnects_into_the_remote_folder(tmp_path):
     assert "NOT a session on the remote machine" in script
 
 
+def test_restored_tab_offers_the_hand_typed_ssh_again(tmp_path):
+    state = tmp_path / "st/samurai/console"
+    state.mkdir(parents=True)
+    (state / "t1.scrollback").write_text("earlier\n")
+    (state / "t1.ssh").write_text("ssh me@host")
+    script, _, _ = generated(tmp_path)
+    assert "Enter: reconnect" in script and "ssh me@host" in script
+    assert '[ "$rc" -eq 0 ] && exit 0' in script   # logging out closes the tab
+
+
+def test_restored_tab_ignores_an_ssh_line_with_shell_syntax(tmp_path):
+    state = tmp_path / "st/samurai/console"
+    state.mkdir(parents=True)
+    (state / "t1.scrollback").write_text("earlier\n")
+    (state / "t1.ssh").write_text("ssh me@host;rm -rf x")
+    script, _, _ = generated(tmp_path)
+    assert "rm -rf" not in script
+
+
 @pytest.mark.parametrize("command", ["ssh me@host uptime", "ssh me@h;rm -rf x", "ssh 'me@host'"])
 def test_ssh_with_own_command_or_syntax_is_left_alone(tmp_path, command):
     script, _, _ = generated(tmp_path, command, rcwd="/srv")

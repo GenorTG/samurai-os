@@ -283,3 +283,13 @@ Open: "Connection to myself closed" in the Local tab after restarting tailscale:
 132. `samurai update` stopped at interventions-pre on ISO-installed systems: 0002-snapper-wheel was copied by the installer but owned by no package. Now shipped by samurai-tools 58. Found in the beta upgrade VM test.
 
 133. A clean install has no `ssh` client, so every host in the console's SSH list ended with "ssh: command not found". `samurai-desktop-kde` 24 depends on `openssh` (client use; no server is enabled). Found by clicking through the merged console in the VM.
+
+134. After clicking a tab, new tabs were no longer shown: the pane assigned its own `activeId`, cutting the binding. Selection now goes through the desktop; closing returns to the tab used before.
+
+135. Ctrl+D did not close a tab (the widget restarted the ended shell). `console.sh ended` now tells an ended program from a lost client.
+
+136. After a reboot, `s` at the restored-tab prompt read as "ssh" but opened a local shell, and a hand-typed ssh was not remembered. The key is now `l`; desktopd 17 keeps the ssh command line per tab.
+
+137. The console's Connect button lost its left border; the panel read as SSH-only. Now "Open": Saved (profiles, scripts), SSH, AI agents, Settings.
+
+138. The taskbar's Desktop button left an enlarged widget open.

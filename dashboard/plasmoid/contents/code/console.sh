@@ -50,8 +50,29 @@ if [ "$command" = "close" ]; then
     [ -n "$tmux_bin" ] || tmux_bin=$HOME/.local/tmux/usr/bin/tmux
     [ -x "$tmux_bin" ] || exit 0
     st=${XDG_STATE_HOME:-$HOME/.local/state}/samurai/console
-    case $id in *[!A-Za-z0-9]*) ;; *) rm -f "$st/$id.scrollback" "$st/$id.cwd" "$st/$id.sh" "$st/$id.bash_history" "$st/$id.zsh_history" "$st/$id.rcwd" "$st/$id.rec" "$st/$id.recording" ;; esac
+    case $id in *[!A-Za-z0-9]*) ;; *) rm -f "$st/$id.ssh" "$st/$id.scrollback" "$st/$id.cwd" "$st/$id.sh" "$st/$id.bash_history" "$st/$id.zsh_history" "$st/$id.rcwd" "$st/$id.rec" "$st/$id.recording" ;; esac
     exec "$tmux_bin" -L samurai-desktop kill-session -t "samurai-$id" 2>/dev/null
+fi
+
+# `ended <id>`: the widget's tmux client stopped. "exited" = the tab's own program ended (Ctrl+D,
+# exit), so the tab closes; "alive" = only the client or the server went away, or the machine is
+# shutting down, so the widget attaches again and no tab is lost.
+if [ "$command" = "ended" ]; then
+    id=${1:?session id}
+    case $id in *[!A-Za-z0-9]*) exit 2 ;; esac
+    tmux_bin=$(command -v tmux 2>/dev/null || true)
+    [ -n "$tmux_bin" ] || tmux_bin=$HOME/.local/tmux/usr/bin/tmux
+    sleep 0.3
+    case "$(systemctl is-system-running 2>/dev/null) $(systemctl --user is-system-running 2>/dev/null)" in
+    *stopping*) echo alive; exit 0 ;;
+    esac
+    if "$tmux_bin" -L samurai-desktop has-session -t samurai-keeper 2>/dev/null \
+        && ! "$tmux_bin" -L samurai-desktop has-session -t "=samurai-$id" 2>/dev/null; then
+        echo exited
+    else
+        echo alive
+    fi
+    exit 0
 fi
 
 # `busy <id>`: what is still running in a tab (names of the programs under its shell, "ssh", "sleep",
@@ -264,6 +285,14 @@ restore=0
 if ! "$tmux_bin" -L samurai-desktop has-session -t "samurai-$id" 2>/dev/null && [ -s "$state_dir/$id.scrollback" ]; then
     restore=1
 fi
+# A local tab where ssh was typed by hand (samurai-desktopd keeps that command line in <id>.ssh):
+# after a reboot it offers the same login again instead of a silent local shell.
+if [ "$restore" -eq 1 ] && [ "$#" -eq 0 ] && [ -r "$state_dir/$id.ssh" ]; then
+    last=$(cat "$state_dir/$id.ssh")
+    if ssh_plain "$last"; then
+        set -- "$last"
+    fi
+fi
 # A plain shell tab: the login shell, or bash / zsh / fish when the tab asked for one. bash
 # and zsh get the console integration (recording, OSC 7 directory, OSC 133 prompt marks)
 # that fish gets from vendor_conf.d; it loads after the user's own startup files.
@@ -292,9 +321,9 @@ session_script=$state_dir/$id.sh
         # written out and run by sh. When the command ends the tab says so and waits; it
         # used to drop into a local shell in a tab still named after the remote host.
         if [ "$restore" -eq 1 ]; then
-            printf "printf '%%s\\n' 'Enter: start it again   s + Enter: a local shell here   Ctrl+D: close this tab'\n"
+            printf "printf '%%s\\n' 'Enter: reconnect / start it again   l + Enter: a local shell instead   Ctrl+D: close this tab'\n"
             printf 'IFS= read -r ans || exit 0\n'
-            printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
+            printf 'case $ans in l|L) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
         fi
         printf 'while :; do\n'
         if ssh_plain "$@"; then
@@ -312,6 +341,12 @@ session_script=$state_dir/$id.sh
             printf '%s\n' "$*"
         fi
         printf 'rc=$?\n'
+        # logging out of an ssh login or a saved launch on purpose closes the tab
+        if ssh_plain "$@"; then
+            printf '[ "$rc" -eq 0 ] && exit 0\n'
+        else
+            case "$*" in *'exec "$SHELL" -lic '*) printf '[ "$rc" -eq 0 ] && exit 0\n' ;; esac
+        fi
         # a dropped ssh or a crashed full-screen program leaves mouse reporting on
         printf "printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1005l\\033[?1006l\\033[?1015l'\n"
         case "$*" in
@@ -319,9 +354,9 @@ session_script=$state_dir/$id.sh
         *) remote="" ;;
         esac
         printf "printf '\\n\\033[1;31m%%s\\033[0m\\n' \"The command ended (exit \$rc).%s\"\n" "$remote"
-        printf "printf '%%s\\n' 'Enter: run it again   s + Enter: a local shell here   Ctrl+D: close this tab'\n"
+        printf "printf '%%s\\n' 'Enter: reconnect / run it again   l + Enter: a local shell instead   Ctrl+D: close this tab'\n"
         printf 'IFS= read -r ans || exit 0\n'
-        printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
+        printf 'case $ans in l|L) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
         printf 'done\n'
     else
         shell_line

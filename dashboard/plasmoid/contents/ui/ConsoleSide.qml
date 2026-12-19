@@ -22,6 +22,8 @@ Rectangle {
     signal launchRequested(string label, string command, string kind)
     signal settingRequested(string key, var value)
     signal closeRequested()
+    property var scripts: []             // recorded scripts, services and timers
+    signal scriptRequested(var script)
 
     color: pal.bg
     border.width: 1
@@ -104,7 +106,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 6
             Repeater {
-                model: [["launch", "Launch"], ["hosts", "Hosts"], ["ai", "AI"], ["settings", "Settings"]]
+                model: [["launch", "Saved"], ["hosts", "SSH"], ["ai", "AI agents"], ["settings", "Settings"]]
                 delegate: HeaderButton {
                     required property var modelData
                     Layout.fillWidth: true
@@ -123,14 +125,15 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 8
-            HeaderButton { Layout.fillWidth: true; text: "+ New saved launch"; pixelSize: pal.fw(11); onClicked: root.edit(null) }
+            Controls.Label { text: "PROFILES"; color: pal.faint; font.pixelSize: pal.fw(9); font.letterSpacing: 1 }
+            HeaderButton { Layout.fillWidth: true; text: "+ New profile"; pixelSize: pal.fw(11); onClicked: root.edit(null) }
             Controls.Label {
                 visible: root.launches.length === 0
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: pal.dim
                 font.pixelSize: pal.fw(10)
-                text: "Save a connection once: a machine, a folder and a command. One click then opens it in a tab, for example ssh to a server, cd into a project and run claude."
+                text: "A profile is a machine, a folder and a command, opened in a tab with one click. For example: ssh to a server, cd into a project, run claude."
             }
             ListView {
                 Layout.fillWidth: true
@@ -168,6 +171,35 @@ Rectangle {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            visible: root.page === "launch" && root.draft === null
+            Layout.fillWidth: true
+            spacing: 6
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: pal.line }
+            Controls.Label { text: "SCRIPTS"; color: pal.faint; font.pixelSize: pal.fw(9); font.letterSpacing: 1 }
+            Controls.Label {
+                visible: root.scripts.length === 0
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: pal.dim
+                font.pixelSize: pal.fw(10)
+                text: "Press Record above a terminal, type the commands, then save them. They appear here."
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: root.scripts
+                    delegate: HeaderButton {
+                        required property var modelData
+                        text: "\u25B6 " + modelData.name + (modelData.kind === "script" ? "" : " (" + modelData.kind + ")")
+                        pixelSize: pal.fw(10)
+                        onClicked: root.scriptRequested(modelData)
                     }
                 }
             }

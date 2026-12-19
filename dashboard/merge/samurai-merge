@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#
+# "Merge config files": walks the .pacnew / .pacsave files one by one in Meld (both versions
+# side by side, changes highlighted, arrows move a line across). Meld works on private copies;
+# only samurai-merge-root, behind polkit, writes to /etc.
+set -uo pipefail
+
+ROOT_HELPER=${SAMURAI_MERGE_ROOT:-pkexec /usr/lib/samurai/samurai-merge-root}
+MELD=${SAMURAI_MERGE_MELD:-meld}
+DIALOG=${SAMURAI_MERGE_DIALOG:-kdialog}
+PACDIFF=${SAMURAI_MERGE_PACDIFF:-pacdiff}
+TITLE="Merge config files"
+
+root() { $ROOT_HELPER "$@"; }
+say() { $DIALOG --title "$TITLE" --msgbox "$1"; }
+
+mapfile -t files < <($PACDIFF -o 2>/dev/null)
+if [ "${#files[@]}" -eq 0 ]; then
+    say "Nothing to merge: no .pacnew or .pacsave files."
+    exit 0
+fi
+
+umask 077
+work=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/samurai-merge.XXXXXX") || exit 1
+trap 'rm -rf "$work"' EXIT
+
+n=0
+done_count=0
+for pac in "${files[@]}"; do
+    n=$((n + 1))
+    base=${pac%.pac*}
+    name=${base##*/}
+    kind="from the update"
+    [ "${pac##*.}" = pacsave ] && kind="saved when the package was removed"
+    mkdir -p "$work/$n/yours" "$work/$n/other"
+    if ! root read "$base" >"$work/$n/yours/$name" || ! root read "$pac" >"$work/$n/other/$name"; then
+        say "Could not read $base. Nothing was changed."
+        exit 1
+    fi
+    $MELD --label "Yours: $base (this side is kept)" --label "Version $kind" \
+        "$work/$n/yours/$name" "$work/$n/other/$name"
+    left=$(diff "$work/$n/yours/$name" "$work/$n/other/$name" | grep -c '^[<>]')
+    $DIALOG --title "$TITLE" \
+        --yes-label "Save and next" --no-label "Skip for now" --cancel-label "Stop" \
+        --yesnocancel "File $n of ${#files[@]}: $base
+
+Lines still different: $left
+\"Save and next\" writes your side (press Ctrl+S in Meld first) and removes ${pac##*/}. A backup of the old file is kept as ${name}.samurai-bak."
+    case $? in
+    0)
+        if root apply "$pac" <"$work/$n/yours/$name"; then
+            done_count=$((done_count + 1))
+        else
+            say "Saving $base failed. ${pac##*/} is still there."
+        fi
+        ;;
+    1) ;;
+    *) break ;;
+    esac
+done
+say "Merged $done_count of ${#files[@]} file(s)."

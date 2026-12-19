@@ -302,6 +302,9 @@ Item {
                 Screens.sendTo(owner.index, "show", request.pane)
             else
                 root.showPane(request.pane)
+        } else if (request.action === "home") {
+            root.zoomOut()
+            Screens.broadcast(root, "home", null)
         } else if (request.action === "screens") {
             root.elect()
             screensDialog.open()
@@ -459,6 +462,7 @@ Item {
         }
         else if (kind === "add") { root.panes = root.panes.concat([payload]); root.save(); root.announce() }
         else if (kind === "show") root.showPane(payload)
+        else if (kind === "home") root.zoomOut()
     }
     function writeScreens(cfg) {
         root.writeState("~/" + root.screensStore, cfg)
@@ -863,7 +867,11 @@ Item {
         root.saveTabs()
         if (root.tabsLoaded && !root.fromPeer) Screens.broadcast(root, "sessions", root.sessions)
     }
-    onActiveSessionIdChanged: root.saveTabs()
+    property var recentSessions: []     // most recently shown last: closing a tab goes back
+    onActiveSessionIdChanged: {
+        root.recentSessions = root.recentSessions.filter(x => x !== root.activeSessionId).concat([root.activeSessionId])
+        root.saveTabs()
+    }
 
     function openSession(label, command, kind) {
         const id = "t" + Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36)
@@ -887,8 +895,10 @@ Item {
         const next = root.sessions.slice()
         next.splice(index, 1)
         root.sessions = next
-        if (root.activeSessionId === id)
-            root.activeSessionId = next.length > 0 ? next[Math.max(0, index - 1)].id : ""
+        if (root.activeSessionId === id) {
+            const back = root.recentSessions.filter(x => next.some(t => t.id === x)).pop()
+            root.activeSessionId = back !== undefined ? back : next.length > 0 ? next[Math.max(0, index - 1)].id : ""
+        }
         // take the session with it: a closed tab must not leave a shell running
         root.run("sh " + JSON.stringify(root.consoleSh) + " close " + JSON.stringify(id))
     }
@@ -1253,6 +1263,7 @@ Item {
                             onCloseRequested: root.removePane(cell.index)
                             onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                             onSessionClosed: (id) => root.closeSession(id)
+                            onSessionSelected: (id) => root.activeSessionId = id
                             onSessionPopped: (id, out) => root.setPopped(id, out)
                             onSessionPinned: (id, on) => root.setPinned(id, on)
                             onNewLocalSessionRequested: root.newLocalSession()
@@ -1466,6 +1477,7 @@ Item {
                 onSettingsRequested: root.openSettings(root.expanded)
                 onSessionOpened: (label, command, kind) => root.openSession(label, command, kind)
                 onSessionClosed: (id) => root.closeSession(id)
+                onSessionSelected: (id) => root.activeSessionId = id
                 onSessionPopped: (id, out) => root.setPopped(id, out)
                 onSessionPinned: (id, on) => root.setPinned(id, on)
                 onNewLocalSessionRequested: root.newLocalSession()
