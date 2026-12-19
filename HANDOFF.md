@@ -77,6 +77,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - `publish-testing-repo.yml` skips publishing (no secrets); once secrets exist, a package push to main
   publishes to testing by itself.
 
+- Multi-display (2026-12-19): per-screen widget modes, VM-verified only; see docs/MULTI-DISPLAY.md. Not in the ISO built from 7c93ff5.
+
 ## Map
 - Specs `docs/specs/` and ADRs are the product truth. M0–M4 done.
 - Two ISO flavors: `SAMURAI_ISO_FLAVOR=offline|online ci/build-iso.sh <fresh-abs-dir>`; unpublished

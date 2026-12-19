@@ -554,6 +554,7 @@ ColumnLayout {
     function showNote(text) { root.note = text; noteTimer.restart() }
     Timer { id: noteTimer; interval: 7000; onTriggered: root.note = "" }
     Rectangle {
+        parent: bodyArea   // an overlay, not a row of the layout
         visible: root.note !== ""
         z: 50
         anchors.horizontalCenter: parent.horizontalCenter
@@ -620,6 +621,7 @@ ColumnLayout {
     // The drop frame lives inside the widget (it follows the desktop's scroll and never covers other
     // windows); a separate always-on-top window was mispositioned on Wayland and stayed on screen.
     Rectangle {
+        parent: bodyArea   // an overlay, not a row of the layout
         visible: root.dockHot
         z: 60
         anchors.fill: parent
@@ -639,6 +641,7 @@ ColumnLayout {
 
     // ------------------------------------------------------------------- bodies
     Item {
+        id: bodyArea
         Layout.fillWidth: true
         Layout.fillHeight: true
 

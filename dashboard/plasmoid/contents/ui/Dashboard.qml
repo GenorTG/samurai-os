@@ -11,6 +11,7 @@ that it can run in three places without a rewrite:
   * the ISO's live mode
 */
 import QtQuick
+import "../code/screens.js" as Screens
 import QtQuick.Controls
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -63,10 +64,10 @@ Item {
     Timer {
         id: titleTimer
         interval: 350
-        onTriggered: root.writeState("/tmp/samurai-desktop-title.json", { title: root.snapTitle(), file: root.snapFile, seq: Date.now() })
+        onTriggered: if (root.leader) root.writeState("/tmp/samurai-desktop-title.json", { title: root.snapTitle(), file: root.snapFile, seq: Date.now() })
     }
     function snapshot() {
-        if (root.width < 10 || root.height < 10) return
+        if (!root.leader || root.width < 10 || root.height < 10) return
         const title = root.snapTitle()
         // alternate two file names: the viewer reloads by name, and a URL query is not allowed on file://
         root.snapFlip = !root.snapFlip
@@ -260,8 +261,20 @@ Item {
     readonly property string consoleSh: Qt.resolvedUrl("../code/console.sh").toString().replace(/^file:\/\//, "")
     readonly property string requestFile: "/tmp/samurai-desktop-request.json"
 
+    function showPane(type) {
+        let at = root.panes.findIndex((p) => p.type === type)
+        if (at < 0) {
+            if (root.screenMode === "off") return
+            root.addPane(type)
+            root.editMode = false
+            at = root.panes.length - 1
+        }
+        if (at >= 0 && root.panes[at].type === type)
+            root.zoomToIndex(at, false)
+        root.focusSeq++
+    }
     function pollRequests() {
-        if (root.priming)
+        if (root.priming || !root.leader)
             return
         const xhr = new XMLHttpRequest()
         try {
@@ -286,17 +299,24 @@ Item {
             root.addPane(request.pane)
             root.editMode = true
         } else if (request.action === "show" && request.pane) {
-            // the strip's clock: open that widget full-size, add it when it is missing
-            // zoomToIndex sizes the enlarged view; setting `expanded` alone left it blank
-            let at = root.panes.findIndex((p) => p.type === request.pane)
-            if (at < 0) {
-                root.addPane(request.pane)
-                root.editMode = false
-                at = root.panes.length - 1
-            }
-            if (at >= 0 && root.panes[at].type === request.pane)
-                root.zoomToIndex(at, false)
-            root.focusSeq++
+            // the strip's clock: open that widget full-size, on the screen that already has it
+            const has = (m) => m.types.indexOf(request.pane) >= 0
+            const owner = root.screenList.find(has)
+            if (owner && !root.panes.some((p) => p.type === request.pane))
+                Screens.sendTo(owner.index, "show", request.pane)
+            else
+                root.showPane(request.pane)
+        } else if (request.action === "screens") {
+            root.elect()
+            screensDialog.open()
+        } else if (request.action === "screenMode") {
+            // {"action":"screenMode","screen":1,"mode":"off"}: what the dialog does, for scripts
+            const m = root.screenList.find(x => x.index === request.screen)
+            if (m && Screens.MODES.indexOf(request.mode) >= 0) root.setScreenMode(m.index, m.key, request.mode)
+        } else if (request.action === "moveWidget") {
+            // {"action":"moveWidget","pane":"media","screen":1}: from the leader's screen
+            const i = root.panes.findIndex(x => x.type === request.pane)
+            if (i >= 0 && root.moveTargets().some(x => x.index === request.screen)) root.moveToScreen(i, request.screen)
         } else if (request.action === "arrange") {
             root.editMode = !root.editMode
         } else if (request.action === "settings") {
@@ -345,6 +365,7 @@ Item {
     }
 
     function heartbeat() {
+        if (!root.leader) return
         const state = {
             at: new Date().toISOString(),
             width: Math.round(root.width),
@@ -380,9 +401,99 @@ Item {
 
     signal disableRequested()
 
+    // ---------------------------------------------------------------- screens
+    // One Dashboard per screen (docs/MULTI-DISPLAY.md): code/screens.js holds what they share.
+    property int screenIndex: 0         // Plasma's screen number, 0 = primary, -1 = not on a screen
+    readonly property string screenKey: Screens.screenKey(Screen.name, Screen.model, Screen.serialNumber)
+    readonly property string monitorSet: {
+        const keys = []
+        const all = Qt.application.screens
+        for (let i = 0; i < all.length; ++i)
+            keys.push(Screens.screenKey(all[i].name, all[i].model, all[i].serialNumber))
+        return Screens.setKey(keys)
+    }
+    property string screenMode: "main"  // "main" | "own" | "off"
+    property bool leader: true          // this instance does the once-only work
+    property var screenList: []         // every screen's {index, key, mode, types}, for the dialog
+    property var mainPanes: []
+    property bool fromPeer: false
+    readonly property string screensStore: ".config/samurai/displays.json"
+
+    onScreenIndexChanged: Qt.callLater(root.refreshScreen)
+    onScreenKeyChanged: Qt.callLater(root.refreshScreen)
+    onMonitorSetChanged: Qt.callLater(root.refreshScreen)
+
+    function ownDefaults() {
+        return [ { type: "clock", title: "Clock" }, { type: "monitor", title: "Monitor" }, { type: "media", title: "Media" } ]
+    }
+    function announce() {
+        Screens.update(root, { index: root.screenIndex, key: root.screenKey, mode: root.screenMode,
+                               types: root.panes.map(x => x.type) })
+    }
+    function elect() {
+        root.screenList = Screens.members().filter(m => m.index >= 0).sort((a, b) => a.index - b.index)
+        root.leader = Screens.leaderIndex(root.screenList) === root.screenIndex
+    }
+    function refreshScreen() {
+        const cfg = Screens.config()
+        // a screen being unplugged keeps what it has: Plasma removes or reassigns the containment
+        if (cfg === null || root.screenIndex < 0) { root.announce(); root.elect(); return }
+        const e = Screens.entry(cfg, root.monitorSet, root.screenKey, root.screenIndex === 0)
+        const wanted = e.mode === "off" ? [] : (e.mode === "own" ? (e.panes || root.ownDefaults()) : root.mainPanes)
+        root.screenMode = e.mode
+        if (e.mode === "off") root.editMode = false
+        // only a real change rebuilds the widgets (a rebuild restarts every terminal view)
+        if (JSON.stringify(wanted) !== JSON.stringify(root.panes)) {
+            root.expanded = -1
+            root.panes = wanted
+        }
+        root.announce()
+        root.elect()
+    }
+    function onStore(kind, payload) {
+        if (kind === "config") root.refreshScreen()
+        else if (kind === "members") root.elect()
+        else if (kind === "main") { root.mainPanes = payload; if (root.screenMode === "main") root.refreshScreen() }
+        else if (kind === "sessions") {
+            root.fromPeer = true
+            root.sessions = payload
+            if (!payload.some(t => t.id === root.activeSessionId))
+                root.activeSessionId = payload.length > 0 ? payload[0].id : ""
+            root.fromPeer = false
+        }
+        else if (kind === "add") { root.panes = root.panes.concat([payload]); root.save(); root.announce() }
+        else if (kind === "show") root.showPane(payload)
+    }
+    function writeScreens(cfg) {
+        root.writeState("~/" + root.screensStore, cfg)
+        Screens.setConfig(root, cfg)
+    }
+    function setScreenMode(index, key, mode) {
+        root.writeScreens(Screens.withEntry(Screens.config(), root.monitorSet, key, index === 0, { mode: mode }))
+    }
+    // screens a widget of this one can move to (two "main" screens already show the same widgets)
+    function moveTargets() {
+        return root.screenList.filter(m => m.index !== root.screenIndex && m.mode !== "off"
+                                      && !(m.mode === "main" && root.screenMode === "main"))
+    }
+    function moveToScreen(paneIndex, target) {
+        const pane = root.panes[paneIndex]
+        if (!pane) return
+        root.removePane(paneIndex)
+        Screens.sendTo(target, "add", pane)
+    }
+
     // --------------------------------------------------------------- persistence
     function save() {
-        root.writeState("~/" + root.store, { panes: root.panes })
+        if (root.screenMode === "own") {
+            root.writeScreens(Screens.withEntry(Screens.config(), root.monitorSet, root.screenKey,
+                                                root.screenIndex === 0, { panes: root.panes }))
+        } else if (root.screenMode === "main") {
+            root.mainPanes = root.panes
+            root.writeState("~/" + root.store, { panes: root.panes })
+            Screens.broadcast(root, "main", root.panes)
+        }
+        root.announce()
     }
 
     function load(text) {
@@ -393,7 +504,7 @@ Item {
             const known = (p) => p && (p.type === "ai" || root.baseCatalog.some((e) => e.type === p.type))
             const panes = Array.isArray(data.panes) ? data.panes.filter(known) : []
             if (panes.length > 0)
-                root.panes = panes
+                root.mainPanes = panes
         } catch (e) {
             // first run: defaults stay
         }
@@ -592,7 +703,7 @@ Item {
             return Object.assign({}, pn, { settings: Object.assign({}, pn.settings || {}, { span: root.resizeSpan, rows: root.resizeRows }) })
         })
         const rows = root.rowsFor(list)
-        const colW = Math.max(0, (W - 2 * gap) / 3)
+        const colW = Math.max(0, (W - (root.columns - 1) * gap) / root.columns)
         const pref = rows.map(r => Math.max(r.weight * 110, r.minPx))
         let sum = gap * Math.max(0, rows.length - 1)
         let weights = 0
@@ -683,6 +794,7 @@ Item {
     property var reopenPopped: []
     function saveTabs() {
         if (!root.tabsLoaded) return
+        if (root.fromPeer) return
         root.writeState("~/" + root.tabsStore, { tabs: root.sessions, active: root.activeSessionId })
     }
     function loadTabs(text) {
@@ -698,13 +810,16 @@ Item {
         } catch (e) { }
         root.tabsLoaded = true
         root.saveTabs()
-        // popped tabs come back in their own windows
-        for (const id of root.reopenPopped) {
+        // popped tabs come back in their own windows (once: by the primary screen's instance)
+        for (const id of (root.screenIndex === 0 ? root.reopenPopped : [])) {
             const t = root.sessions.find(x => x.id === id)
             if (t) root.launchPopout(t, true)
         }
     }
-    onSessionsChanged: root.saveTabs()
+    onSessionsChanged: {
+        root.saveTabs()
+        if (root.tabsLoaded && !root.fromPeer) Screens.broadcast(root, "sessions", root.sessions)
+    }
     onActiveSessionIdChanged: root.saveTabs()
 
     function openSession(label, command, kind) {
@@ -901,13 +1016,16 @@ Item {
         zoomOutAnim.start()
     }
 
+    // Narrow screens (portrait, small outputs) get fewer columns; stored spans stay untouched.
+    readonly property int columns: gridArea.width >= 900 || gridArea.width <= 0 ? 3 : (gridArea.width >= 520 ? 2 : 1)
+
     function rowsFor(list) {
         const rows = []
         let row = []
         let used = 0
         for (let i = 0; i < list.length; i++) {
-            const span = root.spanOf(list[i])
-            if (used + span > 3 && row.length > 0) {
+            const span = Math.min(root.columns, root.spanOf(list[i]))
+            if (used + span > root.columns && row.length > 0) {
                 rows.push({ cells: row, used: used })
                 row = []
                 used = 0
@@ -919,9 +1037,9 @@ Item {
             rows.push({ cells: row, used: used })
 
         // A short row used to leave a black column at the right edge. Grow its last
-        // widget into the leftover columns instead; a row is always three wide.
+        // widget into the leftover columns instead; a row is always full width.
         for (let r = 0; r < rows.length; r++) {
-            const left = 3 - rows[r].used
+            const left = root.columns - rows[r].used
             if (left > 0 && rows[r].cells.length > 0)
                 rows[r].cells[rows[r].cells.length - 1].span += left
             let weight = 1
@@ -958,8 +1076,11 @@ Item {
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source)  // one-shot: a source left connected never runs the same command again
-            if (source.indexOf("cat ~/" + root.store) >= 0)
+            if (source.indexOf("cat ~/" + root.store) >= 0) {
                 root.load((data["stdout"] || "{}").trim())
+                root.refreshScreen()
+            } else if (source.indexOf(root.screensStore) >= 0)
+                Screens.setConfig(root, Screens.parse((data["stdout"] || "").trim()))
             else if (source.indexOf(root.tabsStore) >= 0)
                 root.loadTabs((data["stdout"] || "").trim())
         }
@@ -969,13 +1090,20 @@ Item {
         // A request file left over from the previous session must not replay: it used to
         // switch the desktop into arrange mode the moment plasmashell started.
         root.writeState("/tmp/samurai-desktop-request.json", { at: 0 })
-        root.panes = root.defaultPanes()
+        root.mainPanes = root.defaultPanes()
+        root.panes = root.mainPanes
+        Screens.join(root, root.onStore)
+        root.announce()
+        if (Screens.claimLoad())
+            io.connectSource("sh -c 'cat ~/" + root.screensStore + " 2>/dev/null || true'")
         root.sessions = [{ id: "local", label: "Local", command: "fish", kind: "local" }]
         root.activeSessionId = "local"
         io.connectSource("sh -c 'cat ~/" + root.store + " 2>/dev/null || true'")
         io.connectSource("sh -c 'cat ~/" + root.tabsStore + " 2>/dev/null || true'")
         root.refreshAiTools()
     }
+
+    Component.onDestruction: Screens.leave(root)
 
     Shortcut {
         sequences: ["Escape"]
@@ -1167,7 +1295,7 @@ Item {
                                             start = mapToItem(gridFlick, mouse.x, mouse.y)
                                             startSpan = cell.rect.span
                                             startRows = root.rowsOf(root.panes[cell.index])
-                                            colW = (gridArea.width - 24) / 3
+                                            colW = (gridArea.width - 12 * (root.columns - 1)) / root.columns
                                             rowU = cell.height / Math.max(1, cell.rect.weight)
                                             root.resizeIndex = cell.index
                                             root.resizeSpan = startSpan
@@ -1176,7 +1304,7 @@ Item {
                                         onPositionChanged: (mouse) => {
                                             if (!pressed) return
                                             const p = mapToItem(gridFlick, mouse.x, mouse.y)
-                                            root.resizeSpan = Math.max(1, Math.min(3, Math.round(
+                                            root.resizeSpan = Math.max(1, Math.min(root.columns, Math.round(
                                                 (startSpan * (colW + 12) + (p.x - start.x)) / (colW + 12))))
                                             root.resizeRows = Math.max(1, Math.min(4, Math.round(
                                                 (startRows * rowU + (p.y - start.y)) / rowU)))
@@ -1300,7 +1428,7 @@ Item {
             Column {
                 anchors.centerIn: parent
                 spacing: Kirigami.Units.smallSpacing
-                visible: root.panes.length === 0
+                visible: root.panes.length === 0 && root.screenMode !== "off"
                 Controls.Label {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "This desktop is empty"
@@ -1344,6 +1472,7 @@ Item {
     SmartMenu {
         id: desktopMenu
         Controls.MenuItem {
+            enabled: root.screenMode !== "off"
             text: root.editMode ? "Done editing" : "Edit the desktop"
             icon.name: "configure"
             onTriggered: root.editMode = !root.editMode
@@ -1357,6 +1486,7 @@ Item {
         }
         Controls.MenuSeparator { }
         Controls.MenuItem { text: "Appearance (corners, text size)…"; icon.name: "preferences-desktop-theme"; onTriggered: lookDialog.open() }
+        Controls.MenuItem { text: "Screens (which widgets where)…"; icon.name: "video-display"; onTriggered: { root.elect(); screensDialog.open() } }
         Controls.MenuItem { text: "Desktop settings"; icon.name: "preferences-desktop"; onTriggered: root.run("systemsettings6 kcm_plasmashell") }
         Controls.MenuSeparator { }
         Controls.MenuItem { text: "Leave the Samurai desktop"; icon.name: "go-home"; onTriggered: root.disableRequested() }
@@ -1427,6 +1557,44 @@ Item {
             Item { Layout.fillHeight: true }
         }
     }
+    // Which widgets each screen shows; remembered for this set of monitors.
+    OverlayCard {
+        id: screensDialog
+        title: "Screens"
+        subtitle: "Remembered for this set of monitors"
+        function accept() { screensDialog.close() }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 4
+            spacing: 10
+            Repeater {
+                model: root.screenList
+                delegate: ColumnLayout {
+                    id: screenRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        color: root.cDim
+                        font.pixelSize: pal.fw(11)
+                        text: "Screen " + (screenRow.modelData.index + 1) + (screenRow.modelData.index === 0 ? " (primary)" : "")
+                              + (screenRow.modelData.index === root.screenIndex ? " (this one)" : "") + ": " + screenRow.modelData.key
+                    }
+                    Controls.ComboBox {
+                        Layout.fillWidth: true
+                        readonly property var modes: ["main", "own", "off"]
+                        model: ["Main widgets (same on every screen set to this)", "Its own widgets", "No widgets"]
+                        currentIndex: modes.indexOf(screenRow.modelData.mode)
+                        onActivated: (i) => root.setScreenMode(screenRow.modelData.index, screenRow.modelData.key, modes[i])
+                    }
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
+    }
+
     OverlayCard {
         id: settingsDialog
         title: root.settingsIndex >= 0
@@ -1559,6 +1727,19 @@ Item {
                 color: root.cDim
                 font.pixelSize: pal.fw(11)
                 wrapMode: Text.WordWrap
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
+                Repeater {
+                    model: settingsDialog.shown ? root.moveTargets() : []
+                    delegate: Controls.Button {
+                        required property var modelData
+                        text: "Move to screen " + (modelData.index + 1)
+                        onClicked: { const i = root.settingsIndex; settingsDialog.close(); root.moveToScreen(i, modelData.index) }
+                    }
+                }
             }
 
             Item { Layout.fillHeight: true }

@@ -3,7 +3,7 @@
 # reduced effects, Baloo file names only, SDDM greeter, Konsole profile).
 pkgname=samurai-settings-kde
 pkgver=0.1.0
-pkgrel=8
+pkgrel=9
 pkgdesc="Samurai OS KDE Plasma defaults: theme, panel layout, monitor widgets, reduced effects"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -45,7 +45,7 @@ sha256sums=(
     '8dbbf72d9ba5b4fdd2c9af85b200295422cdfc9644946c5090e7a70d6b8d3b02'
     'aa58562fcf5b1434e788628add2142e1566453ef9e4098c117659695700904a6'
     '96cd8f21697bb2e9dd7c75a9006b6afbfcf22215f9a52a30e29eedcb40b019d7'
-    '67c39089aa44bb3f6b8c7574d7fafd88a9e36002f6e1a86f8fac96dd4e6480b6'
+    'd2ba915b23788e7229ad1d3732c2ec1c17cbfc42707aad20df746e2ed29b2d66'
     'd78553ff05cc8e57ea2f08fc57ed0bc84fb65aee6d7106c2b6ced5c3b192c62e'
     '5cefbf78633a1acdf3ab2975b06ef374961d662eb05126a049720feb6db318a6'
     '89380297996fa972c0d2eb4cd84ac9e01001eb182d0ab44d31f71193e805ca2f'

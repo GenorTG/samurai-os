@@ -19,3 +19,6 @@ theme=Breeze
 
 [ksplashrc][KSplash]
 Theme=org.samurai.desktop
+
+[Desktop][org.kde.plasma.desktop]
+Containment=org.samurai.desktop

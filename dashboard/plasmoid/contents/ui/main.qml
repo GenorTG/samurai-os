@@ -30,15 +30,13 @@ ContainmentItem {
     readonly property var usableRect: (typeof root.availableScreenRect !== "undefined") ? root.availableScreenRect : null
 
     readonly property int topInset: (root.screenRect && root.usableRect)
-                                    ? Math.max(0, Math.round(root.usableRect.y - root.screenRect.y)) : 0
+                                    ? Math.max(0, Math.round(root.usableRect.y)) : 0
     readonly property int bottomInset: (root.screenRect && root.usableRect)
-                                       ? Math.max(0, Math.round((root.screenRect.y + root.screenRect.height)
-                                                                - (root.usableRect.y + root.usableRect.height))) : 0
+                                       ? Math.max(0, Math.round(root.screenRect.height - (root.usableRect.y + root.usableRect.height))) : 0
     readonly property int leftInset: (root.screenRect && root.usableRect)
-                                     ? Math.max(0, Math.round(root.usableRect.x - root.screenRect.x)) : 0
+                                     ? Math.max(0, Math.round(root.usableRect.x)) : 0
     readonly property int rightInset: (root.screenRect && root.usableRect)
-                                      ? Math.max(0, Math.round((root.screenRect.x + root.screenRect.width)
-                                                               - (root.usableRect.x + root.usableRect.width))) : 0
+                                      ? Math.max(0, Math.round(root.screenRect.width - (root.usableRect.x + root.usableRect.width))) : 0
 
     P5Support.DataSource {
         id: runner
@@ -48,6 +46,7 @@ ContainmentItem {
 
     Dashboard {
         id: dashboard
+        screenIndex: Plasmoid.containment ? Plasmoid.containment.screen : -1
         // the shared helper, so "leave the desktop" works even when `samurai` is not on
         // plasmashell's PATH
         readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
