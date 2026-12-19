@@ -141,7 +141,7 @@ kcm)
     app kcm kcmshell6 "$2"
     ;;
 update)
-    app update konsole -e samurai update
+    app update konsole --hold -e samurai update
     ;;
 terminal)
     # Open the desktop's console in a real Konsole window. The grid widget is a preview:

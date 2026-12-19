@@ -126,6 +126,22 @@ fi
 INTERACTIVE=0
 if [ -t 0 ] && [ -t 2 ]; then INTERACTIVE=1; else NOCONFIRM=1; fi
 
+# Ask before doing anything: sudo may not have prompted (cached or passwordless).
+if [ "$INTERACTIVE" -eq 1 ] && [ "$NOCONFIRM" -eq 0 ]; then
+    read -r -p "Start the system update now? [y/N] " answer < /dev/tty || answer=""
+    case "$answer" in
+        y|Y|yes|YES) ;;
+        *) printf 'Update cancelled, nothing was changed.\n' >&2; exit 0 ;;
+    esac
+fi
+
+# one updater at a time
+exec 9>/run/samurai-update.lock
+if ! flock -n 9; then
+    printf 'samurai update: another update is already running\n' >&2
+    exit 1
+fi
+
 # ------------------------------------------------------------------ state for the report
 STAGE=preflight
 ERROR=""
