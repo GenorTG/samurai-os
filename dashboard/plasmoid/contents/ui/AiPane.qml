@@ -37,6 +37,7 @@ ColumnLayout {
                                          "opencode": "opencode" })[root.tool] || root.tool
     property var sessions: []
     property int aiRev: -1
+    property bool loading: true
     property string filter: ""
     DesktopState {
         id: daemon
@@ -44,13 +45,16 @@ ColumnLayout {
         onSnapshotChanged: if (daemon.live && daemon.snapshot.ai_rev !== root.aiRev) root.loadSessions(daemon.snapshot.ai_rev)
     }
     function loadSessions(rev) {
+        const asked = root.tool     // not sessKey: its binding is not yet updated inside onToolChanged
         const xhr = new XMLHttpRequest()
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (asked !== root.tool) return     // the tool was switched meanwhile
             try {
                 root.sessions = JSON.parse(xhr.responseText).filter(s => s.tool === root.sessKey)
                 root.aiRev = rev
             } catch (e) { }
+            root.loading = false
         }
         xhr.open("GET", "file://" + daemon.runtimeDir + "/samurai-desktop/ai_sessions.json")
         xhr.send()
@@ -92,7 +96,7 @@ ColumnLayout {
         onNewData: (source, data) => {
             disconnectSource(source)  // one-shot: a source left connected never runs the same command again
             const f = (data["stdout"] || "").trim().split("|")
-            if (f.length < 5)
+            if (f.length < 5 || !source.endsWith("info " + JSON.stringify(root.tool)))
                 return
             root.pretty = f[0]
             root.binary = f[1]
@@ -109,7 +113,21 @@ ColumnLayout {
     }
 
     Component.onCompleted: root.refresh()
-    onToolChanged: root.refresh()
+    // nothing of the previous tool may stay on screen while the next one is read
+    onToolChanged: {
+        root.sessions = []
+        root.filter = ""
+        root.version = ""
+        root.toolState = ""
+        root.hint = ""
+        root.pretty = root.tool
+        root.reload()
+        root.refresh()
+    }
+    function reload() {
+        root.loading = true
+        if (daemon.live) root.loadSessions(daemon.snapshot.ai_rev)
+    }
 
     RowLayout {
         Layout.fillWidth: true
@@ -266,7 +284,7 @@ ColumnLayout {
         Controls.Label {
             anchors.centerIn: parent
             visible: sessList.count === 0
-            text: root.sessions.length === 0 ? "No sessions yet" : "No session matches"
+            text: root.loading ? "Refreshing the session list \u2026" : root.sessions.length === 0 ? "No sessions yet" : "No session matches"
             color: pal.faint; font.pixelSize: pal.fw(9)
         }
     }
@@ -275,26 +293,21 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 6
 
-        Controls.Button {
+        HeaderButton {
             Layout.fillWidth: true
-            implicitHeight: 28
             text: "Open"
-            icon.name: "utilities-terminal"
             enabled: root.present
             onClicked: root.runRequested(root.binary, root.pretty)
         }
-        Controls.Button {
-            implicitHeight: 28
+        HeaderButton {
             text: "Sandbox"
-            icon.name: "security-high"
             enabled: root.present
             onClicked: root.runRequested(JSON.stringify(root.sandboxSh) + " open agent " + root.binary,
                                          root.pretty + " (sandbox)")
         }
-        Controls.Button {
-            implicitHeight: 28
+        HeaderButton {
             text: "Refresh"
-            onClicked: root.refresh()
+            onClicked: { root.reload(); root.refresh() }
         }
     }
 

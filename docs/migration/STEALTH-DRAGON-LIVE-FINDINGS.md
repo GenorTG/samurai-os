@@ -299,3 +299,9 @@ Open: "Connection to myself closed" in the Local tab after restarting tailscale:
 140. Messaging widget: enlarged, the apps are tabs and the chosen app's window is held over the widget (`code/embed.sh`, a one-shot KWin script). Checked in the VM with Telegram only.
 
 141. .pacnew/.pacsave files had to be merged by hand in a terminal. New "Merge config files" app (Meld).
+
+142. AI agents panel kept the previous tool's sessions after switching. It now clears, says it is refreshing and loads the chosen tool's list.
+
+143. Do Not Disturb (and the gaming power profile) showed the daemon's sample, seconds late. Both now follow the system over D-Bus (`ui/LiveSwitch.qml`). DND checked in the VM; the power profile was not (no UPower profiles there). Media play state still comes from the daemon.
+
+144. First visual sweep: endless "Opening" in Messaging, lone Downloads button, unseparated service rows, stock rounded buttons in the AI panel.

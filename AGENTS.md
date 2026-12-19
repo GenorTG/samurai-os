@@ -39,6 +39,10 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- **Visual review (Genor 2026-12-19):** UI work is not done until every state it touches was screenshotted in the VM and judged critically: each widget small and enlarged, every menu, submenu, popup, tooltip and info box, and each state (empty, loading, error, filled, hover, pressed, on/off). Check: one button style, sharp corners, visible gaps between clickables, no clipped borders, text never on an edge, nothing under the pointer or resizing on hover, readable in every colour scheme. Say which states were not captured.
+- **System switches show the system's state** (`ui/LiveSwitch.qml`, `volume-wait.sh`), never a daemon sample or a remembered click; a click may set it ahead and must read it back.
+- A list that depends on a selection clears on switch, says it is loading, and drops late answers for the old selection.
+- `bash ci/lint.sh` (shellcheck + qmllint) before a release; no new warnings.
 - Tooltips (2026-12-18): never use the attached `ToolTip.visible/text` form in dashboard QML; it opens at the pointer, on top of the item, so the item cannot be clicked. Use `Tip { shown: ...; text: ... }` (`dashboard/plasmoid/contents/ui/Tip.qml`, below the item, clear of the pointer). Any plasmoid dir that uses it must get Tip.qml in its PKGBUILD install list.
 - VM OCR (`toolbox_gui.Desktop.find`) matches whole words after stripping punctuation: a
   phrase that ends inside a word ("Type the computer" vs "computer's") never matches. Pick

@@ -25,7 +25,9 @@ ColumnLayout {
     DesktopState { id: daemon; interval: 1500; awake: root.visible }
 
     readonly property var apps: daemon.messaging ? daemon.messaging.apps : []
-    readonly property bool dnd: daemon.messaging ? daemon.messaging.dnd : false
+    // the notification server's own state, not the daemon's sample (which lagged a click by seconds)
+    LiveSwitch { id: dndState; what: "dnd" }
+    readonly property bool dnd: dndState.value === "true"
     property string note: ""
     property string busy: ""
     // full size: the apps become tabs and the chosen one's window is held over this widget
@@ -35,6 +37,7 @@ ColumnLayout {
     signal enlargeRequested()
     readonly property string embedSh: Qt.resolvedUrl("../code/embed.sh").toString().replace(/^file:\/\//, "")
     property int tries: 0
+    property bool gaveUp: false     // done trying: the label must not say "Opening" for ever
 
     function place() {
         if (!root.embed || !root.visible || root.current === "" || host.width < 200) return
@@ -47,13 +50,14 @@ ColumnLayout {
         id: placeTimer
         interval: 700
         repeat: true
-        onTriggered: { root.place(); if (++root.tries >= 8) placeTimer.stop() }
+        onTriggered: { root.place(); if (++root.tries >= 8) { placeTimer.stop(); root.gaveUp = true } }
     }
     function dock() {
         if (!root.embed || root.current === "") return
         const app = root.apps.find(a => a.id === root.current)
         if (app && !app.running) root.run("activate " + root.current)
         root.tries = app && app.running ? 6 : 0
+        root.gaveUp = false
         placeTimer.restart()
     }
     onEmbedChanged: root.dock()
@@ -145,7 +149,11 @@ ColumnLayout {
                 anchors.fill: parent
                 hoverEnabled: true
                 enabled: daemon.live
-                onClicked: root.run("dnd " + (root.dnd ? "off" : "on"))
+                onClicked: {
+                    const on = !root.dnd
+                    dndState.expect(on ? "true" : "false")
+                    root.run("dnd " + (on ? "on" : "off"))
+                }
             }
         }
     }
@@ -173,7 +181,7 @@ ColumnLayout {
         Layout.fillHeight: true
         Controls.Label {
             anchors.centerIn: parent
-            text: root.current === "" ? "Pick an app above to use it here" : "Opening \u2026 click the tab again if its window went behind"
+            text: root.current === "" ? "Pick an app above to use it here" : !root.gaveUp ? "Opening \u2026" : "Its window is not here? Click the tab again."
             color: pal.dim
             font.pixelSize: pal.fw(11)
         }

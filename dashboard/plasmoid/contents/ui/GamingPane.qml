@@ -32,6 +32,8 @@ Item {
     property bool overlayLive: false
     property bool steamRunning: false
     property string power: ""
+    // the profile as UPower reports it, the moment anything changes it
+    LiveSwitch { id: powerState; what: "power"; onValueChanged: root.power = value }
     property var stats: ({})
     // ---- controllers, from samurai-desktopd (sysfs; no polling scripts)
     readonly property var ctrl: daemon.snapshot && daemon.snapshot.controllers ? daemon.snapshot.controllers : null
@@ -185,7 +187,7 @@ Item {
             root.overlayOn = kv.overlay === "on"
             root.overlayLive = kv.overlay_live === "yes"
             root.steamRunning = kv.steam_running === "yes"
-            root.power = kv.power || ""
+            root.power = powerState.value || kv.power || ""
         }
     }
     // live GPU/CPU figures come from samurai-desktopd when it runs (no nvidia-smi fork
@@ -220,7 +222,7 @@ Item {
                 root.overlayOn = g.overlay
                 root.overlayLive = g.overlay_live
                 root.steamRunning = g.steam_running
-                root.power = g.power
+                root.power = powerState.value || g.power
             }
         }
     }
@@ -651,7 +653,7 @@ Item {
                 Pill { Layout.fillWidth: true; text: "Heroic"; iconName: "com.heroicgameslauncher.hgl"; shown: root.tools.heroic === "yes"; onClicked: root.run("heroic") }
                 Pill { Layout.fillWidth: true; text: "Proton"; iconName: "system-software-update"; shown: root.tools["protonup-qt"] === "yes"; onClicked: root.run("protonup") }
                 Pill { Layout.fillWidth: true; text: "Friends"; iconName: "im-user"; shown: root.tools.steam === "yes"; onClicked: root.run("friends") }
-                Pill { Layout.fillWidth: true; text: "Downloads"; iconName: "download"; shown: root.tools.steam === "yes"; onClicked: root.run("downloads") }
+                Pill { Layout.fillWidth: true; Layout.columnSpan: root.tools["protonup-qt"] === "yes" ? 1 : 2; text: "Downloads"; iconName: "download"; shown: root.tools.steam === "yes"; onClicked: root.run("downloads") }
             }
             // ---- controllers
             ColumnLayout {

@@ -1,0 +1,31 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#
+# A system switch as the system reports it: prints its current value. Without "now" it first
+# waits for the owner to announce a change and exits at once when it does, so a toggle follows
+# the real state (whoever changed it) with no timer. The last argument only makes each command
+# string unique for Plasma's executable engine.
+#   dbus-wait.sh dnd|power now|wait N
+set -u
+case ${1:-} in
+dnd)
+    bus=--user name=org.freedesktop.Notifications path=/org/freedesktop/Notifications
+    iface=org.freedesktop.Notifications prop=Inhibited
+    ;;
+power)
+    bus=--system name=org.freedesktop.UPower.PowerProfiles path=/org/freedesktop/UPower/PowerProfiles
+    iface=org.freedesktop.UPower.PowerProfiles prop=ActiveProfile
+    ;;
+*) exit 2 ;;
+esac
+if [ "${2:-}" != now ]; then
+    monitor_bus=--session
+    [ "$bus" = --system ] && monitor_bus=--system
+    exec 3< <(exec gdbus monitor "$monitor_bus" --dest "$name" --object-path "$path" 2>/dev/null)
+    pid=$!
+    grep --line-buffered -m1 -F "'$prop'" <&3 >/dev/null
+    kill "$pid" 2>/dev/null
+fi
+# "b true" / "s \"balanced\"" -> true / balanced
+busctl "$bus" get-property "$name" "$path" "$iface" "$prop" | cut -d' ' -f2 | tr -d '"'

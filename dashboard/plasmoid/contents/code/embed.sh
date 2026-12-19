@@ -68,7 +68,11 @@ workspace.windowList().forEach(function (w) {
 });
 EOF
 if [ -n "$app" ]; then printf '%s\n' "$rect" >"$last"; else rm -f "$last"; fi
-kwin() { qdbus6 org.kde.KWin /Scripting "org.kde.kwin.Scripting.$@" >/dev/null 2>&1; }
+kwin() {
+    method=$1
+    shift
+    qdbus6 org.kde.KWin /Scripting "org.kde.kwin.Scripting.$method" "$@" >/dev/null 2>&1
+}
 kwin unloadScript samurai-embed || true
 kwin loadScript "$js" samurai-embed
 kwin start

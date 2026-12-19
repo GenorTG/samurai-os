@@ -174,12 +174,10 @@ ColumnLayout {
             implicitWidth: 16
             implicitHeight: 16
         }
-        Controls.ToolButton {
-            implicitWidth: 24
-            implicitHeight: 24
-            icon.name: "view-refresh"
-            icon.width: 12
-            icon.height: 12
+        HeaderButton {
+            Layout.preferredWidth: 28
+            text: "\u21BB"
+            pixelSize: pal.fw(12)
             Tip { shown: parent.hovered; text: "Read the service list again" }
             onClicked: root.refresh()
         }
@@ -234,6 +232,8 @@ ColumnLayout {
                 height: 44
                 radius: pal.r(8)
                 color: hover.containsMouse ? pal.surfaceHi : "transparent"
+                border.width: 1     // each row is clickable on its own: it needs its own edge
+                border.color: pal.line
 
                 RowLayout {
                     anchors.fill: parent
