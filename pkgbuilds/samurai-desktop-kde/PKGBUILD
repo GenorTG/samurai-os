@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=31
+pkgrel=32
 backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
@@ -30,6 +30,8 @@ depends=(
     wl-clipboard
     # event-driven desktop: request files, theme and dock events wake on inotify instead of polling
     inotify-tools
+    # the Steam toast placement helper (python + Xlib through ctypes)
+    python libx11
     # console profiles for agentic tools: a real bubblewrap jail, not a wrapper script
     bubblewrap
     # confirmation before log out / restart / shut down (actions.sh)
@@ -151,6 +153,13 @@ package() {
     install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
     ln -s ../samurai-dock-watch.service \
         "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/samurai-dock-watch.service"
+
+    # Steam places its own toasts from a stale work area: moved off the bars by a small X client
+    install -Dm755 "$repo_root/dashboard/session/toast-place" "$pkgdir/usr/lib/samurai/toast-place"
+    install -Dm644 "$repo_root/dashboard/session/samurai-toast-place.service" \
+        "$pkgdir/usr/lib/systemd/user/samurai-toast-place.service"
+    ln -s ../samurai-toast-place.service \
+        "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/samurai-toast-place.service"
 
     # .pacnew/.pacsave merger: unprivileged walker, polkit-guarded root helper
     install -Dm755 "$repo_root/dashboard/merge/samurai-merge" "$pkgdir/usr/lib/samurai/samurai-merge"

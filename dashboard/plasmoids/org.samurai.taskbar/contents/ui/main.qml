@@ -312,52 +312,14 @@ PlasmoidItem {
 
                 // the Samurai mark: a hexagon with an S; on hover the S fills from the middle
                 // outwards with the accent orange, like water filling a river bed
-                Canvas {
-                    id: mark
+                StartMark {
                     anchors.centerIn: parent
                     width: pal.gb(30)
                     height: pal.gb(30)
-                    property real fill: startMouse.containsMouse ? 1 : 0
+                    accent: root.cAccent
+                    ink: pal.text
+                    fill: startMouse.containsMouse ? 1 : 0
                     Behavior on fill { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
-                    onFillChanged: requestPaint()
-                    function sPath(c) {
-                        const r = 5.4
-                        c.beginPath()
-                        c.arc(15, 15 - r, r, -35 * Math.PI / 180, -270 * Math.PI / 180, true)
-                        c.arc(15, 15 + r, r, -90 * Math.PI / 180, 145 * Math.PI / 180, false)
-                    }
-                    onPaint: {
-                        const c = getContext("2d")
-                        c.reset()
-                        c.lineCap = "round"
-                        c.lineJoin = "round"
-                        c.beginPath()
-                        for (let k = 0; k < 6; k++) {
-                            const a = (60 * k - 90) * Math.PI / 180
-                            const x = 15 + 13 * Math.cos(a), y = 15 + 13 * Math.sin(a)
-                            if (k === 0) c.moveTo(x, y); else c.lineTo(x, y)
-                        }
-                        c.closePath()
-                        c.strokeStyle = root.cAccent
-                        c.lineWidth = 1.8
-                        c.stroke()
-                        c.lineWidth = 3
-                        c.strokeStyle = pal.text
-                        sPath(c)
-                        c.stroke()
-                        if (fill > 0.001) {
-                            const h = fill * 26
-                            c.save()
-                            c.beginPath()
-                            c.rect(0, 15 - h / 2, 30, h)
-                            c.clip()
-                            c.strokeStyle = root.cAccent
-                            sPath(c)
-                            c.stroke()
-                            c.restore()
-                        }
-                    }
-                    Component.onCompleted: requestPaint()
                 }
                 MouseArea {
                     id: startMouse

@@ -1,0 +1,16 @@
+[Unit]
+Description=Samurai desktop: keep Steam's own notification toasts off the bars
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/samurai/toast-place
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=no
+
+[Install]
+WantedBy=graphical-session.target

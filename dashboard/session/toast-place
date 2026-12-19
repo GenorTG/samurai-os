@@ -1,0 +1,152 @@
+#!/usr/bin/python3
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""Keep Steam's own notification toasts off the bars.
+
+Steam draws its toasts as override-redirect X11 windows and places them from the "usable area" it
+asked for once (at start, or on a display change), so a Steam started before the panels exist keeps
+covering them. KWin does not place or move such windows (nor can a KWin script), an X client can:
+this one sleeps on the root window's events and moves a toast inside _NET_WORKAREA.
+"""
+import ctypes as c
+import sys
+
+PREFIX = "notificationtoasts"
+DESTROY, UNMAP, MAP, CONFIGURE = 17, 18, 19, 22
+
+
+def place(toasts, area, screen_height):
+    """New top edge for every toast.
+
+    toasts: {id: (x, wanted_y, width, height)} of the mapped ones; area: (x, y, width, height).
+    Toasts in the lower half stack upwards from the area's bottom, the others downwards from its
+    top; one that is already clear keeps its place.
+    """
+    ax, ay, aw, ah = area
+    inside = {k: t for k, t in toasts.items() if ax <= t[0] + t[2] // 2 < ax + aw}
+    lower = [k for k, t in inside.items() if t[1] + t[3] // 2 >= screen_height // 2]
+    out = {}
+    floor = ay + ah
+    for k in sorted(lower, key=lambda k: -inside[k][1]):
+        _, y, _, h = inside[k]
+        out[k] = max(ay, min(y, floor - h))
+        floor = out[k]
+    ceiling = ay
+    for k in sorted(set(inside) - set(lower), key=lambda k: inside[k][1]):
+        _, y, _, h = inside[k]
+        out[k] = max(y, ceiling)
+        ceiling = out[k] + h
+    return out
+
+
+class _Configure(c.Structure):
+    _fields_ = [("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int), ("display", c.c_void_p),
+                ("event", c.c_ulong), ("window", c.c_ulong), ("x", c.c_int), ("y", c.c_int),
+                ("width", c.c_int), ("height", c.c_int), ("border_width", c.c_int), ("above", c.c_ulong),
+                ("override_redirect", c.c_int)]
+
+
+class _Window(c.Structure):   # XMapEvent, XUnmapEvent, XDestroyWindowEvent: the common head
+    _fields_ = _Configure._fields_[:6]
+
+
+class _Event(c.Union):
+    _fields_ = [("type", c.c_int), ("configure", _Configure), ("window", _Window), ("pad", c.c_long * 24)]
+
+
+class _Attributes(c.Structure):
+    _fields_ = [("x", c.c_int), ("y", c.c_int), ("width", c.c_int), ("height", c.c_int),
+                ("border_width", c.c_int), ("depth", c.c_int), ("visual", c.c_void_p), ("root", c.c_ulong),
+                ("class_", c.c_int), ("bit_gravity", c.c_int), ("win_gravity", c.c_int),
+                ("backing_store", c.c_int), ("backing_planes", c.c_ulong), ("backing_pixel", c.c_ulong),
+                ("save_under", c.c_int), ("colormap", c.c_ulong), ("map_installed", c.c_int),
+                ("map_state", c.c_int), ("all_event_masks", c.c_long), ("your_event_mask", c.c_long),
+                ("do_not_propagate_mask", c.c_long), ("override_redirect", c.c_int), ("screen", c.c_void_p)]
+
+
+def _xlib():
+    x = c.CDLL("libX11.so.6")
+    d, w, i = c.c_void_p, c.c_ulong, c.c_int
+    for name, res, args in (
+            ("XOpenDisplay", d, [c.c_char_p]), ("XDefaultRootWindow", w, [d]), ("XDefaultScreen", i, [d]),
+            ("XDisplayHeight", i, [d, i]), ("XInternAtom", w, [d, c.c_char_p, i]),
+            ("XSelectInput", i, [d, w, c.c_long]), ("XNextEvent", i, [d, c.POINTER(_Event)]),
+            ("XMoveWindow", i, [d, w, i, i]), ("XFlush", i, [d]), ("XFree", i, [d]),
+            ("XGetWindowAttributes", i, [d, w, c.POINTER(_Attributes)]),
+            ("XGetWindowProperty", i, [d, w, w, c.c_long, c.c_long, i, w, c.POINTER(w), c.POINTER(i),
+                                       c.POINTER(w), c.POINTER(w), c.POINTER(d)])):
+        f = getattr(x, name)
+        f.restype, f.argtypes = res, args
+    return x
+
+
+def main():
+    x = _xlib()
+    display = x.XOpenDisplay(None)
+    if not display:
+        sys.exit("toast-place: no X display")
+    # a toast can vanish between its event and our question: the default handler would exit
+    handler = c.CFUNCTYPE(c.c_int, c.c_void_p, c.c_void_p)(lambda *_: 0)
+    x.XSetErrorHandler(handler)
+    root = x.XDefaultRootWindow(display)
+    screen = x.XDefaultScreen(display)
+    atoms = {n: x.XInternAtom(display, n.encode(), 0) for n in ("_NET_WORKAREA", "_NET_WM_NAME", "WM_NAME")}
+
+    def prop(window, name, longs):
+        kind, fmt, count, left, data = c.c_ulong(), c.c_int(), c.c_ulong(), c.c_ulong(), c.c_void_p()
+        if x.XGetWindowProperty(display, window, atoms[name], 0, longs, 0, 0, c.byref(kind), c.byref(fmt),
+                                c.byref(count), c.byref(left), c.byref(data)) or not data:
+            return None
+        value = None
+        if fmt.value == 8:
+            value = c.string_at(data, count.value).decode("utf-8", "replace")
+        elif fmt.value == 32:
+            value = list(c.cast(data, c.POINTER(c.c_long))[:count.value])
+        x.XFree(data)
+        return value
+
+    wanted = {}   # mapped toasts: id -> (x, y Steam asked for, width, height)
+    ours = {}     # id -> y we set, to tell our own move from Steam's
+
+    def arrange():
+        area = prop(root, "_NET_WORKAREA", 4)
+        if not area or len(area) < 4:
+            return
+        for window, y in place(wanted, area[:4], x.XDisplayHeight(display, screen)).items():
+            if y != ours.get(window, wanted[window][1]):
+                x.XMoveWindow(display, window, wanted[window][0], y)
+                ours[window] = y
+        x.XFlush(display)
+
+    def track(window):
+        attrs = _Attributes()
+        if not x.XGetWindowAttributes(display, window, c.byref(attrs)) or not attrs.override_redirect:
+            return
+        name = prop(window, "_NET_WM_NAME", 64) or prop(window, "WM_NAME", 64) or ""
+        if str(name).startswith(PREFIX):
+            wanted[window] = (attrs.x, attrs.y, attrs.width, attrs.height)
+            ours.pop(window, None)
+            arrange()
+
+    x.XSelectInput(display, root, 1 << 19)   # SubstructureNotifyMask: any number of clients may
+    x.XFlush(display)
+    event = _Event()
+    while True:
+        x.XNextEvent(display, c.byref(event))
+        if event.type == MAP:
+            track(event.window.window)
+        elif event.type in (UNMAP, DESTROY):
+            if wanted.pop(event.window.window, None) is not None:
+                ours.pop(event.window.window, None)
+        elif event.type == CONFIGURE and event.configure.window in wanted:
+            e = event.configure
+            old = wanted[e.window]
+            moved_by_us = e.y == ours.get(e.window)
+            wanted[e.window] = (e.x, old[1] if moved_by_us else e.y, e.width, e.height)
+            if not moved_by_us:
+                ours.pop(e.window, None)
+                arrange()
+
+
+if __name__ == "__main__":
+    main()

@@ -313,3 +313,8 @@ Open: "Connection to myself closed" in the Local tab after restarting tailscale:
 147. plasmashell aborted once at start (std::bad_alloc in QQuickItemGrabResult::render, the console's scale probe racing item teardown, NativeTerminal.qml `dprProbe`). 1 of about 25 restarts on 2026-12-19; NOT fixed.
 
 148. plasmashell at 99% CPU when idle, laptop hot (predates the sizing work, desktop-kde 29): Homebrew `gdbus` first in PATH cannot reach the system bus, `dbus-wait.sh power wait` exited 0 at once and was re-armed in a loop, each round adding new executable DataSource names. Fixed: `/usr/bin/gdbus`, fail when the monitor ends, names reused.
+
+149. The S on the start button sat off-centre after the 100% sizing (finding 145): the Canvas grew, its drawing stayed in a fixed 30 px grid. Now `StartMark.qml`, scaled to its size; rendered at bar sizes 70-200% at 125%.
+
+150. Steam toasts cover the taskbar. The panels do reserve their space (`_NET_WORKAREA` 0,58 2560x1324); Steam places its own toast windows from a usable area it keeps itself, and a KWin script cannot move override-redirect windows. `samurai-toast-place` moves them inside the work area. Not yet seen on a real Steam toast.
+

@@ -20,6 +20,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Open: at a fractional app scale (1.25) the third menu level ignores clicks. plasmashell crashed 19:24 on the
   laptop with "Too many open files" (NVIDIA EGL), running the old code; cause unknown.
 
+## 2026-12-19: start mark + Steam toasts (desktop-kde 32, not published or deployed)
+- `StartMark.qml`; `dashboard/session/toast-place` + `samurai-toast-place.service` (live findings, last two).
+- Unverified: a real Steam toast. The helper handles only override-redirect windows titled `notificationtoasts*`;
+  if Steam's is managed, use a KWin script instead. Why Steam's area is wrong (likely started before the
+  panels) is inferred. Multi-monitor uses the global work area only.
+
 ## 2026-12-19: desktop sized for 100% on the 16" 1440p laptop
 - `DesktopPalette`: `density 1.25`; `fw/fb` text (floor 11 px), `gw/gb` geometry. New pixel sizes go through them.
 - Panel height follows the bar slider (`actions.sh bar-height`, set by the strip). desktop-kde 31, tools 61; not published.
