@@ -141,7 +141,9 @@ kcm)
     app kcm kcmshell6 "$2"
     ;;
 update)
-    app update konsole --hold -e samurai update
+    # the window waits for Enter so the log can be read, then closes; the trap keeps
+    # it open when Ctrl+C stops the update
+    app update konsole -e sh -c 'trap : INT; samurai update; printf "\nPress Enter to close this window. "; read -r _'
     ;;
 terminal)
     # Open the desktop's console in a real Konsole window. The grid widget is a preview:
