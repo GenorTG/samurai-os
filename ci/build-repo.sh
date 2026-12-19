@@ -26,7 +26,8 @@ out_dir="$(realpath -m "$out_dir")"
 source "$(dirname "${BASH_SOURCE[0]}")/cache.sh"
 image="$(samurai_builder_image)"
 keyfile="$(mktemp /tmp/samurai-subkey.XXXXXX.asc)"   # mktemp creates it 0600
-trap 'shred -u "$keyfile" 2>/dev/null || rm -f "$keyfile"' EXIT
+# gpg starts an agent that outlives the script; the signing keyring must not stay loaded
+trap 'shred -u "$keyfile" 2>/dev/null || rm -f "$keyfile"; gpgconf --homedir "$GNUPGHOME" --kill all' EXIT
 container="samurai-repo-build-$$"
 
 export GNUPGHOME="${GNUPGHOME:-$HOME/samurai-keys/gnupg}"
