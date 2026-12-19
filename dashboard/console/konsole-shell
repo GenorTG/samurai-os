@@ -18,4 +18,4 @@ if ! "$tmux_bin" -L samurai-desktop has-session -t samurai-keeper 2>/dev/null; t
         || "$tmux_bin" -L samurai-desktop new-session -d -s samurai-keeper -n keeper "sleep infinity" >/dev/null 2>&1 || true
 fi
 "$tmux_bin" -L samurai-desktop set -g exit-empty off \; set -g mouse on \; set -gw window-size largest >/dev/null 2>&1 || true
-exec "$tmux_bin" -L samurai-desktop new-session -s "konsole-$$" \; set status off \; set destroy-unattached on \; set -s set-clipboard on "$shell"
+exec "$tmux_bin" -L samurai-desktop new-session -s "konsole-$$" "$shell" \; set status off \; set destroy-unattached on \; set -s set-clipboard on

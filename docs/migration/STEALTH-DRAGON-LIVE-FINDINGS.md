@@ -277,3 +277,5 @@ Open: "Connection to myself closed" in the Local tab after restarting tailscale:
 129. Multi-display: non-primary screens were inset wrongly (global vs screen-local rect) and every screen showed the same desktop with duplicated duties. Added per-screen modes (main / own / off) remembered per monitor set, one leader instance, width-based columns. Verified in the VM with virtual outputs only.
 
 130. TerminalPane's drop highlight and short message were rows of the ColumnLayout, not overlays ("anchors on an item managed by a layout"). They are now parented to the terminal area. The warning is gone; the drop highlight itself was not exercised.
+
+131. Every Konsole window closed at once (Samurai profile): in `konsole-shell` the shell argument sat after `set -s set-clipboard on`, so tmux rejected the whole command line. Found by the daily-driver VM test on the 2026-12-19 ISO (which has the bug, as does beta-0.0.1.445). Fixed with a unit test; verified in the VM. Stable packages were built before the script existed in this form.
