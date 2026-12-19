@@ -56,19 +56,19 @@ Item {
 
         function test_desktop_keeps_gesture_over_inner_areas() {
             turn(20, -1)
-            tryCompare(desk, "contentY", 240)
+            tryCompare(desk, "contentY", 200)
             desk.contentY = 0
             turn(150, -1)               // now over the list
-            tryCompare(desk, "contentY", 240)
+            tryCompare(desk, "contentY", 200)
             compare(list.contentY, 0)
             desk.contentY = 0
             turn(300, -1)               // now over the terminal
-            tryCompare(desk, "contentY", 240)
+            tryCompare(desk, "contentY", 200)
             compare(raw.turns, 0)
         }
         function test_inner_list_when_gesture_starts_on_it_and_holds_at_end() {
             turn(150, -1)
-            tryCompare(list, "contentY", 240)
+            tryCompare(list, "contentY", 200)
             turn(150, -1)
             tryCompare(list, "contentY", 300)       // the end
             turn(150, -1)
@@ -79,15 +79,15 @@ Item {
         function test_list_at_end_passes_a_new_gesture_to_desktop() {
             list.contentY = 300
             turn(150, -1)
-            tryCompare(desk, "contentY", 240)
+            tryCompare(desk, "contentY", 200)
         }
         function test_new_gesture_after_idle() {
             turn(20, -1)
-            tryCompare(desk, "contentY", 240)
+            tryCompare(desk, "contentY", 200)
             desk.contentY = 0
             idle()
             turn(150, -1)
-            tryCompare(list, "contentY", 240)
+            tryCompare(list, "contentY", 200)
             compare(desk.contentY, 0)
         }
         function test_raw_item_gets_its_own_gesture_only() {
@@ -102,10 +102,15 @@ Item {
             verify(gate.take(200, 20, -40, -480))
             compare(desk.contentY, 100)
         }
+        // what Qt on Wayland sends for one mouse notch: 15 pixels and 120 units
+        function test_wayland_wheel_notch_is_a_whole_step() {
+            verify(gate.take(200, 20, -15, -120))
+            tryCompare(desk, "contentY", 200)
+        }
         function test_notches_add_up_during_glide() {
             turn(20, -1)
             turn(20, -1)
-            tryCompare(desk, "contentY", 480)
+            tryCompare(desk, "contentY", 400)
         }
     }
 }

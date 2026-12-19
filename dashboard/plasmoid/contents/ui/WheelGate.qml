@@ -18,7 +18,7 @@ MouseArea {
     property Flickable desktop: null    // the grid
     property Item content: null         // the widgets, inside the grid
     property int idleMs: 350            // longer than the gap between notches of a steady wheel
-    property real notch: 240            // pixels per wheel notch
+    property real notch: 200            // pixels per wheel notch
     property real touchGain: 2.5        // touchpad pixels to page pixels
 
     property var owner: null            // Flickable or wheelRaw item the gesture started on
@@ -30,7 +30,10 @@ MouseArea {
     // false: not ours, let it fall through to the item below
     function take(x, y, pixelY, angleY) {
         const now = Date.now()
-        const d = pixelY !== 0 ? pixelY * gate.touchGain : angleY / 120 * gate.notch
+        // Qt on Wayland gives a mouse wheel pixels too (about 15 a notch, at 120 units), so pixels
+        // do not mean touchpad. A touchpad's angle is 12 x its pixels (qwaylandinputdevice.cpp).
+        const stepped = pixelY === 0 || Math.abs(angleY - 12 * pixelY) > 14
+        const d = stepped ? angleY / 120 * gate.notch : pixelY * gate.touchGain
         if (now - gate.last > gate.idleMs || !gate.owner)
             gate.owner = gate.consumerAt(gate.content, x, y, d) || gate.desktop
         gate.last = now
@@ -38,7 +41,7 @@ MouseArea {
         if (t.wheelRaw === true)    // only while still over it: a neighbour never inherits the gesture
             return !t.contains(t.mapFromItem(gate, x, y))
         if (d !== 0)
-            gate.scroll(t, d, pixelY === 0)
+            gate.scroll(t, d, stepped)
         return true
     }
 

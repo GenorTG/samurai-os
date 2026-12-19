@@ -14,10 +14,11 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
 ## 2026-12-19: dashboard scrolling (`WheelGate.qml`; not deployed or published)
+- Cause of the slowness (from Qt 6.12 source, not measured live): Wayland wheel events carry `pixelDelta` ~15/notch.
 - One gate owns every gesture (350 ms idle). Inner lists scroll only if the gesture starts on them (no click needed);
   a list already at its end passes it on. Own-wheel items declare `wheelRaw`, covering overlays `wheelStop`.
 - Test: `tests/gui/tst_wheel_gate.qml` (qmltestrunner, offscreen). Not tried with a real touchpad, terminal or app;
-  speed knobs: `notch` 240, `touchGain` 2.5.
+  speed knobs: `notch` 200, `touchGain` 2.5.
 
 ## 2026-12-19: embedded apps, menus + dark theme (on beta, not deployed, not published)
 - Own popup items (`ui/AppSurface.qml`, `AppPopup.qml`, `code/popup-place.js`); `GTK_THEME` in `embed-run.sh`.
