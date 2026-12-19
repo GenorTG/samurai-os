@@ -31,6 +31,7 @@ Item {
     property string command: "fish"
     property bool active: false
     property int fontPx: 12
+    property string scheme: "BreezeModified"
     property bool started: false
 
     readonly property string consoleSh: Qt.resolvedUrl("../code/console.sh").toString().replace(/^file:\/\//, "")
@@ -101,7 +102,7 @@ Item {
             // one assignment, not two: setting family and then size makes the widget look at a
             // half-built QFont (default family, no size) and warn about a variable-width font
             font: Qt.font({ family: "JetBrainsMono Nerd Font Mono", families: ["JetBrainsMono Nerd Font Mono", "Noto Sans Mono"], pixelSize: Math.round(root.fontPx * root.dpr) })
-            colorScheme: "BreezeModified"
+            colorScheme: root.scheme
             blinkingCursor: true
             session: QMLTermSession {
                 id: termSession

@@ -31,6 +31,7 @@ Rectangle {
 
     signal settingsRequested()
     signal sessionOpened(string label, string command, string kind)
+    signal settingChanged(string key, var value)
     signal sessionClosed(string id)
     signal sessionPopped(string id, bool out)
     signal sessionPinned(string id, bool on)
@@ -220,6 +221,9 @@ Rectangle {
             activeId: root.activeSessionId
             dock: root.dock
             fontPx: root.settings.fontPx !== undefined ? root.settings.fontPx : 12
+            scheme: root.settings.scheme || "BreezeModified"
+            onLaunchRequested: (label, command, kind) => root.sessionOpened(label, command, kind)
+            onSettingRequested: (key, value) => root.settingChanged(key, value)
             onCloseRequested: (id) => root.sessionClosed(id)
             onPopRequested: (id, out) => root.sessionPopped(id, out)
             onPinRequested: (id, on) => root.sessionPinned(id, on)

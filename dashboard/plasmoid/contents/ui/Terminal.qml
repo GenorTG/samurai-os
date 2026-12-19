@@ -21,6 +21,7 @@ Item {
     property string command: "fish"
     property bool active: false
     property int fontPx: 12
+    property string scheme: "BreezeModified"
 
     Loader {
         id: loader
@@ -31,6 +32,7 @@ Item {
             item.command = Qt.binding(() => root.command)
             item.active = Qt.binding(() => root.active)
             item.fontPx = Qt.binding(() => root.fontPx)
+            item.scheme = Qt.binding(() => root.scheme)
         }
     }
 

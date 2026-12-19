@@ -171,7 +171,7 @@ Item {
     readonly property var baseCatalog: [
         { type: "search",    name: "Search",     hint: "Find and launch anything, from the desk" },
         { type: "monitor",   name: "Monitor",    hint: "CPU, memory, swap and GPU load" },
-        { type: "console",   name: "Console",    hint: "A real fish terminal, one tab per session" },
+        { type: "console",   name: "Console",    hint: "Terminals, SSH hosts, saved launches and AI tools in one" },
         { type: "ssh",       name: "SSH hosts",  hint: "Saved connections, one click to open a terminal" },
         { type: "services",  name: "Services",   hint: "User services, and system services behind your password" },
         { type: "gaming",    name: "Gaming",     hint: "Recent Steam games, GameMode and MangoHud" },
@@ -188,12 +188,8 @@ Item {
     // the machine (code/ai.sh), so installing one from the toolbox adds its widget without
     // a new desktop release.
     property var aiTools: []
-    readonly property var widgetCatalog: {
-        const entries = baseCatalog.slice()
-        for (let i = 0; i < aiTools.length; i++)
-            entries.push(aiTools[i])
-        return entries
-    }
+    // SSH hosts and the AI tools live inside the console now (its "Connect" panel)
+    readonly property var widgetCatalog: baseCatalog.filter(e => e.type !== "ssh")
 
     P5Support.DataSource {
         id: aiList
@@ -502,12 +498,25 @@ Item {
             // unknown types (a pane from a newer release, or the blank pane an unquoted
             // "*" used to create) are dropped instead of drawn empty
             const known = (p) => p && (p.type === "ai" || root.baseCatalog.some((e) => e.type === p.type))
-            const panes = Array.isArray(data.panes) ? data.panes.filter(known) : []
+            const panes = root.mergeConsole(Array.isArray(data.panes) ? data.panes.filter(known) : [])
             if (panes.length > 0)
                 root.mainPanes = panes
         } catch (e) {
             // first run: defaults stay
         }
+    }
+
+    // layouts from before the merge: separate SSH and AI widgets become part of the console
+    function mergeConsole(panes) {
+        const old = (p) => p.type === "ssh" || p.type === "ai"
+        if (!panes.some(old)) return panes
+        let have = panes.some(p => p.type === "console")
+        const out = []
+        for (const p of panes) {
+            if (!old(p)) out.push(p)
+            else if (!have) { out.push({ type: "console", title: "Console", settings: p.settings && p.settings.span ? { span: p.settings.span } : {} }); have = true }
+        }
+        return out
     }
 
     function titleFor(type) {
@@ -1207,6 +1216,7 @@ Item {
                             onSessionPinned: (id, on) => root.setPinned(id, on)
                             onNewLocalSessionRequested: root.newLocalSession()
                             onSessionAdopted: (id, label) => root.adoptSession(id, label)
+                            onSettingChanged: (key, value) => { const p = {}; p[key] = value; root.patchPane(cell.index, p) }
                             onContextRequested: desktopMenu.popup()
                         }
 
@@ -1419,6 +1429,7 @@ Item {
                 onSessionPinned: (id, on) => root.setPinned(id, on)
                 onNewLocalSessionRequested: root.newLocalSession()
                                     onSessionAdopted: (id, label) => root.adoptSession(id, label)
+                                    onSettingChanged: (key, value) => { const p = {}; p[key] = value; root.patchPane(root.expanded, p) }
                                     onContextRequested: desktopMenu.popup()
                 onExpandRequested: root.zoomOut()
                 onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }
@@ -1455,7 +1466,6 @@ Item {
                 Controls.MenuItem { text: "Sandbox";   icon.name: "security-high";            onTriggered: root.addPane("sandbox") }
                 Controls.MenuItem { text: "Messaging"; icon.name: "internet-chat";            onTriggered: root.addPane("messaging") }
         Controls.MenuItem { text: "Logs";      icon.name: "text-x-generic";           onTriggered: root.addPane("logs") }
-        Controls.MenuItem { text: "SSH hosts"; icon.name: "network-server";           onTriggered: root.addPane("ssh") }
         Controls.MenuItem { text: "Clock";     icon.name: "clock";                    onTriggered: root.addPane("clock") }
         Controls.MenuItem { text: "Shortcuts"; icon.name: "view-grid";                onTriggered: root.addPane("shortcuts") }
         Controls.MenuItem { text: "Chess";     icon.name: "games-config-board";       onTriggered: root.addPane("chess") }

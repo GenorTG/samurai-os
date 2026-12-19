@@ -24,6 +24,11 @@ ColumnLayout {
     property var sessions: []          // [{id, label, command, kind}]
     property string activeId: ""
     property int fontPx: 12
+    property string scheme: "BreezeModified"
+    property bool sideOpen: false
+    property string sidePage: "launch"
+    signal launchRequested(string label, string command, string kind)
+    signal settingRequested(string key, var value)
     property var profiles: []
 
     readonly property string sandboxSh: Qt.resolvedUrl("../code/sandbox.sh").toString().replace(/^file:\/\//, "")
@@ -54,7 +59,15 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 4
-        visible: root.sessions.length > 0
+
+        HeaderButton {
+            Layout.alignment: Qt.AlignVCenter
+            text: "\u2630 Connect"
+            pixelSize: pal.fw(10)
+            textColor: root.sideOpen ? pal.accent : pal.text
+            Tip { shown: parent.hovered; text: "Saved launches, SSH hosts, AI tools and terminal settings" }
+            onClicked: root.sideOpen = !root.sideOpen
+        }
 
         ListView {
             id: tabs
@@ -642,6 +655,23 @@ ColumnLayout {
     // ------------------------------------------------------------------- bodies
     Item {
         id: bodyArea
+
+        // the side panel lies over the terminal's right part (all of it in a narrow widget)
+        Loader {
+            z: 9
+            anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+            width: Math.min(parent.width, 420)
+            active: root.sideOpen
+            sourceComponent: ConsoleSide {
+                page: root.sidePage
+                fontPx: root.fontPx
+                scheme: root.scheme
+                onPageChanged: root.sidePage = page
+                onCloseRequested: root.sideOpen = false
+                onSettingRequested: (key, value) => root.settingRequested(key, value)
+                onLaunchRequested: (label, command, kind) => { root.sideOpen = false; root.launchRequested(label, command, kind) }
+            }
+        }
         Layout.fillWidth: true
         Layout.fillHeight: true
 
@@ -655,10 +685,11 @@ ColumnLayout {
                 visible: term.current && !modelData.popped
                 // only while this pane is on screen: the hidden full-size copy used to start its own tmux client
                 // for every tab you switched to (two clients per switch, 284x55 beside 187x20)
-                active: term.current && !modelData.popped && root.visible
+                active: term.current && !modelData.popped && root.visible && !root.sideOpen
                 session: modelData.id
                 command: modelData.command
                 fontPx: root.fontPx
+                scheme: root.scheme
             }
         }
 
