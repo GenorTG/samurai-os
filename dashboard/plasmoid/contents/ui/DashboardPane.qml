@@ -276,6 +276,8 @@ Rectangle {
             onChosen: (id) => root.settingChanged("app", id)
             onEnlargeRequested: root.expandRequested()
             compositor: root.compositor
+            off: root.settings.off !== undefined ? root.settings.off : ["telegram"]
+            onOffEdited: (ids) => root.settingChanged("off", ids)
             onCompositorWanted: root.compositorWanted()
         }
     }

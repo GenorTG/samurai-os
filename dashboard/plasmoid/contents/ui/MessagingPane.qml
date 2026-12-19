@@ -25,7 +25,17 @@ ColumnLayout {
     DesktopPalette { id: pal }
     DesktopState { id: daemon; interval: 1500; awake: root.visible }
 
-    readonly property var apps: daemon.messaging ? daemon.messaging.apps : []
+    // apps switched off here are not listed, counted or started (Telegram is off unless turned on)
+    property var off: ["telegram"]
+    property bool choosing: false
+    signal offEdited(var ids)
+    readonly property var installed: daemon.messaging ? daemon.messaging.apps : []
+    readonly property var apps: root.installed.filter(a => root.off.indexOf(a.id) < 0)
+    function toggle(id) {
+        const next = root.off.indexOf(id) < 0 ? root.off.concat([id]) : root.off.filter(x => x !== id)
+        if (next.indexOf(id) >= 0) ctl.connectSource("systemctl --user stop samurai-embed-" + id + " #" + Date.now())
+        root.offEdited(next)
+    }
     // the notification server's own state, not the daemon's sample (which lagged a click by seconds)
     LiveSwitch { id: dndState; what: "dnd" }
     readonly property bool dnd: dndState.value === "true"
@@ -54,7 +64,7 @@ ColumnLayout {
     }
 
     function launch(action) {
-        if (!root.embed || root.current === "" || !root.compositor || root.dpr === 0) return
+        if (!root.embed || root.current === "" || root.off.indexOf(root.current) >= 0 || !root.compositor || root.dpr === 0) return
         if (action === "start" && root.shown > 0) return
         root.outside = false
         root.starting = true
@@ -95,6 +105,7 @@ ColumnLayout {
             if (code === 3) { root.outside = true; root.starting = false; return }
             const err = (data["stderr"] || "").trim()
             root.note = err === "" ? "" : err.split("\n")[0]
+            if (code !== 0) console.warn("messaging:", source, "exit", code, root.note)
             if (code !== 0) root.starting = false
             root.busy = ""
         }
@@ -130,6 +141,12 @@ ColumnLayout {
             font.pixelSize: pal.fw(11)
             font.bold: root.totalUnread > 0
             elide: Text.ElideRight
+        }
+        HeaderButton {
+            text: root.choosing ? "Done" : "Apps"
+            pixelSize: pal.fw(10)
+            textColor: root.choosing ? pal.accent : pal.text
+            onClicked: root.choosing = !root.choosing
         }
         Rectangle {        // Do Not Disturb
             id: dndBox
@@ -175,7 +192,24 @@ ColumnLayout {
         }
     }
 
-    // ---------------------------------------------------------------- tabs and the docked window
+    Flow {          // which messengers this widget uses
+        visible: root.choosing
+        Layout.fillWidth: true
+        spacing: 8
+        Repeater {
+            model: root.installed
+            delegate: HeaderButton {
+                required property var modelData
+                readonly property bool on: root.off.indexOf(modelData.id) < 0
+                text: (on ? "\u2713 " : "\u2715 ") + modelData.name
+                pixelSize: pal.fw(11)
+                textColor: on ? pal.accent : pal.dim
+                onClicked: root.toggle(modelData.id)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- tabs and the app
     Flow {
         visible: root.embed
         Layout.fillWidth: true
@@ -207,18 +241,36 @@ ColumnLayout {
                     required property var toplevel
                     required property var xdg
                     // the app draws at the screen's scale itself; the item is shrunk back
-                    width: Math.round(stage.width * root.dpr)
-                    height: Math.round(stage.height * root.dpr)
+                    width: dialog ? xdg.windowGeometry.width : Math.round(stage.width * root.dpr)
+                    height: dialog ? xdg.windowGeometry.height : Math.round(stage.height * root.dpr)
                     transformOrigin: Item.TopLeft
                     scale: 1 / root.dpr
                     shellSurface: xdg
-                    visible: root.shows(toplevel, root.current)
+                    visible: root.shows(toplevel, root.current) && root.off.indexOf(root.current) < 0
                     autoCreatePopupItems: true
+                    // dialogs keep their own size, centred by the app; main windows fill the area
+                    readonly property bool dialog: toplevel.parentToplevel !== null
+                    x: dialog ? Math.max(0, (stage.width - xdg.windowGeometry.width / root.dpr) / 2) : 0
+                    y: dialog ? Math.max(0, (stage.height - xdg.windowGeometry.height / root.dpr) / 2) : 0
+                    z: dialog ? 1 : 0
+                    property int corrections: 0
                     function fit() {
-                        if (width > 0 && height > 0) toplevel.sendMaximized(Qt.size(width, height))
+                        if (!dialog && width > 0 && height > 0) toplevel.sendMaximized(Qt.size(width, height))
                     }
-                    onWidthChanged: fit()
-                    onHeightChanged: fit()
+                    // some apps map at their remembered size and ignore the first request: ask again
+                    Timer {
+                        interval: 600
+                        repeat: true
+                        running: view.visible && !view.dialog && view.corrections < 5
+                        onTriggered: {
+                            const g = view.xdg.windowGeometry
+                            if (Math.abs(g.width - view.width) < 2 && Math.abs(g.height - view.height) < 2) return
+                            view.corrections++
+                            view.fit()
+                        }
+                    }
+                    onWidthChanged: { corrections = 0; fit() }
+                    onHeightChanged: { corrections = 0; fit() }
                     onVisibleChanged: if (visible) { fit(); takeFocus() }
                     Component.onCompleted: { fit(); if (visible) takeFocus() }
                 }

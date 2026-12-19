@@ -123,9 +123,10 @@ PlasmoidItem {
     }
     // ---- desktop widgets that asked for a taskbar entry (widget settings: "Show in the taskbar")
     property var widgetTabs: []
+    property var messagingOff: ["telegram"]   // apps switched off in the Messaging widget
     // unread messages over all messengers, for the pinned Messaging button
     DesktopState { id: messagingState; interval: 2000; awake: root.widgetTabs.some(w => w.type === "messaging") }
-    readonly property var messengers: messagingState.live && messagingState.messaging ? messagingState.messaging.apps : []
+    readonly property var messengers: messagingState.live && messagingState.messaging ? messagingState.messaging.apps.filter(a => root.messagingOff.indexOf(a.id) < 0) : []
     readonly property int unread: root.messengers.reduce((n, a) => n + (a.unread || 0), 0)
     readonly property bool wantsAttention: root.messengers.some(a => a.attention === true)
     P5Support.DataSource {
@@ -136,6 +137,8 @@ PlasmoidItem {
             if (source.indexOf(" read ") < 0) return   // proxy start/stop commands
             try {
                 const c = JSON.parse(data.stdout)
+                const m = (c.panes || []).find(p => p.type === "messaging")
+                root.messagingOff = m && m.settings && m.settings.off !== undefined ? m.settings.off : ["telegram"]
                 root.widgetTabs = (c.panes || []).filter(p => p.settings && p.settings.taskbar === true)
                     .map(p => ({ type: p.type, title: p.title || p.type }))
             } catch (e) { root.widgetTabs = [] }
