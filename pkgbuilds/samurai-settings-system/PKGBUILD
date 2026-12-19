@@ -4,7 +4,7 @@
 # tools it configures are dependencies so the defaults are never half-applied.
 pkgname=samurai-settings-system
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Samurai OS system defaults: sysctl, zram, I/O schedulers, THP, journald, shutdown timeout, process priorities"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
