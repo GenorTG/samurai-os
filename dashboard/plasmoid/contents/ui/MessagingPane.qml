@@ -28,6 +28,37 @@ ColumnLayout {
     readonly property bool dnd: daemon.messaging ? daemon.messaging.dnd : false
     property string note: ""
     property string busy: ""
+    // full size: the apps become tabs and the chosen one's window is held over this widget
+    property bool embed: false
+    property string current: ""
+    signal chosen(string id)
+    signal enlargeRequested()
+    readonly property string embedSh: Qt.resolvedUrl("../code/embed.sh").toString().replace(/^file:\/\//, "")
+    property int tries: 0
+
+    function place() {
+        if (!root.embed || !root.visible || root.current === "" || host.width < 200) return
+        const p = host.mapToGlobal(0, 0)
+        ctl.connectSource("sh " + JSON.stringify(root.embedSh) + " show " + root.current + " " + Math.round(p.x) + " "
+                          + Math.round(p.y) + " " + Math.round(host.width) + " " + Math.round(host.height) + " #" + Date.now())
+    }
+    // the window appears some seconds after a cold start, and the zoom animation moves the host
+    Timer {
+        id: placeTimer
+        interval: 700
+        repeat: true
+        onTriggered: { root.place(); if (++root.tries >= 8) placeTimer.stop() }
+    }
+    function dock() {
+        if (!root.embed || root.current === "") return
+        const app = root.apps.find(a => a.id === root.current)
+        if (app && !app.running) root.run("activate " + root.current)
+        root.tries = app && app.running ? 6 : 0
+        placeTimer.restart()
+    }
+    onEmbedChanged: root.dock()
+    onCurrentChanged: root.dock()
+    Component.onCompleted: root.dock()
 
     readonly property int totalUnread: {
         let n = 0
@@ -52,6 +83,12 @@ ColumnLayout {
         ctl.connectSource("sh -c " + JSON.stringify("PATH=\"$PATH:$HOME/.local/bin\" exec samurai-desktopd ctl " + args))
     }
     function open(app) {
+        root.chosen(app.id)
+        if (!root.embed) { root.enlargeRequested(); return }
+        if (app.id === root.current) { root.dock(); return }
+        return
+    }
+    function activate(app) {
         root.busy = app.id
         root.note = ""
         root.run("activate " + app.id)
@@ -113,8 +150,38 @@ ColumnLayout {
         }
     }
 
+    // ---------------------------------------------------------------- tabs and the docked window
+    Flow {
+        visible: root.embed
+        Layout.fillWidth: true
+        spacing: 6
+        Repeater {
+            model: root.apps
+            delegate: HeaderButton {
+                required property var modelData
+                text: modelData.name + (modelData.unread > 0 ? "  (" + modelData.unread + ")" : modelData.attention ? "  \u2022" : "")
+                pixelSize: pal.fw(11)
+                textColor: root.current === modelData.id ? pal.accent : pal.text
+                onClicked: root.open(modelData)
+            }
+        }
+    }
+    Item {
+        id: host
+        visible: root.embed
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Controls.Label {
+            anchors.centerIn: parent
+            text: root.current === "" ? "Pick an app above to use it here" : "Opening \u2026 click the tab again if its window went behind"
+            color: pal.dim
+            font.pixelSize: pal.fw(11)
+        }
+    }
+
     // ---------------------------------------------------------------- the apps
     Controls.ScrollView {
+        visible: !root.embed
         rightPadding: 10   // a gutter for the bar: it never sits on the content
         Controls.ScrollBar.vertical: SlimScrollBar {}
         Layout.fillWidth: true

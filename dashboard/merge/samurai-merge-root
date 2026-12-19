@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#
+# Root side of samurai-merge (run through pkexec, which clears the environment).
+#   read <path>    print a pending .pacnew/.pacsave file or the config file it belongs to
+#   apply <path>   write stdin over that config file, then remove the .pacnew/.pacsave
+# Only paths that pacdiff itself lists as pending are accepted.
+set -euo pipefail
+
+PACDIFF=${SAMURAI_MERGE_PACDIFF:-pacdiff}
+
+pending() {
+    case $1 in *.pacnew | *.pacsave) ;; *) return 1 ;; esac
+    $PACDIFF -o 2>/dev/null | grep -Fxq -- "$1"
+}
+
+action=${1:-}
+path=${2:-}
+case $action in
+read)
+    if pending "$path" || pending "$path.pacnew" || pending "$path.pacsave"; then
+        exec cat -- "$path"
+    fi
+    ;;
+apply)
+    if pending "$path"; then
+        base=${path%.pac*}
+        new=$(mktemp)
+        trap 'rm -f "$new"' EXIT
+        cat >"$new"
+        [ -e "$base" ] && cp -p -- "$base" "$base.samurai-bak"
+        cat -- "$new" >"$base" # keeps the file's owner and mode
+        rm -- "$path"
+        exit 0
+    fi
+    ;;
+esac
+echo "samurai-merge-root: refused: $action $path" >&2
+exit 2

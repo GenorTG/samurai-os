@@ -743,7 +743,7 @@ fi
 N_PACNEW=$(printf '%s\n' "$PACFILES" | grep -c '\.pacnew$' || true)
 N_PACSAVE=$(printf '%s\n' "$PACFILES" | grep -c '\.pacsave$' || true)
 if [ "$N_PACNEW" -gt 0 ] || [ "$N_PACSAVE" -gt 0 ]; then
-    log "config: $N_PACNEW .pacnew / $N_PACSAVE .pacsave file(s) to merge (pacdiff)"
+    log "config: $N_PACNEW .pacnew / $N_PACSAVE .pacsave file(s) to merge (app: Merge config files)"
     printf '%s\n' "$PACFILES" | sed '/^$/d; s/^/  /' >> "$LOG"
 fi
 

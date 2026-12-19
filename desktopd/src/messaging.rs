@@ -79,7 +79,8 @@ pub fn installed() -> Vec<Messenger> {
                     out.push(Messenger {
                         id: k.id.into(),
                         name: k.name.into(),
-                        desktop: f.trim_end_matches(".desktop").into(),
+                        // once: Telegram's id itself ends in ".desktop" (org.telegram.desktop.desktop)
+                        desktop: f.strip_suffix(".desktop").unwrap_or(f).into(),
                         icon: icon_of(&p),
                         running: false,
                         unread: None,

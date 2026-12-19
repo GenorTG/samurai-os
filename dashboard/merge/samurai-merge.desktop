@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Merge config files
+Comment=Compare and merge .pacnew and .pacsave files after an update
+Exec=/usr/lib/samurai/samurai-merge
+Icon=meld
+Categories=System;Settings;
+Keywords=pacnew;pacsave;pacdiff;merge;update;

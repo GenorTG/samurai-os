@@ -293,3 +293,9 @@ Open: "Connection to myself closed" in the Local tab after restarting tailscale:
 137. The console's Connect button lost its left border; the panel read as SSH-only. Now "Open": Saved (profiles, scripts), SSH, AI agents, Settings.
 
 138. The taskbar's Desktop button left an enlarged widget open.
+
+139. Telegram could not be started from the Messaging widget: its id `org.telegram.desktop.desktop` was trimmed to `org.telegram`. desktopd 17.
+
+140. Messaging widget: enlarged, the apps are tabs and the chosen app's window is held over the widget (`code/embed.sh`, a one-shot KWin script). Checked in the VM with Telegram only.
+
+141. .pacnew/.pacsave files had to be merged by hand in a terminal. New "Merge config files" app (Meld).

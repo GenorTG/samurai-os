@@ -51,6 +51,9 @@ Item {
             lastEnlargedType = root.panes[expanded] ? root.panes[expanded].type : ""
         }
         titleTimer.restart()
+        // a messenger docked over the Messaging widget leaves with it (no-op when none is docked)
+        const embedSh = Qt.resolvedUrl("../code/embed.sh").toString().replace(/^file:\/\//, "")
+        if (expanded < 0 || lastEnlargedType !== "messaging") root.run("sh " + JSON.stringify(embedSh) + " hide")
     }
     // What Alt+Tab shows for the desktop: its name (the widget open full-size, "Desktop" otherwise)
     // and a picture. The name is a tiny write on change; the picture is taken once, at the moment

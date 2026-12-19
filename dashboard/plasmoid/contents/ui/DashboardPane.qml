@@ -261,7 +261,15 @@ Rectangle {
     }
     Component { id: gamingPane; GamingPane { } }
     Component { id: chessPane; ChessPane { } }
-    Component { id: messagingPane; MessagingPane { } }
+    Component {
+        id: messagingPane
+        MessagingPane {
+            embed: root.expanded && root.visible
+            current: root.settings.app || ""
+            onChosen: (id) => root.settingChanged("app", id)
+            onEnlargeRequested: root.expandRequested()
+        }
+    }
     Component {
         id: sandboxPane
         SandboxPane {

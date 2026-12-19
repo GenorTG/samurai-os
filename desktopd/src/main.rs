@@ -192,7 +192,7 @@ fn launch(desktop: &str, tag: &str) -> Result<(), String> {
     // alive after gtk-launch exits, for as long as the app runs.
     let unit = format!("app-samurai-{tag}-{}", std::process::id() ^ now_ms() as u32);
     let child = Command::new("systemd-run")
-        .args(["--user", "--collect", "--quiet", "-p", "ExitType=cgroup", "--unit", &unit, "gtk-launch", desktop])
+        .args(["--user", "--collect", "--quiet", "-p", "ExitType=cgroup", "--unit", &unit, "gtk-launch", &format!("{desktop}.desktop")])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

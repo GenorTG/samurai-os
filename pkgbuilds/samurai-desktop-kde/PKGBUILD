@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=25
+pkgrel=26
 backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
@@ -24,6 +24,8 @@ depends=(
     qmltermwidget tmux playerctl
     # the console's SSH hosts and saved launches need the client (installing it enables no server)
     openssh
+    # "Merge config files": .pacnew/.pacsave merged side by side
+    meld pacman-contrib
     # copying a selection out of the console widget (tmux copy-command -> clip-copy.sh -> wl-copy)
     wl-clipboard
     # event-driven desktop: request files, theme and dock events wake on inotify instead of polling
@@ -147,6 +149,14 @@ package() {
     install -d "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants"
     ln -s ../samurai-dock-watch.service \
         "$pkgdir/usr/lib/systemd/user/graphical-session.target.wants/samurai-dock-watch.service"
+
+    # .pacnew/.pacsave merger: unprivileged walker, polkit-guarded root helper
+    install -Dm755 "$repo_root/dashboard/merge/samurai-merge" "$pkgdir/usr/lib/samurai/samurai-merge"
+    install -Dm755 "$repo_root/dashboard/merge/samurai-merge-root" "$pkgdir/usr/lib/samurai/samurai-merge-root"
+    install -Dm644 "$repo_root/dashboard/merge/samurai-merge.desktop" \
+        "$pkgdir/usr/share/applications/samurai-merge.desktop"
+    install -Dm644 "$repo_root/dashboard/merge/local.samurai.merge.policy" \
+        "$pkgdir/usr/share/polkit-1/actions/local.samurai.merge.policy"
 
     # Qt 6 refuses XMLHttpRequest against file:// without this; the desktop reads its
     # terminal screen and status snapshot that way.
