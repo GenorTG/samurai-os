@@ -13,6 +13,13 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-19: embedded apps, menus + dark theme (on beta, not deployed, not published)
+- Own popup items (`ui/AppSurface.qml`, `AppPopup.qml`, `code/popup-place.js`); `GTK_THEME` in `embed-run.sh`.
+  Verified headless with an Electron test app; not yet on the live desktop. Deploy needs Genor's OK (plasmashell
+  restart closes embedded apps); copy the whole plasmoid, then bump desktop-kde pkgrel at release.
+- Open: at a fractional app scale (1.25) the third menu level ignores clicks. plasmashell crashed 19:24 on the
+  laptop with "Too many open files" (NVIDIA EGL), running the old code; cause unknown.
+
 ## 2026-12-19: desktop sized for 100% on the 16" 1440p laptop
 - `DesktopPalette`: `density 1.25`; `fw/fb` text (floor 11 px), `gw/gb` geometry. New pixel sizes go through them.
 - Panel height follows the bar slider (`actions.sh bar-height`, set by the strip). desktop-kde 31, tools 61; not published.

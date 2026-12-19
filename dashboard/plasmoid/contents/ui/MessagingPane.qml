@@ -54,7 +54,7 @@ ColumnLayout {
     property bool starting: false
 
     // Wayland app ids carry vendor prefixes (org.telegram.desktop, com.ktechpit.whatsie)
-    function shows(toplevel, id) { return id !== "" && String(toplevel.appId).toLowerCase().indexOf(id) >= 0 }
+    function shows(toplevel, id) { return !!toplevel && id !== "" && String(toplevel.appId).toLowerCase().indexOf(id) >= 0 }
     readonly property int shown: {
         let n = 0
         const list = root.compositor ? root.compositor.surfaces : null
@@ -236,7 +236,7 @@ ColumnLayout {
             anchors.fill: parent
             Repeater {
                 model: root.embed && root.compositor && root.dpr > 0 ? root.compositor.surfaces : null
-                delegate: ShellSurfaceItem {
+                delegate: AppSurface {
                     id: view
                     required property var toplevel
                     required property var xdg
@@ -246,16 +246,18 @@ ColumnLayout {
                     transformOrigin: Item.TopLeft
                     scale: 1 / root.dpr
                     shellSurface: xdg
+                    popups: root.compositor.popups
+                    bounds: stage
+                    onToplevelChanged: if (!toplevel && root.compositor) Qt.callLater(root.compositor.prune)
                     visible: root.shows(toplevel, root.current) && root.off.indexOf(root.current) < 0
-                    autoCreatePopupItems: true
                     // dialogs keep their own size, centred by the app; main windows fill the area
-                    readonly property bool dialog: toplevel.parentToplevel !== null
+                    readonly property bool dialog: !!toplevel && toplevel.parentToplevel !== null
                     x: dialog ? Math.max(0, (stage.width - xdg.windowGeometry.width / root.dpr) / 2) : 0
                     y: dialog ? Math.max(0, (stage.height - xdg.windowGeometry.height / root.dpr) / 2) : 0
                     z: dialog ? 1 : 0
                     property int corrections: 0
                     function fit() {
-                        if (!dialog && width > 0 && height > 0) toplevel.sendMaximized(Qt.size(width, height))
+                        if (toplevel && !dialog && width > 0 && height > 0) toplevel.sendMaximized(Qt.size(width, height))
                     }
                     // some apps map at their remembered size and ignore the first request: ask again
                     Timer {

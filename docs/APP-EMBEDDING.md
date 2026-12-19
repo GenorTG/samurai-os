@@ -11,7 +11,7 @@ its own login, no KWin window, no taskbar entry, impossible to drag away. Protot
 Use it for: messengers as tabs, and possibly any tool or dashboard app we want inside a widget.
 
 ## What made it work
-- `XdgShell` + one `ShellSurfaceItem` per toplevel, `autoCreatePopupItems: true` for menus.
+- `XdgShell` + one `ui/AppSurface.qml` per toplevel; menus are our own `ui/AppPopup.qml`.
 - `XdgDecorationManagerV1` with `ServerSideDecoration`: apps drop their own title bars.
 - Sharpness at fractional scale: ask the app for the area in physical pixels, make it draw at
   the real scale (`--force-device-scale-factor` for Electron, `QT_SCALE_FACTOR` for Qt) and
@@ -24,6 +24,15 @@ Use it for: messengers as tabs, and possibly any tool or dashboard app we want i
 - A compositor created after the window is up works (tested in a headless KWin on the laptop).
 - Telegram draws nothing with NVIDIA EGL ("Failed to create QRhi"): it runs on Mesa software.
 - Test with the screen locked: `kwin_wayland --virtual`, then read surface state; no screenshots of chats.
+
+## Menus and theme (2026-12-19)
+- Do not use `autoCreatePopupItems`: Qt places menus at the unconstrained spot (no flip, slide or resize) and
+  ignores the shadow margin, so submenus land outside the widget. `code/popup-place.js` applies the rules.
+- Popups need `focusOnClick: false`: moving keyboard focus to a menu makes the app close all its menus.
+- GTK (Electron menu bars, Thunderbird) takes `gtk-theme` from gsettings on Wayland and ignores the dark
+  colour scheme: `embed-run.sh` sets `GTK_THEME=Adwaita:dark`. Read at app start, not switched live.
+- Test clicks with `qmltestrunner` (`mouseClick`) in `kwin_wayland --virtual`; a throwaway
+  `--user-data-dir` for Electron, never the user's running apps.
 
 ## Not solved or not tested yet
 - A single-instance app already running outside must be quit first, tray included.

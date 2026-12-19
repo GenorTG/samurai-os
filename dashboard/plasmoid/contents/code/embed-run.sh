@@ -18,6 +18,14 @@ scale() {
 }
 [ "${1:-}" = scale ] && { scale; exit 0; }
 
+# GTK draws Electron's and Thunderbird's menus. On Wayland it takes the gtk-theme setting
+# ('Adwaita', light) and ignores the dark colour scheme, so ask for the dark variant.
+dark() {
+    busctl --user --timeout=2 call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \
+        org.freedesktop.portal.Settings ReadOne ss org.freedesktop.appearance color-scheme 2>/dev/null |
+        grep -q '^v u 1$'
+}
+
 action=${1:-}
 app=${2:-}
 case $action in start | move) ;; *) exit 2 ;; esac
@@ -38,6 +46,7 @@ caprine) bin=caprine args=$chromium ;;
 slack) bin=slack args=$chromium ;;
 *) echo "unknown app" >&2; exit 2 ;;
 esac
+if dark; then extra="$extra --setenv=GTK_THEME=Adwaita:dark"; fi
 command -v "$bin" >/dev/null 2>&1 || { echo "$bin is not installed" >&2; exit 4; }
 
 unit=samurai-embed-$app

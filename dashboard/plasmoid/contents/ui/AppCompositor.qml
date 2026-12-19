@@ -17,9 +17,18 @@ WaylandCompositor {
     property var hostWindow: null
     readonly property ListModel surfaces: ListModel {}
 
-    function drop(toplevel) {
-        for (let i = 0; i < surfaces.count; i++)
-            if (surfaces.get(i).toplevel === toplevel) { surfaces.remove(i); return }
+    readonly property ListModel popups: ListModel {}
+
+    // An app can destroy a window or menu and keep its wl_surface (hiding to the tray): the
+    // entry then holds null. surfaceDestroyed alone never removed those.
+    function prune() {
+        for (let i = surfaces.count - 1; i >= 0; i--)
+            if (!surfaces.get(i).toplevel || !surfaces.get(i).xdg) surfaces.remove(i)
+        for (let i = popups.count - 1; i >= 0; i--)
+            if (!popups.get(i).popup || !popups.get(i).xdg) popups.remove(i)
+    }
+    function track(xdgSurface) {
+        xdgSurface.surface.surfaceDestroyed.connect(() => Qt.callLater(comp.prune))
     }
 
     WaylandOutput {
@@ -31,8 +40,14 @@ WaylandCompositor {
 
     XdgShell {
         onToplevelCreated: (toplevel, xdgSurface) => {
+            comp.prune()
             comp.surfaces.append({ toplevel: toplevel, xdg: xdgSurface })
-            xdgSurface.surface.surfaceDestroyed.connect(() => comp.drop(toplevel))
+            comp.track(xdgSurface)
+        }
+        onPopupCreated: (popup, xdgSurface) => {
+            comp.prune()
+            comp.popups.append({ popup: popup, xdg: xdgSurface })
+            comp.track(xdgSurface)
         }
     }
 }

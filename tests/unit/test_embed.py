@@ -1,0 +1,55 @@
+"""Embedded apps: menu placement (popup-place.js) and the theme handed to the app (embed-run.sh)."""
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+CODE = Path(__file__).resolve().parents[2] / "dashboard/plasmoid/contents/code"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_menu_stays_inside_the_widget(tmp_path):
+    js = (CODE / "popup-place.js").read_text().replace(".pragma library", "")
+    # a submenu to the right of a 127 px menu: fits, flips, slides, shrinks
+    cases = [
+        ({}, {"width": 500, "height": 600}, [127, 44, 121, 88]),
+        ({"anchorRect": [300, 44, 127, 1]}, {"width": 500, "height": 600}, [179, 44, 121, 88]),
+        ({}, {"width": 230, "height": 600}, [109, 44, 121, 88]),
+        ({"resizeY": False, "flipX": False}, {"width": 500, "height": 100}, [127, 12, 121, 88]),
+        ({"resizeY": True}, {"width": 500, "height": 60}, [127, 0, 121, 60]),
+    ]
+    script = js + f"""
+for (const [extra, size] of {json.dumps([[c[0], c[1]] for c in cases])}) {{
+    const a = extra.anchorRect || [0, 44, 127, 1]
+    const r = place(Object.assign({{offset: {{x: 0, y: 0}}, size: {{width: 121, height: 88}},
+        anchorX: 1, anchorY: -1, gravityX: 1, gravityY: 1, flipX: true}}, extra,
+        {{anchorRect: {{x: a[0], y: a[1], width: a[2], height: a[3]}}}}),
+        Object.assign({{x: 0, y: 0}}, size))
+    console.log(JSON.stringify([r.x, r.y, r.width, r.height]))
+}}
+"""
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout
+    assert [json.loads(line) for line in out.splitlines()] == [c[2] for c in cases]
+
+
+@pytest.mark.parametrize("scheme, themed", [("v u 1", True), ("v u 2", False), ("v u 0", False)])
+def test_dark_colour_scheme_asks_gtk_for_the_dark_theme(tmp_path, scheme, themed):
+    log = tmp_path / "run.log"
+    fakes = {
+        "busctl": f"echo '{scheme}'",
+        "systemd-run": f'printf "%s\\n" "$@" > {log}',
+        "systemctl": 'case "$*" in *is-active*) exit 3 ;; esac',
+        "pgrep": "exit 1",
+        "kscreen-doctor": "exit 1",
+        "caprine": "exit 0",
+    }
+    for name, body in fakes.items():
+        path = tmp_path / name
+        path.write_text(f"#!/bin/sh\n{body}\n")
+        path.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    subprocess.run(["sh", str(CODE / "embed-run.sh"), "start", "caprine"], env=env, check=True)
+    assert ("--setenv=GTK_THEME=Adwaita:dark" in log.read_text().split()) is themed

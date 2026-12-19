@@ -1,0 +1,35 @@
+/*
+SPDX-FileCopyrightText: 2026 Samurai OS contributors
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+
+One surface of an embedded app, with its menus (AppPopup.qml) as children. Qt's own popup
+items (autoCreatePopupItems) ignore the menu's shadow margin and never move a menu that
+does not fit, so submenus landed outside the widget.
+*/
+import QtQuick
+import QtWayland.Compositor
+
+ShellSurfaceItem {
+    id: view
+    property var popups: null       // AppCompositor.popups
+    property Item bounds: null      // menus stay inside this item
+    autoCreatePopupItems: false
+
+    // Menus are drawn at the window's ratios. An app's window geometry and positioners need not
+    // be in surface coordinates (Electron at a fractional scale sends a viewport half its
+    // buffer), and a window that refuses the requested size is stretched into the widget.
+    property real perSurface: surface && surface.destinationSize.width > 0 ? width / surface.destinationSize.width : 1
+    property real perUnit: shellSurface && shellSurface.windowGeometry.width > 0 ? width / shellSurface.windowGeometry.width : 1
+
+    Repeater {
+        model: view.popups
+        delegate: Loader {
+            id: slot
+            required property var popup
+            required property var xdg
+            Component.onCompleted: if (popup && popup.parentXdgSurface === view.shellSurface)
+                setSource("AppPopup.qml", { popups: view.popups, bounds: view.bounds, parentView: view,
+                                            popup: popup, xdg: xdg })
+        }
+    }
+}
