@@ -9,4 +9,12 @@ if ! grep -q '^\[samurai-testing\]' /etc/pacman.conf; then
     sed -i 's|^\[samurai\]$|[samurai-testing]\nSigLevel = Required DatabaseRequired\nInclude = /etc/pacman.d/samurai-testing-mirrorlist\n\n[samurai]|' /etc/pacman.conf
 fi
 # files copied onto test laptops by hand before they were packaged
-exec pacman -Syu --overwrite 'usr/share/plasma/plasmoids/org.samurai.*'
+exec pacman -Syu \
+    --overwrite 'usr/share/plasma/plasmoids/org.samurai.*' \
+    --overwrite 'usr/lib/samurai/console/*' \
+    --overwrite 'usr/lib/samurai/cpucap-set' \
+    --overwrite 'usr/lib/samurai/dock-watch' \
+    --overwrite 'usr/share/applications/samurai-desktop-proxy.desktop' \
+    --overwrite 'usr/share/icons/hicolor/256x256/apps/samurai-desktop-proxy.png' \
+    --overwrite 'usr/share/kwin/scripts/samurai-dock/*' \
+    --overwrite 'usr/share/polkit-1/actions/local.cpucap.policy'
