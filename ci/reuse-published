@@ -3,20 +3,26 @@
 # database checksum. makepkg is not byte-reproducible, so for a version that is already published
 # either reuse the published file (same contents) or refuse the build (contents differ).
 #
-# Usage: reuse-published <built-package> <published-base-url>
+# Usage: reuse-published <built-package> "<published-base-url> [more urls]"   (first that has it wins)
 #   exit 0: version not published yet (kept as built), or replaced by the published file + .sig
 #   exit 1: published under this name with different contents (bump pkgrel), or the check failed
 set -euo pipefail
-pkg="$1"; base="${2%/}"
+pkg="$1"; read -r -a bases <<<"$2"
 name="$(basename "$pkg")"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 
-code="$(curl -sSL --retry 4 -o "$tmp/$name" -w '%{http_code}' "$base/${name//:/%3A}")" || code=error
-case "$code" in
-    404) exit 0 ;;
-    200|000) [ -s "$tmp/$name" ] || { echo "error: cannot fetch $base/$name ($code)" >&2; exit 1; } ;;
-    *) echo "error: cannot tell whether $name is published (HTTP $code)" >&2; exit 1 ;;
-esac
+base=""
+for candidate in "${bases[@]}"; do
+    candidate="${candidate%/}"
+    code="$(curl -sSL --retry 4 -o "$tmp/$name" -w '%{http_code}' "$candidate/${name//:/%3A}")" || code=error
+    case "$code" in
+        404) continue ;;
+        200|000) [ -s "$tmp/$name" ] || { echo "error: cannot fetch $candidate/$name ($code)" >&2; exit 1; }
+                 base="$candidate"; break ;;
+        *) echo "error: cannot tell whether $name is published (HTTP $code)" >&2; exit 1 ;;
+    esac
+done
+[ -n "$base" ] || exit 0
 
 payload() {   # $1 package, $2 dir: contents and modes without build timestamps
     mkdir -p "$2/files"

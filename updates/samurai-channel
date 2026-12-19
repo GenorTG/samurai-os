@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# samurai channel — which Samurai package route this system follows.
+#   stable  [samurai]           released after real use of the beta
+#   beta    [samurai-testing]   new changes first, not yet tested by a person
+# Beta is one extra section ABOVE [samurai] in pacman.conf (pacman takes a package from the
+# first repository that has it). Going back to stable removes it and reinstalls the stable
+# versions of the Samurai packages only; nothing else is downgraded.
+set -euo pipefail
+export LC_ALL=C
+
+CONF=${SAMURAI_PACMAN_CONF:-/etc/pacman.conf}
+TESTING_LIST=/etc/pacman.d/samurai-testing-mirrorlist
+
+usage() {
+    cat <<'USAGE'
+usage: samurai channel [status [--json]]
+       samurai channel beta|stable [--no-update]
+
+  beta         get new changes early (not tested by a person yet), then update
+  stable       go back to the released versions, then update
+  --no-update  only change the setting
+USAGE
+}
+
+current() { if grep -q '^\[samurai-testing\]' "$CONF"; then echo beta; else echo stable; fi; }
+
+cmd=${1:-status}; [ $# -gt 0 ] && shift
+update=1; json=0
+for a in "$@"; do
+    case "$a" in
+        --no-update) update=0 ;;
+        --json) json=1 ;;
+        --yes|-y) ;;
+        *) usage >&2; exit 64 ;;
+    esac
+done
+case "$cmd" in
+    status)
+        if [ "$json" -eq 1 ]; then printf '{"schema": 1, "channel": "%s"}\n' "$(current)"
+        else printf 'update route: %s\n' "$(current)"; fi
+        exit 0 ;;
+    beta|stable) ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) usage >&2; exit 64 ;;
+esac
+
+if [ "$(id -u)" -ne 0 ] && [ -z "${SAMURAI_PACMAN_CONF:-}" ]; then
+    args=("$cmd"); [ "$update" -eq 1 ] || args+=(--no-update)
+    exec sudo -- "$(readlink -f "$0")" "${args[@]}"
+fi
+
+grep -q '^\[samurai\]' "$CONF" || { echo "samurai channel: no [samurai] section in $CONF" >&2; exit 4; }
+tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+# drop any beta section (header and its lines up to the next section), then add it back for beta
+awk '/^\[/ { skip = ($0 == "[samurai-testing]") } !skip' "$CONF" > "$tmp"
+if [ "$cmd" = beta ]; then
+    if [ -z "${SAMURAI_PACMAN_CONF:-}" ] && [ ! -f "$TESTING_LIST" ]; then
+        echo "samurai channel: $TESTING_LIST is missing (install samurai-mirrorlist)" >&2; exit 4
+    fi
+    out=$(mktemp)
+    awk -v list="$TESTING_LIST" '$0 == "[samurai]" {
+        print "[samurai-testing]"; print "SigLevel = Required DatabaseRequired"; print "Include = " list; print "" }
+        { print }' "$tmp" > "$out"
+    mv -f "$out" "$tmp"
+fi
+if ! cmp -s "$tmp" "$CONF"; then
+    cp -p "$CONF" "$CONF.samurai-bak"
+    cat "$tmp" > "$CONF"
+fi
+printf 'update route: %s\n' "$(current)"
+[ "$update" -eq 1 ] || exit 0
+
+updater=$(dirname "$(readlink -f "$0")")/samurai-update
+rc=0; "$updater" --noconfirm || rc=$?
+case "$rc" in 0|2) ;; *) exit "$rc" ;; esac
+if [ "$cmd" = stable ]; then
+    # packages that are still newer than stable (they came from beta)
+    mapfile -t back < <(pacman -Sl samurai | awk '/\[installed: / { print "samurai/" $2 }')
+    if [ "${#back[@]}" -gt 0 ]; then
+        printf 'returning to the stable versions: %s\n' "${back[*]#samurai/}"
+        pacman -S --noconfirm "${back[@]}"
+    fi
+fi
+exit "$rc"

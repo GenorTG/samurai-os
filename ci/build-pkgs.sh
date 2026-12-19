@@ -11,6 +11,7 @@ out_dir="$(realpath -m "${1:-$repo_root/build/localpkgs}")"
 [ $# -gt 0 ] && shift
 only="$*"
 srcdest="$(realpath -m "${SAMURAI_SRCDEST:-$repo_root/build/srcdest}")"
+# shellcheck source=ci/cache.sh
 source "$(dirname "${BASH_SOURCE[0]}")/cache.sh"
 image="$(samurai_builder_image)"
 mkdir -p "$out_dir" "$srcdest"

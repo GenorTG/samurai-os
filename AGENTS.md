@@ -18,6 +18,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Publish: `docs/MIRRORS-AND-PUBLISHING.md`.
 
 ## Rules
+- Branches (Genor 2026-12-19): work and push on `beta`; `main` = stable, moved only by `ci/promote-stable.sh` after Genor says so (docs/RELEASE-CHANNELS.md).
 - Never rebuild or shadow an Arch package; never add a package epoch (spec 02).
 - Performance-relevant code goes in Rust (`samurai-desktopd`, or the toolbox crates). Shell
   and Python only for thin glue, or where a measurement shows Rust gains nothing; state that

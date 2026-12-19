@@ -22,6 +22,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out_dir="${1:-$repo_root/build/repo}"
 out_dir="$(realpath -m "$out_dir")"
+# shellcheck source=ci/cache.sh
 source "$(dirname "${BASH_SOURCE[0]}")/cache.sh"
 image="$(samurai_builder_image)"
 keyfile="$(mktemp /tmp/samurai-subkey.XXXXXX.asc)"   # mktemp creates it 0600
@@ -101,7 +102,7 @@ mkdir -p "$out64"
 cd "$out64"
 for f in $SAMURAI_KEEP_PUBLISHED; do
     [ -f "$f" ] && continue
-    curl -fsSL --retry 4 -O "$SAMURAI_PUBLISHED_URL/$f" && curl -fsSL --retry 4 -O "$SAMURAI_PUBLISHED_URL/$f.sig" ||
+    curl -fsSL --retry 4 -O "${SAMURAI_PUBLISHED_URL%% *}/$f" && curl -fsSL --retry 4 -O "${SAMURAI_PUBLISHED_URL%% *}/$f.sig" ||
         { echo "error: legacy package $f is not on the published channel" >&2; exit 1; }
     echo "==> kept published $f"
 done

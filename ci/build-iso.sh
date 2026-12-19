@@ -24,6 +24,7 @@ out_dir="$(realpath -m "$out_dir")"   # docker needs an absolute path: a relativ
                                    # becomes a named volume, not the host dir
 work_dir="$out_dir/work"
 profile_dir="$out_dir/profile"
+# shellcheck source=ci/cache.sh
 source "$(dirname "${BASH_SOURCE[0]}")/cache.sh"
 image="$(samurai_builder_image)"
 container="samurai-iso-build-$$"

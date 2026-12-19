@@ -10,6 +10,7 @@ Kirigami.ScrollablePage {
     property var updates: null
     property var report: null
     property var mirrors: null
+    property string channel: ""
     property bool checking: false
     property int pending: 0
 
@@ -25,6 +26,7 @@ Kirigami.ScrollablePage {
     }
     function reload() {
         read(["status", "--json"], data => updates = data)
+        read(["channel", "status", "--json"], data => channel = data && data.channel ? data.channel : "")
         read(["status", "--report"], data => report = data && data.stage !== undefined ? data : null)
         read(["mirrors", "status", "--json"], data => mirrors = data)
     }
@@ -53,6 +55,19 @@ Kirigami.ScrollablePage {
             // 2: updated, restart needed
             steps: [{ title: "System update", args: [], capture: true, okCodes: [0, 2],
                       verb: acknowledged ? "update-ack-news" : "update" }]
+        })
+    }
+
+    function switchChannel(to) {
+        win.confirmRun("channel", {
+            title: to === "beta" ? "Switch to beta updates?" : "Go back to stable updates?",
+            message: to === "beta"
+                ? "Beta has new changes that nobody has tested on real use yet. A snapshot is taken, then the system updates."
+                : "The system updates, then the Samurai packages return to their stable versions.",
+            confirmText: to === "beta" ? "Use beta" : "Use stable",
+            destructive: false,
+            steps: [{ title: "Switch update route", args: [], capture: false, okCodes: [0, 2],
+                      verb: "channel-" + to }]
         })
     }
 
@@ -127,6 +142,21 @@ Kirigami.ScrollablePage {
                     enabled: !Backend.busy
                     onClicked: page.update(false)
                 }
+            }
+        }
+
+        Card {
+            heading: "Update route"
+            visible: page.channel !== ""
+
+            Plain {
+                text: page.channel === "beta" ? "Beta: new changes first, not yet tested in real use."
+                    : "Stable: released after the beta proved itself."
+            }
+            QQC2.Button {
+                text: page.channel === "beta" ? "Go back to stable…" : "Switch to beta…"
+                enabled: !Backend.busy
+                onClicked: page.switchChannel(page.channel === "beta" ? "stable" : "beta")
             }
         }
 

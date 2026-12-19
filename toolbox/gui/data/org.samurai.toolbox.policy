@@ -152,6 +152,30 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">update</annotate>
   </action>
+  <action id="org.samurai.toolbox.channel-beta">
+    <description>Switch to the beta update route</description>
+    <message>Authentication is required to switch the update route and update the system</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">channel-beta</annotate>
+  </action>
+  <action id="org.samurai.toolbox.channel-stable">
+    <description>Switch to the stable update route</description>
+    <message>Authentication is required to switch the update route and update the system</message>
+    <icon_name>preferences-system</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/samurai/gui-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">channel-stable</annotate>
+  </action>
   <action id="org.samurai.toolbox.update-ack-news">
     <description>Update the system after reading Arch news</description>
     <message>Authentication is required to update the system although Arch news ask for manual steps</message>

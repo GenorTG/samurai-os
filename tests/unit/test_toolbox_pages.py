@@ -23,7 +23,7 @@ def helper_verbs() -> set[str]:
 
 def verbs_used(text: str) -> set[str]:
     """Verb-looking string literals: the verbs live in a few families, all hyphenated."""
-    family = r"(?:maintain|service|services|perf|firewall|net|fix|clean|pacnew|mirrors|hw|health|apps|kernel|boot|snap|gpu-unlock)"
+    family = r"(?:maintain|service|services|perf|firewall|net|fix|clean|pacnew|mirrors|hw|health|apps|kernel|boot|snap|gpu-unlock|channel)"
     return set(re.findall(rf'"({family}-[a-z-]+)"', text))
 
 

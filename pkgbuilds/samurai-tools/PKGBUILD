@@ -8,7 +8,7 @@
 #   for f in ...; do sha256sum "$f"; done   (or updpkgsums in the staged dir)
 pkgname=samurai-tools
 pkgver=0.4.0
-pkgrel=56
+pkgrel=57
 pkgdesc="Samurai OS CLI (Rust dispatcher), updater, adopt, executors, app catalog tool, update notifier and shell completions"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
@@ -57,6 +57,7 @@ samurai-rescue
 samurai-apps
 samurai-adopt
 samurai-desktop
+samurai-channel
 samurai-profile-plan
 chaotic-bootstrap.sh
 chaotic-key.pubkey
@@ -85,6 +86,7 @@ sha256sums=(
     '17e7740e05855154f28cdb7dfa59417bdfa0bdd1d09d8d292039445ee7ea76c8'
     '81992dd997bef500f3b92c7446654b2bd771ea9fa91a0c6d20551dd10ee34c8a'
     '12e4c99f09d607102737645148d691c7b1c735b7ccf7fdaf158d1b4a8913106c'
+    '25a98c2b8e1f688783a4c9d4dbfd014d238c34ad6bffeff49c609044c4e74fbb'
     'dffa0a2ea97275ab4c3cbefcc6ff7ea885b68789510e9986914f6b7d79b23da7'
     'a781bb934e5d22ddf319dd3549fded544ba95c1693d513afa279c1d9f36e9cee'
     '481a52e8389bc7ac1dbb074a1bfd3a7e384484917d383a358a8136299a0d69aa'
@@ -99,8 +101,8 @@ sha256sums=(
     '26db7bdcb41748337f86415b53b0f0bd0b6c9ae9bc7e67904aa6fbf4e6973eed'
     '94dcec7612becf0118a645a6db8be9345823e85cff4d17a471b88676bdf3ba59'
     '1d60fc1f073174772a98e21f690d48cc0dc903cd6029a4bd409429ba920109dc'
-    '32b58e7d6c54ea2f00fec2b4a41d6303b9a010875b674d8af395a8722a4cba7d'
-    '969b4e76f1aa82ceb53d744b2b0c4be5822f1a5a3f00e0109b9f380834b73cef'
+    'aa0ba24ff79ae6eb55d43a96058a39b28997de85b020318347497c6ff1018dbe'
+    'bdbd9433bc5bad0a76477602cbe8a9d16d55e18fd6f2585756b64073f681794b'
     'c03375cb3acd7ead49fbe319a44a596b493b1e716388a10346271b33ca47fdf8'
     '621a88082d9ce35f2d830d94246f417624c93029969b11d200b1c610b8437c49'
     'd0dfb80c5e60d29900dd6bc672d0bd8185fc8bc434f8e1f97f164e16f2d29c97'
@@ -125,6 +127,7 @@ package() {
     # `samurai desktop` is a subcommand: the Rust CLI execs samurai-desktop, and without
     # this the whole command is missing on an installed system
     install -Dm755 samurai-desktop "$pkgdir/usr/local/bin/samurai-desktop"
+    install -Dm755 samurai-channel "$pkgdir/usr/local/bin/samurai-channel"
     # what `samurai adopt` needs; not /usr/local/bin: ISO installs hold an unowned
     # planner copy there, and owning that path would break their next update
     install -Dm755 samurai-profile-plan "$pkgdir/usr/lib/samurai/samurai-profile-plan"

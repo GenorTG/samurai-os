@@ -318,6 +318,8 @@ const std::vector<Operation> &table()
         {"health-fix-safe", Arity::None, nullptr, {"health", "--fix"}, {}},
         // updates and apps (`--` ends option parsing; vendor scripts never run from here)
         {"update", Arity::None, nullptr, {"update", "--json", "--noconfirm"}, {}},
+        {"channel-beta", Arity::None, nullptr, {"channel", "beta"}, {}},
+        {"channel-stable", Arity::None, nullptr, {"channel", "stable"}, {}},
         {"update-ack-news", Arity::None, nullptr,
          {"update", "--json", "--noconfirm", "--ack-news"}, {}},
         {"apps-install", Arity::Many, app_id,
