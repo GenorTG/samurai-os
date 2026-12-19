@@ -15,6 +15,9 @@ WaylandCompositor {
     socketName: "samurai-embed"
 
     property var hostWindow: null
+    // Apps draw at the next whole scale and the desktop shrinks the picture. Qt's compositor has
+    // no fractional scale: forcing 1.25 in an app put its clicks and menus in the wrong place.
+    property int appScale: 1
     readonly property ListModel surfaces: ListModel {}
 
     readonly property ListModel popups: ListModel {}
@@ -33,6 +36,7 @@ WaylandCompositor {
 
     WaylandOutput {
         sizeFollowsWindow: true
+        scaleFactor: comp.appScale
         window: comp.hostWindow
     }
 

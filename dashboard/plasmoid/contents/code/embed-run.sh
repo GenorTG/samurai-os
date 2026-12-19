@@ -29,8 +29,14 @@ dark() {
 action=${1:-}
 app=${2:-}
 case $action in start | move) ;; *) exit 2 ;; esac
-s=$(scale)
-chromium="--ozone-platform=wayland --force-device-scale-factor=$s"
+# This script inherits the desktop's environment. Without the dmabuf path an app's frames leak
+# file descriptors until the desktop crashes (environment/50-samurai-desktop.conf).
+case ${QT_WAYLAND_HARDWARE_INTEGRATION:-} in
+linux-dmabuf*) ;;
+*) echo "Log out and back in once to use apps here" >&2; exit 5 ;;
+esac
+# no forced scale: apps take the scale of our output (ui/AppCompositor.qml)
+chromium="--ozone-platform=wayland"
 args=""
 extra=""
 case $app in
@@ -68,5 +74,5 @@ systemctl --user reset-failed "$unit" >/dev/null 2>&1 || true
 # shellcheck disable=SC2086
 exec systemd-run --user --quiet --collect --unit="$unit" \
     --setenv=WAYLAND_DISPLAY="$socket" --setenv=DISPLAY= --setenv=XDG_SESSION_TYPE=wayland \
-    --setenv=QT_QPA_PLATFORM=wayland --setenv=QT_SCALE_FACTOR="$s" --setenv=GDK_BACKEND=wayland \
+    --setenv=QT_QPA_PLATFORM=wayland --setenv=GDK_BACKEND=wayland \
     --setenv=MOZ_ENABLE_WAYLAND=1 $extra -- "$bin" $args

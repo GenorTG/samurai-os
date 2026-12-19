@@ -13,11 +13,24 @@ Use it for: messengers as tabs, and possibly any tool or dashboard app we want i
 ## What made it work
 - `XdgShell` + one `ui/AppSurface.qml` per toplevel; menus are our own `ui/AppPopup.qml`.
 - `XdgDecorationManagerV1` with `ServerSideDecoration`: apps drop their own title bars.
-- Sharpness at fractional scale: ask the app for the area in physical pixels, make it draw at
-  the real scale (`--force-device-scale-factor` for Electron, `QT_SCALE_FACTOR` for Qt) and
-  shrink the item by `1/scale`. `Screen.devicePixelRatio` says 2 at 125 %, so pass the real one.
+- Fractional screen scale: the output advertises the next whole scale (`appScale`), apps are told
+  nothing else, and the item stays at the widget's size. Do not force a fractional scale in the app
+  (`--force-device-scale-factor`, `QT_SCALE_FACTOR`): Qt's compositor has no fractional scale, and
+  Electron then read pointer coordinates as physical pixels (a click at 400,200 arrived at 200,100)
+  and clipped its menus. Checked at output scale 2 in a headless KWin: clicks exact, three menu levels.
+- `QTest` waits do not flush a compositor's clients: keep something repainting in a compositor test.
 - Electron needs `--ozone-platform=wayland`.
 - Keep the offsets above the view whole physical pixels.
+
+## Buffers: linux-dmabuf, never EGLStream (2026-12-19)
+By default Qt's compositor offers NVIDIA clients only `wl_eglstream_display`. Every frame then left a
+`sync_file` descriptor open in the host and in the app (about 60 per second with a GL or Qt client);
+plasmashell held 809 of them when it died at its 1024 limit. With
+`QT_WAYLAND_HARDWARE_INTEGRATION=linux-dmabuf-unstable-v1` the count stays flat. The variable must be in
+plasmashell's environment before the compositor is made (`environment/50-samurai-desktop.conf`).
+Measure: host and client in `kwin_wayland --virtual`, count `sync_file` in `/proc/<pid>/fd` every 5 s.
+On this path NVIDIA and Mesa clients both draw; the Telegram software-rendering workaround has not
+been retested.
 
 ## In the Messaging widget (2026-12-19)
 `ui/AppCompositor.qml` (owned by the desktop, made on first use) and `code/embed-run.sh`.

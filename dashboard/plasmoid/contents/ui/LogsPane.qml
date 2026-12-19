@@ -81,7 +81,7 @@ ColumnLayout {
     }
 
     Timer {
-        interval: 10000
+        interval: root.category === "boot" ? 60000 : 10000   // boot reads the whole kernel log (~1 s)
         running: root.visible
         repeat: true
         onTriggered: root.readCategory()

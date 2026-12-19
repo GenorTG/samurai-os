@@ -2062,3 +2062,14 @@ fn answers_without_partition_ids_are_refused() {
     a.esp = super::answers::EspPlan::ReplaceSwap("4b5411d6-56f0-4d56-a4f7-f3fe2b625bf0".into());
     assert!(super::answers::check_partitions(&a).is_ok());
 }
+
+#[test]
+fn units_waiting_for_their_package_are_enabled_once_it_is_there() {
+    let listing = "opensnitchd.service disabled disabled\nsshd.service enabled disabled\n";
+    let (now, later) = import::split_pending(
+        listing,
+        "opensnitchd.service\nsshd.service\nnot-yet.service\n",
+    );
+    assert_eq!(now, vec!["opensnitchd.service".to_string()]);
+    assert_eq!(later, vec!["not-yet.service".to_string()]);
+}

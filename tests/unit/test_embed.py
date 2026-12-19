@@ -50,6 +50,16 @@ def test_dark_colour_scheme_asks_gtk_for_the_dark_theme(tmp_path, scheme, themed
         path = tmp_path / name
         path.write_text(f"#!/bin/sh\n{body}\n")
         path.chmod(0o755)
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}",
+           "QT_WAYLAND_HARDWARE_INTEGRATION": "linux-dmabuf-unstable-v1"}
     subprocess.run(["sh", str(CODE / "embed-run.sh"), "start", "caprine"], env=env, check=True)
     assert ("--setenv=GTK_THEME=Adwaita:dark" in log.read_text().split()) is themed
+
+
+def test_refuses_to_embed_without_the_dmabuf_path(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "QT_WAYLAND_HARDWARE_INTEGRATION"}
+    run = subprocess.run(["sh", str(CODE / "embed-run.sh"), "start", "caprine"],
+                         env=env, capture_output=True, text=True)
+    assert run.returncode == 5 and "Log out" in run.stderr
+    conf = CODE.parents[2] / "environment/50-samurai-desktop.conf"
+    assert "\nQT_WAYLAND_HARDWARE_INTEGRATION=linux-dmabuf-unstable-v1\n" in conf.read_text()

@@ -76,12 +76,13 @@ ColumnLayout {
     function open_embedded() {
         if (!root.embed) return
         root.compositorWanted()
+        if (root.compositor && root.dpr > 0) root.compositor.appScale = Math.ceil(root.dpr)
         if (root.dpr === 0) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " scale")
         else root.launch("start")
     }
     onEmbedChanged: root.open_embedded()
     onCurrentChanged: root.open_embedded()
-    onCompositorChanged: root.launch("start")
+    onCompositorChanged: root.open_embedded()
     Component.onCompleted: root.open_embedded()
 
     readonly property int totalUnread: {
@@ -99,7 +100,7 @@ ColumnLayout {
             const code = data["exit code"]
             if (source.endsWith(" scale")) {
                 root.dpr = Number((data["stdout"] || "").trim()) || 1
-                root.launch("start")
+                root.open_embedded()
                 return
             }
             if (code === 3) { root.outside = true; root.starting = false; return }
@@ -240,11 +241,8 @@ ColumnLayout {
                     id: view
                     required property var toplevel
                     required property var xdg
-                    // the app draws at the screen's scale itself; the item is shrunk back
-                    width: dialog ? xdg.windowGeometry.width : Math.round(stage.width * root.dpr)
-                    height: dialog ? xdg.windowGeometry.height : Math.round(stage.height * root.dpr)
-                    transformOrigin: Item.TopLeft
-                    scale: 1 / root.dpr
+                    width: dialog ? xdg.windowGeometry.width : Math.round(stage.width)
+                    height: dialog ? xdg.windowGeometry.height : Math.round(stage.height)
                     shellSurface: xdg
                     popups: root.compositor.popups
                     bounds: stage
@@ -252,8 +250,8 @@ ColumnLayout {
                     visible: root.shows(toplevel, root.current) && root.off.indexOf(root.current) < 0
                     // dialogs keep their own size, centred by the app; main windows fill the area
                     readonly property bool dialog: !!toplevel && toplevel.parentToplevel !== null
-                    x: dialog ? Math.max(0, (stage.width - xdg.windowGeometry.width / root.dpr) / 2) : 0
-                    y: dialog ? Math.max(0, (stage.height - xdg.windowGeometry.height / root.dpr) / 2) : 0
+                    x: dialog ? Math.max(0, Math.round((stage.width - xdg.windowGeometry.width) / 2)) : 0
+                    y: dialog ? Math.max(0, Math.round((stage.height - xdg.windowGeometry.height) / 2)) : 0
                     z: dialog ? 1 : 0
                     property int corrections: 0
                     function fit() {

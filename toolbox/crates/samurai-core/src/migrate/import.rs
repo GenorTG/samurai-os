@@ -821,6 +821,8 @@ pub fn apply_item(cx: &Ctx, id: &str) -> Outcome {
             // run it again now that the groups exist.
             if !cx.dry {
                 let _ = users(cx);
+                // the same for units: a later run brings in the packages of those still waiting
+                enable_pending(cx);
             }
             r
         }
@@ -1234,6 +1236,59 @@ pub fn is_library(dir: &Path) -> bool {
         })
 }
 
+/// Units the import could not enable because their package was not installed yet (a failed
+/// package step: opensnitch arrived 40 minutes later and opensnitchd stayed off, 2026-12-19).
+const PENDING_UNITS: &str = "var/lib/samurai/migrate/pending-units";
+
+/// Split waiting units by a `list-unit-files` listing: (enable now, still not installed).
+/// A unit that is installed and already enabled drops out of both.
+pub fn split_pending(listing: &str, pending: &str) -> (Vec<String>, Vec<String>) {
+    let (mut now, mut later) = (Vec::new(), Vec::new());
+    for u in pending.lines().filter(|u| !u.is_empty()) {
+        match unit_state(listing, u) {
+            None => later.push(u.to_string()),
+            Some("disabled") => now.push(u.to_string()),
+            Some(_) => {}
+        }
+    }
+    (now, later)
+}
+
+fn unit_state<'a>(listing: &'a str, unit: &str) -> Option<&'a str> {
+    listing.lines().find_map(|l| {
+        let mut w = l.split_whitespace();
+        (w.next()? == unit).then(|| w.next().unwrap_or(""))
+    })
+}
+
+fn save_pending(cx: &Ctx, units: &[String]) {
+    let file = cx.root.join(PENDING_UNITS);
+    if units.is_empty() {
+        let _ = fs::remove_file(file);
+    } else {
+        let _ = fs::write(file, units.join("\n") + "\n");
+    }
+}
+
+fn enable_pending(cx: &Ctx) {
+    let Ok(pending) = fs::read_to_string(cx.root.join(PENDING_UNITS)) else {
+        return;
+    };
+    let Some(listing) = cx.systemctl(&["list-unit-files", "--no-legend", "--no-pager"]) else {
+        return;
+    };
+    let (now, mut later) = split_pending(&listing, &pending);
+    for u in now {
+        // one at a time: one refusal must not keep the others off
+        if cx.systemctl(&["enable", &u]).is_some() {
+            println!("  enabled  {u}");
+        } else {
+            later.push(u);
+        }
+    }
+    save_pending(cx, &later);
+}
+
 fn enable_units(cx: &Ctx) -> Result<Outcome, String> {
     let units: Vec<String> =
         cx.m.item_detail("services.system-enabled")
@@ -1243,20 +1298,17 @@ fn enable_units(cx: &Ctx) -> Result<Outcome, String> {
     let listing = cx
         .systemctl(&["list-unit-files", "--no-legend", "--no-pager"])
         .unwrap_or_default();
-    let state = |u: &str| {
-        listing.lines().find_map(|l| {
-            let mut w = l.split_whitespace();
-            (w.next()? == u).then(|| w.next().unwrap_or("").to_string())
-        })
-    };
     let (mut on, mut todo, mut gone) = (0, Vec::new(), Vec::new());
     for u in &units {
-        match state(u).as_deref() {
+        match unit_state(&listing, u) {
             Some("enabled") | Some("static") | Some("alias") | Some("indirect")
             | Some("generated") => on += 1,
             Some(_) => todo.push(u.clone()),
             None => gone.push(u.clone()),
         }
+    }
+    if !cx.dry {
+        save_pending(cx, &gone);
     }
     let gone_note = if gone.is_empty() {
         String::new()

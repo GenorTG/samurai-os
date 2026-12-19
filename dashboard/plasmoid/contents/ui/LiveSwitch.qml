@@ -12,7 +12,9 @@ Item {
     id: live
     visible: false
 
-    property string what: ""          // dnd | power
+    property string what: ""          // dnd | power | media
+    property bool awake: true         // false: no new waiter once the current one ends
+    property bool waiting: false
     property string value: ""         // empty until the first read
     property int seq: 0
 
@@ -20,7 +22,11 @@ Item {
 
     function cmd(mode) { return live.script + " " + live.what + " " + mode + " " + (live.seq = (live.seq + 1) % 64) }
     function read() { source.connectSource(live.cmd("now")) }
-    function arm() { source.connectSource(live.cmd("wait")); live.read() }
+    function arm() {
+        if (!live.waiting) { live.waiting = true; source.connectSource(live.cmd("wait")) }
+        live.read()
+    }
+    onAwakeChanged: if (live.awake) live.arm()
     function expect(v) { live.value = v; settle.restart() }
 
     P5Support.DataSource {
@@ -32,8 +38,9 @@ Item {
             const ok = data["exit code"] === 0 && out !== ""
             if (ok) live.value = out
             if (src.indexOf(" wait ") > 0) {
-                if (ok) live.arm()
-                else retry.start()
+                live.waiting = false
+                if (!ok) retry.start()
+                else if (live.awake) live.arm()
             }
         }
     }

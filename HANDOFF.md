@@ -32,8 +32,11 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Own popup items (`ui/AppSurface.qml`, `AppPopup.qml`, `code/popup-place.js`); `GTK_THEME` in `embed-run.sh`.
   Verified headless with an Electron test app; not yet on the live desktop. Deploy needs Genor's OK (plasmashell
   restart closes embedded apps); copy the whole plasmoid, then bump desktop-kde pkgrel at release.
-- Open: at a fractional app scale (1.25) the third menu level ignores clicks. plasmashell crashed 19:24 on the
-  laptop with "Too many open files" (NVIDIA EGL), running the old code; cause unknown.
+- Fixed (headless only): fractional-scale menus/clicks (output scale 2, no forced app scale) and the 19:24
+  crash (EGLStream leaked one `sync_file` per frame; now linux-dmabuf, `environment/50-samurai-desktop.conf`).
+  The variable needs a new login; `embed-run.sh` refuses to embed without it. The laptop's user override needs
+  the same line in `~/.config/environment.d/`. Embedding stays inside plasmashell: any driver or compositor
+  crash still takes the desktop and the apps with it; a separate host process is the real fix.
 
 ## 2026-12-19: start mark + Steam toasts (desktop-kde 32, not published or deployed)
 - `StartMark.qml`; `dashboard/session/toast-place` + `samurai-toast-place.service` (live findings, last two).

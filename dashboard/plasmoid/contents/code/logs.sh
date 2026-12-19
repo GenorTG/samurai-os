@@ -28,9 +28,28 @@ clean() { grep -vE "$noise" || true; }
 
 journal() { journalctl --no-pager -o short-iso "$@" 2>/dev/null || true; }
 
+# One message repeated (a kernel ACPI flood) is one line with a count, at its latest occurrence.
+# Time, host and numbers do not make a message different. Journals are read deep (-n) and folded
+# before trimming, or a flood would still push everything else out.
+fold() {
+    awk '{
+        k = $0
+        if (k ~ /^[0-9][0-9][0-9][0-9]-/) sub(/^[^ ]+ [^ ]+ /, "", k)
+        gsub(/0x[0-9a-fA-F]+|[0-9]+/, "N", k)
+        if (k == "") k = "\n" NR
+        line[NR] = $0; key[NR] = k; last[k] = NR; seen[k]++
+    }
+    END {
+        for (i = 1; i <= NR; i++) {
+            k = key[i]
+            if (last[k] == i) print line[i] (seen[k] > 1 ? "  (×" seen[k] ")" : "")
+        }
+    }'
+}
+
 sources() {
     printf '%s\n' "system|System|Warnings from the system journal"
-    printf '%s\n' "all|Everything|The last 200 lines, unfiltered"
+    printf '%s\n' "all|Everything|The latest messages, repeats folded"
     printf '%s\n' "services|Services|Failed units and the errors that stopped them"
     printf '%s\n' "user|Your session|Warnings from the desktop session"
     printf '%s\n' "boot|Boot and kernel|Kernel messages from this boot"
@@ -51,28 +70,28 @@ sources() {
 read_category() {
     case "$1" in
     all)
-        journal -n 200 --since "$window"
+        journal -n 20000 --since "$window"
         ;;
     system)
-        journal -p warning -n 100 --since "$window" | clean
+        journal -p warning -n 20000 --since "$window" | clean
         ;;
     services)
         failed=$(systemctl --failed --no-legend --no-pager 2>/dev/null || true)
         [ -n "$failed" ] && printf '%s\n\n' "$failed"
-        journal -p err -n 100 --since "$window" | clean
+        journal -p err -n 20000 --since "$window" | clean
         ;;
     user)
-        journal --user -p warning -n 100 --since "$window" | clean
+        journal --user -p warning -n 20000 --since "$window" | clean
         ;;
     boot)
-        journal -k -n 150 -b | clean
+        journal -k -n 100000 -b | clean
         ;;
     desktop)
-        journal --user -n 400 --since "$window" \
+        journal --user -n 20000 --since "$window" \
             | grep -Ei 'plasmashell|kwin|qmlterm|org\.samurai|plasmoid|kwin_wayland' | clean || true
         ;;
     security)
-        journal -n 400 --since "$window" \
+        journal -n 20000 --since "$window" \
             | grep -Ei 'sudo|polkit|sshd|audit|firewalld|login|session opened|authentication' | clean || true
         ;;
     packages)
@@ -80,22 +99,22 @@ read_category() {
         ;;
     docker)
         if unit_exists docker.service; then
-            journal -u docker.service -n 150 --since "$window" | clean
+            journal -u docker.service -n 20000 --since "$window" | clean
         else
-            journal -n 400 --since "$window" | grep -iE 'docker|containerd' | clean || true
+            journal -n 20000 --since "$window" | grep -iE 'docker|containerd' | clean || true
         fi
         ;;
     python)
-        journal -n 500 --since "$window" \
+        journal -n 20000 --since "$window" \
             | grep -Ei 'python|traceback|modulenotfound|pip |venv' | clean || true
         ;;
     ai)
         for unit in ollama.service samurai-ollama.service; do
             if unit_exists "$unit"; then
-                journal -u "$unit" -n 120 --since "$window" | clean
+                journal -u "$unit" -n 20000 --since "$window" | clean
             fi
         done
-        journal -n 500 --since "$window" \
+        journal -n 20000 --since "$window" \
             | grep -Ei 'ollama|claude|codex|opencode|aider|llama' | clean || true
         ;;
     *)
@@ -108,7 +127,8 @@ case "${1:-sources}" in
 sources) sources ;;
 read)
     [ $# -ge 2 ] || exit 2
-    read_category "$2"
+    # pacman.log is a history: each line stays
+    if [ "$2" = packages ]; then read_category "$2"; else read_category "$2" | fold | tail -n 1000; fi
     ;;
 *) exit 2 ;;
 esac

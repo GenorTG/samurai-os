@@ -1,8 +1,8 @@
 /*
 Media pane: whatever is playing over MPRIS, with transport controls.
 
-Reads `code/media.sh status` on a timer and shells back into the same script for
-play/pause, next and previous. Artwork is shown when the player publishes a local file
+Follows the player live (LiveSwitch) and shells into `code/media.sh` for play/pause,
+next and previous. Artwork is shown when the player publishes a local file
 or a file:// URL; remote artwork is skipped rather than prefetched.
 */
 import QtQuick
@@ -37,48 +37,42 @@ ColumnLayout {
         interval: 3000
         // only without samurai-desktopd (up to eight playerctl calls per refresh)
         connectedSources: root.visible && daemon.settled && !daemon.live ? ["sh " + JSON.stringify(root.scriptPath) + " status"] : []
-        onNewData: (source, data) => {
-            const lines = (data["stdout"] || "").trim().split("\n")
-            let seen = {}
-            for (let n = 0; n < lines.length; n++) {
-                const line = lines[n]
-                const sp = line.indexOf(" ")
-                if (sp < 0)
-                    continue
-                const key = line.slice(0, sp)
-                const val = line.slice(sp + 1)
-                seen[key] = true
-                switch (key) {
-                case "player": root.player = val; break
-                case "title":  root.title = val; break
-                case "artist": root.artist = val; break
-                case "album":  root.album = val; break
-                case "art":    root.art = val; break
-                case "state":  root.playState = val; break
-                case "pos":    root.pos = parseInt(val) || 0; break
-                case "len":    root.len = parseInt(val) || 0; break
-                }
-            }
-            if (!seen["state"]) { root.playState = "Stopped"; root.player = ""; root.pos = 0; root.len = 0 }
-        }
+        onNewData: (source, data) => root.apply((data["stdout"] || "").trim())
     }
 
+    // the player's own announcements: the button follows a play/pause made anywhere at once
+    LiveSwitch {
+        id: live
+        what: "media"
+        awake: root.visible
+        onValueChanged: root.apply(live.value)
+    }
+
+    function apply(text) {
+        const seen = {}
+        for (const line of text.split("\n")) {
+            const sp = line.indexOf(" ")
+            if (sp >= 0) seen[line.slice(0, sp)] = line.slice(sp + 1)
+        }
+        root.player = seen.player || ""
+        root.title = seen.title || ""
+        root.artist = seen.artist || ""
+        root.album = seen.album || ""
+        root.art = seen.art || ""
+        root.playState = seen.state || "Stopped"
+        root.pos = parseInt(seen.pos) || 0
+        root.len = parseInt(seen.len) || 0
+    }
+
+    // the daemon's sample may be seconds old: only the position comes from it
     DesktopState {
         id: daemon
         awake: root.visible
         interval: 1000
         onSnapshotChanged: {
             const m = daemon.snapshot ? daemon.snapshot.media : null
-            if (!m || !daemon.live)
-                return
-            root.player = m.player
-            root.title = m.title
-            root.artist = m.artist
-            root.album = m.album
-            root.art = m.art
-            root.playState = m.state || "Stopped"
-            root.pos = m.pos || 0
-            root.len = m.len || 0
+            if (m && daemon.live && m.player === root.player)
+                root.pos = m.pos || 0
         }
     }
 
@@ -96,8 +90,10 @@ ColumnLayout {
 
     function send(action) {
         ctl.connectSource("sh " + JSON.stringify(root.scriptPath) + " " + action)
-        if (!daemon.live)
-            poll.connectSource("sh " + JSON.stringify(root.scriptPath) + " status")
+        if (action === "playpause" && root.hasSession)
+            live.expect(live.value.replace("state " + root.playState, "state " + (root.playing ? "Paused" : "Playing")))
+        else
+            live.expect(live.value)
     }
 
     Item {
