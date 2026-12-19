@@ -19,6 +19,12 @@ Use it for: messengers as tabs, and possibly any tool or dashboard app we want i
 - Electron needs `--ozone-platform=wayland`.
 - Keep the offsets above the view whole physical pixels.
 
+## In the Messaging widget (2026-12-19)
+`ui/AppCompositor.qml` (owned by the desktop, made on first use) and `code/embed-run.sh`.
+- A compositor created after the window is up works (tested in a headless KWin on the laptop).
+- Telegram draws nothing with NVIDIA EGL ("Failed to create QRhi"): it runs on Mesa software.
+- Test with the screen locked: `kwin_wayland --virtual`, then read surface state; no screenshots of chats.
+
 ## Not solved or not tested yet
 - A single-instance app already running outside must be quit first, tray included.
 - Whatsie ignored the requested size on first map (2200x1520 for 1375x890).

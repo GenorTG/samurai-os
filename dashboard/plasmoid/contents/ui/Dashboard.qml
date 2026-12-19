@@ -38,6 +38,14 @@ Item {
     readonly property color cAccentWarm: pal.neutral
 
     // ------------------------------------------------------------------- state
+    // messengers run inside the Messaging widget: one display server, kept while the desktop lives
+    property var appCompositor: null
+    function ensureCompositor() {
+        if (root.appCompositor || !root.Window.window) return
+        const c = Qt.createComponent("AppCompositor.qml")
+        if (c.status !== Component.Ready) { console.warn(c.errorString()); return }
+        root.appCompositor = c.createObject(root, { hostWindow: root.Window.window })
+    }
     property var panes: []
     property int expanded: -1
     property int lastExpanded: -1
@@ -51,9 +59,6 @@ Item {
             lastEnlargedType = root.panes[expanded] ? root.panes[expanded].type : ""
         }
         titleTimer.restart()
-        // a messenger docked over the Messaging widget leaves with it (no-op when none is docked)
-        const embedSh = Qt.resolvedUrl("../code/embed.sh").toString().replace(/^file:\/\//, "")
-        if (expanded < 0 || lastEnlargedType !== "messaging") root.run("sh " + JSON.stringify(embedSh) + " hide")
     }
     // What Alt+Tab shows for the desktop: its name (the widget open full-size, "Desktop" otherwise)
     // and a picture. The name is a tiny write on change; the picture is taken once, at the moment
@@ -1468,6 +1473,8 @@ Item {
 
             DashboardPane {
                 id: enlarged
+                compositor: root.appCompositor
+                onCompositorWanted: root.ensureCompositor()
                 z: 5
                 visible: root.expanded >= 0 && root.expanded < root.panes.length
                 paneType: visible ? root.panes[root.expanded].type : (root.lastEnlargedType === "console" ? "console" : "")

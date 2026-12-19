@@ -38,7 +38,7 @@ depends=(
     # shell script per refresh; widgets fall back to their scripts without it
     samurai-desktopd
     # the Chess widget: its backend (with Stockfish) and the WebSocket module it talks over
-    samurai-chess qt6-websockets
+    samurai-chess qt6-websockets qt6-wayland jq
 )
 source=(LICENSE)
 sha256sums=(

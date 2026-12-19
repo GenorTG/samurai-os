@@ -39,6 +39,9 @@ Rectangle {
     signal newLocalSessionRequested()
     signal sessionAdopted(string id, string label)
 
+    property var compositor: null   // the desktop's app display server, made on first use
+    signal compositorWanted()
+
     signal expandRequested()
     signal closeRequested()
 
@@ -272,6 +275,8 @@ Rectangle {
             current: root.settings.app || ""
             onChosen: (id) => root.settingChanged("app", id)
             onEnlargeRequested: root.expandRequested()
+            compositor: root.compositor
+            onCompositorWanted: root.compositorWanted()
         }
     }
     Component {

@@ -16,6 +16,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
+import QtWayland.Compositor
 
 ColumnLayout {
     id: root
@@ -30,40 +31,48 @@ ColumnLayout {
     readonly property bool dnd: dndState.value === "true"
     property string note: ""
     property string busy: ""
-    // full size: the apps become tabs and the chosen one's window is held over this widget
+    // full size: the apps become tabs and the chosen one runs inside this widget
     property bool embed: false
     property string current: ""
+    property var compositor: null   // ui/AppCompositor.qml, owned by the desktop
     signal chosen(string id)
     signal enlargeRequested()
-    readonly property string embedSh: Qt.resolvedUrl("../code/embed.sh").toString().replace(/^file:\/\//, "")
-    property int tries: 0
-    property bool gaveUp: false     // done trying: the label must not say "Opening" for ever
+    signal compositorWanted()
+    readonly property string embedRun: Qt.resolvedUrl("../code/embed-run.sh").toString().replace(/^file:\/\//, "")
+    property real dpr: 0            // the screen's real scale, asked once
+    property bool outside: false    // the app runs as an ordinary window: offer to move it in
+    property bool starting: false
 
-    function place() {
-        if (!root.embed || !root.visible || root.current === "" || host.width < 200) return
-        const p = host.mapToGlobal(0, 0)
-        ctl.connectSource("sh " + JSON.stringify(root.embedSh) + " show " + root.current + " " + Math.round(p.x) + " "
-                          + Math.round(p.y) + " " + Math.round(host.width) + " " + Math.round(host.height) + " #" + Date.now())
+    // Wayland app ids carry vendor prefixes (org.telegram.desktop, com.ktechpit.whatsie)
+    function shows(toplevel, id) { return id !== "" && String(toplevel.appId).toLowerCase().indexOf(id) >= 0 }
+    readonly property int shown: {
+        let n = 0
+        const list = root.compositor ? root.compositor.surfaces : null
+        for (let i = 0; list && i < list.count; i++)
+            if (root.shows(list.get(i).toplevel, root.current)) n++
+        return n
     }
-    // the window appears some seconds after a cold start, and the zoom animation moves the host
-    Timer {
-        id: placeTimer
-        interval: 700
-        repeat: true
-        onTriggered: { root.place(); if (++root.tries >= 2) { placeTimer.stop(); root.gaveUp = true } }
+
+    function launch(action) {
+        if (!root.embed || root.current === "" || !root.compositor || root.dpr === 0) return
+        if (action === "start" && root.shown > 0) return
+        root.outside = false
+        root.starting = true
+        root.note = ""
+        ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " " + action + " " + root.current + " #" + Date.now())
+        startWait.restart()
     }
-    function dock() {
-        if (!root.embed || root.current === "") return
-        const app = root.apps.find(a => a.id === root.current)
-        // also for a running app: one that sits in the tray has no window until asked
-        if (app) root.run("activate " + root.current)
-        root.tries = 0
-        root.gaveUp = false
-        placeTimer.restart()
+    Timer { id: startWait; interval: 12000; onTriggered: root.starting = false }
+    function open_embedded() {
+        if (!root.embed) return
+        root.compositorWanted()
+        if (root.dpr === 0) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " scale")
+        else root.launch("start")
     }
-    onEmbedChanged: root.dock()
-    onCurrentChanged: root.dock()
-    Component.onCompleted: root.dock()
+    onEmbedChanged: root.open_embedded()
+    onCurrentChanged: root.open_embedded()
+    onCompositorChanged: root.launch("start")
+    Component.onCompleted: root.open_embedded()
 
     readonly property int totalUnread: {
         let n = 0
@@ -77,8 +86,16 @@ ColumnLayout {
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source)
+            const code = data["exit code"]
+            if (source.endsWith(" scale")) {
+                root.dpr = Number((data["stdout"] || "").trim()) || 1
+                root.launch("start")
+                return
+            }
+            if (code === 3) { root.outside = true; root.starting = false; return }
             const err = (data["stderr"] || "").trim()
             root.note = err === "" ? "" : err.split("\n")[0]
+            if (code !== 0) root.starting = false
             root.busy = ""
         }
     }
@@ -90,8 +107,7 @@ ColumnLayout {
     function open(app) {
         root.chosen(app.id)
         if (!root.embed) { root.enlargeRequested(); return }
-        if (app.id === root.current) { root.dock(); return }
-        return
+        if (app.id === root.current) root.launch("start")
     }
     function activate(app) {
         root.busy = app.id
@@ -178,15 +194,56 @@ ColumnLayout {
     Item {
         id: host
         visible: root.embed
-        onWidthChanged: if (root.embed && root.current !== "") { root.tries = 1; placeTimer.restart() }
-        onHeightChanged: if (root.embed && root.current !== "") { root.tries = 1; placeTimer.restart() }
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Controls.Label {
+        clip: true
+        Item {
+            id: stage
+            anchors.fill: parent
+            Repeater {
+                model: root.embed && root.compositor && root.dpr > 0 ? root.compositor.surfaces : null
+                delegate: ShellSurfaceItem {
+                    id: view
+                    required property var toplevel
+                    required property var xdg
+                    // the app draws at the screen's scale itself; the item is shrunk back
+                    width: Math.round(stage.width * root.dpr)
+                    height: Math.round(stage.height * root.dpr)
+                    transformOrigin: Item.TopLeft
+                    scale: 1 / root.dpr
+                    shellSurface: xdg
+                    visible: root.shows(toplevel, root.current)
+                    autoCreatePopupItems: true
+                    function fit() {
+                        if (width > 0 && height > 0) toplevel.sendMaximized(Qt.size(width, height))
+                    }
+                    onWidthChanged: fit()
+                    onHeightChanged: fit()
+                    onVisibleChanged: if (visible) { fit(); takeFocus() }
+                    Component.onCompleted: { fit(); if (visible) takeFocus() }
+                }
+            }
+        }
+        ColumnLayout {
             anchors.centerIn: parent
-            text: root.current === "" ? "Pick an app above to use it here" : !root.gaveUp ? "Opening \u2026" : "Its window is not here? Click the tab again."
-            color: pal.dim
-            font.pixelSize: pal.fw(11)
+            visible: root.shown === 0
+            spacing: 8
+            Controls.Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: root.current === "" ? "Pick an app above to use it here"
+                    : root.outside ? "It is open in its own window. Moving it here closes that window first."
+                    : root.starting ? "Opening \u2026" : "Not open here. Click its tab to start it."
+                color: pal.dim
+                font.pixelSize: pal.fw(11)
+            }
+            HeaderButton {
+                Layout.alignment: Qt.AlignHCenter
+                visible: root.outside
+                text: "Move it here"
+                pixelSize: pal.fw(11)
+                textColor: pal.accent
+                onClicked: root.launch("move")
+            }
         }
     }
 
