@@ -1843,6 +1843,7 @@ Item {
 
         // the list scrolls inside the dialog: it ran out of the frame with 15 widgets (QA)
         Controls.ScrollView {
+            leftPadding: 2     // air inside the clip, or a 125% screen eats the left border
             rightPadding: 10   // a gutter for the bar: it never sits on the content
             Controls.ScrollBar.vertical: SlimScrollBar {}
             anchors.fill: parent

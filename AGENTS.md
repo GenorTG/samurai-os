@@ -40,6 +40,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 
 ## Gotchas
 - **Visual review (Genor 2026-12-19):** UI work is not done until every state it touches was screenshotted in the VM and judged critically: each widget small and enlarged, every menu, submenu, popup, tooltip and info box, and each state (empty, loading, error, filled, hover, pressed, on/off). Check: one button style, sharp corners, visible gaps between clickables, no clipped borders, text never on an edge, nothing under the pointer or resizing on hover, readable in every colour scheme. Say which states were not captured.
+- **Clip edges eat borders at 125 % (Genor 2026-12-19):** anything with `clip: true` (ScrollView, ListView, Flickable) keeps 2px of air between its edge and a bordered child. Check other panes and dialogs on a fractional-scale screen.
 - **System switches show the system's state** (`ui/LiveSwitch.qml`, `volume-wait.sh`), never a daemon sample or a remembered click; a click may set it ahead and must read it back.
 - A list that depends on a selection clears on switch, says it is loading, and drops late answers for the old selection.
 - `bash ci/lint.sh` (shellcheck + qmllint) before a release; no new warnings.

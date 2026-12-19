@@ -177,6 +177,9 @@ Rectangle {
         Flickable {
             id: scroller
             Layout.fillWidth: true
+            // 2px of air inside the clip: at 125% a clip edge falls between pixels and eats a 1px border
+            Layout.leftMargin: -2
+            Layout.rightMargin: -2
             Layout.fillHeight: true
             clip: true
             interactive: (root.scrollInside || root.autoScroll) && contentHeight > height
@@ -190,7 +193,8 @@ Rectangle {
 
         Loader {
             id: body
-            width: scroller.width - (scroller.interactive ? 16 : 0)
+            x: 2
+            width: scroller.width - 4 - (scroller.interactive ? 16 : 0)
             height: scroller.contentHeight
             sourceComponent: {
                 switch (root.paneType) {

@@ -138,13 +138,16 @@ Rectangle {
             ListView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.leftMargin: -2
+                Layout.rightMargin: -2
                 clip: true
                 spacing: 6
                 model: root.launches
                 delegate: Rectangle {
                     id: row
                     required property var modelData
-                    width: ListView.view.width
+                    x: 2
+                    width: ListView.view.width - 4
                     height: rowBody.implicitHeight + 16
                     color: pal.surface
                     border.width: 1
@@ -215,6 +218,8 @@ Rectangle {
             Flickable {
                 id: formScroll
                 Layout.fillWidth: true
+                Layout.leftMargin: -2
+                Layout.rightMargin: -2
                 Layout.fillHeight: true
                 clip: true
                 contentWidth: width
@@ -223,7 +228,8 @@ Rectangle {
                 Controls.ScrollBar.vertical: SlimScrollBar { }
             ColumnLayout {
             id: fields
-            width: formScroll.width - (formScroll.contentHeight > formScroll.height ? 14 : 0)
+            x: 2
+            width: formScroll.width - 4 - (formScroll.contentHeight > formScroll.height ? 14 : 0)
             spacing: 8
             Field { label: "Name"; hint: "optional"; text: root.draft ? root.draft.name : ""; onEdited: (v) => root.draft.name = v }
             RowLayout {
