@@ -18,6 +18,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Publish: `docs/MIRRORS-AND-PUBLISHING.md`.
 
 ## Rules
+- Retention (Genor 2026-12-19, disk was 94% full): one ISO per flavour in `build/`; a finished ISO build removes its own `work/` and `offline-pkgs/`; a passing VM run removes its disks; builds and VM tests refuse to start on a near-full disk. Enforced in `ci/build-iso.sh`, `tests/vm/conftest.py`. After ad-hoc VM or build work run `python3 ci/prune.py` (dry run), then `--apply`. Logs and notes stay.
 - Branches (Genor 2026-12-19): work and push on `beta`; `main` = stable, moved only by `ci/promote-stable.sh` after Genor says so (docs/RELEASE-CHANNELS.md).
 - Never rebuild or shadow an Arch package; never add a package epoch (spec 02).
 - Performance-relevant code goes in Rust (`samurai-desktopd`, or the toolbox crates). Shell

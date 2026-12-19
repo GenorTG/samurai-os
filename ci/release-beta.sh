@@ -16,12 +16,25 @@ python3 -m pytest -q tests/unit
 # a clean tree of exactly this commit: editing the checkout cannot change the build
 src="$root/build/beta-src"
 [ -d "$src" ] || git worktree add -q --detach "$src" HEAD
-git -C "$src" checkout -q --detach "$(git rev-parse HEAD)"
+commit="$(git rev-parse HEAD)"
+git -C "$src" checkout -q --detach "$commit"
 tag="beta-$(cat VERSION)"
-SAMURAI_PUBLISHED_URL="$base/x86_64 $base/x86_64-testing" SAMURAI_SRCDEST="$root/build/srcdest" \
+# compiled packages do not rebuild byte for byte: keep the published file when nothing it is
+# built from changed since the last beta
+unchanged=""
+prev="$(git tag -l 'beta-*' --sort=-v:refname | head -1)"
+if [ -n "$prev" ]; then
+    for entry in samurai-chess:chess samurai-chwd: samurai-desktopd:desktopd samurai-passkeys:passkeys \
+                 samurai-migrate:toolbox samurai-toolbox-gui:toolbox/gui samurai-stockfish: whatsie: \
+                 samurai-caprine: "samurai-tools:toolbox updates installer catalog ci/chaotic-bootstrap.sh"; do
+        name="${entry%%:*}"; read -r -a paths <<<"${entry#*:}"
+        git diff --quiet "$prev" "$commit" -- "pkgbuilds/$name" "${paths[@]}" && unchanged+="$name "
+    done
+fi
+SAMURAI_UNREPRODUCIBLE="$unchanged" SAMURAI_PUBLISHED_URL="$base/x86_64 $base/x86_64-testing" SAMURAI_SRCDEST="$root/build/srcdest" \
     "$src/ci/build-repo.sh" "$root/build/beta-repo"
 "$src/ci/publish-repo.sh" "$root/build/beta-repo" x86_64-testing
-git tag -f "$tag"
+git tag -f "$tag" "$commit"
 git push -qf origin "refs/tags/$tag"
-gh release edit x86_64-testing --repo "$repo" --notes "Beta route. Built from $tag ($(git rev-parse HEAD)). Not tested by a person yet."
+gh release edit x86_64-testing --repo "$repo" --notes "Beta route. Built from $tag ($commit). Not tested by a person yet."
 echo "==> $tag published to beta"

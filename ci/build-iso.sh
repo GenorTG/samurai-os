@@ -43,6 +43,11 @@ if [ -n "$local_pkgs" ]; then
 fi
 
 mkdir -p "$out_dir"
+# retention (AGENTS.md): do not start a build that would fill the disk
+need_gb=25; [ "$flavor" = offline ] && need_gb=60
+free_gb=$(df -BG --output=avail "$out_dir" | tail -1 | tr -dc '0-9')
+[ "$free_gb" -ge "${SAMURAI_MIN_FREE_GB:-$need_gb}" ] ||
+    { echo "error: ${free_gb} GB free, a $flavor ISO build needs ${need_gb} GB (ci/prune.py)" >&2; exit 2; }
 # Build from a staged profile so generated packages cannot accumulate in the
 # checkout's airootfs between runs. Exclude the generated offline cache from
 # the source copy; this build will populate it from its exact resolved set.
@@ -362,3 +367,10 @@ fi
 
 echo "==> done:"
 ls -lh "$out_dir"
+
+# retention (AGENTS.md): a finished ISO needs neither the work tree nor the package copy (both
+# root-owned, so removed from a container), and only the newest ISO of each flavour is kept
+if [ -z "${SAMURAI_KEEP_WORK:-}" ] && compgen -G "$out_dir/*.iso" >/dev/null; then
+    docker run --rm -v "$out_dir":/out "$image" rm -rf -- /out/work /out/offline-pkgs
+    python3 "$repo_root/ci/prune.py" --repo "$repo_root" --isos-only --apply
+fi

@@ -141,3 +141,21 @@ def mirror():
         m.dir.mkdir(parents=True, exist_ok=True)
         (m.dir / "profile-test.toml").write_text(with_test_autokey(profile))
         yield m  # Mirror.__enter__ already started the server thread
+
+
+# retention (AGENTS.md): VM disks of a passing run are removed; SAMURAI_VM_KEEP_DISKS=1 keeps them
+def pytest_sessionstart(session):
+    import shutil
+    import time
+    session.config._samurai_started = time.time()
+    free = shutil.disk_usage(REPO).free // 10**9
+    if free < int(os.environ.get("SAMURAI_MIN_FREE_GB", "40")):
+        pytest.exit(f"{free} GB free: VM tests need 40 GB (ci/prune.py)", returncode=2)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if exitstatus != 0 or os.environ.get("SAMURAI_VM_KEEP_DISKS"):
+        return
+    for disk in (REPO / ".vm").glob("*.qcow2"):
+        if disk.stat().st_mtime >= session.config._samurai_started:
+            disk.unlink(missing_ok=True)
