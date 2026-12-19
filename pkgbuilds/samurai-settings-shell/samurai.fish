@@ -8,8 +8,13 @@ if status is-interactive
         alias ll 'eza -l --group-directories-first --git'
         alias la 'eza -la --group-directories-first --git'
     end
-    if not set -q STARSHIP_CONFIG; and not test -e "$HOME/.config/starship.toml"
+    # our prompt, in the colours of the desktop's theme (an inherited value of ours is re-picked)
+    if begin; not set -q STARSHIP_CONFIG; or string match -q '/usr/share/samurai/shell/*' -- $STARSHIP_CONFIG; end
+        and not test -e "$HOME/.config/starship.toml"
         set -gx STARSHIP_CONFIG /usr/share/samurai/shell/starship.toml
+        if grep -qsE '^ColorScheme=(SamuraiLight|BreezeLight)$' "$HOME/.config/kdeglobals"
+            set -gx STARSHIP_CONFIG /usr/share/samurai/shell/starship-light.toml
+        end
     end
     if command -q starship; and test "$TERM" != linux
         starship init fish | source

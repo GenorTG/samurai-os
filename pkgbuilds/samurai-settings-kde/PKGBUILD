@@ -3,7 +3,7 @@
 # reduced effects, Baloo file names only, SDDM greeter, Konsole profile).
 pkgname=samurai-settings-kde
 pkgver=0.1.0
-pkgrel=9
+pkgrel=10
 pkgdesc="Samurai OS KDE Plasma defaults: theme, panel layout, monitor widgets, reduced effects"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -35,6 +35,10 @@ source=(
     samurai-session
     samurai-session.desktop
     samurai-your-kde.desktop
+    SamuraiLight.colors
+    SamuraiLight.colorscheme
+    lnf-light-metadata.json
+    lnf-light-defaults
 )
 sha256sums=(
     '61d99d8469281703b4cc2da13335f4f73e1dca79218eb1c999108ec176ca6d6a'
@@ -59,6 +63,10 @@ sha256sums=(
     '2de472824cf076a612deaff2518787ecca6123ef98600cea7a2336e8316a9589'
     '5d2aa3ba207f04e82b0d9e3f3df9dcf855c0e9acf5b6a5d43c69a32223cf9eab'
     '30b50502b5580bc21ac14e5fc8643069c6e7880525cc12b7260cc6940d7f99dc'
+    '7c8910bfa183aeae090890fe37011edcec4a6d6631efa645dcce2539bc81f9ee'
+    '5895c134f032ffef8898bcd480e125eb99f51935b809e6d6710edfe1c37be074'
+    'aa050521bcf405463860caf45b2ede48bb72a0e8e37607e37e727d759d6023ec'
+    '99db1d234cd633724f582b312de2327c0f874043c78cf3c19a86593e75233158'
 )
 
 package() {
@@ -89,6 +97,15 @@ package() {
     install -Dm644 lnf-defaults "$lnf/contents/defaults"
     install -Dm644 lnf-Splash.qml "$lnf/contents/splash/Splash.qml"
     install -Dm644 wallpaper.jpg "$lnf/contents/previews/preview.png"
+    # the light half: same desktop, picked in System Settings or the desktop's Appearance dialog
+    install -Dm644 SamuraiLight.colors "$pkgdir/usr/share/color-schemes/SamuraiLight.colors"
+    install -Dm644 SamuraiLight.colorscheme "$pkgdir/usr/share/konsole/SamuraiLight.colorscheme"
+    # the desktop's console widget only finds colour schemes inside its terminal's own folder
+    install -Dm644 SamuraiLight.colorscheme "$pkgdir/usr/lib/qt6/qml/QMLTermWidget/color-schemes/SamuraiLight.colorscheme"
+    local light="$pkgdir/usr/share/plasma/look-and-feel/org.samurai.desktop.light"
+    install -Dm644 lnf-light-metadata.json "$light/metadata.json"
+    install -Dm644 lnf-light-defaults "$light/contents/defaults"
+    install -Dm644 lnf-Splash.qml "$light/contents/splash/Splash.qml"
     install -Dm755 samurai-theme-once "$pkgdir/usr/bin/samurai-theme-once"
     install -Dm644 samurai-theme-once.desktop "$pkgdir/etc/xdg/autostart/samurai-theme-once.desktop"
     local theme="$pkgdir/usr/share/sddm/themes/samurai"

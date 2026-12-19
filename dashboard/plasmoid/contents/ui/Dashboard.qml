@@ -1449,7 +1449,7 @@ Item {
             onTriggered: { root.refreshAiTools(); chooser.open() }
         }
         Controls.MenuSeparator { }
-        Controls.MenuItem { text: "Appearance (corners, text size)…"; icon.name: "preferences-desktop-theme"; onTriggered: lookDialog.open() }
+        Controls.MenuItem { text: "Appearance (colours, corners, text size)…"; icon.name: "preferences-desktop-theme"; onTriggered: lookDialog.open() }
         Controls.MenuItem { text: "Screens (which widgets where)…"; icon.name: "video-display"; onTriggered: { root.elect(); screensDialog.open() } }
         Controls.MenuItem { text: "Desktop settings"; icon.name: "preferences-desktop"; onTriggered: root.run("systemsettings6 kcm_plasmashell") }
         Controls.MenuSeparator { }
@@ -1463,6 +1463,7 @@ Item {
         onNewData: (source, data) => disconnectSource(source)  // one-shot: a source left connected never runs the same command again
     }
 
+    readonly property string setColorsSh: Qt.resolvedUrl("../code/set-colors.sh").toString().replace(/^file:\/\//, "")
     function run(command) {
         runner.connectSource("sh -c " + JSON.stringify("setsid " + command + " >/dev/null 2>&1 &"))
     }
@@ -1484,6 +1485,28 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             spacing: 10
+            Controls.Label { text: "Colours"; color: root.cDim; font.pixelSize: pal.fw(11) }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Repeater {
+                    model: [ { id: "dark", label: "Dark (default)" }, { id: "light", label: "Light" } ]
+                    delegate: Controls.Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        // the mark follows the scheme in use (also after a switch that failed or one made
+                        // in System Settings), so a click must not leave its own check state behind
+                        checkable: true
+                        readonly property bool current: (modelData.id === "dark") === pal.dark
+                        checked: current
+                        onClicked: {
+                            checked = Qt.binding(() => current)
+                            root.run("sh " + JSON.stringify(root.setColorsSh) + " " + modelData.id)
+                        }
+                    }
+                }
+            }
             Controls.Label { text: "Corners"; color: root.cDim; font.pixelSize: pal.fw(11) }
             RowLayout {
                 Layout.fillWidth: true

@@ -238,3 +238,63 @@ def test_a_new_user_is_not_asked(tmp_path):
     subprocess.run(["sh", str(KDE / "samurai-theme-once")], check=True,
                    env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path)})
     assert "kdialog" not in (tmp_path / "log").read_text()
+
+
+def _contrast(a: str, b: str) -> float:
+    def lum(rgb):
+        channels = [int(c) / 255 for c in rgb.split(",")]
+        r, g, b_ = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b_
+    low, high = sorted((lum(a), lum(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("name,floor", [("Samurai", 3.3), ("SamuraiLight", 4.5)])
+def test_both_schemes_are_readable(name, floor):
+    # the dark floor is low for Breeze's own red on the dark surfaces, unchanged here
+    colors = ini(KDE / f"{name}.colors")
+    assert colors["General"]["ColorScheme"] == name
+    for group, keys in colors.items():
+        if not group.startswith("Colors:"):
+            continue
+        for background in ("BackgroundNormal", "BackgroundAlternate"):
+            # alternates of buttons and selections are tints behind plain text only
+            roles = ["ForegroundNormal"]
+            if background == "BackgroundNormal" and group != "Colors:Selection":
+                roles += ["ForegroundInactive", "ForegroundLink", "ForegroundPositive", "ForegroundNegative"]
+            if background == "BackgroundAlternate" and group in ("Colors:Button", "Colors:Selection", "Colors:Complementary"):
+                continue
+            for role in roles:
+                ratio = _contrast(keys[role], keys[background])
+                assert ratio >= floor, (name, group, role, background, round(ratio, 2))
+
+
+def test_light_theme_is_complete_and_dark_stays_default():
+    pkgbuild = (KDE / "PKGBUILD").read_text()
+    light = (KDE / "lnf-light-defaults").read_text()
+    assert "ColorScheme=SamuraiLight" in light and "Theme=breeze\n" in light
+    assert json.loads((KDE / "lnf-light-metadata.json").read_text())["KPlugin"]["Id"] == "org.samurai.desktop.light"
+    for name in ("SamuraiLight.colors", "SamuraiLight.colorscheme", "lnf-light-defaults", "lnf-light-metadata.json"):
+        assert name in pkgbuild, name
+    assert '"org.samurai.desktop"}' in (KDE / "samurai-kde-defaults").read_text()
+
+
+@pytest.mark.parametrize("own,dark_after_light", [(None, None), ("mine\n", "mine\n")])
+def test_konsole_follows_the_scheme_without_touching_a_users_file(tmp_path, own, dark_after_light):
+    theme_sh = REPO / "dashboard" / "plasmoid" / "contents" / "code" / "theme.sh"
+    config = tmp_path / ".config"
+    config.mkdir()
+    target = tmp_path / ".local/share/konsole/Samurai.colorscheme"
+    if own:
+        target.parent.mkdir(parents=True)
+        target.write_text(own)
+    shim = tmp_path / "gsettings"
+    shim.write_text("#!/bin/sh\n")
+    shim.chmod(0o755)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin", "HOME": str(tmp_path),
+           "SAMURAI_KONSOLE_LIGHT": str(KDE / "SamuraiLight.colorscheme")}
+    for scheme, expected in (("SamuraiLight", own or (KDE / "SamuraiLight.colorscheme").read_text()),
+                             ("Samurai", dark_after_light)):
+        (config / "kdeglobals").write_text((KDE / f"{scheme}.colors").read_text())
+        subprocess.run(["sh", str(theme_sh), "colors"], env=env, check=True, capture_output=True)
+        assert (target.read_text() if target.exists() else None) == expected

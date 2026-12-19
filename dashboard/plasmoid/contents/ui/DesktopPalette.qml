@@ -63,7 +63,7 @@ Item {
     readonly property color line: pal.mix(pal.bg, pal.text, pal.dark ? 0.15 : 0.12)
     readonly property color lineHot: pal.mix(pal.bg, pal.accent, 0.45)
     readonly property color dim: pal.faintBase
-    readonly property color faint: pal.mix(pal.text, pal.bg, 0.65)
+    readonly property color faint: pal.mix(pal.text, pal.bg, pal.dark ? 0.65 : 0.40)   // paper needs more ink
     readonly property color accentSoft: pal.mix(pal.accent, pal.bg, 0.72)
     readonly property color warning: pal.neutral
 

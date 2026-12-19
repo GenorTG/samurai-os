@@ -283,6 +283,8 @@ Item {
             id: bar
             width: root.barW; height: root.boardSide
             color: "#404040"; radius: pal.r(2); clip: true
+            // the white half would melt into a light theme's paper without an outline
+            Rectangle { anchors.fill: parent; z: 1; radius: parent.radius; color: "transparent"; border.width: pal.dark ? 0 : 1; border.color: pal.edge }
             readonly property real share: root.evalShare(root.viewEval)
             Rectangle {
                 width: parent.width

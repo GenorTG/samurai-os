@@ -20,6 +20,14 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Test: `tests/gui/tst_wheel_gate.qml` (qmltestrunner, offscreen). Not tried with a real touchpad, terminal or app;
   speed knobs: `notch` 200, `touchGain` 2.5.
 
+## 2026-12-19: Samurai Light (on beta, not deployed, not published)
+- `SamuraiLight.colors` (generated, `scripts/gen-kde-colors.py` from BreezeLight), global theme `org.samurai.desktop.light`,
+  Appearance dialog Dark/Light (`code/set-colors.sh`); `theme.sh` shadows the Konsole scheme while light; light logo and
+  `starship-light.toml`. Dark stays the default. settings-kde 10, settings-shell 3; bump desktop-kde at release.
+- Text already printed in an open terminal keeps its colours after a switch; running embedded GTK apps keep
+  `GTK_THEME` until restarted. SDDM, splash, Alt+Tab stand-in and installer stay dark.
+- Not seen: System Settings pages, Konsole window, GTK/embedded apps in light, filled start-menu app list, gaming covers.
+
 ## 2026-12-19: embedded apps, menus + dark theme (on beta, not deployed, not published)
 - Own popup items (`ui/AppSurface.qml`, `AppPopup.qml`, `code/popup-place.js`); `GTK_THEME` in `embed-run.sh`.
   Verified headless with an Electron test app; not yet on the live desktop. Deploy needs Genor's OK (plasmashell

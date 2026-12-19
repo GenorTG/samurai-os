@@ -229,7 +229,7 @@ Rectangle {
             activeId: root.activeSessionId
             dock: root.dock
             fontPx: root.settings.fontPx !== undefined ? root.settings.fontPx : 12
-            scheme: root.settings.scheme || "BreezeModified"
+            scheme: root.settings.scheme || (pal.dark ? "BreezeModified" : "SamuraiLight")
             onLaunchRequested: (label, command, kind) => root.sessionOpened(label, command, kind)
             onSelectRequested: (id) => root.sessionSelected(id)
             onSettingRequested: (key, value) => root.settingChanged(key, value)

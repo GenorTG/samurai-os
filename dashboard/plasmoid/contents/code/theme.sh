@@ -85,4 +85,19 @@ if command -v gsettings >/dev/null 2>&1; then
         gsettings set org.gnome.desktop.interface color-scheme "$want" >/dev/null 2>&1 || true
     fi
 fi
+# Konsole's profile names one colour scheme and does not follow the desktop: while the desktop is
+# light, a marked per-user copy of the light colours shadows it. A user's own file is left alone.
+own="${XDG_DATA_HOME:-$HOME/.local/share}/konsole/Samurai.colorscheme"
+light="${SAMURAI_KONSOLE_LIGHT:-/usr/share/konsole/SamuraiLight.colorscheme}"
+ours() { [ "$(head -n1 "$own" 2>/dev/null)" = "# samurai-light" ]; }
+if awk -F= '/^\[/ { s = $0; next }
+        s == "[Colors:Window]" && $1 == "BackgroundNormal" { split($2, c, ",")
+            found = (0.299 * c[1] + 0.587 * c[2] + 0.114 * c[3] >= 128) }
+        END { exit !found }' "$cfg"; then
+    if [ -r "$light" ] && [ ! -e "$own" ]; then
+        mkdir -p "${own%/*}" && cp "$light" "$own"
+    fi
+elif ours; then
+    rm -f "$own"
+fi
 exit 0

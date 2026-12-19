@@ -6,9 +6,17 @@ if command -v eza >/dev/null 2>&1; then
     alias ll='eza -l --group-directories-first --git'
     alias la='eza -la --group-directories-first --git'
 fi
-if [ -z "${STARSHIP_CONFIG:-}" ] && [ ! -e "$HOME/.config/starship.toml" ]; then
-    export STARSHIP_CONFIG=/usr/share/samurai/shell/starship.toml
-fi
+# our prompt, in the colours of the desktop's theme (an inherited value of ours is re-picked)
+case "${STARSHIP_CONFIG:-}" in
+"" | /usr/share/samurai/shell/*)
+    if [ ! -e "$HOME/.config/starship.toml" ]; then
+        export STARSHIP_CONFIG=/usr/share/samurai/shell/starship.toml
+        if grep -qsE '^ColorScheme=(SamuraiLight|BreezeLight)$' "$HOME/.config/kdeglobals"; then
+            export STARSHIP_CONFIG=/usr/share/samurai/shell/starship-light.toml
+        fi
+    fi
+    ;;
+esac
 # the greeting once per terminal: shells started from this one stay quiet
 if [ -z "${SAMURAI_GREETED:-}" ] && [ -t 1 ] && [ "${TERM:-}" != linux ] &&
     [ ! -e "$HOME/.config/samurai/no-greeting" ] && command -v samurai-greet >/dev/null 2>&1; then

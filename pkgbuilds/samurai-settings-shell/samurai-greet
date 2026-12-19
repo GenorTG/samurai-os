@@ -6,6 +6,12 @@ share=/usr/share/samurai/shell
 command -v fastfetch >/dev/null 2>&1 || exit 0
 cols=$(tput cols 2>/dev/null || echo 80)
 if [ "$cols" -ge 84 ]; then
-    exec fastfetch --config "$share/fastfetch.jsonc" --file-raw "$share/logo.ans"
+    logo=$share/logo.ans
+    # the mark is painted in cream: on a light desktop repaint it in ink (the vermilion stays)
+    if grep -qsE '^ColorScheme=(SamuraiLight|BreezeLight)$' "${XDG_CONFIG_HOME:-$HOME/.config}/kdeglobals"; then
+        inked=${XDG_RUNTIME_DIR:-/tmp}/samurai-logo-light.ans
+        sed -E 's/(38|48);2;(19[0-9]|2[0-9][0-9]);(18[0-9]|19[0-9]|2[0-9][0-9]);[0-9]+/\1;2;31;35;48/g' "$logo" >"$inked" && logo=$inked
+    fi
+    exec fastfetch --config "$share/fastfetch.jsonc" --file-raw "$logo"
 fi
 exec fastfetch --config "$share/fastfetch.jsonc" --logo none

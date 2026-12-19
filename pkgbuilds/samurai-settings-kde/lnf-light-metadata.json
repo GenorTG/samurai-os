@@ -1,0 +1,10 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Id": "org.samurai.desktop.light",
+        "Name": "Samurai Light",
+        "Description": "Samurai OS: washi paper, ink and vermilion",
+        "License": "PolyForm-Noncommercial-1.0.0"
+    },
+    "X-Plasma-APIVersion": "2"
+}

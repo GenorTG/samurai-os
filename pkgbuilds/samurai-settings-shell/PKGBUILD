@@ -3,7 +3,7 @@
 # zsh optional, starship prompt).
 pkgname=samurai-settings-shell
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Samurai OS shell defaults for fish, bash and zsh (starship, eza, zoxide, fzf)"
 arch=(any)
 url="https://github.com/GenorTG/samurai-os"
@@ -14,12 +14,12 @@ install=samurai-settings-shell.install
 source=(samurai.fish samurai-path.sh samurai.bash samurai.zsh LICENSE
     samurai-greet fish_greeting.fish fastfetch.jsonc starship.toml logo.ans)
 sha256sums=(
-    '6a329bc4a6858e2d6922ca00072f4059ce71745e241497535517013d37925b2f'
+    'f9c8ad8355c8b9e8f109ff557758792978184bb30dbbcdc951806ce2e7a29ef4'
     'c3261236ef3d99a2c4da473d1082af3350e7a14e20c91528f3923526f447edd6'
-    '892c5c4d34a08e48305e77816e68b25e5b0690eedc3d34d681f168bc7429d4ff'
+    '156e644fa99dbc5b5407b13d8e3cfd01a3b0fcf819f54c737d65f799cf75a3a9'
     '5e9be19815bc522a314ff05ec91f3e321e1f91fb575e8cb4c7711103b10a6313'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
-    'f95e348e95a3c40aa0904f839cf7cea90b759913851e901ad2286c768a3d395b'
+    'e73ef1db6e76a8a6ff4d75cd75f1d9bcf6a513a07b281059101d54bd0c4ac9c5'
     '27b9377e6928de133b30af988dcbafb64fdc4edad84052a64a8b9aeaa3e8d3e6'
     '1b3d1324fbeb1a43e8bdbd1bd0e556e65ad16eb10446f0655c9f7b5bb101b83d'
     '6b6686a80eee81c108b752fdae3401d885731756b2988e1c85a0462d76203c05'
@@ -37,4 +37,9 @@ package() {
     install -Dm755 samurai-greet "$pkgdir/usr/bin/samurai-greet"
     install -Dm644 fish_greeting.fish "$pkgdir/usr/share/fish/vendor_functions.d/fish_greeting.fish"
     install -m644 -t "$pkgdir/usr/share/samurai/shell" fastfetch.jsonc starship.toml logo.ans
+    # the same prompt for a light desktop: only the palette differs
+    sed -e 's/^ink = .*/ink = "#1f2330"/' -e 's/^muted = .*/muted = "#524f49"/' \
+        -e 's/^vermilion = .*/vermilion = "#a83621"/' -e 's/^gold = .*/gold = "#844d00"/' \
+        -e 's/^moss = .*/moss = "#1e6738"/' starship.toml \
+        | install -Dm644 /dev/stdin "$pkgdir/usr/share/samurai/shell/starship-light.toml"
 }
