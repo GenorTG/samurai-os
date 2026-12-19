@@ -12,6 +12,7 @@ fi
 exec pacman -Syu \
     --overwrite 'usr/share/plasma/plasmoids/org.samurai.*' \
     --overwrite 'usr/lib/samurai/console/*' \
+    --overwrite 'usr/lib/samurai/interventions/*' \
     --overwrite 'usr/lib/samurai/cpucap-set' \
     --overwrite 'usr/lib/samurai/dock-watch' \
     --overwrite 'usr/share/applications/samurai-desktop-proxy.desktop' \

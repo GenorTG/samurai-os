@@ -114,7 +114,7 @@ def test_pkgbuild_sources_and_checksums():
               "chaotic-bootstrap.sh": "ci/chaotic-bootstrap.sh",
               "chaotic-key.pubkey": "iso/airootfs/usr/share/samurai/chaotic-key.asc"}
     for src, digest in zip(sources, sums):
-        path = REPO / origin.get(src, f"updates/{src}")
+        path = REPO / origin.get(src, f"updates/interventions/{src}" if src[:4].isdigit() else f"updates/{src}")
         assert path.is_file(), src
         assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, src
     assert "samurai-apps" in sources

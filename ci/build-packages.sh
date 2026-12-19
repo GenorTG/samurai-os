@@ -48,6 +48,7 @@ for src in /src/pkgbuilds/*/; do
                     96-samurai-secureboot.hook samurai-secureboot.initcpio samurai-secureboot-bless.service; do
             cp -a "/src/updates/$name" "$pkg/"
         done
+        cp -a /src/updates/interventions/. "$pkg/"
         cp -a /src/catalog/garuda-setup-wizard.toml /src/catalog/samurai.toml "$pkg/"
         cp -a /src/installer/samurai-profile-plan /src/ci/chaotic-bootstrap.sh "$pkg/"
         cp -a /src/iso/airootfs/usr/share/samurai/chaotic-key.asc "$pkg/chaotic-key.pubkey"

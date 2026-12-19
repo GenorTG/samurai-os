@@ -8,7 +8,7 @@
 #   for f in ...; do sha256sum "$f"; done   (or updpkgsums in the staged dir)
 pkgname=samurai-tools
 pkgver=0.4.0
-pkgrel=57
+pkgrel=58
 pkgdesc="Samurai OS CLI (Rust dispatcher), updater, adopt, executors, app catalog tool, update notifier and shell completions"
 arch=(x86_64)
 url="https://github.com/GenorTG/samurai-os"
@@ -78,6 +78,8 @@ garuda-setup-wizard.toml
 samurai.toml
 validate-interventions.py
 LICENSE
+0002-snapper-wheel.toml
+0002-snapper-wheel.sh
 )
 sha256sums=(
     '6ccf582871f54da5ef69e4563a098b733b259477f01adf31a7b8cfa10ea537ba'
@@ -107,6 +109,8 @@ sha256sums=(
     '621a88082d9ce35f2d830d94246f417624c93029969b11d200b1c610b8437c49'
     'd0dfb80c5e60d29900dd6bc672d0bd8185fc8bc434f8e1f97f164e16f2d29c97'
     '1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017'
+    '04145c4408033d7b9f40b9139dfc8cb20a37d2f05d09a64360d48515e984987b'
+    'a7b86f2edb21f11566fc15c2fcad2370c9857a18199fde4e4535dfc68bb9694d'
 )
 
 build() {
@@ -151,6 +155,9 @@ package() {
     install -Dm644 samurai.bash "$pkgdir/usr/share/bash-completion/completions/samurai"
     install -Dm644 samurai.fish "$pkgdir/usr/share/fish/vendor_completions.d/samurai.fish"
     install -Dm755 validate-interventions.py "$pkgdir/usr/lib/samurai/validate-interventions.py"
+    # `samurai update` runs only interventions that a package owns
+    install -Dm644 0002-snapper-wheel.toml "$pkgdir/usr/lib/samurai/interventions/0002-snapper-wheel.toml"
+    install -Dm755 0002-snapper-wheel.sh "$pkgdir/usr/lib/samurai/interventions/0002-snapper-wheel.sh"
     # `samurai version` reads this before falling back to pacman -Q
     printf '%s-%s\n' "$pkgver" "$pkgrel" > "$pkgdir/usr/share/samurai/tools-version"
 }
