@@ -14,7 +14,7 @@ Controls.ScrollBar {
 
     DesktopPalette { id: pal }
 
-    implicitWidth: 8
+    implicitWidth: pal.gw(8)
     padding: 2
     minimumSize: 0.08
     // show while moving, being dragged, or hovered; otherwise out of the way
@@ -25,7 +25,7 @@ Controls.ScrollBar {
     background: null
     contentItem: Rectangle {
         implicitWidth: 4
-        implicitHeight: 24
+        implicitHeight: pal.gw(24)
         radius: width / 2
         color: bar.pressed ? pal.accent : Qt.rgba(pal.text.r, pal.text.g, pal.text.b, bar.hovered ? 0.55 : 0.32)
     }

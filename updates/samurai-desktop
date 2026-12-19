@@ -183,7 +183,7 @@ for (var i = existing.length - 1; i >= 0; i--) {
 }
 var top = new Panel("org.kde.panel");
 top.location = "top";
-top.height = 46;
+top.height = 58;
 top.hiding = "none";
 top.floating = false;   // a floating panel leaves a gap of another colour around the bar
 top.addWidget("org.samurai.strip");
@@ -194,7 +194,7 @@ top.addWidget("org.kde.plasma.systemtray");
 
 var bottom = new Panel("org.kde.panel");
 bottom.location = "bottom";
-bottom.height = 46;
+bottom.height = 58;
 bottom.hiding = "none";
 bottom.floating = false;
 bottom.addWidget("org.samurai.taskbar");

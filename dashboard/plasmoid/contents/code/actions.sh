@@ -169,6 +169,15 @@ files)
 konsole)
     app konsole konsole
     ;;
+bar-height)
+    case "${2:-}" in '' | *[!0-9]*) exit 2 ;; esac
+    qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "
+        var all = panels();
+        for (var i = 0; i < all.length; i++) {
+            var ours = all[i].widgets().some(function (w) { return String(w.type).indexOf('org.samurai.') === 0; });
+            if (ours && all[i].height !== $2) all[i].height = $2;
+        }" >/dev/null 2>&1
+    ;;
 volume)
     case "${2:-}" in
     up)   wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ ;;

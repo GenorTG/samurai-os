@@ -117,8 +117,8 @@ ColumnLayout {
         }
         Rectangle {        // Do Not Disturb
             id: dndBox
-            implicitHeight: 26
-            implicitWidth: dndRow.implicitWidth + 20
+            implicitHeight: pal.gw(26)
+            implicitWidth: dndRow.implicitWidth + pal.gw(20)
             radius: pal.r(8)
             color: root.dnd ? pal.alpha(pal.accent, 0.18) : (dndMouse.containsMouse ? pal.surfaceHi : "transparent")
             border.width: 1
@@ -130,15 +130,15 @@ ColumnLayout {
                 spacing: 8
                 Kirigami.Icon {
                     source: root.dnd ? "notifications-disabled" : "notifications"
-                    implicitWidth: 14; implicitHeight: 14
+                    implicitWidth: pal.gw(14); implicitHeight: pal.gw(14)
                     color: pal.text
                 }
                 Controls.Label { text: "Do not disturb"; color: pal.text; font.pixelSize: pal.fw(10) }
                 Rectangle {
-                    implicitWidth: 28; implicitHeight: 15; radius: 7.5
+                    implicitWidth: pal.gw(28); implicitHeight: pal.gw(15); radius: height / 2.5
                     color: root.dnd ? pal.accent : pal.alpha(pal.text, 0.18)
                     Rectangle {
-                        width: 11; height: 11; radius: 5.5; y: 2
+                        width: pal.gw(11); height: pal.gw(11); radius: height / 2; y: 2
                         x: root.dnd ? parent.width - width - 2 : 2
                         color: root.dnd ? pal.textOnAccent : pal.text
                         Behavior on x { NumberAnimation { duration: 120 } }
@@ -210,7 +210,7 @@ ColumnLayout {
                     id: row
                     required property var modelData
                     Layout.fillWidth: true
-                    implicitHeight: 44
+                    implicitHeight: pal.gw(44)
                     radius: pal.r(8)
                     color: rowMouse.pressed ? pal.alpha(pal.accent, 0.25)
                          : rowMouse.containsMouse ? pal.surfaceHi : pal.surface
@@ -223,7 +223,7 @@ ColumnLayout {
                         anchors.rightMargin: 10
                         spacing: 10
                         Item {
-                            implicitWidth: 26; implicitHeight: 26
+                            implicitWidth: pal.gw(26); implicitHeight: pal.gw(26)
                             Kirigami.Icon {
                                 anchors.fill: parent
                                 source: row.modelData.icon || "internet-chat"
@@ -231,7 +231,7 @@ ColumnLayout {
                             }
                             Rectangle {      // running mark
                                 visible: row.modelData.running
-                                width: 8; height: 8; radius: 4
+                                width: pal.gw(8); height: pal.gw(8); radius: height / 2
                                 anchors.right: parent.right; anchors.bottom: parent.bottom
                                 color: pal.positive
                                 border.width: 1; border.color: pal.surface
@@ -258,8 +258,8 @@ ColumnLayout {
                             readonly property bool counted: row.modelData.unread !== null && row.modelData.unread !== undefined
                             readonly property bool hot: (counted && row.modelData.unread > 0) || row.modelData.attention
                             visible: row.modelData.running
-                            implicitHeight: 20
-                            implicitWidth: Math.max(20, badge.implicitWidth + 12)
+                            implicitHeight: pal.gw(20)
+                            implicitWidth: Math.max(pal.gw(20), badge.implicitWidth + pal.gw(12))
                             radius: pal.r(10)
                             color: hot ? pal.accent : "transparent"
                             border.width: hot ? 0 : 1

@@ -208,8 +208,8 @@ ColumnLayout {
         property real fraction: -1       // 0..1, -1 = no bar
         property color tint: pal.positive
         Layout.fillWidth: true
-        Layout.preferredHeight: 82
-        Layout.minimumWidth: 140
+        Layout.preferredHeight: pal.gw(82)
+        Layout.minimumWidth: pal.gw(140)
         radius: pal.r(10)
         color: pal.sunken
         border.width: 0
@@ -259,12 +259,12 @@ ColumnLayout {
     }
 
     readonly property int tileCount: 4 + (root.gpuName !== "" ? 1 : 0) + (root.batPct >= 0 ? 1 : 0)
-    readonly property int tileCols: Math.max(1, Math.min(root.tileCount, Math.floor((root.width + 8) / 168)))
+    readonly property int tileCols: Math.max(1, Math.min(root.tileCount, Math.floor((root.width + 8) / pal.gw(144))))
     readonly property int tileRows: Math.ceil(root.tileCount / root.tileCols)
-    readonly property int tilesH: root.tileRows * 82 + (root.tileRows - 1) * 8
-    readonly property int coresNeed: root.tilesH + 10 + 78
-    readonly property int listsNeed: root.coresNeed + 10 + 118
-    readonly property int graphsNeed: root.listsNeed + 10 + 120
+    readonly property int tilesH: root.tileRows * pal.gw(82) + (root.tileRows - 1) * 8
+    readonly property int coresNeed: root.tilesH + 10 + pal.gw(78)
+    readonly property int listsNeed: root.coresNeed + 10 + pal.gw(128)
+    readonly property int graphsNeed: root.listsNeed + 10 + pal.gw(120)
 
     GridLayout {
         Layout.fillWidth: true
@@ -333,7 +333,7 @@ ColumnLayout {
         }
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 56
+            Layout.preferredHeight: pal.gw(56)
             spacing: 3
             Repeater {
                 model: root.cores
@@ -362,7 +362,7 @@ ColumnLayout {
     RowLayout {
         visible: root.height >= root.listsNeed
         Layout.fillWidth: true
-        Layout.preferredHeight: 118
+        Layout.preferredHeight: pal.gw(128)
         spacing: 14
 
         ColumnLayout {
@@ -381,8 +381,8 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     Controls.Label { text: modelData.n; color: pal.text; font.pixelSize: pal.fw(11); elide: Text.ElideRight; Layout.fillWidth: true }
-                    Controls.Label { text: modelData.cpu.toFixed(0) + "%"; color: pal.dim; font.pixelSize: pal.fw(11); Layout.preferredWidth: 38; horizontalAlignment: Text.AlignRight }
-                    Controls.Label { text: root.gib(modelData.mib) + " GiB"; color: pal.faint; font.pixelSize: pal.fw(11); Layout.preferredWidth: 62; horizontalAlignment: Text.AlignRight }
+                    Controls.Label { text: modelData.cpu.toFixed(0) + "%"; color: pal.dim; font.pixelSize: pal.fw(11); Layout.preferredWidth: pal.gw(38); horizontalAlignment: Text.AlignRight }
+                    Controls.Label { text: root.gib(modelData.mib) + " GiB"; color: pal.faint; font.pixelSize: pal.fw(11); Layout.preferredWidth: pal.gw(62); horizontalAlignment: Text.AlignRight }
                 }
             }
             Item { Layout.fillHeight: true }
@@ -439,7 +439,7 @@ ColumnLayout {
             id: cv
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 60
+            Layout.minimumHeight: pal.gw(60)
             property var vals: gr.values
             onValsChanged: requestPaint()
             onWidthChanged: requestPaint()

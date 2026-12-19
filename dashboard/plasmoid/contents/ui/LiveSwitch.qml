@@ -18,7 +18,7 @@ Item {
 
     readonly property string script: "bash " + JSON.stringify(Qt.resolvedUrl("../code/dbus-wait.sh").toString().replace(/^file:\/\//, ""))
 
-    function cmd(mode) { return live.script + " " + live.what + " " + mode + " " + (++live.seq) }
+    function cmd(mode) { return live.script + " " + live.what + " " + mode + " " + (live.seq = (live.seq + 1) % 64) }
     function read() { source.connectSource(live.cmd("now")) }
     function arm() { source.connectSource(live.cmd("wait")); live.read() }
     function expect(v) { live.value = v; settle.restart() }

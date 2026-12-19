@@ -14,7 +14,9 @@ import org.kde.kirigami as Kirigami
 Controls.AbstractButton {
     id: b
     hoverEnabled: true
-    implicitHeight: 38
+    implicitHeight: pal.gb(38)
+
+    DesktopPalette { id: pal }
     topPadding: 6
     bottomPadding: 6
     // centred buttons (tabs, chips, icon buttons) centre their content; list entries keep it at the left

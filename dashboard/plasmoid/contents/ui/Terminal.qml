@@ -52,7 +52,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             color: pal.negative
-            font.pixelSize: 11
+            font.pixelSize: pal.fw(10)
             text: "The console needs the qmltermwidget package (pacman -S qmltermwidget)."
         }
     }

@@ -305,3 +305,11 @@ Open: "Connection to myself closed" in the Local tab after restarting tailscale:
 143. Do Not Disturb (and the gaming power profile) showed the daemon's sample, seconds late. Both now follow the system over D-Bus (`ui/LiveSwitch.qml`). DND checked in the VM; the power profile was not (no UPower profiles there). Media play state still comes from the daemon.
 
 144. First visual sweep: endless "Opening" in Messaging, lone Downloads button, unseparated service rows, stock rounded buttons in the AI panel.
+
+145. Desktop too small at 100% on the 16" 1440p panel (text 9-12 px, bars 46 px). The palette now has a 1.25 base density for text and geometry; both bars follow the bar slider. Tuned on the laptop.
+
+146. Dialog subtitle drawn over its title (OverlayCard) once text grew; now stacked.
+
+147. plasmashell aborted once at start (std::bad_alloc in QQuickItemGrabResult::render, the console's scale probe racing item teardown, NativeTerminal.qml `dprProbe`). 1 of about 25 restarts on 2026-12-19; NOT fixed.
+
+148. plasmashell at 99% CPU when idle, laptop hot (predates the sizing work, desktop-kde 29): Homebrew `gdbus` first in PATH cannot reach the system bus, `dbus-wait.sh power wait` exited 0 at once and was re-armed in a loop, each round adding new executable DataSource names. Fixed: `/usr/bin/gdbus`, fail when the monitor ends, names reused.

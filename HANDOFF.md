@@ -13,6 +13,16 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-19: desktop sized for 100% on the 16" 1440p laptop
+- `DesktopPalette`: `density 1.25`; `fw/fb` text (floor 11 px), `gw/gb` geometry. New pixel sizes go through them.
+- Panel height follows the bar slider (`actions.sh bar-height`, set by the strip). desktop-kde 31, tools 61; not published.
+- stealth-dragon runs this code from a user override (`~/.local/share/plasma/plasmoids/org.samurai.*`), kept because the
+  packaged 29 burns a core. `~/.local/bin/samurai-density-retire.sh` (plasmashell ExecStartPre drop-in) deletes override,
+  drop-in and itself at the first shell start after `samurai-desktop-kde` leaves 0.1.0-29. Panels are 58 px; scale 1.
+- Fixed on the way (finding 148): idle plasmashell 99% CPU (Homebrew gdbus vs `dbus-wait.sh`); measured 1% after. It predated this work.
+- Open: finding 147 (rare start-up crash). Not seen on screen: Messaging, Sandbox, console side panel/switcher, chess dialogs,
+  native panel menus and tooltips, start-menu settings page. Lint and unit tests only for those.
+
 ## 2026-12-19: channels + merged console
 - Work on `beta`; `main` moves only via `ci/promote-stable.sh` after Genor approves (docs/RELEASE-CHANNELS.md).
 - Console absorbs SSH hosts and AI panes ("Connect" panel, saved launches); widgets can take their own row.

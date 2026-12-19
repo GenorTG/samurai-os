@@ -17,8 +17,8 @@ Controls.AbstractButton {
 
     DesktopPalette { id: pal }
 
-    implicitHeight: 28
-    implicitWidth: Math.max(28, label.implicitWidth + 20)
+    implicitHeight: pal.gw(28)
+    implicitWidth: Math.max(pal.gw(28), label.implicitWidth + pal.gw(20))
     // never squeezed below its natural size: in a narrow widget the row shrinks its tab strip first
     Layout.minimumWidth: implicitWidth
     hoverEnabled: true

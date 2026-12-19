@@ -22,10 +22,14 @@ esac
 if [ "${2:-}" != now ]; then
     monitor_bus=--session
     [ "$bus" = --system ] && monitor_bus=--system
-    exec 3< <(exec gdbus monitor "$monitor_bus" --dest "$name" --object-path "$path" 2>/dev/null)
+    # the system gdbus by path: a Homebrew one earlier in PATH cannot reach the system bus
+    exec 3< <(exec "${GDBUS:-/usr/bin/gdbus}" monitor "$monitor_bus" --dest "$name" --object-path "$path" 2>/dev/null)
     pid=$!
     grep --line-buffered -m1 -F "'$prop'" <&3 >/dev/null
+    seen=$?
     kill "$pid" 2>/dev/null
+    # the monitor ended without an announcement: fail, so the caller backs off instead of re-arming at once
+    [ "$seen" = 0 ] || exit 1
 fi
 # "b true" / "s \"balanced\"" -> true / balanced
 busctl "$bus" get-property "$name" "$path" "$iface" "$prop" | cut -d' ' -f2 | tr -d '"'

@@ -116,7 +116,7 @@ Rectangle {
                     onClicked: { root.page = modelData[0]; root.draft = null }
                 }
             }
-            HeaderButton { Layout.preferredWidth: 28; text: "\u2715"; pixelSize: pal.fw(11); onClicked: root.closeRequested() }
+            HeaderButton { Layout.preferredWidth: pal.gw(28); text: "\u2715"; pixelSize: pal.fw(11); onClicked: root.closeRequested() }
         }
 
         // ---------------------------------------------------------------- saved launches
@@ -148,7 +148,7 @@ Rectangle {
                     required property var modelData
                     x: 2
                     width: ListView.view.width - 4
-                    height: rowBody.implicitHeight + 16
+                    height: rowBody.implicitHeight + pal.gw(16)
                     color: pal.surface
                     border.width: 1
                     border.color: pal.line
@@ -345,9 +345,9 @@ Rectangle {
             Controls.Label { text: "Text size"; color: pal.dim; font.pixelSize: pal.fw(10) }
             RowLayout {
                 spacing: 6
-                HeaderButton { Layout.preferredWidth: 34; text: "\u2212"; pixelSize: pal.fw(13); enabled: root.fontPx > 9; onClicked: root.settingRequested("fontPx", root.fontPx - 1) }
-                Controls.Label { text: root.fontPx + " px"; color: pal.text; font.pixelSize: pal.fw(12); Layout.preferredWidth: 44; horizontalAlignment: Text.AlignHCenter }
-                HeaderButton { Layout.preferredWidth: 34; text: "+"; pixelSize: pal.fw(13); enabled: root.fontPx < 20; onClicked: root.settingRequested("fontPx", root.fontPx + 1) }
+                HeaderButton { Layout.preferredWidth: pal.gw(34); text: "\u2212"; pixelSize: pal.fw(13); enabled: root.fontPx > 9; onClicked: root.settingRequested("fontPx", root.fontPx - 1) }
+                Controls.Label { text: pal.fw(root.fontPx) + " px"; color: pal.text; font.pixelSize: pal.fw(12); Layout.preferredWidth: pal.gw(44); horizontalAlignment: Text.AlignHCenter }
+                HeaderButton { Layout.preferredWidth: pal.gw(34); text: "+"; pixelSize: pal.fw(13); enabled: root.fontPx < 20; onClicked: root.settingRequested("fontPx", root.fontPx + 1) }
             }
             Controls.Label { text: "Colours"; color: pal.dim; font.pixelSize: pal.fw(10) }
             Flow {

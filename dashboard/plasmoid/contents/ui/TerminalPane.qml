@@ -82,10 +82,10 @@ ColumnLayout {
         ListView {
             id: tabs
             Layout.fillWidth: true
-            Layout.minimumWidth: 60
+            Layout.minimumWidth: pal.gw(60)
             leftMargin: 2      // the first tab's border sat on the clip edge and was cut
             rightMargin: 2
-            Layout.preferredHeight: 28
+            Layout.preferredHeight: pal.gw(28)
             orientation: ListView.Horizontal
             spacing: 4
             clip: true
@@ -96,8 +96,8 @@ ColumnLayout {
                 required property var modelData
                 readonly property bool current: modelData.id === root.activeId
 
-                width: tabRow.implicitWidth + 22
-                height: 28
+                width: tabRow.implicitWidth + pal.gw(22)
+                height: pal.gw(28)
                 radius: pal.r(7)
                 color: tab.current ? pal.surfaceHi
                      : tabMouse.containsMouse ? pal.surface : "transparent"
@@ -109,8 +109,8 @@ ColumnLayout {
                     anchors.centerIn: parent
                     spacing: 6
                     Rectangle {
-                        width: 6
-                        height: 6
+                        width: pal.gw(6)
+                        height: pal.gw(6)
                         radius: 3
                         color: tab.modelData.kind === "ssh" ? pal.accent
                              : tab.modelData.kind === "media" ? pal.neutral : pal.positive
@@ -164,7 +164,7 @@ ColumnLayout {
         }
 
         HeaderButton {
-            Layout.preferredWidth: 28
+            Layout.preferredWidth: pal.gw(28)
             Layout.alignment: Qt.AlignVCenter
             text: "\u2315"
             pixelSize: pal.fw(13)
@@ -196,8 +196,8 @@ ColumnLayout {
         HeaderButton {
             id: remoteButton
             Layout.alignment: Qt.AlignVCenter
-            Layout.maximumWidth: 260
-            Layout.minimumWidth: 96
+            Layout.maximumWidth: pal.gw(260)
+            Layout.minimumWidth: pal.gw(96)
             visible: root.activeTab !== null && root.activeTab.kind === "ssh"
             readonly property var remote: root.activeTab ? (root.terminalState[root.activeTab.id] || {}).remote : undefined
             text: remote ? "\uD83D\uDCC1 " + remote.host + ":" + remote.path : "\uD83D\uDCC1 Remote folder"
@@ -223,7 +223,7 @@ ColumnLayout {
         }
 
         HeaderButton {
-            Layout.preferredWidth: 28
+            Layout.preferredWidth: pal.gw(28)
             Layout.alignment: Qt.AlignVCenter
             text: "+"
             pixelSize: pal.fw(14)
@@ -417,8 +417,8 @@ ColumnLayout {
         parent: Controls.Overlay.overlay
         x: Math.round((parent ? parent.width : 600) / 2 - width / 2)
         y: 60
-        width: 460
-        height: Math.min(380, 64 + switchList.contentHeight)
+        width: Math.min(pal.gw(460), parent ? parent.width - 24 : pal.gw(460))
+        height: Math.min(pal.gw(380), pal.gw(64) + switchList.contentHeight)
         modal: true
         focus: true
         padding: 8
@@ -453,7 +453,7 @@ ColumnLayout {
                     required property var modelData
                     required property int index
                     width: switchList.width
-                    height: 36
+                    height: pal.gw(36)
                     radius: pal.r(6)
                     color: index === switchList.currentIndex ? pal.surface : "transparent"
                     border.width: index === switchList.currentIndex ? 1 : 0
@@ -563,8 +563,8 @@ ColumnLayout {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 12
-        width: Math.min(parent.width - 24, 520)
-        height: noteLabel.implicitHeight + 20
+        width: Math.min(parent.width - 24, pal.gw(520))
+        height: noteLabel.implicitHeight + pal.gw(20)
         color: pal.surfaceHi
         border.width: pal.borderWidth
         border.color: pal.accent
@@ -650,7 +650,7 @@ ColumnLayout {
         Loader {
             z: 9
             anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
-            width: Math.min(parent.width, 420)
+            width: Math.min(parent.width, pal.gw(420))
             active: root.sideOpen
             sourceComponent: ConsoleSide {
                 page: root.sidePage
@@ -710,8 +710,8 @@ ColumnLayout {
             visible: false
             z: 11
             anchors.centerIn: parent
-            width: Math.min(parent.width - 24, 420)
-            height: closeCol.implicitHeight + 24
+            width: Math.min(parent.width - 24, pal.gw(420))
+            height: closeCol.implicitHeight + pal.gw(24)
             color: pal.bg
             border.width: 1; border.color: pal.accent; radius: pal.r(8)
             MouseArea { anchors.fill: parent }
@@ -777,7 +777,7 @@ ColumnLayout {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Controls.TextField { id: recName; Layout.preferredWidth: 180; placeholderText: "name (e.g. backup-home)"; font.pixelSize: pal.fw(10) }
+                    Controls.TextField { id: recName; Layout.preferredWidth: pal.gw(180); placeholderText: "name (e.g. backup-home)"; font.pixelSize: pal.fw(10) }
                     Controls.ComboBox { id: recKind; model: ["script", "service", "timer"]; font.pixelSize: pal.fw(10) }
                     Controls.ComboBox {
                         id: recSchedule

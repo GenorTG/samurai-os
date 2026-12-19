@@ -723,7 +723,7 @@ Item {
         })
         const rows = root.rowsFor(list)
         const colW = Math.max(0, (W - (root.columns - 1) * gap) / root.columns)
-        const pref = rows.map(r => Math.max(r.weight * 110, r.minPx))
+        const pref = rows.map(r => Math.max(r.weight * pal.gw(110), r.minPx))
         let sum = gap * Math.max(0, rows.length - 1)
         let weights = 0
         for (let r = 0; r < rows.length; r++) { sum += pref[r]; weights += rows[r].weight }
@@ -999,9 +999,9 @@ Item {
     // 2026-12-06: a crushed 1-row Monitor hid its bars). Rows grow to fit these unless the
     // user chose a smaller height; then the widget scrolls inside.
     function minBodyOf(type) {
-        return ({ monitor: 210, clock: 230, gaming: 270, sandbox: 210, messaging: 170,
+        return pal.gw(({ monitor: 210, clock: 230, gaming: 270, sandbox: 210, messaging: 170,
                   media: 170, search: 140, console: 150, services: 200, logs: 200, ssh: 200,
-                  shortcuts: 120, ai: 260, chess: 300 })[type] || 150
+                  shortcuts: 120, ai: 260, chess: 300 })[type] || 150)
     }
 
     // Height in row units (1-4). A row is as tall as its tallest widget asks for.
@@ -1073,7 +1073,7 @@ Item {
     }
 
     // Narrow screens (portrait, small outputs) get fewer columns; stored spans stay untouched.
-    readonly property int columns: gridArea.width >= 900 || gridArea.width <= 0 ? 3 : (gridArea.width >= 520 ? 2 : 1)
+    readonly property int columns: gridArea.width >= pal.gw(720) || gridArea.width <= 0 ? 3 : (gridArea.width >= pal.gw(416) ? 2 : 1)
 
     function rowsFor(list) {
         const rows = []
@@ -1114,7 +1114,7 @@ Item {
             for (let c = 0; c < rows[r].cells.length; c++) {
                 const p = list[rows[r].cells[c].index]
                 if (!(p.settings && p.settings.rows !== undefined))
-                    need = Math.max(need, root.minBodyOf(p.type) + 56)
+                    need = Math.max(need, root.minBodyOf(p.type) + pal.gw(56))
             }
             rows[r].minPx = need
         }
@@ -1284,7 +1284,7 @@ Item {
                             x: 0; y: 0
                             z: 15
                             width: parent.width - 100
-                            height: 40
+                            height: pal.gw(40)
                             hoverEnabled: true
                             preventStealing: true
                             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
@@ -1314,8 +1314,8 @@ Item {
                                     visible: gripMouse.pressed
                                     anchors.centerIn: parent
                                     z: 20
-                                    width: ghostLabel.implicitWidth + 24
-                                    height: ghostLabel.implicitHeight + 12
+                                    width: ghostLabel.implicitWidth + pal.gw(24)
+                                    height: ghostLabel.implicitHeight + pal.gw(12)
                                     color: pal.surfaceHi
                                     border.width: 2
                                     border.color: pal.accent
@@ -1332,7 +1332,7 @@ Item {
                                     id: grip
                                     visible: root.editMode
                                     z: 21
-                                    width: 22; height: 22; radius: pal.r(6)
+                                    width: pal.gw(22); height: pal.gw(22); radius: pal.r(6)
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     anchors.margins: 4
@@ -1391,7 +1391,7 @@ Item {
                 x: 12
                 y: 12 + root.layoutInfo.total + 12
                 width: gridFlick.width - 24
-                height: 76
+                height: pal.gw(76)
                 radius: pal.r(14)
                 color: addArea.containsMouse ? Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.14) : "transparent"
                 border.width: 2
@@ -1729,7 +1729,7 @@ Item {
 
             Controls.Label {
                 Layout.fillWidth: true
-                text: "Terminal font size"
+                text: "Terminal font size (drawn at " + pal.fw(root.settingsDraft.fontPx !== undefined ? root.settingsDraft.fontPx : 12) + " px)"
                 color: root.cDim
                 font.pixelSize: pal.fw(11)
                 visible: parent.paneType === "console"
@@ -1859,7 +1859,7 @@ Item {
                     id: entry
                     required property var modelData
                     Layout.fillWidth: true
-                    implicitHeight: 48
+                    implicitHeight: pal.gw(48)
                     onClicked: {
                         root.addWidget(entry.modelData)
                         chooser.close()

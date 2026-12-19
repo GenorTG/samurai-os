@@ -279,7 +279,7 @@ Item {
             anchors.margins: 8
             text: cv.game ? cv.game.name : ""
             color: pal.text
-            font.pixelSize: cv.big ? 14 : 11
+            font.pixelSize: pal.fw(cv.big ? 11 : 9)
             font.bold: true
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
@@ -292,7 +292,7 @@ Item {
             Rectangle {
                 anchors.centerIn: parent
                 visible: coverMouse.containsMouse
-                width: 38; height: 38; radius: 19
+                width: pal.gw(38); height: pal.gw(38); radius: height / 2
                 color: pal.accent
                 Controls.Label {
                     anchors.centerIn: parent
@@ -330,7 +330,7 @@ Item {
         property bool on: false
         property bool available: true
         signal toggled()
-        implicitHeight: 33
+        implicitHeight: pal.gw(33)
         radius: pal.r(8)
         color: tg.on ? pal.alpha(pal.accent, 0.18) : (tgMouse.containsMouse ? pal.surfaceHi : "transparent")
         border.width: 1
@@ -351,10 +351,10 @@ Item {
                 }
             }
             Rectangle {     // the switch
-                implicitWidth: 34; implicitHeight: 18; radius: 9
+                implicitWidth: pal.gw(34); implicitHeight: pal.gw(18); radius: height / 2
                 color: tg.on ? pal.accent : pal.alpha(pal.text, 0.18)
                 Rectangle {
-                    width: 14; height: 14; radius: 7
+                    width: pal.gw(14); height: pal.gw(14); radius: height / 2
                     y: 2; x: tg.on ? parent.width - width - 2 : 2
                     color: tg.on ? pal.textOnAccent : pal.text
                     Behavior on x { NumberAnimation { duration: 120 } }
@@ -377,8 +377,8 @@ Item {
         property bool shown: true
         signal clicked()
         visible: shown
-        implicitHeight: 24
-        implicitWidth: plRow.implicitWidth + 18
+        implicitHeight: pal.gw(24)
+        implicitWidth: plRow.implicitWidth + pal.gw(18)
         radius: pal.r(7)
         color: plMouse.pressed ? pal.alpha(pal.accent, 0.3) : plMouse.containsMouse ? pal.surfaceHi : "transparent"
         border.width: 1
@@ -387,7 +387,7 @@ Item {
             id: plRow
             anchors.centerIn: parent
             spacing: 5
-            Kirigami.Icon { implicitWidth: 14; implicitHeight: 14; source: pl.iconName; visible: pl.iconName !== "" }
+            Kirigami.Icon { implicitWidth: pal.gw(14); implicitHeight: pal.gw(14); source: pl.iconName; visible: pl.iconName !== "" }
             Controls.Label { text: pl.text; color: pal.text; font.pixelSize: pal.fw(11) }
         }
         MouseArea { id: plMouse; anchors.fill: parent; hoverEnabled: true; onClicked: pl.clicked() }
@@ -402,7 +402,7 @@ Item {
         Item {
             Layout.fillHeight: true
             Layout.preferredWidth: Math.min(root.width * 0.34, heroCoverH * 2 / 3 + 200)
-            Layout.minimumWidth: 200
+            Layout.minimumWidth: pal.gw(200)
             // the cover keeps 2:3 and never grows past 330 px: at full screen it took its
             // width from the full height and spread over the library (QA 2026-12-06)
             readonly property real heroCoverH: Math.min(height, 330)
@@ -440,7 +440,7 @@ Item {
                     Item { Layout.fillHeight: true }
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: 38
+                        implicitHeight: pal.gw(38)
                         radius: pal.r(9)
                         color: playMouse.pressed ? Qt.darker(pal.accent, 1.2) : playMouse.containsMouse ? Qt.lighter(pal.accent, 1.12) : pal.accent
                         Controls.Label {
@@ -465,8 +465,8 @@ Item {
                                 required property var modelData
                                 readonly property bool on: root.hero && root.opts[root.hero.id] ? root.opts[root.hero.id][modelData.k] === true : false
                                 visible: modelData.a
-                                implicitHeight: 22
-                                implicitWidth: chipLabel.implicitWidth + 16
+                                implicitHeight: pal.gw(22)
+                                implicitWidth: chipLabel.implicitWidth + pal.gw(16)
                                 radius: pal.r(6)
                                 color: on ? pal.alpha(pal.accent, 0.2) : (chipMouse.containsMouse ? pal.surfaceHi : "transparent")
                                 border.width: 1
@@ -576,8 +576,8 @@ Item {
         // ---- setup and live state
         ColumnLayout {
             Layout.fillHeight: true
-            Layout.preferredWidth: 300
-            Layout.maximumWidth: 320
+            Layout.preferredWidth: pal.gw(300)
+            Layout.maximumWidth: pal.gw(320)
             spacing: 3
 
             Toggle {
@@ -623,7 +623,7 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
-                        implicitHeight: 27
+                        implicitHeight: pal.gw(27)
                         radius: pal.r(7)
                         color: pal.alpha(pal.text, 0.04)
                         border.width: 1
@@ -683,7 +683,7 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
-                        implicitHeight: padCol.implicitHeight + 10
+                        implicitHeight: padCol.implicitHeight + pal.gw(10)
                         radius: pal.r(7)
                         color: pal.alpha(pal.text, 0.04)
                         border.width: 1
@@ -696,7 +696,7 @@ Item {
                             spacing: 2
                             RowLayout {
                                 Layout.fillWidth: true
-                                Kirigami.Icon { source: "input-gaming"; implicitWidth: 16; implicitHeight: 16 }
+                                Kirigami.Icon { source: "input-gaming"; implicitWidth: pal.gw(16); implicitHeight: pal.gw(16) }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 0

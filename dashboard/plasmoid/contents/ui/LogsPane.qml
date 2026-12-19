@@ -92,7 +92,7 @@ ColumnLayout {
     // --------------------------------------------------------------- categories
     ListView {
         Layout.fillWidth: true
-        Layout.preferredHeight: 24
+        Layout.preferredHeight: pal.gw(24)
         orientation: ListView.Horizontal
         clip: true
         spacing: 4
@@ -102,8 +102,8 @@ ColumnLayout {
         delegate: Rectangle {
             id: chip
             required property var modelData
-            height: 24
-            width: chipLabel.implicitWidth + 18
+            height: pal.gw(24)
+            width: chipLabel.implicitWidth + pal.gw(18)
             radius: pal.r(12)
             color: root.category === chip.modelData.id
                    ? pal.accent
@@ -164,7 +164,7 @@ ColumnLayout {
             selectionColor: pal.accent
             selectedTextColor: pal.textOnAccent
             font.family: "monospace"
-            font.pixelSize: pal.fw(9)
+            font.pixelSize: pal.fw(10)
             leftPadding: 8
             topPadding: 6
             background: Rectangle { color: pal.sunken; radius: pal.r(6) }

@@ -134,15 +134,15 @@ ColumnLayout {
         spacing: 10
 
         Rectangle {
-            implicitWidth: 40
-            implicitHeight: 40
-            radius: 20
+            implicitWidth: pal.gw(40)
+            implicitHeight: pal.gw(40)
+            radius: height / 2
             color: pal.accentSoft
 
             Kirigami.Icon {
                 anchors.centerIn: parent
-                implicitWidth: 20
-                implicitHeight: 20
+                implicitWidth: pal.gw(20)
+                implicitHeight: pal.gw(20)
                 source: "utilities-terminal"
             }
         }
@@ -168,8 +168,8 @@ ColumnLayout {
         }
 
         Rectangle {
-            implicitHeight: 20
-            implicitWidth: stateLabel.implicitWidth + 14
+            implicitHeight: pal.gw(20)
+            implicitWidth: stateLabel.implicitWidth + pal.gw(14)
             radius: pal.r(10)
             color: pal.alpha(root.stateColor, 0.16)
             border.width: 1
@@ -188,7 +188,7 @@ ColumnLayout {
 
     Rectangle {
         Layout.fillWidth: true
-        implicitHeight: 26
+        implicitHeight: pal.gw(26)
         radius: pal.r(7)
         color: pal.sunken
 
@@ -211,7 +211,7 @@ ColumnLayout {
                 font.family: "monospace"
                 font.pixelSize: pal.fw(8)
                 elide: Text.ElideRight
-                Layout.maximumWidth: 150
+                Layout.maximumWidth: pal.gw(150)
             }
         }
     }
@@ -236,7 +236,7 @@ ColumnLayout {
         id: sessList
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.minimumHeight: 40
+        Layout.minimumHeight: pal.gw(40)
         visible: root.present
         clip: true
         spacing: 3
@@ -254,7 +254,7 @@ ColumnLayout {
             }
             Controls.ToolButton {
                 text: "+"
-                implicitHeight: 18; implicitWidth: 22
+                implicitHeight: pal.gw(18); implicitWidth: pal.gw(22)
                 Tip { shown: parent.hovered; text: "New session in this project" }
                 onClicked: root.newIn(section)
             }
@@ -263,7 +263,7 @@ ColumnLayout {
             id: srow
             required property var modelData
             width: sessList.width - 10
-            implicitHeight: 34
+            implicitHeight: pal.gw(34)
             radius: pal.r(6)
             color: smouse.containsMouse ? pal.surfaceHi : pal.surface
             border.width: 1

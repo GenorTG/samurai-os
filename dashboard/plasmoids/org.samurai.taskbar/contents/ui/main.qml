@@ -299,8 +299,8 @@ PlasmoidItem {
             Rectangle {
                 id: startButton
                 Component.onCompleted: root.startAnchor = startButton
-                Layout.preferredWidth: 40
-                Layout.preferredHeight: 34
+                Layout.preferredWidth: pal.gb(40)
+                Layout.preferredHeight: pal.gb(34)
                 Layout.alignment: Qt.AlignVCenter
                 radius: pal.r(8)
                 color: startMouse.containsMouse ? root.cSurfaceHi : pal.surface
@@ -312,8 +312,8 @@ PlasmoidItem {
                 Canvas {
                     id: mark
                     anchors.centerIn: parent
-                    width: 30
-                    height: 30
+                    width: pal.gb(30)
+                    height: pal.gb(30)
                     property real fill: startMouse.containsMouse ? 1 : 0
                     Behavior on fill { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
                     onFillChanged: requestPaint()
@@ -398,7 +398,7 @@ PlasmoidItem {
                     readonly property bool proxyWin: String(model.display).indexOf("\u2063") >= 0
                     visible: !proxyWin
                     width: proxyWin ? 0 : 180   // fixed: a title that changes (a chat flashing a new message) must not resize the row
-                    height: 34
+                    height: pal.gb(34)
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     radius: pal.r(8)
                     color: button.activeWindow ? pal.alpha(pal.accent, 0.20)
@@ -422,8 +422,8 @@ PlasmoidItem {
                         anchors.rightMargin: 8
                         spacing: 6
                         Kirigami.Icon {
-                            implicitWidth: 16
-                            implicitHeight: 16
+                            implicitWidth: pal.gb(16)
+                            implicitHeight: pal.gb(16)
                             source: model.decoration || "application-x-executable"
                             opacity: button.minimized && !button.activeWindow ? 0.55 : 1
                         }
@@ -526,8 +526,8 @@ PlasmoidItem {
                 delegate: Rectangle {
                     id: wtab
                     required property var modelData
-                    Layout.preferredWidth: 150
-                    Layout.preferredHeight: 34
+                    Layout.preferredWidth: pal.gb(150)
+                    Layout.preferredHeight: pal.gb(34)
                     Layout.alignment: Qt.AlignVCenter
                     radius: pal.r(8)
                     color: wm.containsMouse ? root.cSurfaceHi : pal.surface
@@ -538,7 +538,7 @@ PlasmoidItem {
                         anchors.leftMargin: 8
                         anchors.rightMargin: 8
                         spacing: 6
-                        Rectangle { width: 6; height: 6; radius: pal.r(3); color: root.cAccent }
+                        Rectangle { width: pal.gb(6); height: pal.gb(6); radius: pal.r(3); color: root.cAccent }
                         Controls.Label {
                             Layout.fillWidth: true
                             text: wtab.modelData.title
@@ -548,8 +548,8 @@ PlasmoidItem {
                         }
                         Rectangle {     // the chip has a fixed width: the badge never resizes it
                             visible: wtab.modelData.type === "messaging" && (root.unread > 0 || root.wantsAttention)
-                            implicitHeight: 18
-                            implicitWidth: Math.max(18, unreadText.implicitWidth + 10)
+                            implicitHeight: pal.gb(18)
+                            implicitWidth: Math.max(pal.gb(18), unreadText.implicitWidth + pal.gb(10))
                             radius: pal.r(9)
                             color: root.cAccent
                             Controls.Label {
@@ -573,8 +573,8 @@ PlasmoidItem {
 
             // ---- back to the desktop: same toggle as Meta+D, labelled and with an icon
             Rectangle {
-                Layout.preferredWidth: sdRow.implicitWidth + 22
-                Layout.preferredHeight: 34
+                Layout.preferredWidth: sdRow.implicitWidth + pal.gb(22)
+                Layout.preferredHeight: pal.gb(34)
                 Layout.alignment: Qt.AlignVCenter
                 radius: pal.r(8)
                 color: showDesktopMouse.pressed ? pal.alpha(pal.accent, 0.40)
@@ -586,8 +586,8 @@ PlasmoidItem {
                     anchors.centerIn: parent
                     spacing: 7
                     Kirigami.Icon {
-                        implicitWidth: 16
-                        implicitHeight: 16
+                        implicitWidth: pal.gb(16)
+                        implicitHeight: pal.gb(16)
                         source: "user-desktop"
                         isMask: true
                         color: root.cText

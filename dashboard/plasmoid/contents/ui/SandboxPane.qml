@@ -95,7 +95,7 @@ ColumnLayout {
                     id: card
                     required property var modelData
                     Layout.fillWidth: true
-                    implicitHeight: 50
+                    implicitHeight: pal.gw(50)
                     radius: pal.r(8)
                     color: cardMouse.containsMouse ? pal.surfaceHi : pal.surface
                     border.width: 1
@@ -139,7 +139,7 @@ ColumnLayout {
                         }
 
                         Controls.Button {
-                            implicitHeight: 26
+                            implicitHeight: pal.gw(26)
                             font.pixelSize: pal.fw(9)
                             text: "Open"
                             icon.name: "utilities-terminal"
@@ -164,7 +164,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 6
         Controls.Button {
-            implicitHeight: 26
+            implicitHeight: pal.gw(26)
             font.pixelSize: pal.fw(9)
             text: root.checking ? "Checking…" : "Run isolation check"
             enabled: !root.checking

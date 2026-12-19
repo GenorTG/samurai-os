@@ -217,7 +217,7 @@ ColumnLayout {
             delegate: Controls.ItemDelegate {
                 required property var modelData
                 width: ListView.view.width
-                implicitHeight: 34
+                implicitHeight: pal.gw(34)
                 onClicked: root.pin(modelData)
                 background: Rectangle {
                     radius: pal.r(7)
@@ -226,8 +226,8 @@ ColumnLayout {
                 contentItem: RowLayout {
                     spacing: 8
                     Kirigami.Icon {
-                        implicitWidth: 16
-                        implicitHeight: 16
+                        implicitWidth: pal.gw(16)
+                        implicitHeight: pal.gw(16)
                         source: modelData.icon || "application-x-executable"
                     }
                     Controls.Label {
@@ -253,10 +253,10 @@ ColumnLayout {
     // -------------------------------------------------------------------- tiles
     // more room (full screen, a tall cell) = more columns and bigger tiles: at full
     // screen three thin strips with 26 px icons ran across the whole width (QA 2026-12-06)
-    readonly property bool roomy: root.height > 400
+    readonly property bool roomy: root.height > pal.gw(320)
     GridLayout {
         Layout.fillWidth: true
-        columns: Math.max(3, Math.min(8, Math.floor(root.width / (root.roomy ? 190 : 120))))
+        columns: Math.max(3, Math.min(8, Math.floor(root.width / pal.gw(root.roomy ? 152 : 96))))
         columnSpacing: 10
         rowSpacing: 10
         visible: !root.picking
@@ -267,8 +267,8 @@ ColumnLayout {
                 id: tile
                 required property var modelData
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.roomy ? 130 : 68
-                Layout.maximumHeight: root.roomy ? 130 : 68
+                Layout.preferredHeight: pal.gw(root.roomy ? 130 : 68)
+                Layout.maximumHeight: pal.gw(root.roomy ? 130 : 68)
                 radius: pal.r(12)
                 color: tileMouse.containsMouse ? pal.surfaceHi : pal.sunken
                 border.width: 0
@@ -278,7 +278,7 @@ ColumnLayout {
                     spacing: 4
                     Kirigami.Icon {
                         Layout.alignment: Qt.AlignHCenter
-                        implicitWidth: root.roomy ? 56 : 26
+                        implicitWidth: pal.gw(root.roomy ? 56 : 26)
                         implicitHeight: implicitWidth
                         source: tile.modelData.icon || "application-x-executable"
                     }
@@ -286,7 +286,7 @@ ColumnLayout {
                         Layout.alignment: Qt.AlignHCenter
                         text: tile.modelData.name
                         color: pal.text
-                        font.pixelSize: root.roomy ? 12 : 9
+                        font.pixelSize: pal.fw(root.roomy ? 12 : 9)
                         elide: Text.ElideRight
                         Layout.maximumWidth: tile.width - 12
                     }
@@ -313,8 +313,8 @@ ColumnLayout {
         Rectangle {
             id: addTile
             Layout.fillWidth: true
-            Layout.preferredHeight: root.roomy ? 130 : 68
-            Layout.maximumHeight: root.roomy ? 130 : 68
+            Layout.preferredHeight: pal.gw(root.roomy ? 130 : 68)
+            Layout.maximumHeight: pal.gw(root.roomy ? 130 : 68)
             radius: pal.r(12)
             color: addMouse.containsMouse ? pal.surfaceHi : "transparent"
             border.width: 1

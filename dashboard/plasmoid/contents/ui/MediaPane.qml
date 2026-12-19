@@ -162,7 +162,7 @@ ColumnLayout {
                           : root.hasSession ? root.player
                           : "Nothing playing"
                     color: pal.text
-                    font.pixelSize: Math.round(13 * Math.max(1, stage.k * 0.8))
+                    font.pixelSize: Math.round(pal.fw(11) * Math.max(1, stage.k * 0.8))
                     font.bold: true
                     elide: Text.ElideRight
                 }
@@ -170,7 +170,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: root.artist
                     color: pal.dim
-                    font.pixelSize: Math.round(11 * Math.max(1, stage.k * 0.75))
+                    font.pixelSize: Math.round(pal.fw(10) * Math.max(1, stage.k * 0.75))
                     elide: Text.ElideRight
                     visible: text !== ""
                 }
@@ -235,7 +235,7 @@ ColumnLayout {
                 RowLayout {
                     spacing: Kirigami.Units.smallSpacing
                     Controls.ToolButton {
-                        implicitWidth: 30 * Math.max(1, stage.k * 0.6)
+                        implicitWidth: pal.gw(30) * Math.max(1, stage.k * 0.6)
                         implicitHeight: implicitWidth
                         text: "\u23EE"
                         font.pixelSize: pal.fw(13) * Math.max(1, stage.k * 0.6)
@@ -243,7 +243,7 @@ ColumnLayout {
                         onClicked: root.send("prev")
                     }
                     Controls.ToolButton {
-                        implicitWidth: 36 * Math.max(1, stage.k * 0.6)
+                        implicitWidth: pal.gw(36) * Math.max(1, stage.k * 0.6)
                         implicitHeight: implicitWidth
                         text: root.playing ? "\u23F8" : "\u25B6"
                         font.pixelSize: pal.fw(15) * Math.max(1, stage.k * 0.6)
@@ -251,7 +251,7 @@ ColumnLayout {
                         onClicked: root.send("playpause")
                     }
                     Controls.ToolButton {
-                        implicitWidth: 30 * Math.max(1, stage.k * 0.6)
+                        implicitWidth: pal.gw(30) * Math.max(1, stage.k * 0.6)
                         implicitHeight: implicitWidth
                         text: "\u23ED"
                         font.pixelSize: pal.fw(13) * Math.max(1, stage.k * 0.6)
@@ -276,9 +276,9 @@ ColumnLayout {
 
             Rectangle {
                 Layout.alignment: Qt.AlignHCenter
-                width: 66
-                height: 66
-                radius: 33
+                width: pal.gw(66)
+                height: pal.gw(66)
+                radius: height / 2
                 color: pal.sunken
                 border.width: 1
                 border.color: pal.line

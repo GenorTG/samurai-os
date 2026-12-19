@@ -208,8 +208,8 @@ Item {
         property string tip: ""
         property bool on: false
         signal clicked()
-        implicitWidth: Math.max(30, t.implicitWidth + 14)
-        implicitHeight: 26
+        implicitWidth: Math.max(pal.gw(30), t.implicitWidth + pal.gw(14))
+        implicitHeight: pal.gw(26)
         radius: pal.r(5)
         opacity: enabled ? 1 : 0.4
         color: b.on ? pal.accentSoft : (ma.containsMouse ? pal.surfaceHi : pal.surface)
@@ -226,11 +226,11 @@ Item {
         spacing: 6
         readonly property var caps: !root.st ? [] : (pb.side === 0 ? root.st.captured.byWhite : root.st.captured.byBlack)
         readonly property int diff: !root.st ? 0 : (pb.side === 0 ? root.st.material : -root.st.material)
-        Rectangle { width: 10; height: 10; radius: pal.r(2); color: pb.side === 0 ? "#f4f4f4" : "#222"; border.color: pal.line }
+        Rectangle { width: pal.gw(10); height: pal.gw(10); radius: pal.r(2); color: pb.side === 0 ? "#f4f4f4" : "#222"; border.color: pal.line }
         Text {
             text: root.st ? root.st.names[pb.side] : ""
             color: pal.text; font.pixelSize: pal.fw(12); font.bold: true
-            elide: Text.ElideRight; Layout.maximumWidth: 140
+            elide: Text.ElideRight; Layout.maximumWidth: pal.gw(140)
         }
         Row {
             spacing: -4
@@ -238,7 +238,7 @@ Item {
                 model: pb.caps
                 Image {
                     required property string modelData
-                    width: 16; height: 16; sourceSize: Qt.size(32, 32)
+                    width: pal.gw(16); height: pal.gw(16); sourceSize: Qt.size(32, 32)
                     source: Qt.resolvedUrl("../images/chess/cburnett/") + (pb.side === 0 ? "b" : "w") + modelData.toUpperCase() + ".svg"
                 }
             }
@@ -259,11 +259,11 @@ Item {
     }
 
     // ------------------------------------------------------------- layout
-    readonly property real panelW: root.wide ? Math.max(220, Math.min(340, root.width * 0.34)) : 0
-    readonly property real barW: 14
+    readonly property real panelW: root.wide ? Math.max(pal.gw(220), Math.min(pal.gw(340), root.width * 0.34)) : 0
+    readonly property real barW: pal.gw(14)
     readonly property real boardSide: Math.max(80, Math.floor(Math.min(
         root.width - root.panelW - root.barW - (root.wide ? 18 : 6),
-        root.height - (root.wide ? 0 : 92) - (root.wide ? 0 : 0)) / 8) * 8)
+        root.height - (root.wide ? 0 : pal.gw(92)) - (root.wide ? 0 : 0)) / 8) * 8)
 
     Text {
         anchors.centerIn: parent
@@ -348,7 +348,7 @@ Item {
 
             Rectangle {   // result / status line
                 Layout.fillWidth: true
-                implicitHeight: statusText.implicitHeight + 8
+                implicitHeight: statusText.implicitHeight + pal.gw(8)
                 radius: pal.r(4)
                 color: pal.sunken
                 Text {
@@ -383,9 +383,9 @@ Item {
                     delegate: Row {
                         id: mrow
                         required property int index
-                        height: 20
+                        height: pal.gw(20)
                         spacing: 4
-                        Text { width: 26; text: (mrow.index + 1) + "."; color: pal.dim; font.pixelSize: pal.fw(11); anchors.verticalCenter: parent.verticalCenter }
+                        Text { width: pal.gw(26); text: (mrow.index + 1) + "."; color: pal.dim; font.pixelSize: pal.fw(11); anchors.verticalCenter: parent.verticalCenter }
                         Repeater {
                             model: 2
                             Rectangle {
@@ -394,14 +394,14 @@ Item {
                                 readonly property int ply: mrow.index * 2 + cell.index
                                 readonly property var p: ply < root.n ? root.plies[ply] : null
                                 visible: p !== null
-                                width: (moves.width - 40) / 2; height: 18; radius: pal.r(3)
+                                width: (moves.width - 40) / 2; height: pal.gw(18); radius: pal.r(3)
                                 color: root.pos === ply + 1 ? pal.accentSoft : (cma.containsMouse ? pal.surface : "transparent")
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter
                                     x: 4; spacing: 4
                                     Rectangle {
                                         visible: cell.p && cell.p.class
-                                        width: 12; height: 12; radius: 6
+                                        width: pal.gw(12); height: pal.gw(12); radius: height / 2
                                         anchors.verticalCenter: parent.verticalCenter
                                         color: cell.p && cell.p.class ? cs.classColor(cell.p.class) : "transparent"
                                         Text { anchors.centerIn: parent; text: cell.p && cell.p.class ? cs.classGlyph(cell.p.class) : ""; color: "white"; font.pixelSize: pal.fw(7); font.bold: true }
@@ -454,8 +454,8 @@ Item {
                                 readonly property int w: rev.r && rev.r.counts[0][modelData] ? rev.r.counts[0][modelData] : 0
                                 readonly property int b: rev.r && rev.r.counts[1][modelData] ? rev.r.counts[1][modelData] : 0
                                 visible: w + b > 0
-                                Text { text: parent.w; color: pal.text; font.pixelSize: pal.fw(11); Layout.preferredWidth: 20 }
-                                Rectangle { width: 12; height: 12; radius: 6; color: cs.classColor(parent.modelData)
+                                Text { text: parent.w; color: pal.text; font.pixelSize: pal.fw(11); Layout.preferredWidth: pal.gw(20) }
+                                Rectangle { width: pal.gw(12); height: pal.gw(12); radius: height / 2; color: cs.classColor(parent.modelData)
                                     Text { anchors.centerIn: parent; text: cs.classGlyph(parent.parent.modelData); color: "white"; font.pixelSize: pal.fw(7); font.bold: true } }
                                 Text { text: parent.modelData; color: pal.text; font.pixelSize: pal.fw(11); Layout.fillWidth: true }
                                 Text { text: parent.b; color: pal.text; font.pixelSize: pal.fw(11) }
@@ -467,11 +467,11 @@ Item {
                             Rectangle {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                implicitHeight: 22; radius: pal.r(3)
+                                implicitHeight: pal.gw(22); radius: pal.r(3)
                                 color: kma.containsMouse ? pal.surface : "transparent"
                                 Row {
                                     anchors.verticalCenter: parent.verticalCenter; x: 4; spacing: 6
-                                    Rectangle { width: 12; height: 12; radius: 6; color: cs.classColor(modelData.class); anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { width: pal.gw(12); height: pal.gw(12); radius: height / 2; color: cs.classColor(modelData.class); anchors.verticalCenter: parent.verticalCenter }
                                     Text {
                                         text: (Math.floor(modelData.ply / 2) + 1) + (modelData.ply % 2 ? "…" : ". ") + modelData.san
                                               + "  " + modelData.class + (modelData.best && modelData.best !== modelData.san ? " (best " + modelData.best + ")" : "")
@@ -489,7 +489,7 @@ Item {
             Canvas {
                 id: graph
                 Layout.fillWidth: true
-                implicitHeight: 54
+                implicitHeight: pal.gw(54)
                 property var pts: root.st ? root.st.graph : []
                 property int at: root.pos
                 onPtsChanged: requestPaint()
@@ -561,8 +561,8 @@ Item {
         Rectangle {
             id: dlg
             anchors.centerIn: parent
-            width: Math.min(parent.width - 20, 460)
-            height: Math.min(parent.height - 20, dlgBody.implicitHeight + 24)
+            width: Math.min(parent.width - 20, pal.gw(460))
+            height: Math.min(parent.height - 20, dlgBody.implicitHeight + pal.gw(24))
             radius: pal.r(8)
             color: pal.bg
             border.color: pal.lineHot
@@ -598,7 +598,7 @@ Item {
                             Rectangle {
                                 required property var modelData
                                 objectName: "bot-" + modelData.id
-                                width: (dlgBody.width - 6) / 2; height: 44; radius: pal.r(6)
+                                width: (dlgBody.width - 6) / 2; height: pal.gw(44); radius: pal.r(6)
                                 color: dlg.bot === modelData.id ? pal.accentSoft : (bma.containsMouse ? pal.surfaceHi : pal.surface)
                                 border.color: dlg.bot === modelData.id ? pal.accent : pal.line
                                 Column {
@@ -619,7 +619,7 @@ Item {
                     }
                     Flow {
                         visible: root.dialog === "new"; Layout.fillWidth: true; spacing: 6
-                        Text { text: "Time"; color: pal.dim; font.pixelSize: pal.fw(11); height: 26; verticalAlignment: Text.AlignVCenter }
+                        Text { text: "Time"; color: pal.dim; font.pixelSize: pal.fw(11); height: pal.gw(26); verticalAlignment: Text.AlignVCenter }
                         Repeater {
                             model: [[0, 0, "No clock"], [1, 0, "1"], [3, 2, "3|2"], [5, 0, "5"], [10, 0, "10"], [15, 10, "15|10"], [30, 0, "30"]]
                             Btn {
@@ -636,7 +636,7 @@ Item {
                     }
                     Rectangle {
                         visible: root.dialog === "new" && dlg.setup
-                        Layout.fillWidth: true; implicitHeight: 28; radius: pal.r(4); color: pal.sunken; border.color: pal.line
+                        Layout.fillWidth: true; implicitHeight: pal.gw(28); radius: pal.r(4); color: pal.sunken; border.color: pal.line
                         TextInput {
                             id: fenInput
                             anchors.fill: parent; anchors.margins: 6
@@ -670,7 +670,7 @@ Item {
                            color: pal.text; font.bold: true; font.pixelSize: pal.fw(14) }
                     Rectangle {
                         visible: root.dialog === "pgn" || root.dialog === "import"
-                        Layout.fillWidth: true; implicitHeight: 180; radius: pal.r(4); color: pal.sunken; border.color: pal.line
+                        Layout.fillWidth: true; implicitHeight: pal.gw(180); radius: pal.r(4); color: pal.sunken; border.color: pal.line
                         Flickable {
                             anchors.fill: parent; anchors.margins: 6; clip: true
                             contentHeight: pgnEdit.contentHeight

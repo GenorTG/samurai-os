@@ -139,8 +139,8 @@ ColumnLayout {
             delegate: Rectangle {
                 id: tab
                 required property var modelData
-                implicitHeight: 26
-                implicitWidth: label.implicitWidth + 22
+                implicitHeight: pal.gw(26)
+                implicitWidth: label.implicitWidth + pal.gw(22)
                 radius: pal.r(7)
                 color: root.scope === tab.modelData.id ? pal.accent : (tabMouse.containsMouse ? pal.surfaceHi : "transparent")
                 border.width: 1
@@ -171,11 +171,11 @@ ColumnLayout {
         Controls.BusyIndicator {
             visible: root.busy
             running: root.busy
-            implicitWidth: 16
-            implicitHeight: 16
+            implicitWidth: pal.gw(16)
+            implicitHeight: pal.gw(16)
         }
         HeaderButton {
-            Layout.preferredWidth: 28
+            Layout.preferredWidth: pal.gw(28)
             text: "\u21BB"
             pixelSize: pal.fw(12)
             Tip { shown: parent.hovered; text: "Read the service list again" }
@@ -185,7 +185,7 @@ ColumnLayout {
 
     Controls.TextField {
         Layout.fillWidth: true
-        implicitHeight: 28
+        implicitHeight: pal.gw(28)
         placeholderText: "Filter services"
         text: root.filter
         color: pal.text
@@ -229,7 +229,7 @@ ColumnLayout {
                 id: row
                 required property var modelData
                 width: ListView.view.width
-                height: 44
+                height: pal.gw(44)
                 radius: pal.r(8)
                 color: hover.containsMouse ? pal.surfaceHi : "transparent"
                 border.width: 1     // each row is clickable on its own: it needs its own edge
@@ -242,8 +242,8 @@ ColumnLayout {
                     spacing: 9
 
                     Rectangle {
-                        width: 7
-                        height: 7
+                        width: pal.gw(7)
+                        height: pal.gw(7)
                         radius: pal.r(4)
                         color: row.modelData.active === "active" ? pal.positive
                                : row.modelData.active === "failed" ? pal.negative
@@ -277,8 +277,8 @@ ColumnLayout {
                     }
 
                     Controls.ToolButton {
-                        implicitWidth: 22
-                        implicitHeight: 22
+                        implicitWidth: pal.gw(22)
+                        implicitHeight: pal.gw(22)
                         text: "\u22ee"
                         font.pixelSize: pal.fw(11)
                         onClicked: menu.popup()

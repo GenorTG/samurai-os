@@ -65,7 +65,7 @@ Rectangle {
     readonly property bool autoScroll: !root.expanded && !root.scrollInside && scroller.height > 0
                                        && root.paneType !== "monitor"   // the Monitor fits itself, never scrolls
                                        && scroller.height < root.minBody
-    readonly property real fullBodyHeight: Math.max(body.item && body.item.implicitHeight > 0 ? body.item.implicitHeight : 0, 460)
+    readonly property real fullBodyHeight: Math.max(body.item && body.item.implicitHeight > 0 ? body.item.implicitHeight : 0, pal.gw(460))
 
     radius: pal.r(14)
     color: root.cSurface
@@ -106,7 +106,7 @@ Rectangle {
         x: 0
         y: 0
         width: parent.width
-        height: 46
+        height: pal.gw(46)
         acceptedButtons: Qt.RightButton
         onClicked: root.contextRequested()
     }
@@ -120,11 +120,11 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
-            Layout.preferredHeight: 22
+            Layout.preferredHeight: pal.gw(22)
 
             Rectangle {
                 width: 3
-                height: 13
+                height: pal.gw(13)
                 radius: pal.r(2)
                 color: root.expanded || root.active ? root.cAccent : root.cLineHot
                 Behavior on color { ColorAnimation { duration: 120 } }
@@ -142,19 +142,19 @@ Rectangle {
 
             Controls.ToolButton {
                 visible: root.editMode && !root.expanded   // changing a widget is editing
-                implicitWidth: 22
-                implicitHeight: 22
+                implicitWidth: pal.gw(22)
+                implicitHeight: pal.gw(22)
                 icon.name: "configure"
-                icon.width: 12
-                icon.height: 12
+                icon.width: pal.gw(12)
+                icon.height: pal.gw(12)
                 display: Controls.AbstractButton.IconOnly
                 Tip { shown: parent.hovered; text: "This widget's settings" }
                 onClicked: root.settingsRequested()
             }
             Controls.ToolButton {
                 visible: root.active || root.expanded
-                implicitWidth: 22
-                implicitHeight: 22
+                implicitWidth: pal.gw(22)
+                implicitHeight: pal.gw(22)
                 text: root.expanded ? "\u2921" : "\u2922"
                 font.pixelSize: pal.fw(11)
                 Tip { shown: parent.hovered; text: root.expanded ? "Back to the grid" : "Enlarge" }
@@ -162,8 +162,8 @@ Rectangle {
             }
             Controls.ToolButton {
                 visible: root.editMode && !root.expanded   // removing a widget is editing
-                implicitWidth: 22
-                implicitHeight: 22
+                implicitWidth: pal.gw(22)
+                implicitHeight: pal.gw(22)
                 text: "\u2715"
                 font.pixelSize: pal.fw(11)
                 Tip { shown: parent.hovered; text: "Remove this widget" }

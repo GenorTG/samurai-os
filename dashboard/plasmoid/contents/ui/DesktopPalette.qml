@@ -42,8 +42,16 @@ Item {
     property real barScale: 1.0       // text size of the top and bottom bars and the start menu
     property real widgetScale: 1.0    // text size inside the desktop widgets
     function r(n) { return pal.rounded ? n : 0 }
-    function fb(n) { return Math.round(n * pal.barScale) }
-    function fw(n) { return Math.round(n * pal.widgetScale) }
+    // Sizes in the QML are written for a 96 dpi screen; the target is a 16" 2560x1440 laptop (~184 ppi)
+    // at 100% display scale, so every text and control size goes through this base factor. The two
+    // sliders multiply on top of it: their 100% is this size.
+    readonly property real density: 1.25
+    // text never drops under 11 px at the default slider position
+    function fb(n) { return Math.max(Math.round(11 * Math.min(1, pal.barScale)), Math.round(n * pal.density * pal.barScale)) }
+    function fw(n) { return Math.max(Math.round(11 * Math.min(1, pal.widgetScale)), Math.round(n * pal.density * pal.widgetScale)) }
+    // geometry that grows with the text: gb in the two bars and the start menu, gw in the widgets
+    function gb(n) { return Math.round(n * pal.density * pal.barScale) }
+    function gw(n) { return Math.round(n * pal.density * pal.widgetScale) }
 
     readonly property bool dark: pal.bg.hslLightness < 0.5
     readonly property color surface: pal.dark ? Qt.lighter(pal.bg, 1.18) : Qt.lighter(pal.bg, 1.035)

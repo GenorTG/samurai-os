@@ -108,11 +108,11 @@ PlasmaCore.Dialog {
 
     mainItem: Item {
         id: shell
-        readonly property real listWidth: dlg.size === "compact" ? 320 : (dlg.size === "large" ? 460 : 380)
-        implicitWidth: (dlg.look === "icons" ? 56 : 188) + 12 + listWidth + 28
+        readonly property real listWidth: pal.gb(dlg.size === "compact" ? 320 : (dlg.size === "large" ? 460 : 380))
+        implicitWidth: pal.gb(dlg.look === "icons" ? 56 : 188) + 12 + listWidth + 28
         // the dialog window ends a few px inside the bar; the surface is lifted by `lift` so its border rests on the bar
         readonly property real lift: 5.6
-        implicitHeight: (dlg.size === "compact" ? 420 : (dlg.size === "large" ? 580 : 490)) + lift
+        implicitHeight: pal.gb(dlg.size === "compact" ? 420 : (dlg.size === "large" ? 580 : 490)) + lift
 
         DesktopPalette { id: pal }
         readonly property color accent: ({ samurai: pal.accent, orange: "#ff8a3d", blue: "#4c9aff",
@@ -177,7 +177,7 @@ PlasmaCore.Dialog {
 
         // ---- left: the system entries
         ColumnLayout {
-            Layout.preferredWidth: dlg.look === "icons" ? 56 : 188
+            Layout.preferredWidth: pal.gb(dlg.look === "icons" ? 56 : 188)
             Layout.fillHeight: true
             spacing: Kirigami.Units.smallSpacing
 
@@ -231,9 +231,10 @@ PlasmaCore.Dialog {
                     SqButton {
                         Layout.fillWidth: true
                         icon.name: row.modelData.icon
-                        icon.width: 22
-                        icon.height: 22
+                        icon.width: pal.gb(22)
+                        icon.height: pal.gb(22)
                         text: row.modelData.label
+                        font.pixelSize: pal.fb(11)
                         display: dlg.look === "icons" ? Controls.AbstractButton.IconOnly
                                                       : Controls.AbstractButton.TextBesideIcon
                         Controls.ToolTip { visible: dlg.look === "icons" && parent.hovered; text: row.modelData.label; x: parent.width + 8; y: (parent.height - height) / 2 }
@@ -280,7 +281,7 @@ PlasmaCore.Dialog {
                         checkable: true
                         checked: dlg.group === modelData
                         font.pixelSize: pal.fb(11)
-                        implicitHeight: 30
+                        implicitHeight: pal.gb(30)
                         onClicked: dlg.group = modelData
                     }
                 }
@@ -297,7 +298,7 @@ PlasmaCore.Dialog {
                     id: pillBar
                     background: null
                     contentItem: Rectangle {
-                        implicitWidth: 6
+                        implicitWidth: pal.gb(6)
                         radius: 3
                         color: shell.accent
                         opacity: pillBar.active ? 0.85 : 0
@@ -315,7 +316,7 @@ PlasmaCore.Dialog {
                     required property var modelData
                     required property int index
                     width: appList.width - 10
-                    height: dlg.showDescriptions ? 56 : 42
+                    height: pal.gb(dlg.showDescriptions ? 48 : 36)
                     topPadding: 8
                     bottomPadding: 8
                     leftPadding: 12
@@ -323,11 +324,11 @@ PlasmaCore.Dialog {
                     highlighted: ListView.isCurrentItem
                     contentItem: RowLayout {
                         spacing: 10
-                        Kirigami.Icon { source: modelData.icon; Layout.preferredWidth: 26; Layout.preferredHeight: 26 }
+                        Kirigami.Icon { source: modelData.icon; Layout.preferredWidth: pal.gb(26); Layout.preferredHeight: pal.gb(26) }
                         ColumnLayout {
                             spacing: 0
                             Layout.fillWidth: true
-                            Controls.Label { text: modelData.name; elide: Text.ElideRight; Layout.fillWidth: true }
+                            Controls.Label { text: modelData.name; font.pixelSize: pal.fb(11); elide: Text.ElideRight; Layout.fillWidth: true }
                             Controls.Label {
                                 text: modelData.comment
                                 visible: text !== "" && dlg.showDescriptions
@@ -373,7 +374,7 @@ PlasmaCore.Dialog {
                     model: ["samurai", "orange", "blue", "green", "purple", "pink"]
                     delegate: Rectangle {
                         required property string modelData
-                        width: 26; height: 26; radius: pal.r(13)
+                        width: pal.gb(26); height: pal.gb(26); radius: pal.r(13)
                         color: ({ samurai: pal.accent, orange: "#ff8a3d", blue: "#4c9aff", green: "#3ecf8e",
                                   purple: "#a77bff", pink: "#ff6fae" })[modelData]
                         border.width: dlg.accentName === modelData ? 3 : 1

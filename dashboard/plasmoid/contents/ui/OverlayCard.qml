@@ -60,8 +60,8 @@ Item {
     Rectangle {
         id: card
         anchors.centerIn: parent
-        width: Math.min(460, root.width - 40)
-        height: Math.min(440, root.height - 60)
+        width: Math.min(pal.gw(460), root.width - 40)
+        height: Math.min(pal.gw(440), root.height - 60)
         radius: pal.r(12)
         color: pal.surface
         border.width: pal.borderWidth
@@ -74,7 +74,7 @@ Item {
 
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 44
+                implicitHeight: pal.gw(44)
                 color: pal.surfaceHi
                 radius: pal.r(12)
 
@@ -83,37 +83,41 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: 14
+                    height: pal.gw(14)
                     color: parent.color
                 }
 
-                Controls.Label {
+                Column {
                     anchors.left: parent.left
                     anchors.leftMargin: 16
+                    anchors.right: parent.right
+                    anchors.rightMargin: pal.gw(44)
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.title
-                    color: pal.text
-                    font.pixelSize: pal.fw(13)
-                    font.bold: true
-                }
 
-                Controls.Label {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 16
-                    anchors.top: parent.top
-                    anchors.topMargin: 26
-                    visible: root.subtitle !== ""
-                    text: root.subtitle
-                    color: pal.dim
-                    font.pixelSize: pal.fw(10)
+                    Controls.Label {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: root.title
+                        color: pal.text
+                        font.pixelSize: pal.fw(13)
+                        font.bold: true
+                    }
+                    Controls.Label {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        visible: root.subtitle !== ""
+                        text: root.subtitle
+                        color: pal.dim
+                        font.pixelSize: pal.fw(10)
+                    }
                 }
 
                 Controls.ToolButton {
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 28
-                    height: 28
+                    width: pal.gw(28)
+                    height: pal.gw(28)
                     text: "\u2715"
                     font.pixelSize: pal.fw(12)
                     onClicked: root.close()

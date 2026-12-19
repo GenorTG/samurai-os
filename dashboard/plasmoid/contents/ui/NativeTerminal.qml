@@ -32,6 +32,7 @@ Item {
     property string command: "fish"
     property bool active: false
     property int fontPx: 12
+    DesktopPalette { id: look }
     property string scheme: "BreezeModified"
     property bool started: false
     property double startedAt: 0
@@ -120,7 +121,7 @@ Item {
             transformOrigin: Item.TopLeft
             // one assignment, not two: setting family and then size makes the widget look at a
             // half-built QFont (default family, no size) and warn about a variable-width font
-            font: Qt.font({ family: "JetBrainsMono Nerd Font Mono", families: ["JetBrainsMono Nerd Font Mono", "Noto Sans Mono"], pixelSize: Math.round(root.fontPx * root.dpr) })
+            font: Qt.font({ family: "JetBrainsMono Nerd Font Mono", families: ["JetBrainsMono Nerd Font Mono", "Noto Sans Mono"], pixelSize: Math.round(look.fw(root.fontPx) * root.dpr) })
             colorScheme: root.scheme
             blinkingCursor: true
             session: QMLTermSession {

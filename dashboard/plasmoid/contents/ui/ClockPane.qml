@@ -47,11 +47,11 @@ Item {
     // month; a tall one stacks them. Either way the cell size comes from what is left,
     // so the six week rows always fit.
     readonly property bool wide: width > height * 1.5
-    readonly property real clockSize: wide ? Math.max(22, Math.min(64, height * 0.34, width * 0.11))
-                                           : Math.max(18, Math.min(48, height * 0.18, width / 5))
+    readonly property real clockSize: wide ? Math.max(pal.gw(22), Math.min(pal.gw(64), height * 0.34, width * 0.11))
+                                           : Math.max(pal.gw(18), Math.min(pal.gw(48), height * 0.18, width / 5))
     readonly property real gridW: wide ? width * 0.55 : width
     readonly property real gridH: wide ? height : height - header.height - 6
-    readonly property real cell: Math.max(12, Math.min(40, (gridW - 8) / 8, (gridH - 4) / 7.7))
+    readonly property real cell: Math.max(pal.gw(12), Math.min(pal.gw(40), (gridW - 8) / 8, (gridH - 4) / 7.7))
 
     ColumnLayout {
         id: header
@@ -69,7 +69,7 @@ Item {
         Controls.Label {
             text: Qt.formatDate(root.now, "dddd, d MMMM yyyy") + "  ·  week " + root.isoWeek(root.now)
             color: pal.dim
-            font.pixelSize: Math.max(9, Math.min(12, root.clockSize * 0.3))
+            font.pixelSize: Math.max(pal.fw(9), Math.min(pal.fw(12), root.clockSize * 0.3))
             elide: Text.ElideRight
             Layout.maximumWidth: root.wide ? root.width - root.gridW - 8 : root.width
             wrapMode: root.wide ? Text.WordWrap : Text.NoWrap
@@ -92,7 +92,7 @@ Item {
                 anchors.centerIn: parent
                 text: Qt.formatDate(root.shown, "MMMM yyyy")
                 color: root.monthOffset === 0 ? pal.text : pal.accent
-                font.pixelSize: Math.max(9, root.cell * 0.42)
+                font.pixelSize: Math.max(pal.fw(9), root.cell * 0.42)
                 font.bold: true
                 MouseArea {
                     anchors.fill: parent
@@ -137,7 +137,7 @@ Item {
                     height: root.cell * 0.8
                     text: modelData
                     color: index >= 6 ? pal.accent : pal.faint
-                    font.pixelSize: Math.max(8, root.cell * 0.34)
+                    font.pixelSize: Math.max(pal.fw(8), root.cell * 0.34)
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -163,7 +163,7 @@ Item {
                              : parent.col === 0 ? pal.faint
                              : parent.inMonth ? pal.text : pal.faint
                         opacity: parent.col > 0 && !parent.inMonth ? 0.55 : 1
-                        font.pixelSize: Math.max(8, root.cell * (parent.col === 0 ? 0.32 : 0.4))
+                        font.pixelSize: Math.max(pal.fw(8), root.cell * (parent.col === 0 ? 0.32 : 0.4))
                         font.bold: parent.isToday
                     }
                 }

@@ -50,8 +50,8 @@ Rectangle {
     // The button belongs to the samurai-cpucap package: no helper installed, no button.
     property bool installed: false
     visible: installed
-    implicitWidth: installed ? row.implicitWidth + 20 : 0
-    implicitHeight: 34
+    implicitWidth: installed ? row.implicitWidth + pal.gb(20) : 0
+    implicitHeight: pal.gb(34)
     radius: pal.r(9)
     color: mouse.containsMouse ? pal.surfaceHi : "transparent"
     border.width: 1
@@ -156,8 +156,8 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 6
         Kirigami.Icon {
-            implicitWidth: 14
-            implicitHeight: 14
+            implicitWidth: pal.gb(14)
+            implicitHeight: pal.gb(14)
             source: "cpu"
             isMask: true
             color: cap.capped ? pal.accent : pal.text
@@ -165,7 +165,7 @@ Rectangle {
         Controls.Label {
             text: cap.badge + (cap.capped ? " GHz" : "")
             color: cap.capped ? pal.accent : pal.text
-            font.pixelSize: pal.fw(11)
+            font.pixelSize: pal.fb(11)
             font.bold: true
         }
     }

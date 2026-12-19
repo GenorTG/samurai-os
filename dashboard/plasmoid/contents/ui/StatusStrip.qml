@@ -57,7 +57,12 @@ Rectangle {
     // A panel sizes an applet to its content unless the applet claims the bar. Claiming
     // the screen width is what makes the strip run edge to edge with its blocks at the
     // two ends and empty space between them.
-    implicitHeight: 46
+    implicitHeight: pal.gb(46)
+
+    // The panel's thickness is Plasma's, not ours: keep both bars in step with the bar slider.
+    readonly property int barHeight: pal.gb(46)
+    onBarHeightChanged: barFit.restart()
+    Timer { id: barFit; interval: 1500; running: true; onTriggered: root.act("bar-height " + root.barHeight) }
 
     readonly property string actionsPath: Qt.resolvedUrl("../code/actions.sh").toString().replace(/^file:\/\//, "")
     readonly property string statusPath: Qt.resolvedUrl("../code/status.sh").toString().replace(/^file:\/\//, "")
@@ -131,7 +136,7 @@ Rectangle {
     }
     readonly property string volScript: "bash " + JSON.stringify(Qt.resolvedUrl("../code/volume-wait.sh").toString().replace(/^file:\/\//, ""))
     property int volSeq: 0
-    function volCmd(mode) { return root.volScript + " " + mode + " " + (++root.volSeq) }
+    function volCmd(mode) { return root.volScript + " " + mode + " " + (root.volSeq = (root.volSeq + 1) % 64) }
     function volArm() { volSource.connectSource(root.volCmd("now")); volSource.connectSource(root.volCmd("wait")) }
     P5Support.DataSource {
         id: volSource
@@ -177,8 +182,8 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: Kirigami.Units.largeSpacing
         anchors.verticalCenter: parent.verticalCenter
-        width: statsRow.implicitWidth + 24
-        height: 34
+        width: statsRow.implicitWidth + pal.gb(24)
+        height: pal.gb(34)
         radius: pal.r(9)
         color: "transparent"
         border.width: 1
@@ -197,13 +202,13 @@ Rectangle {
                 Controls.Label {
                     text: parent.label
                     color: root.cDim
-                    font.pixelSize: pal.fw(7)
+                    font.pixelSize: pal.fb(7)
                     font.letterSpacing: 0.8
                 }
                 Controls.Label {
                     text: parent.value
                     color: parent.hot ? root.cAccent : root.cText
-                    font.pixelSize: pal.fw(11)
+                    font.pixelSize: pal.fb(11)
                     font.bold: true
                 }
             }
@@ -228,8 +233,8 @@ Rectangle {
 
         // sound: click mutes, wheel adjusts, right click opens the mixer
         Rectangle {
-            implicitWidth: soundRow.implicitWidth + 20
-            implicitHeight: 34
+            implicitWidth: soundRow.implicitWidth + pal.gb(20)
+            implicitHeight: pal.gb(34)
             radius: pal.r(9)
             color: soundMouse.containsMouse ? root.cSurfaceHi : "transparent"
             border.width: 1
@@ -240,8 +245,8 @@ Rectangle {
                 anchors.centerIn: parent
                 spacing: 6
                 Kirigami.Icon {
-                    implicitWidth: 14
-                    implicitHeight: 14
+                    implicitWidth: pal.gb(14)
+                    implicitHeight: pal.gb(14)
                     source: root.muted || root.vol === 0 ? "audio-volume-muted"
                           : root.vol < 45 ? "audio-volume-low" : "audio-volume-high"
                     color: root.muted ? root.cDim : root.cText
@@ -249,7 +254,7 @@ Rectangle {
                 Controls.Label {
                     text: root.vol < 0 ? "—" : (root.muted ? "muted" : root.vol + "%")
                     color: root.muted ? root.cDim : root.cText
-                    font.pixelSize: pal.fw(12)
+                    font.pixelSize: pal.fb(12)
                     font.bold: true
                 }
             }
@@ -277,8 +282,8 @@ Rectangle {
 
         Rectangle {
             visible: root.battery >= 0
-            implicitWidth: batteryRow.implicitWidth + 20
-            implicitHeight: 34
+            implicitWidth: batteryRow.implicitWidth + pal.gb(20)
+            implicitHeight: pal.gb(34)
             radius: pal.r(9)
             color: root.battery <= 15 && root.batteryState !== "Charging"
                    ? pal.alpha(pal.negative, 0.18) : batteryMouse.containsMouse ? root.cSurfaceHi : "transparent"
@@ -294,13 +299,13 @@ Rectangle {
                     text: root.batteryState === "Charging" ? "CHG"
                         : root.batteryState === "Full" ? "FULL" : "BAT"
                     color: root.cDim
-                    font.pixelSize: pal.fw(8)
+                    font.pixelSize: pal.fb(8)
                     font.letterSpacing: 0.6
                 }
                 Controls.Label {
                     text: root.battery + "%"
                     color: root.battery <= 15 && root.batteryState !== "Charging" ? root.cAccent : root.cText
-                    font.pixelSize: pal.fw(12)
+                    font.pixelSize: pal.fb(12)
                     font.bold: true
                 }
             }
@@ -314,8 +319,8 @@ Rectangle {
 
         // clock: opens the calendar widget
         Rectangle {
-            implicitWidth: clockCol.implicitWidth + 20
-            implicitHeight: 34
+            implicitWidth: clockCol.implicitWidth + pal.gb(20)
+            implicitHeight: pal.gb(34)
             radius: pal.r(9)
             color: clockMouse.containsMouse ? root.cSurfaceHi : "transparent"
             border.width: 1
@@ -328,13 +333,13 @@ Rectangle {
                 Controls.Label {
                     text: Qt.formatTime(clockTimer.now, "HH:mm")
                     color: root.cText
-                    font.pixelSize: pal.fw(13)
+                    font.pixelSize: pal.fb(13)
                     font.bold: true
                 }
                 Controls.Label {
                     text: Qt.formatDate(clockTimer.now, "ddd d MMM")
                     color: root.cDim
-                    font.pixelSize: pal.fw(9)
+                    font.pixelSize: pal.fb(9)
                 }
             }
             MouseArea {
@@ -381,8 +386,8 @@ Rectangle {
         property string tip
         property bool accentHover: false
         signal activated()
-        implicitWidth: 34
-        implicitHeight: 34
+        implicitWidth: pal.gb(34)
+        implicitHeight: pal.gb(34)
         radius: pal.r(9)
         color: sbMouse.pressed ? pal.alpha(pal.accent, 0.30)
              : sbMouse.containsMouse ? (sb.accentHover ? pal.alpha(pal.accent, 0.20) : root.cSurfaceHi)
@@ -391,8 +396,8 @@ Rectangle {
         border.color: sbMouse.containsMouse ? (sb.accentHover ? root.cAccent : root.cLine) : pal.line
         Kirigami.Icon {
             anchors.centerIn: parent
-            implicitWidth: 16
-            implicitHeight: 16
+            implicitWidth: pal.gb(16)
+            implicitHeight: pal.gb(16)
             source: sb.glyph
             isMask: true
             color: sbMouse.containsMouse && sb.accentHover ? root.cAccent : root.cText

@@ -149,7 +149,7 @@ ColumnLayout {
     // ------------------------------------------------------------------ the field
     Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: 40
+        Layout.preferredHeight: pal.gw(40)
         // a fractional x/width made the 1 px border land between pixels and vanish on the left; keep a
         // pixel of room around it and draw it without anti-aliasing
         Layout.leftMargin: 1
@@ -171,8 +171,8 @@ ColumnLayout {
             spacing: 8
 
             Kirigami.Icon {
-                implicitWidth: 16
-                implicitHeight: 16
+                implicitWidth: pal.gw(16)
+                implicitHeight: pal.gw(16)
                 source: "edit-find"
             }
 
@@ -205,8 +205,8 @@ ColumnLayout {
 
             Controls.ToolButton {
                 visible: root.query !== ""
-                implicitWidth: 24
-                implicitHeight: 24
+                implicitWidth: pal.gw(24)
+                implicitHeight: pal.gw(24)
                 text: "\u2715"
                 font.pixelSize: pal.fw(10)
                 Tip { shown: parent.hovered; text: "Clear" }
@@ -240,7 +240,7 @@ ColumnLayout {
                 required property var modelData
                 required property int index
                 width: ListView.view.width
-                height: 38
+                height: pal.gw(38)
                 radius: pal.r(8)
                 color: index === root.current ? pal.accentSoft : (hover.containsMouse ? pal.surfaceHi : "transparent")
 
@@ -251,8 +251,8 @@ ColumnLayout {
                     spacing: 10
 
                     Kirigami.Icon {
-                        implicitWidth: 22
-                        implicitHeight: 22
+                        implicitWidth: pal.gw(22)
+                        implicitHeight: pal.gw(22)
                         source: row.modelData.icon || "application-x-executable"
                     }
 

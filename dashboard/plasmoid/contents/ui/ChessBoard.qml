@@ -139,14 +139,14 @@ Item {
             Text {   // coordinates on the edge squares
                 visible: c === 0
                 text: parent.name[1]
-                font.pixelSize: Math.max(8, board.sq * 0.18); font.bold: true
+                font.pixelSize: Math.max(11, board.sq * 0.18); font.bold: true
                 color: (c + r) % 2 === 0 ? board.dark : board.light
                 x: 2; y: 1
             }
             Text {
                 visible: r === 7
                 text: parent.name[0]
-                font.pixelSize: Math.max(8, board.sq * 0.18); font.bold: true
+                font.pixelSize: Math.max(11, board.sq * 0.18); font.bold: true
                 color: (c + r) % 2 === 0 ? board.dark : board.light
                 anchors.right: parent.right; anchors.bottom: parent.bottom
                 anchors.rightMargin: 2
