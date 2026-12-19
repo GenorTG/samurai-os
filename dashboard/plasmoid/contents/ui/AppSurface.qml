@@ -11,6 +11,7 @@ import QtWayland.Compositor
 
 ShellSurfaceItem {
     id: view
+    property bool wheelRaw: true    // the app scrolls itself (WheelGate.qml)
     property var popups: null       // AppCompositor.popups
     property Item bounds: null      // menus stay inside this item
     autoCreatePopupItems: false

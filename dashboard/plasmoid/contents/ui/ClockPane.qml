@@ -80,6 +80,7 @@ Item {
 
     Column {
         id: month
+        property bool wheelRaw: true    // the wheel changes month (WheelGate.qml)
         x: root.wide ? root.width - root.gridW + (root.gridW - width) / 2 : (root.width - width) / 2
         y: root.wide ? (root.height - height) / 2 : header.height + 6
         spacing: 0

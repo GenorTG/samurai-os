@@ -14,6 +14,7 @@ import "../code/launch.js" as Launch
 Rectangle {
     id: root
 
+    property bool wheelStop: true   // the terminal behind the panel is out of reach (WheelGate.qml)
     DesktopPalette { id: pal }
 
     property string page: "launch"        // launch | hosts | ai | settings

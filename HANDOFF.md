@@ -13,6 +13,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-19: dashboard scrolling (`WheelGate.qml`; not deployed or published)
+- One gate owns every gesture (350 ms idle). Inner lists scroll only if the gesture starts on them (no click needed);
+  a list already at its end passes it on. Own-wheel items declare `wheelRaw`, covering overlays `wheelStop`.
+- Test: `tests/gui/tst_wheel_gate.qml` (qmltestrunner, offscreen). Not tried with a real touchpad, terminal or app;
+  speed knobs: `notch` 240, `touchGain` 2.5.
+
 ## 2026-12-19: embedded apps, menus + dark theme (on beta, not deployed, not published)
 - Own popup items (`ui/AppSurface.qml`, `AppPopup.qml`, `code/popup-place.js`); `GTK_THEME` in `embed-run.sh`.
   Verified headless with an Electron test app; not yet on the live desktop. Deploy needs Genor's OK (plasmashell

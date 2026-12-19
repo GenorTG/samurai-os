@@ -28,6 +28,7 @@ import org.kde.plasma.plasma5support as P5Support
 Item {
     id: root
 
+    property bool wheelRaw: true    // the wheel is the terminal's own (WheelGate.qml)
     property string session: ""
     property string command: "fish"
     property bool active: false

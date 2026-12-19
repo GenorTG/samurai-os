@@ -100,48 +100,9 @@ Item {
     property string activeSessionId: ""
 
     readonly property string store: ".config/samurai/dashboard.json"
-    // Wheel over a list that can scroll belongs to that list, always: when it is at its end the
-    // desktop does not move. Anywhere else (gaps, widgets with nothing to scroll) the desktop scrolls.
-    function deepAt(item, x, y) {
-        for (let i = item.children.length - 1; i >= 0; --i) {
-            const c = item.children[i]
-            if (!c.visible || c.width <= 0 || c.height <= 0) continue
-            const p = c.mapFromItem(item, x, y)
-            if (p.x >= 0 && p.y >= 0 && p.x <= c.width && p.y <= c.height)
-                return root.deepAt(c, p.x, p.y) || c
-        }
-        return null
-    }
-    // Can this list still move in the wheel's direction (delta > 0 = towards the top)?
-    function canScroll(it, delta) {
-        const max = it.contentHeight - it.height
-        return delta > 0 ? it.contentY > 0.5 : it.contentY < max - 0.5
-    }
-    // The grid cell (pane index) under a point of the grid viewport, or -1.
-    function cellAt(px, py) {
-        const a = gridArea.mapFromItem(gridFlick, px, py)
-        for (let it = root.deepAt(gridArea, a.x, a.y); it && it !== gridArea; it = it.parent)
-            if (it.objectName && it.objectName.indexOf("cell-") === 0)
-                return parseInt(it.objectName.slice(5))
-        return -1
-    }
-    // The widget the user clicked into: only there does the wheel scroll the widget's own lists.
     ThemeWatch { }
-    property int focusedPane: -1
     // bumped whenever the desktop is brought forward (Alt+Tab, taskbar entry): the open console takes the keyboard
     property int focusSeq: 0
-    // The innermost scrollable list under a point of the grid viewport that can still move in this
-    // direction, or null (the desktop itself). A list that is already at its end does not hold on to
-    // the wheel: the gesture chains to the next one out, like a browser's scroll chaining.
-    function scrollableAt(px, py, delta) {
-        const a = gridArea.mapFromItem(gridFlick, px, py)
-        for (let it = root.deepAt(gridArea, a.x, a.y); it && it !== gridArea; it = it.parent) {
-            if (it !== gridFlick && it.contentHeight !== undefined && it.contentY !== undefined
-                    && it.contentHeight > it.height + 1 && root.canScroll(it, delta))
-                return it
-        }
-        return null
-    }
 
     // State files go through code/state.sh: the JSON travels as one argument, so there
     // is no quoting to get wrong. (Qt 6's Qt.btoa(string) no longer emits standard
@@ -587,83 +548,13 @@ Item {
 
 
 
-    // ---------------------------------------------------------------- wheel ownership
-    // A scroll belongs to whatever was under the pointer when it STARTED, and keeps belonging to it
-    // until the wheel has been quiet for a moment: scrolling in the services list never leaks out to
-    // the desktop at its end, and scrolling the desktop never gets caught by a list it passes over.
-    // This item sits above the grid and takes every wheel event, then scrolls the owner itself.
-    Item {
-        id: wheelGate
+    // who a scroll gesture belongs to: see WheelGate.qml
+    WheelGate {
         anchors.fill: parent
         z: 10
         enabled: root.expanded < 0 && !root.zooming
-        // The gate takes every wheel turn, and a handler that declines a wheel event does not pass it to
-        // the items below, so a console never got its scrollback wheel. Instead the gate simply is not
-        // there over any console widget: a wheel turn over a console reaches its terminal at once, with
-        // no click first (the click-first rule left the small console dead, 2026-12-18).
-        // Cell items are looked up once and cached (this runs for every pointer event over the grid).
-        property var consoleCells: ({})
-        function consoleCell(i) {
-            let c = consoleCells[i]
-            if (!c || c.objectName !== "cell-" + i) {
-                c = root.findCell(gridArea, "cell-" + i)
-                consoleCells[i] = c
-            }
-            return c
-        }
-        containmentMask: QtObject {
-            function contains(point: point) : bool {
-                const list = root.panes
-                for (let i = 0; i < list.length; ++i) {
-                    if (!list[i] || list[i].type !== "console") continue
-                    const cell = wheelGate.consoleCell(i)
-                    if (!cell || !cell.visible) continue
-                    const o = cell.mapToItem(wheelGate, 0, 0)
-                    if (point.x >= o.x && point.x <= o.x + cell.width && point.y >= o.y && point.y <= o.y + cell.height) {
-                        return false
-                    }
-                }
-                return true
-            }
-        }
-        property var owner: null        // the list being scrolled, or null for the desktop
-        property double last: 0
-        // a click picks the widget whose lists the wheel may scroll (clicking the desktop clears it)
-        // PointHandler only watches: a TapHandler took the click away from the widgets below (no focus,
-        // no buttons), which is the one thing this layer must never do.
-        PointHandler {
-            acceptedButtons: Qt.LeftButton
-            onActiveChanged: if (active) {
-                const p = gridFlick.mapFromItem(wheelGate, point.position.x, point.position.y)
-                root.focusedPane = root.cellAt(p.x, p.y)
-            }
-        }
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            onWheel: (event) => {
-                // inside the console you clicked into, the wheel belongs to the terminal (its scrollback)
-                const pp = gridFlick.mapFromItem(wheelGate, event.x, event.y)
-                const fp = root.focusedPane >= 0 && root.cellAt(pp.x, pp.y) === root.focusedPane
-                if (fp && root.panes[root.focusedPane] && root.panes[root.focusedPane].type === "console") {
-                    event.accepted = false
-                    return
-                }
-                const now = Date.now()
-                const ownerIsDesktop = !wheelGate.owner
-                const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y
-                        : event.angleDelta.y / 120 * (ownerIsDesktop || now - wheelGate.last > 350 ? 200 : 100)
-                if (d === 0) return
-                if (now - wheelGate.last > 350) {   // a new gesture: the nearest list that can still move this way, else the desktop
-                    const p = gridFlick.mapFromItem(wheelGate, event.x, event.y)
-                    wheelGate.owner = (root.focusedPane >= 0 && root.cellAt(p.x, p.y) === root.focusedPane)
-                                      ? root.scrollableAt(p.x, p.y, d) : null
-                }
-                wheelGate.last = now
-                const t = wheelGate.owner || gridFlick
-                const max = Math.max(0, t.contentHeight - t.height)
-                t.contentY = Math.max(0, Math.min(max, t.contentY - d))
-            }
-        }
+        desktop: gridFlick
+        content: gridArea
     }
 
     // ---------------------------------------------------------------- Konsole drag events

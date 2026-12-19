@@ -44,6 +44,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- Dashboard wheel goes through `ui/WheelGate.qml` only. A new item that handles the wheel itself (not a Flickable) needs `property bool wheelRaw: true`, or the gate scrolls the desktop over it.
 - **Visual review (Genor 2026-12-19):** UI work is not done until every state it touches was screenshotted in the VM and judged critically: each widget small and enlarged, every menu, submenu, popup, tooltip and info box, and each state (empty, loading, error, filled, hover, pressed, on/off). Check: one button style, sharp corners, visible gaps between clickables, no clipped borders, text never on an edge, nothing under the pointer or resizing on hover, readable in every colour scheme. Say which states were not captured.
 - **Clip edges eat borders at 125 % (Genor 2026-12-19):** anything with `clip: true` (ScrollView, ListView, Flickable) keeps 2px of air between its edge and a bordered child. Check other panes and dialogs on a fractional-scale screen.
 - **System switches show the system's state** (`ui/LiveSwitch.qml`, `volume-wait.sh`), never a daemon sample or a remembered click; a click may set it ahead and must read it back.
