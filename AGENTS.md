@@ -330,3 +330,4 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - QML `containmentMask: QtObject { function contains(point: point) : bool }` must be typed exactly like that; an untyped `contains(point)` is silently never called (2026-12-18, cost three rounds on the console wheel). Prove it with a one-line `console.log` before trusting it.
 - Plasma picks the containment for a NEW screen from the lnf `defaults` group `[Desktop][org.kde.plasma.desktop] Containment=`, not `[Desktop]`.
 - In containment QML `screenGeometry` is global but `availableScreenRect` is screen-local.
+- Temporary sudo on a test machine: put `NOTAFTER=YYYYMMDDHHMMSS+0100` in the sudoers rule itself and verify it is gone afterwards. A `systemd-run --on-active` cleanup timer is lost on reboot (stealth-dragon kept passwordless sudo 2026-12-17..19).
