@@ -50,13 +50,14 @@ ColumnLayout {
         id: placeTimer
         interval: 700
         repeat: true
-        onTriggered: { root.place(); if (++root.tries >= 8) { placeTimer.stop(); root.gaveUp = true } }
+        onTriggered: { root.place(); if (++root.tries >= 2) { placeTimer.stop(); root.gaveUp = true } }
     }
     function dock() {
         if (!root.embed || root.current === "") return
         const app = root.apps.find(a => a.id === root.current)
-        if (app && !app.running) root.run("activate " + root.current)
-        root.tries = app && app.running ? 6 : 0
+        // also for a running app: one that sits in the tray has no window until asked
+        if (app) root.run("activate " + root.current)
+        root.tries = 0
         root.gaveUp = false
         placeTimer.restart()
     }
@@ -177,6 +178,8 @@ ColumnLayout {
     Item {
         id: host
         visible: root.embed
+        onWidthChanged: if (root.embed && root.current !== "") { root.tries = 1; placeTimer.restart() }
+        onHeightChanged: if (root.embed && root.current !== "") { root.tries = 1; placeTimer.restart() }
         Layout.fillWidth: true
         Layout.fillHeight: true
         Controls.Label {

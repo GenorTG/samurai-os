@@ -123,6 +123,11 @@ PlasmoidItem {
     }
     // ---- desktop widgets that asked for a taskbar entry (widget settings: "Show in the taskbar")
     property var widgetTabs: []
+    // unread messages over all messengers, for the pinned Messaging button
+    DesktopState { id: messagingState; interval: 2000; awake: root.widgetTabs.some(w => w.type === "messaging") }
+    readonly property var messengers: messagingState.live && messagingState.messaging ? messagingState.messaging.apps : []
+    readonly property int unread: root.messengers.reduce((n, a) => n + (a.unread || 0), 0)
+    readonly property bool wantsAttention: root.messengers.some(a => a.attention === true)
     P5Support.DataSource {
         id: widgetStore
         engine: "executable"
@@ -540,6 +545,21 @@ PlasmoidItem {
                             color: root.cText
                             font.pixelSize: pal.fb(11)
                             elide: Text.ElideRight
+                        }
+                        Rectangle {     // the chip has a fixed width: the badge never resizes it
+                            visible: wtab.modelData.type === "messaging" && (root.unread > 0 || root.wantsAttention)
+                            implicitHeight: 18
+                            implicitWidth: Math.max(18, unreadText.implicitWidth + 10)
+                            radius: pal.r(9)
+                            color: root.cAccent
+                            Controls.Label {
+                                id: unreadText
+                                anchors.centerIn: parent
+                                text: root.unread > 99 ? "99+" : root.unread > 0 ? String(root.unread) : "\u2022"
+                                color: pal.textOnAccent
+                                font.pixelSize: pal.fb(10)
+                                font.bold: true
+                            }
                         }
                     }
                     MouseArea {

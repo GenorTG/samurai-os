@@ -75,4 +75,14 @@ if [ -r "$ui" ]; then
     [ -n "$bar" ] && printf 'barScale=%s\n' "$bar"
     [ -n "$wid" ] && printf 'widgetScale=%s\n' "$wid"
 fi
+# Electron and GTK apps (Messenger, ...) read GNOME's colour preference, which Plasma leaves at
+# "default" = light even on a dark scheme (Genor 2026-12-19). Keep it in step, writing only on change.
+if command -v gsettings >/dev/null 2>&1; then
+    want=$(awk -F= '/^\[/ { s = $0; next }
+        s == "[Colors:Window]" && $1 == "BackgroundNormal" { split($2, c, ",")
+            print (0.299 * c[1] + 0.587 * c[2] + 0.114 * c[3] < 128) ? "prefer-dark" : "prefer-light"; exit }' "$cfg")
+    if [ -n "$want" ] && [ "$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" != "'$want'" ]; then
+        gsettings set org.gnome.desktop.interface color-scheme "$want" >/dev/null 2>&1 || true
+    fi
+fi
 exit 0

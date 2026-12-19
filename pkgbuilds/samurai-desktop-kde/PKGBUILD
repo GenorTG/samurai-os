@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=27
+pkgrel=28
 backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
@@ -116,6 +116,8 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/DesktopPalette.qml"
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/ThemeWatch.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/ThemeWatch.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/DesktopState.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/DesktopState.qml"
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/theme-cache.js" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/ui/theme-cache.js"
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/theme.sh" \
