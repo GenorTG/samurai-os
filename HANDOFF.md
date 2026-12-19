@@ -13,6 +13,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-19: channels + merged console
+- Work on `beta`; `main` moves only via `ci/promote-stable.sh` after Genor approves (docs/RELEASE-CHANNELS.md).
+- Console absorbs SSH hosts and AI panes ("Connect" panel, saved launches); widgets can take their own row.
+  samurai-desktop-kde 24. VM-clicked: saved launch, hosts, settings, AI empty state, row drag.
+  Not clicked: AI pane with a tool installed, a successful SSH login, narrow widget panel.
+
 ## 2026-12-16: stealth-dragon migration state (Genor attempts the real install; no backup of its 2 TB)
 - Single dev line: `main` (worktree `~/projects/samurai-os-migrate` still on local `merge-migrate`, same tip; switch + delete it).
 - Released: `migrate-v0.1.0-14` (<https://github.com/GenorTG/samurai-os/releases/tag/migrate-v0.1.0-14>, sha256
@@ -55,11 +61,8 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 ## Bench laptop
 - bench laptop: idle dim/screen-off/auto-suspend/auto-lock OFF on purpose (Genor 2026-12-09, powerdevilrc + kscreenlockerrc, backups *.bak-bench-20261209). Not a QA leftover: never revert.
 
-## 2026-12-09: release v0.0.1.326 (migration mode) + 12-08 app work (condensed)
-- <https://github.com/GenorTG/samurai-os/releases/tag/v0.0.1.326>. Migrate app `toolbox/gui/migrate/`,
-  `ci/build-migrate-app.sh`; installer migration screen; `leftover.rs`; VM tests `test_migrate_installer_gui`,
-  `test_migrate_app`; docs/MIGRATION.md, STEALTH-DRAGON-TEST.md. Live ISO poweroff can hang >180 s.
-  Lid-close sleep on the bench laptop still unverified.
+## Migration mode
+- `toolbox/gui/migrate/`, `ci/build-migrate-app.sh`, docs/MIGRATION.md. Lid-close sleep on the bench laptop unverified.
 
 ## Open / unverified
 - Secure Boot: `rescue rollback` with it on never run; no real firmware; Microsoft-signed media could

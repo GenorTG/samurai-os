@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=23
+pkgrel=24
 backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
@@ -22,6 +22,8 @@ depends=(
     # (dashboard/plasmoid NativeTerminal.qml) inside a tmux session, playerctl feeds the
     # media pane
     qmltermwidget tmux playerctl
+    # the console's SSH hosts and saved launches need the client (installing it enables no server)
+    openssh
     # copying a selection out of the console widget (tmux copy-command -> clip-copy.sh -> wl-copy)
     wl-clipboard
     # event-driven desktop: request files, theme and dock events wake on inotify instead of polling

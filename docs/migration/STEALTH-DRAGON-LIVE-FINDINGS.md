@@ -281,3 +281,5 @@ Open: "Connection to myself closed" in the Local tab after restarting tailscale:
 131. Every Konsole window closed at once (Samurai profile): in `konsole-shell` the shell argument sat after `set -s set-clipboard on`, so tmux rejected the whole command line. Found by the daily-driver VM test on the 2026-12-19 ISO (which has the bug, as does beta-0.0.1.445). Fixed with a unit test; verified in the VM. Stable packages were built before the script existed in this form.
 
 132. `samurai update` stopped at interventions-pre on ISO-installed systems: 0002-snapper-wheel was copied by the installer but owned by no package. Now shipped by samurai-tools 58. Found in the beta upgrade VM test.
+
+133. A clean install has no `ssh` client, so every host in the console's SSH list ended with "ssh: command not found". `samurai-desktop-kde` 24 depends on `openssh` (client use; no server is enabled). Found by clicking through the merged console in the VM.

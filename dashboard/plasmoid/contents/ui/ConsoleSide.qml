@@ -179,6 +179,20 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 8
+            // the fields scroll in a short widget; the buttons stay where they are
+            Flickable {
+                id: formScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: width
+                contentHeight: fields.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                Controls.ScrollBar.vertical: SlimScrollBar { }
+            ColumnLayout {
+            id: fields
+            width: formScroll.width - (formScroll.contentHeight > formScroll.height ? 14 : 0)
+            spacing: 8
             Field { label: "Name"; hint: "optional"; text: root.draft ? root.draft.name : ""; onEdited: (v) => root.draft.name = v }
             RowLayout {
                 spacing: 6
@@ -223,13 +237,14 @@ Rectangle {
                     }
                 }
             }
+            }
+            }
             RowLayout {
                 spacing: 6
                 HeaderButton { text: "Save"; pixelSize: pal.fw(11); textColor: pal.accent; enabled: root.draft !== null && Launch.validHost(root.draft.host); onClicked: root.commit() }
                 HeaderButton { text: "Open once"; pixelSize: pal.fw(11); onClicked: root.open(root.draft) }
                 HeaderButton { text: "Cancel"; pixelSize: pal.fw(11); onClicked: root.draft = null }
             }
-            Item { Layout.fillHeight: true }
         }
 
         // ---------------------------------------------------------------- hosts

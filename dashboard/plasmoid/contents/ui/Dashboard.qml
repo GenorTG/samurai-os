@@ -707,9 +707,12 @@ Item {
     function computeLayout(order, W, H) {
         const gap = 12
         const list = order.map(i => {
-            if (i !== root.resizeIndex) return root.panes[i]
             const pn = root.panes[i]
-            return Object.assign({}, pn, { settings: Object.assign({}, pn.settings || {}, { span: root.resizeSpan, rows: root.resizeRows }) })
+            if (i === root.resizeIndex)
+                return Object.assign({}, pn, { settings: Object.assign({}, pn.settings || {}, { span: root.resizeSpan, rows: root.resizeRows, solo: false }) })
+            if (i === root.soloIndex)
+                return Object.assign({}, pn, { settings: Object.assign({}, pn.settings || {}, { solo: root.soloValue }) })
+            return pn
         })
         const rows = root.rowsFor(list)
         const colW = Math.max(0, (W - (root.columns - 1) * gap) / root.columns)
@@ -734,7 +737,13 @@ Item {
         return { rects: rects, total: rows.length > 0 ? y - gap : 0 }
     }
 
+    // while a widget is held: whether it will be alone on its row
+    property int soloIndex: -1
+    property bool soloValue: false
+
     function beginDrag(index) {
+        root.soloIndex = index
+        root.soloValue = (root.panes[index].settings || {}).solo === true
         root.dragOrder = root.panes.map((_, i) => i)
         root.dragIndex = index
     }
@@ -753,6 +762,25 @@ Item {
         const L = root.layoutInfo
         const order = root.dragOrder
         const from = order.indexOf(root.dragIndex)
+        // Held over the line between two rows (or the top, or below everything): a new full-width
+        // row there. The band is narrower than the edge margin of the swap zone below.
+        const others = order.filter(i => i !== root.dragIndex && L.rects[i])
+        let line = -1
+        if (p.y > L.total) line = others.length
+        else
+            for (let k = 0; k < others.length; k++) {
+                const top = L.rects[others[k]].y
+                if (Math.abs(p.y - Math.max(0, top - 6)) <= 18) { line = k; break }
+            }
+        if (line >= 0) {
+            const moved = others.slice()
+            moved.splice(line, 0, root.dragIndex)
+            if (root.soloValue && moved.join() === order.join()) return
+            root.soloValue = true
+            root.dragOrder = moved
+            swapCooldown.restart()
+            return
+        }
         let to = -1
         for (let k = 0; k < order.length; k++) {
             const pi = order[k]
@@ -761,8 +789,8 @@ Item {
             const mx = r.w * 0.2, my = r.h * 0.2
             if (p.x >= r.x + mx && p.x <= r.x + r.w - mx && p.y >= r.y + my && p.y <= r.y + r.h - my) { to = k; break }
         }
-        if (to < 0 && p.y > L.total) to = order.length - 1
         if (to < 0 || to === from) return
+        root.soloValue = false
         const next = order.slice()
         next.splice(from, 1)
         next.splice(to, 0, root.dragIndex)
@@ -782,11 +810,17 @@ Item {
         let changed = false
         for (let i = 0; i < order.length; i++) if (order[i] !== i) changed = true
         root.animateLayout = false
-        if (changed && order.length === root.panes.length) {
-            root.panes = order.map(i => root.panes[i])
+        const held = root.soloIndex
+        const soloChanged = held >= 0 && held < root.panes.length
+            && ((root.panes[held].settings || {}).solo === true) !== root.soloValue
+        if ((changed || soloChanged) && order.length === root.panes.length) {
+            const next = order.map(i => i !== held || !soloChanged ? root.panes[i]
+                : Object.assign({}, root.panes[i], { settings: Object.assign({}, root.panes[i].settings || {}, { solo: root.soloValue }) }))
+            root.panes = next
             root.expanded = -1
             root.save()
         }
+        root.soloIndex = -1
         root.dragOrder = []
         reanimate.restart()
     }
@@ -1033,7 +1067,9 @@ Item {
         let row = []
         let used = 0
         for (let i = 0; i < list.length; i++) {
-            const span = Math.min(root.columns, root.spanOf(list[i]))
+            // "own row" widgets take a whole line: nothing before or after them shares it
+            const solo = list[i].settings !== undefined && list[i].settings.solo === true
+            const span = solo ? root.columns : Math.min(root.columns, root.spanOf(list[i]))
             if (used + span > root.columns && row.length > 0) {
                 rows.push({ cells: row, used: used })
                 row = []
@@ -1041,6 +1077,11 @@ Item {
             }
             row.push({ index: i, span: span })
             used += span
+            if (solo) {
+                rows.push({ cells: row, used: used })
+                row = []
+                used = 0
+            }
         }
         if (row.length > 0)
             rows.push({ cells: row, used: used })
@@ -1320,7 +1361,7 @@ Item {
                                                 (startRows * rowU + (p.y - start.y)) / rowU)))
                                         }
                                         onReleased: {
-                                            root.patchPane(cell.index, { span: root.resizeSpan, rows: root.resizeRows })
+                                            root.patchPane(cell.index, { span: root.resizeSpan, rows: root.resizeRows, solo: false })
                                             root.resizeIndex = -1
                                         }
                                         onCanceled: root.resizeIndex = -1
@@ -1622,6 +1663,12 @@ Item {
             readonly property string paneType: root.settingsIndex >= 0
                                                ? root.panes[root.settingsIndex].type : ""
 
+            Controls.CheckBox {
+                Layout.fillWidth: true
+                text: "On its own row, full width"
+                checked: root.settingsDraft.solo === true
+                onToggled: root.settingsDraft.solo = checked
+            }
             Controls.Label {
                 Layout.fillWidth: true
                 text: "Width in the grid (columns)"

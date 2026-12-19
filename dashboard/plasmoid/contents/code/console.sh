@@ -283,7 +283,7 @@ shell_line() {
 session_script=$state_dir/$id.sh
 {
     if [ "$restore" -eq 1 ]; then
-        printf "printf '\\033[2m'; cat %s; printf '\\033[0m\\n\\033[1;33m%%s\\033[0m\\n' %s\n" \
+        printf "printf '\\033[2m'; cat %s; printf '\\033[0m\\n\\033[1;31m%%s\\033[0m\\n' %s\n" \
             "'$state_dir/$id.scrollback'" "'-- restored: earlier output above, nothing was run again --'"
     fi
     if [ "$#" -gt 0 ]; then
@@ -318,7 +318,7 @@ session_script=$state_dir/$id.sh
         ssh\ * | *" ssh "* | *"/ssh "*) remote=" This is NOT a session on the remote machine." ;;
         *) remote="" ;;
         esac
-        printf "printf '\\n\\033[1;33m%%s\\033[0m\\n' \"The command ended (exit \$rc).%s\"\n" "$remote"
+        printf "printf '\\n\\033[1;31m%%s\\033[0m\\n' \"The command ended (exit \$rc).%s\"\n" "$remote"
         printf "printf '%%s\\n' 'Enter: run it again   s + Enter: a local shell here   Ctrl+D: close this tab'\n"
         printf 'IFS= read -r ans || exit 0\n'
         printf 'case $ans in s|S) exec %s ;; esac\n' "${SHELL:-/bin/sh}"
