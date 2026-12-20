@@ -174,3 +174,12 @@ def test_app_windows_rebuild_their_picture_after_a_size_change():
     for hook in ("onDestinationSizeChanged", "onBufferSizeChanged", "onVisibleChanged: { repaint.restart()",
                  "view.paintEnabled = false", "view.paintEnabled = true"):
         assert hook in qml
+
+
+def test_hidden_app_views_leave_the_screen_output():
+    """A view on the output gets frame callbacks even unseen: hidden tabs drew at 60 fps."""
+    qml = (DASH / "plasmoid/contents/ui/AppSurface.qml").read_text()
+    assert "item.output = view.visible ? view.display : null" in qml
+    for hook in ("onVisibleChanged", "onSurfaceChanged", "Component.onCompleted"):
+        assert f"{hook}: view.follow(view)" in qml
+    assert "view.follow(item.children[i])" in qml   # subsurfaces too

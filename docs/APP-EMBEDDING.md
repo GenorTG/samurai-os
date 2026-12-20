@@ -64,6 +64,14 @@ been retested.
 - Caprine and Vesktop move their main process to `app-<name>-<pid>.scope`: never `systemctl stop` the
   embed unit first (it holds only helpers); `embed-run.sh stop` signals the main process.
 
+## Hidden apps draw nothing (2026-12-20)
+- Qt sends frame callbacks to every surface with a view on the `WaylandOutput`, visible or not. A hidden
+  `AppSurface` (and its subsurfaces) sets `output = null`; shown again it rejoins and the app goes on.
+- A closed widget has no views at all. Apps keep running (timers, network, D-Bus: notifications, tray, unread).
+- Measured in a container (headless KWin, RTX 3090, scale 1 and 1.25), app on a hidden tab, before -> after:
+  Electron 60 -> 0 fps, desktop process 5-7 % -> 0 %, app 7-10 % -> 0 % of a core; Qt on Mesa software
+  60 -> 0 fps, app 66 % -> 0 %.
+
 ## Not solved or not tested yet
 - A single-instance app already running outside must be quit first, tray included.
 - Whatsie ignored the requested size on first map (2200x1520 for 1375x890).

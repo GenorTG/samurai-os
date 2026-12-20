@@ -48,6 +48,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 ## Gotchas
 
 - Embedded messengers: signal the main process only (helpers too = SIGTRAP); gate autostart units per name (`app-.service.d` also hits menu launches); test compositor work with `--gpus` containers + `kwin_wayland --virtual`, not on the laptop (2026-12-20).
+- Hidden embedded views must leave the `WaylandOutput` (`AppSurface.follow`): Qt calls back unseen surfaces at 60 fps.
 - Embedded apps are verified by pixels (headless KWin, NVIDIA dmabuf, animating and static clients, scale 1 and 1.25): correct item/buffer sizes hid a magnified picture (2026-12-20). Software GL does not reproduce the real buffer path.
 - SDDM greeter must stay on Wayland (2026-12-20): Xorg 26.1 rejects the NVIDIA 580xx driver ABI and the X11 greeter left a black screen after LUKS. Recovery: tty2, drop-in in `/etc/sddm.conf.d/`, restart sddm.
 - Dashboard wheel goes through `ui/WheelGate.qml`, focus through `ui/WidgetFocus.qml` (Genor 2026-12-20): unfocused, the wheel always scrolls the desktop; inside a focused widget only. A new item that handles the wheel itself (not a Flickable) needs `property bool wheelRaw: true`; one that needs Esc needs `property bool escOwn: true`. Tests: `tests/gui/tst_{wheel_gate,widget_focus}.qml`. Never name a QML function `focus` on an Item (it is a property; the call fails at run time).

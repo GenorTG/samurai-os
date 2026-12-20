@@ -17,6 +17,21 @@ ShellSurfaceItem {
     property Item bounds: null      // menus stay inside this item
     autoCreatePopupItems: false
 
+    // Qt sends frame callbacks to every surface with a view on the screen's output, shown or not:
+    // an animating app on a hidden tab drew at 60 fps and had the desktop repaint for it. A hidden
+    // view leaves the output, so its app waits; shown again it gets the next frame and goes on.
+    property var display: null
+    function follow(item) {
+        if (item.surface !== undefined && item.output !== undefined) {
+            if (item.output) view.display = item.output
+            item.output = view.visible ? view.display : null
+        }
+        for (let i = 0; i < item.children.length; i++) view.follow(item.children[i])
+    }
+    onVisibleChanged: view.follow(view)
+    onSurfaceChanged: view.follow(view)
+    Component.onCompleted: view.follow(view)
+
     // Menus are drawn at the window's ratios. An app's window geometry and positioners need not
     // be in surface coordinates (Electron at a fractional scale sends a viewport half its
     // buffer), and a window that refuses the requested size is stretched into the widget.
