@@ -735,6 +735,8 @@ fn units_and_libraries() {
         "getty@.service",
         "reboot.target",
         "machines.target",
+        "plasmalogin.service",
+        "ufw.service",
     ] {
         assert!(import::unit_skipped(u), "{u}");
     }

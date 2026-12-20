@@ -20,6 +20,7 @@ pub mod prep;
 pub mod scan;
 #[cfg(test)]
 mod tests;
+pub mod unitcheck;
 
 pub const USAGE: &str = "usage: samurai migrate <command> [options]
 

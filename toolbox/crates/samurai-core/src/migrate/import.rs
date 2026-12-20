@@ -10,6 +10,7 @@ use super::bundle::FORMAT;
 use super::fwcarry;
 use super::pkgmap::{self, Disposition};
 use super::pkgsafe;
+use super::unitcheck;
 use crate::security::json::{self, Json};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -1297,6 +1298,20 @@ pub fn unit_skipped(u: &str) -> bool {
     // targets are wired by presets and by the units that want them
     u.ends_with("@.service")
         || u.ends_with(".target")
+        // Samurai logs in through SDDM; the old login manager would take its place. ufw is
+        // replaced by firewalld (its rules are carried: fwcarry)
+        || matches!(
+            u,
+            "sddm.service"
+                | "plasmalogin.service"
+                | "gdm.service"
+                | "lightdm.service"
+                | "lxdm.service"
+                | "greetd.service"
+                | "ly.service"
+                | "display-manager.service"
+                | "ufw.service"
+        )
         || PREFIXES.iter().any(|p| u.starts_with(p))
         || matches!(
             u,
@@ -1318,6 +1333,7 @@ pub fn is_library(dir: &Path) -> bool {
 
 /// Units the import could not enable because their package was not installed yet (a failed
 /// package step: opensnitch arrived 40 minutes later and opensnitchd stayed off, 2026-12-19).
+const BROKEN_UNITS: &str = "var/lib/samurai/migrate/broken-units";
 const PENDING_UNITS: &str = "var/lib/samurai/migrate/pending-units";
 
 /// Split waiting units by a `list-unit-files` listing: (enable now, still not installed).
@@ -1359,6 +1375,10 @@ fn enable_pending(cx: &Ctx) {
     };
     let (now, mut later) = split_pending(&listing, &pending);
     for u in now {
+        if unitcheck::missing_for_unit(cx.root, &u).is_some() {
+            later.push(u);
+            continue;
+        }
         // one at a time: one refusal must not keep the others off
         if cx.systemctl(&["enable", &u]).is_some() {
             println!("  enabled  {u}");
@@ -1379,8 +1399,19 @@ fn enable_units(cx: &Ctx) -> Result<Outcome, String> {
         .systemctl(&["list-unit-files", "--no-legend", "--no-pager"])
         .unwrap_or_default();
     let (mut on, mut todo, mut gone) = (0, Vec::new(), Vec::new());
+    let mut broken = Vec::new();
     for u in &units {
-        match unit_state(&listing, u) {
+        let state = unit_state(&listing, u);
+        if state.is_some() {
+            if let Some(what) = unitcheck::missing_for_unit(cx.root, u) {
+                if !cx.dry && state == Some("enabled") {
+                    cx.systemctl(&["disable", u]);
+                }
+                broken.push(format!("{u} needs {what}"));
+                continue;
+            }
+        }
+        match state {
             Some("enabled") | Some("static") | Some("alias") | Some("indirect")
             | Some("generated") => on += 1,
             Some(_) => todo.push(u.clone()),
@@ -1394,6 +1425,24 @@ fn enable_units(cx: &Ctx) -> Result<Outcome, String> {
         String::new()
     } else {
         format!("; not installed here ({}): {}", gone.len(), gone.join(" "))
+    };
+    if !cx.dry {
+        let _ = fs::write(cx.root.join(BROKEN_UNITS), broken.join("\n"));
+        // only units of the user's own: packaged ones keep their packager's limits
+        for u in todo.iter().filter(|u| u.ends_with(".service")) {
+            let dir = cx.root.join("etc/systemd/system");
+            if dir.join(u).is_file() {
+                let _ = unitcheck::limit_restarts(&dir, u);
+            }
+        }
+    }
+    let gone_note = if broken.is_empty() {
+        gone_note
+    } else {
+        format!(
+            "{gone_note}; NOT enabled, will not start: {}",
+            broken.join(", ")
+        )
     };
     if todo.is_empty() {
         return Ok(Outcome::Already(format!("{on} unit(s) enabled{gone_note}")));
@@ -1743,6 +1792,23 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
         let o = firewall_carry(&cx);
         println!("  {:<8} {:<30} {}", o.word(), "firewall.carry", o.text());
         out.push(("firewall.carry".to_string(), o));
+    }
+    let (mut broken, limited) = unitcheck::check_user_units(&opts.root, opts.dry_run);
+    if !broken.is_empty() || limited > 0 {
+        let note = format!("{limited} user service(s) restart-limited");
+        let o = if broken.is_empty() {
+            Outcome::Applied(note)
+        } else {
+            broken.push(note);
+            Outcome::Failed(format!("switched off: {}", broken.join("; ")))
+        };
+        println!(
+            "  {:<8} {:<30} {}",
+            o.word(),
+            "services.user-check",
+            o.text()
+        );
+        out.push(("services.user-check".to_string(), o));
     }
     for id in &opts.exclude {
         let o = exclude(&opts.root, id, opts.dry_run);
