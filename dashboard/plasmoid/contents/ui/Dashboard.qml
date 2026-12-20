@@ -108,17 +108,27 @@ Item {
         root.writeState("/tmp/samurai-desktop-title.json",
                         { title: title, open: Screens.openType(Screens.members()), file: root.snapFile, seq: Date.now() })
     }
+    // A grab renders on the render thread and has crashed the shell (finding 151): only a settled,
+    // shown window is grabbed, one grab at a time.
+    property bool snapReady: false
+    property double snapAsked: 0            // a grab in flight since then; one that never ran expires
+    Timer { interval: 10000; running: true; onTriggered: root.snapReady = true }
     function snapshot() {
-        if (!root.leader || root.width < 10 || root.height < 10) return
+        const win = root.Window.window
+        if (!root.snapReady || !root.leader || !win || !win.visible || !root.visible
+                || root.width < 10 || root.height < 10 || Date.now() - root.snapAsked < 3000) return
         const title = root.snapTitle()
         // alternate two file names: the viewer reloads by name, and a URL query is not allowed on file://
         root.snapFlip = !root.snapFlip
         const file = "/tmp/samurai-desktop-snap-" + (root.snapFlip ? "a" : "b") + ".png"
-        root.grabToImage(function (result) {
+        root.snapAsked = Date.now()
+        const asked = root.grabToImage(function (result) {
+            root.snapAsked = 0
             result.saveToFile(file)
             root.snapFile = file
             root.publishTitle(title)
         }, Qt.size(640, Math.round(640 * root.height / root.width)))
+        if (!asked) root.snapAsked = 0
     }
     Connections {
         target: root.Window.window
@@ -1111,7 +1121,7 @@ Item {
         root.refreshAiTools()
     }
 
-    Component.onDestruction: Screens.leave(root)
+    Component.onDestruction: { snapTimer.stop(); Screens.leave(root) }
 
     Shortcut {
         sequences: ["Escape"]

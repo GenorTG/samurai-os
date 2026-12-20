@@ -13,6 +13,10 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-20: grab crash at startup (desktop-kde 41, finding 151; on beta, not deployed or published)
+- No `grabToImage` in the console; scale comes from `Window.devicePixelRatio`. Alt+Tab snapshot is guarded.
+- `tests/gui/terminal_scale.sh`: offscreen 1.25, 1500 create/destroy. Crash never reproduced; live Wayland 1.25 unchecked.
+
 ## 2026-12-20: hidden app tabs draw nothing (desktop-kde 38; on beta, not deployed or published)
 - `AppSurface.qml` takes hidden views off the output: hidden-tab app 60 -> 0 fps, CPU 0 %. See docs/APP-EMBEDDING.md.
 - Headless container only. Open: live check on stealth (real messengers, unread/notification while hidden, menus).

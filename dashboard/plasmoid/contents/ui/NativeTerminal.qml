@@ -80,25 +80,12 @@ Item {
         }
     }
 
-    // The device pixel ratio the window really renders with, measured (a grab of a 100 px item is
-    // 100 * dpr pixels wide): the QML Screen properties report a rounded value under fractional scaling.
-    property real dpr: 1
-    Item {
-        id: dprProbe
-        width: 100; height: 100
-        opacity: 0
-        function measure() {
-            grabToImage(function (r) {
-                const d = r.image.width / 100
-                if (d >= 1 && d <= 4 && Math.abs(d - root.dpr) > 0.001) root.dpr = d
-            })
-        }
-        Component.onCompleted: Qt.callLater(measure)
-        Connections {
-            target: dprProbe.Window.window
-            ignoreUnknownSignals: true
-            function onScreenChanged() { Qt.callLater(dprProbe.measure) }
-        }
+    // The ratio the window really renders with (1.25, where Screen.devicePixelRatio rounds up to 2).
+    // Read from the window, never measured by grabbing an item: a grab renders on the render thread
+    // and crashed plasmashell while terminals were being built and torn down (findings 147, 151).
+    readonly property real dpr: {
+        const d = root.Window.window ? root.Window.window.devicePixelRatio : 1
+        return d >= 1 && d <= 4 ? d : 1
     }
 
     // text must not touch the frame
