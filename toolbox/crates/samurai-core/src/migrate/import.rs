@@ -7,6 +7,7 @@
 //! file: a kept `/home` is newer than the bundle.
 
 use super::bundle::FORMAT;
+use super::fwcarry;
 use super::pkgmap::{self, Disposition};
 use super::pkgsafe;
 use crate::security::json::{self, Json};
@@ -1471,6 +1472,35 @@ fn comfyui(cx: &Ctx, id: &str) -> Result<Outcome, String> {
     )))
 }
 
+/// Runs whatever was ticked: a machine that was reachable stays reachable, never more open.
+fn firewall_carry(cx: &Ctx) -> Outcome {
+    let hint = cx.m.item_detail("config.firewall").join(" ");
+    let Some(carry) = fwcarry::read_old(cx.stage, &hint) else {
+        return Outcome::Skipped("the old system had no firewall switched on".into());
+    };
+    let added = match fwcarry::apply(cx.root, &carry, cx.dry) {
+        Ok(a) => a,
+        Err(e) => return Outcome::Failed(e),
+    };
+    let mut report = String::from("Carried into firewalld:\n");
+    report.extend(added.iter().map(|l| format!("  {l}\n")));
+    report.push_str("NOT carried (stays closed):\n");
+    report.extend(carry.lost.iter().map(|l| format!("  {l}\n")));
+    print!("{report}");
+    if !cx.dry {
+        let _ = fs::write(cx.root.join(fwcarry::REPORT), &report);
+        if cx.live() && !added.is_empty() {
+            super::scan::run(&["firewall-cmd", "--reload"]);
+        }
+    }
+    Outcome::Applied(format!(
+        "{} rule(s) carried, {} not carried (see {})",
+        added.len(),
+        carry.lost.len(),
+        fwcarry::REPORT
+    ))
+}
+
 // ---------------------------------------------------------------- driver
 
 pub fn decrypt(opts: &ImportOpts, stage: &Path) -> Result<(), String> {
@@ -1661,6 +1691,11 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
         let o = apply_item(&cx, &id);
         println!("  {:<8} {:<30} {}", o.word(), id, o.text());
         out.push((id, o));
+    }
+    if !opts.skip.iter().any(|s| s == "config.firewall") {
+        let o = firewall_carry(&cx);
+        println!("  {:<8} {:<30} {}", o.word(), "firewall.carry", o.text());
+        out.push(("firewall.carry".to_string(), o));
     }
     for id in &opts.exclude {
         let o = exclude(&opts.root, id, opts.dry_run);
