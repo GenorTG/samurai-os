@@ -1048,10 +1048,39 @@ fn packages(cx: &Ctx) -> Result<Outcome, String> {
         .map(str::to_string)
         .collect();
     let index = pkgmap::sync_index(&pacman(cx, &["-Sl"]).unwrap_or_default());
+    let mut want = want;
+    // a machine that ran sshd stays reachable, whether or not openssh was marked explicit
+    let ran_sshd =
+        cx.m.item_detail("services.system-enabled")
+            .iter()
+            .any(|u| u.starts_with("sshd."));
+    if ran_sshd && !want.iter().any(|n| n == "openssh") {
+        want.push("openssh".into());
+    }
+    // DKMS modules need the headers of every kernel this system boots (msi-ec and xpadneo were
+    // built for another kernel, 2026-12-17)
+    let mut skew = None;
+    if pkgsafe::needs_dkms(want.iter().chain(installed.iter())) {
+        for k in pkgsafe::kernels(cx.root) {
+            let headers = format!("{k}-headers");
+            if !installed.contains(&headers) && index.contains_key(&headers) {
+                if cx.live() && kernel_behind(cx, &k, &headers) {
+                    skew = Some(headers.clone());
+                }
+                want.retain(|n| n != &headers);
+                want.insert(0, headers);
+            }
+        }
+    }
     let todo: Vec<&String> = want.iter().filter(|n| !installed.contains(*n)).collect();
     let (avail, missing): (Vec<&String>, Vec<&String>) =
         todo.into_iter().partition(|n| index.contains_key(*n));
     let mut notes = Vec::new();
+    if let Some(h) = skew {
+        notes.push(format!(
+            "{h} is newer than the installed kernel: run samurai update and reboot, so DKMS builds for the kernel that boots"
+        ));
+    }
     if !missing.is_empty() {
         let chaotic = !index.values().flatten().any(|r| r == "chaotic-aur");
         notes.push(format!(
@@ -1164,6 +1193,19 @@ fn packages(cx: &Ctx) -> Result<Outcome, String> {
         ok.len(),
         notes.join("; ")
     )))
+}
+
+/// The repositories hold another version than the installed kernel `k`.
+fn kernel_behind(cx: &Ctx, k: &str, headers: &str) -> bool {
+    let version = |args: &[&str]| {
+        pacman(cx, args).and_then(|out| {
+            out.lines().find_map(|l| {
+                l.strip_prefix("Version")
+                    .map(|v| v.trim_start_matches([' ', ':']).to_string())
+            })
+        })
+    };
+    version(&["-Qi", k]) != version(&["-Si", headers])
 }
 
 /// Run a package command, show its output, and give back the line that says why it failed.

@@ -184,4 +184,16 @@ mod tests {
         );
         assert!(calls < 8);
     }
+
+    #[test]
+    fn dkms_packages_need_headers_of_the_installed_kernels() {
+        let d = std::env::temp_dir().join(format!("mig-kern-{}", std::process::id()));
+        let m = d.join("usr/lib/modules/7.0-cachyos");
+        fs::create_dir_all(&m).unwrap();
+        fs::write(m.join("pkgbase"), "linux-cachyos\n").unwrap();
+        assert_eq!(kernels(&d), s(&["linux-cachyos"]));
+        assert!(needs_dkms(s(&["msi-ec-dkms-git"]).iter()));
+        assert!(!needs_dkms(s(&["firefox"]).iter()));
+        fs::remove_dir_all(&d).unwrap();
+    }
 }

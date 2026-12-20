@@ -423,6 +423,8 @@ pub fn main(args: &[String]) -> i32 {
         Ok(Cmd::OldSystem(o)) => match oldsys::install_entry(&o) {
             Ok(t) => {
                 println!("{t}");
+                // only now that the old system has a way in through Limine
+                println!("{}", oldsys::retire_dead_entries(&o));
                 0
             }
             Err(e) => {

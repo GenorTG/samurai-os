@@ -278,6 +278,79 @@ fn copy_or_remove(from: &Path, to: &Path, files: &[String]) -> Result<(), String
     Ok(())
 }
 
+/// Firmware entries of the old system that can only end in a rescue prompt now that its root
+/// is renamed: those starting `\EFI\<old id>\`, and the fallback loader on that same partition
+/// when the new system has its own. Input is `efibootmgr -v`; returns (number, label).
+pub fn dead_entries(listing: &str, old_id: &str, new_esp: &str) -> Vec<(String, String)> {
+    let entries: Vec<(String, String, String, String)> = listing
+        .lines()
+        .filter_map(|l| {
+            let rest = l.strip_prefix("Boot")?;
+            let num = rest.get(..4)?;
+            let (star, rest) = rest.get(4..)?.split_at_checked(1)?;
+            if !num.chars().all(|c| c.is_ascii_hexdigit()) || star != "*" {
+                return None;
+            }
+            let (label, path) = rest.trim_start().split_once('\t')?;
+            let path = path.to_ascii_lowercase();
+            let part = path
+                .split_once(",gpt,")
+                .and_then(|(_, p)| p.split(',').next())
+                .unwrap_or("")
+                .to_string();
+            Some((num.to_string(), label.trim().to_string(), part, path))
+        })
+        .filter(|e| !e.3.contains("microsoft") && !e.1.to_ascii_lowercase().contains("samurai"))
+        .collect();
+    let own = format!("\\efi\\{}\\", old_id.to_ascii_lowercase());
+    let old_parts: Vec<&str> = entries
+        .iter()
+        .filter(|e| e.3.contains(&own))
+        .map(|e| e.2.as_str())
+        .collect();
+    entries
+        .iter()
+        .filter(|e| {
+            e.3.contains(&own)
+                || (e.3.contains("\\efi\\boot\\bootx64.efi")
+                    && old_parts.contains(&e.2.as_str())
+                    && !e.2.eq_ignore_ascii_case(new_esp))
+        })
+        .map(|e| (e.0.clone(), e.1.clone()))
+        .collect()
+}
+
+/// Switch those entries off (never delete: `efibootmgr -b N -a` brings one back). The old
+/// system stays in Limine's menu.
+pub fn retire_dead_entries(o: &EntryOpts) -> String {
+    let run = super::scan::run;
+    let esp = o.esp.display().to_string();
+    let new_esp = run(&["findmnt", "-no", "PARTUUID", &esp]).unwrap_or_default();
+    let id = super::parse::os_release(
+        &fs::read_to_string(o.old_root.join("etc/os-release")).unwrap_or_default(),
+    )
+    .get("ID")
+    .cloned()
+    .unwrap_or_default();
+    let listing = run(&["efibootmgr", "-v"]).unwrap_or_default();
+    if new_esp.trim().is_empty() || id.is_empty() || id == "samurai" {
+        return "firmware boot entries left as they are".into();
+    }
+    let off: Vec<String> = dead_entries(&listing, &id, new_esp.trim())
+        .into_iter()
+        .filter(|(n, _)| run(&["efibootmgr", "-b", n, "-A"]).is_some())
+        .map(|(n, l)| format!("{l} (back with: sudo efibootmgr -b {n} -a)"))
+        .collect();
+    if off.is_empty() {
+        "no dead firmware boot entry found".into()
+    } else {
+        format!(
+            "switched off dead boot entries: {}. Boot \"SamuraiOS\"; the old system is in its menu",
+            off.join(", ")
+        )
+    }
+}
+
 fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
     let tmp = path.with_extension("migrate-tmp");
     fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
@@ -423,6 +496,23 @@ pub fn rollback(yes: bool) -> Result<String, String> {
 #[cfg(test)]
 mod copy_tests {
     use super::*;
+
+    #[test]
+    fn only_the_dead_entries_of_the_old_system_are_switched_off() {
+        let l = "BootOrder: 0000\n\
+Boot0000* SamuraiOS\tHD(3,GPT,new-esp,0x1,0x2)/File(\\EFI\\BOOT\\BOOTX64.EFI)\n\
+Boot0001* Garuda\tHD(1,GPT,old-esp,0x1,0x2)/File(\\EFI\\Garuda\\grubx64.efi)\n\
+Boot0002* UEFI OS\tHD(1,GPT,old-esp,0x1,0x2)/File(\\EFI\\BOOT\\BOOTX64.EFI)\n\
+Boot0003* Windows Boot Manager\tHD(1,GPT,old-esp,0x1,0x2)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\n\
+Boot0004* USB\tHD(1,GPT,stick,0x1,0x2)/File(\\EFI\\BOOT\\BOOTX64.EFI)\n";
+        let dead: Vec<String> = dead_entries(l, "garuda", "new-esp")
+            .into_iter()
+            .map(|e| e.0)
+            .collect();
+        assert_eq!(dead, vec!["0001", "0002"]);
+        // a shared boot partition: its fallback loader is now ours
+        assert_eq!(dead_entries(l, "garuda", "old-esp").len(), 1);
+    }
 
     #[test]
     fn a_failed_copy_leaves_nothing_on_the_esp() {
