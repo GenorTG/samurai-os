@@ -47,25 +47,36 @@ id -u "$BUILD_USER" >/dev/null 2>&1 ||
     useradd --system --no-create-home --home-dir "$BUILD_HOME" --shell /usr/bin/nologin "$BUILD_USER"
 install -d -m700 -o "$BUILD_USER" -g "$BUILD_USER" "$BUILD_HOME"
 
-readonly WORK="$BUILD_HOME/src"
-rm -rf -- "$WORK"
-install -d -m700 -o "$BUILD_USER" -g "$BUILD_USER" "$WORK"
+# The work directory must be under /var/tmp: makepkg downloads with /usr/bin/curl, and Arch's
+# AppArmor curl profile only lets curl write below home and temporary directories, so a build
+# under /var/lib failed with "Failed to open the file ...part: Permission denied".
+# Earlier attempts (including the /var/lib one, pkgrel <= 2) are removed first.
+readonly WORK_PREFIX=/var/tmp/samurai-gpu-unlock-build.
+rm -rf -- "$BUILD_HOME/src" "$WORK_PREFIX"*
+WORK=$(mktemp -d "${WORK_PREFIX}XXXXXX")
+readonly WORK
+trap 'rm -rf -- "$WORK"' EXIT
+chown "$BUILD_USER:$BUILD_USER" "$WORK"
 
 as_builder() {
     runuser -u "$BUILD_USER" -- env -i PATH=/usr/bin HOME="$BUILD_HOME" LC_ALL=C "$@"
 }
 
 echo "samurai-gpu-unlock-build: cloning the pinned commit ($PIN)"
-as_builder git clone --quiet -- "$REPO_URL" "$WORK/gpu-unlock"
-as_builder git -C "$WORK/gpu-unlock" checkout --quiet "$PIN"
+as_builder git clone --quiet -- "$REPO_URL" "$WORK/gpu-unlock" ||
+    die "could not clone $REPO_URL (network?); nothing was installed"
+as_builder git -C "$WORK/gpu-unlock" checkout --quiet "$PIN" ||
+    die "the pinned commit $PIN is not in $REPO_URL; nothing was installed"
 got=$(as_builder cat "$WORK/gpu-unlock/VERSION")
 [ "$got" = "$PKGVER" ] || die "checked out VERSION is $got, expected $PKGVER (upstream pin changed under us)"
 
 echo "samurai-gpu-unlock-build: applying the reviewed Turing fork patch (REVIEW.md)"
-as_builder git -C "$WORK/gpu-unlock" apply "$PATCH"
+as_builder git -C "$WORK/gpu-unlock" apply "$PATCH" ||
+    die "the Turing patch does not apply to the pinned commit; nothing was installed"
 
 echo "samurai-gpu-unlock-build: building (unprivileged makepkg; downloads NVIDIA inputs over HTTPS, checked against the pinned SHA-256 in the checked-out PKGBUILD)"
-as_builder bash -c 'cd "$1/gpu-unlock/packaging/arch" && makepkg -sf --noconfirm' -- "$WORK"
+as_builder bash -c 'cd "$1/gpu-unlock/packaging/arch" && makepkg -sf --noconfirm' -- "$WORK" ||
+    die "the build or an NVIDIA download failed (the reason is in the lines above); nothing was installed"
 
 arch_dir="$WORK/gpu-unlock/packaging/arch"
 mapfile -t dkms_pkgs < <(find "$arch_dir" -maxdepth 1 -name "gpu-unlock-dkms-${PKGVER}-*-any.pkg.tar.zst")
@@ -74,9 +85,9 @@ mapfile -t fw_pkgs < <(find "$arch_dir" -maxdepth 1 -name "gpu-unlock-firmware-$
 [ "${#fw_pkgs[@]}" -eq 1 ] || die "expected exactly one gpu-unlock-firmware package, found ${#fw_pkgs[@]}"
 
 echo "samurai-gpu-unlock-build: installing the two built packages (root, exact verified filenames only)"
-pacman -U --noconfirm -- "${dkms_pkgs[0]}" "${fw_pkgs[0]}"
+pacman -U --noconfirm -- "${dkms_pkgs[0]}" "${fw_pkgs[0]}" ||
+    die "pacman could not install the built packages (see above)"
 
-rm -rf -- "$WORK"
 # pacman succeeds even when the DKMS hook fails: check the result, not the exit code
 for dir in "${kernel_dirs[@]}"; do
     [ -n "$(find "$dir" -name 'gpu_unlock.ko*' -print -quit)" ] ||

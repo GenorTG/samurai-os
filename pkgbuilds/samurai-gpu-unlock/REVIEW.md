@@ -104,7 +104,8 @@ not a substitute for our own hardware check (spec 11).
 3. `make install-arch` (`makepkg -sif`, **as the dedicated unprivileged `samurai-gpu-unlock-build`
    system account**, never root): makepkg itself downloads the two NVIDIA inputs over HTTPS and
    checks them against the SHA-256 sums already pinned in step 1's checked-out `PKGBUILD`; the
-   whole build runs under that account's home.
+   whole build runs in a private `/var/tmp/samurai-gpu-unlock-build.*` directory (Arch's AppArmor
+   `curl` profile refuses writes under `/var/lib`), removed on exit.
 4. Root verifies the two resulting package files (`gpu-unlock-dkms-2.0.0-*.pkg.tar.zst`,
    `gpu-unlock-firmware-2.0.0-*.pkg.tar.zst`, exact names only) exist and then, only then, installs
    them with `pacman -U`. Nothing else the build produced is touched by root.

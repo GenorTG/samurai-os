@@ -349,3 +349,6 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Plasma picks the containment for a NEW screen from the lnf `defaults` group `[Desktop][org.kde.plasma.desktop] Containment=`, not `[Desktop]`.
 - In containment QML `screenGeometry` is global but `availableScreenRect` is screen-local.
 - Temporary sudo on a test machine: put `NOTAFTER=YYYYMMDDHHMMSS+0100` in the sudoers rule itself and verify it is gone afterwards. A `systemd-run --on-active` cleanup timer is lost on reboot (stealth-dragon kept passwordless sudo 2026-12-17..19).
+- AppArmor (security settings) confines `/usr/bin/curl` (also inside makepkg): it writes only below home
+  and temp directories. Service-account downloads go under `/var/tmp`; test them with the profile enforced
+  (2026-12-20, gpu-unlock failed on a real install while the VM test passed).

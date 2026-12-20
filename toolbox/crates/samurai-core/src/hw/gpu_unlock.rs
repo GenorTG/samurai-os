@@ -812,6 +812,30 @@ pub fn build_refusals(status: &Status) -> Vec<String> {
     refusals
 }
 
+/// What the user should know before spending a build on this machine; none of it blocks.
+pub fn build_warnings(status: &Status) -> Vec<String> {
+    let mut warnings =
+        vec!["untested, potentially unstable: no recipe has been validated by Samurai".to_string()];
+    let compatible = || status.cards.iter().filter(|c| c.compatible());
+    if compatible().any(|c| c.boot_vga) {
+        warnings.push("the card drives your display: its screen goes blank during boot, and if it stays blank, remove gpu_unlock.targets= from the boot entry in the boot menu".into());
+    }
+    if compatible().any(|c| {
+        ["Mobile", "Laptop", "Max-Q"]
+            .iter()
+            .any(|m| c.label.contains(m))
+    }) {
+        warnings.push("laptop GPU: the unlock is lost whenever the card is fully powered off (runtime power saving)".into());
+    }
+    if status.secure_boot == Some(true) {
+        warnings.push("Secure Boot is on: the module is not signed with your keys".into());
+    }
+    if status.boot_readable && !status.boot_editable {
+        warnings.push("the boot menu is GRUB: `enable` cannot edit it, you would add gpu_unlock.targets= by hand".into());
+    }
+    warnings
+}
+
 /// The commands `build` runs, in order. Never `-Sy`: no partial sync. The module is built by
 /// DKMS, so every installed kernel needs its headers first (installs with prebuilt NVIDIA modules
 /// have none).

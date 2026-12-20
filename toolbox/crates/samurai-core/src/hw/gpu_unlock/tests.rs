@@ -469,3 +469,12 @@ fn an_unreadable_esp_is_not_reported_as_grub() {
     }
     assert!(render_status_json(&st).contains("\"boot_readable\":false"));
 }
+
+#[test]
+fn build_warns_about_the_display_card_and_a_laptop_gpu_before_building() {
+    const GPU_LAPTOP: &str = r#"0000:01:00.0 "VGA compatible controller [0300]" "NVIDIA Corporation [10de]" "GA104M [GeForce RTX 3080 Mobile / Max-Q 8GB/16GB] [249c]" -p00 "" """#;
+    let sys = machine(&[GPU_LAPTOP], "nvidia-open-dkms\n", false);
+    let warnings = build_warnings(&status(&sys).unwrap()).join("\n");
+    assert!(warnings.contains("goes blank"), "{warnings}");
+    assert!(warnings.contains("laptop GPU"), "{warnings}");
+}

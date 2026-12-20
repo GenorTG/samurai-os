@@ -1049,6 +1049,9 @@ fn run_hw_gpu_unlock(sys: &RealSystem, opts: hw::gpu_unlock::Options) -> ExitCod
             if !refusals.is_empty() {
                 return hw_failed(&format!("refused: {}", refusals.join("; ")));
             }
+            for warning in hw::gpu_unlock::build_warnings(&st) {
+                println!("warning: {warning}");
+            }
             let steps = hw::gpu_unlock::build_steps(&st);
             for (prog, args) in &steps {
                 println!("will run: {prog} {}", args.join(" "));

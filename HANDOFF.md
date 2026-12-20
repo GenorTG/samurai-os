@@ -13,6 +13,10 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-20: gpu-unlock build on AppArmor installs (gpu-unlock 2.0.0-3, tools 65; on beta, not published)
+- `build` now works under `/var/tmp` (Arch's curl profile blocked `/var/lib`); `build` prints display/laptop warnings.
+- VM (AppArmor enforced): old failed, fixed built for linux, zen, cachyos 7.3.9. No GPU: unlock and boot untested.
+
 ## 2026-12-20: one taskbar highlight (desktop-kde 37; on beta, not deployed or published)
 - App entry, widget button or Desktop, else none (`ui/shown.js`). The desktop writes `open` into
   `/tmp/samurai-desktop-title.json` (all screens); Meta+D comes from `KWindowSystem.showingDesktop`.
