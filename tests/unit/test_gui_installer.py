@@ -462,6 +462,9 @@ def test_migration_requests_map_to_fixed_engine_commands():
     assert helper.parse_migrate(json.dumps({"profile": "", "passphrase": ""})) is None
     assert helper.parse_migrate('{"migrate": "preview"}') == ("preview", "")
     assert helper.parse_migrate('{"migrate": "run", "host": "stealth-dragon"}') == ("run", "stealth-dragon")
+    assert helper.parse_migrate('{"migrate": "run", "host": "a", "remove_old_swap": true}') == ("run-remove-swap", "a")
+    assert helper.parse_migrate('{"migrate": "run", "host": "a", "remove_old_swap": false}') == ("run", "a")
+    assert helper.migrate_argv("run-remove-swap", "a", "/b")[-1] == "--remove-old-swap"
     assert helper.migrate_argv("preview", "", "/b") == ["/b", "--migrate", "auto", "--preview-json"]
     assert helper.migrate_argv("run", "h1", "/b") == ["/b", "--migrate", "auto", "--yes",
                                                       "--confirm-host", "h1"]

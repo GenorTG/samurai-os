@@ -55,6 +55,9 @@ def required_tools(plan: Plan) -> list[str]:
     if any(v.encrypt for v in plan.volumes):
         tools.append("cryptsetup")
     for resize in [*plan.shrink, *plan.grow]:
+        if resize.part.fstype == "btrfs":
+            tools.append("btrfs")
+            continue
         tools += (["e2fsck", "resize2fs", "dumpe2fs"] if resize.part.fstype == "ext4"
                   else ["ntfsresize"])
     if plan.swap_file_gib:
@@ -225,10 +228,36 @@ def windows_hibernated(root: pathlib.Path) -> bool:
     return False
 
 
+# room that must stay free after a btrfs shrink, beyond the space taken away
+BTRFS_SHRINK_SPARE = 10 * 1024 * MIB
+
+
+def _check_btrfs_shrink(item: Resize, runner: Runner) -> None:
+    node, gone = item.part.path, item.part.size - item.size
+    runner.run(["btrfs", "check", "--readonly", node])
+    with runner.read_only_mount(node, "btrfs") as root:
+        show = runner.run(["btrfs", "filesystem", "show", "--raw", str(root)])
+        if not re.search(r"Total devices 1\b", show):
+            raise PlanError(f"{node} is part of a file system over several devices: it cannot "
+                            "be shrunk here")
+        runner.run(["btrfs", "device", "stats", "--check", str(root)])
+        usage = runner.run(["btrfs", "filesystem", "usage", "-b", str(root)])
+    free = re.search(r"Free \(estimated\):\s+[0-9]+\s+\(min: ([0-9]+)\)", usage)
+    if not free:
+        raise PlanError(f"cannot read how much space is free on {node}")
+    if int(free.group(1)) < gone + BTRFS_SHRINK_SPARE:
+        raise PlanError(f"{node} has only {format_size(int(free.group(1)))} free: at least "
+                        f"{format_size(gone + BTRFS_SHRINK_SPARE)} is needed to shrink it "
+                        "safely. Free up space in the old system first; nothing was changed")
+
+
 def check_resize(item: Resize, runner: Runner) -> None:
     node, shrink = item.part.path, item.size < item.part.size
     margin = 512 * MIB
     try:
+        if item.part.fstype == "btrfs":
+            _check_btrfs_shrink(item, runner)
+            return
         if item.part.fstype == "ext4":
             runner.run(["e2fsck", "-f", "-n", node])
             if shrink and item.size < _ext4_minimum(runner, node) + margin:

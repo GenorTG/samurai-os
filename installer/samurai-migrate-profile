@@ -22,10 +22,16 @@ import tomllib
 HASH_RE = re.compile(r"^\$(6|y)\$[!-~]+$")
 SHELLS = {"bash", "fish", "zsh"}
 NEW_ESP_MIB = 2048
-# room beyond a copy of the old system's programs and service data: the new system, the
-# package downloads and btrfs' own slack
+# without a swap partition to replace, the room is taken from the btrfs partition: kernels,
+# fallback images (about 540 MiB per kernel with NVIDIA), the old system's copies and an
+# update's second copy
+SHRUNK_ESP_MIB = 4096
+# room beyond the programs installed again: the new system's own extras, the package
+# downloads and btrfs' own slack
 SPACE_MARGIN = 20 * 1024 ** 3
-SPACE_TREES = ("usr", "opt", "var/lib")
+# installed again from packages. Everything else the import takes over (/opt and /var/lib
+# files no package owns, container and VM stores) shares its blocks with the old root.
+SPACE_TREES = ("usr", "var/lib/flatpak")
 
 
 def fail(msg: str) -> None:
@@ -71,12 +77,27 @@ def used_bytes(top: pathlib.Path) -> int:
     return total
 
 
-def check_space(old: pathlib.Path, free: int | None = None) -> str:
+def package_bytes(old: pathlib.Path, top: str) -> int:
+    """Size of the files below ``top`` that pacman owns (installed again, not shared)."""
+    total = 0
+    for files in (old / "var/lib/pacman/local").glob("*/files"):
+        for line in read(files.parent, "files").splitlines():
+            if not line.startswith(top + "/") or line.endswith("/") or ".." in line:
+                continue
+            try:
+                total += os.lstat(old / line).st_blocks * 512
+            except OSError:
+                continue
+    return total
+
+
+def check_space(old: pathlib.Path, free: int | None = None, new_esp: int = 0) -> str:
     """Refuse before anything is written when the file system cannot hold both systems."""
     if free is None:
         st = os.statvfs(old)
         free = st.f_bavail * st.f_frsize
-    need = sum(used_bytes(old / t) for t in SPACE_TREES) + SPACE_MARGIN
+    need = (sum(used_bytes(old / t) for t in SPACE_TREES) + package_bytes(old, "opt")
+            + SPACE_MARGIN + new_esp)
     gib = 1024 ** 3
     if free < need:
         fail(f"not enough free space: the old system stays on the disk and the new one needs about "
@@ -126,6 +147,7 @@ def disk_of(answers: dict, table: str) -> dict:
         fail("these answers are for a bundle migration (another disk or machine)")
     parts = [{"action": "keep", "partuuid": d["root_partuuid"], "mount": "/"}]
     may_destroy: list[str] = []
+    extra: dict = {}
     esp, esp_part = d.get("esp"), d.get("esp_partuuid", "")
     if esp == "keep":
         parts.append({"action": "keep", "partuuid": esp_part, "mount": "/boot"})
@@ -134,6 +156,11 @@ def disk_of(answers: dict, table: str) -> dict:
         parts += [{"action": "delete", "partuuid": esp_part},
                   {"action": "create", "mount": "/boot", "filesystem": "fat32",
                    "size_mib": NEW_ESP_MIB}]
+    elif esp == "shrink-root":
+        # the old ESP is not listed, so it stays exactly as it is
+        extra["esp_from_root"] = True
+        parts.append({"action": "create", "mount": "/boot", "filesystem": "fat32",
+                      "size_mib": SHRUNK_ESP_MIB})
     else:
         fail(f"no boot partition plan: {esp_part}")
     return {"device": d["device"], "layout": "migrate",
@@ -141,7 +168,7 @@ def disk_of(answers: dict, table: str) -> dict:
             "old_prefix": d["old_prefix"],
             "keep_subvolumes": [{"subvol": k["subvol"].lstrip("/"), "mount": k["mount"]}
                                 for k in d.get("keep", [])],
-            "may_destroy": may_destroy, "partitions": parts}
+            "may_destroy": may_destroy, "partitions": parts, **extra}
 
 
 # ------------------------------------------------------------------ a small TOML writer
@@ -194,7 +221,8 @@ def main() -> None:
     if answers.get("format") != "samurai-migrate-answers/1":
         fail("not a migration answers file")
     if answers.get("disk", {}).get("source") == "old-root":
-        print(check_space(a.old_root), file=sys.stderr)
+        new_esp = (SHRUNK_ESP_MIB << 20) if answers["disk"].get("esp") == "shrink-root" else 0
+        print(check_space(a.old_root, new_esp=new_esp), file=sys.stderr)
     profile = tomllib.loads(a.default.read_text())
     profile["system"] = system_of(a.old_root)
     profile["user"] = user_of(a.old_root)

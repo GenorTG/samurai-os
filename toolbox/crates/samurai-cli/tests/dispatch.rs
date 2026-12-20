@@ -352,8 +352,16 @@ fn toolbox_commands_are_native_and_refuse_nonsense() {
     for cmd in ["maintain", "services", "perf", "ui"] {
         let o = run(&d, &[cmd, "--help"]);
         assert_eq!(o.status.code(), Some(0), "{cmd}");
-        assert!(out(&o).starts_with(&format!("usage: samurai {cmd} ")), "{cmd}: {}", out(&o));
-        assert_eq!(run(&d, &[cmd, "definitely-not"]).status.code(), Some(2), "{cmd}");
+        assert!(
+            out(&o).starts_with(&format!("usage: samurai {cmd} ")),
+            "{cmd}: {}",
+            out(&o)
+        );
+        assert_eq!(
+            run(&d, &[cmd, "definitely-not"]).status.code(),
+            Some(2),
+            "{cmd}"
+        );
     }
     for bad in [
         &["maintain", "journal", "5M"][..],

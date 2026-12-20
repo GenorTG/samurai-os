@@ -431,7 +431,8 @@ ApplicationWindow {
             function onStarted() {
                 // read the name before go(): leaving the wizard unloads this screen
                 const typed = migrateLoader.item.typed
-                installer.startMigration(typed)
+                const removeSwap = migrateLoader.item.removeOldSwap
+                installer.startMigration(typed, removeSwap)
                 window.go(window.summaryIndex + 1)
             }
         }

@@ -286,13 +286,60 @@ subvolumes (the original stays as `fstab.pre-migrate`); entries of devices that 
 aside as `@samurai-rolled-back*`, gives the old ones their names back, restores the old
 fstab and makes the old entry the default with `rootflags=subvol=@`.
 
+## No swap partition: room from the btrfs partition (fan-dragon, 2026-12-20)
+
+With a small ESP and no swap partition the answers say `esp = "shrink-root"` and the profile
+sets `disk.esp_from_root`. The old ESP is not touched. A new 4 GiB ESP goes into free space,
+into an ESP left by an earlier attempt, or the old btrfs partition is shrunk from its end:
+
+1. checks, before any write: `btrfs check --readonly`, one device, no device errors, free
+   space (minimum estimate) at least the shrink plus 10 GiB;
+2. read-only safety snapshots, partition table saved;
+3. `btrfs filesystem resize` to 16 MiB below the new partition size;
+4. partition entry shrunk, file system grown to fill it, `btrfs check` again;
+5. new ESP appended and formatted.
+
+Stopped at any point the file system fits in its partition. `tests/disk/loop_shrink.sh` cuts
+the run after every changing command on loop images and finishes it with a second run.
+
+## A migration that stops half way
+
+The system subvolumes are renamed, so a half-installed `@` would not start. The renames are
+written to `.samurai-migrate.json` at the btrfs top level first. A failed install renames them
+back itself; after a power cut, start the stick again: it renames them back before anything
+else (`samurai-disk migrate-recover`). Half-installed subvolumes are kept as
+`@samurai-failed*`. Until that second run the old system does not start by itself.
+
+## fstab, crypttab and container data
+
+- Every fstab entry that is not the system's own (/, /boot, ESP, swap, /tmp) is carried word
+  for word, whatever it is (drive, network share, bind). A drive that is not attached also gets
+  `nofail`. A drive mounted where Samurai has its own subvolume (/var/lib/docker) wins.
+- crypttab lines of data volumes are carried with their key files; swap volumes are not.
+- `/var/lib/{docker,containerd,containers}` and libvirt disks are shared with the old root
+  (`cp -a --reflink=always`): no extra space, links, xattrs and whiteouts kept, the old root
+  keeps its own.
+
+## Old swap files
+
+Samurai uses zram. The migration screen lists the old system's swap files with their size;
+they are **kept** unless "Remove them" is ticked (terminal: the question, or
+`--remove-old-swap`). Removal happens three minutes after a start of the new system that
+reached the login screen: the old fstab line is commented out first, then the file is deleted,
+so the old system and a rollback still start.
+
+## Space needed
+
+Only what is installed again is counted: `/usr`, pacman's files in `/opt`, Flatpak, 20 GiB
+margin and the new ESP. Everything else the import takes over shares blocks with the old root.
+
 ## Safety rules of the import (fan-dragon review, 2026-12-20)
 
 - Packages: `-git`/`-bin` twins and declared conflicts are dropped first; a failed transaction
   is split down to single packages. Skipped names are listed with the reason.
 - Space: the profile is refused when free space is below the old `/usr` + `/opt` + `/var/lib`
   plus 20 GiB. A backup on another drive is still needed. An ESP under 1 GiB is never reused
-  (it needs a swap partition of 2 GiB or more to replace, otherwise the migration is refused).
+  (a swap partition of 2 GiB or more is replaced, else the btrfs partition is shrunk).
 - Firewall: ufw / firewalld allow rules go to firewalld with the same scope
   (`/var/lib/samurai/migrate/firewall.txt` lists what was not carried).
 - Units: enabled only when the command and interpreter exist; five restarts, then stop.

@@ -280,6 +280,40 @@ def _alongside(request: req.DiskRequest, disk: Disk,
     return out + _guided(request, start, esp, root, swap)
 
 
+def _esp_from_root(request: req.DiskRequest, disk: Disk, inventory: Inventory,
+                   entries: list[req.PartitionRequest]) -> list[req.PartitionRequest]:
+    """Where a migration's new boot partition comes from when there is no swap partition to
+    replace. Decided from the disk as it is, so a run that was cut off can be repeated:
+    an earlier attempt's partition is formatted again, free space is used as it is, and only
+    otherwise is the old system's btrfs partition shrunk from its end."""
+    root = next(e for e in entries if e.mount == "/")
+    boot = next((e for e in entries if e.mount == "/boot" and e.action == "create"), None)
+    if boot is None or not boot.size_mib:
+        raise PlanError("disk.esp_from_root needs a new boot partition of a fixed size")
+    owner, part = _lookup(root.partuuid, inventory)
+    if owner.path != disk.path:
+        raise PlanError(f"{part.path} is not on {disk.path}")
+    size = boot.size_mib * MIB
+    ours = next((p for p in disk.partitions
+                 if p.esp and p.partlabel == "esp" and p.size == size
+                 and p.start >= part.end and p.start - part.end < MIB), None)
+    if ours:
+        return [e for e in entries if e is not boot] + [req.PartitionRequest(
+            "format", partuuid=ours.partuuid, mount="/boot", filesystem="fat32")]
+    spans = [(p.start, p.end) for p in disk.partitions]
+    if any(length >= size for _, length in free_regions(disk, spans)):
+        return entries
+    if part.fstype != "btrfs":
+        raise PlanError(f"{part.path} holds {part.fstype or 'no known file system'}: only a "
+                        "btrfs partition can give room for the boot partition")
+    end = min(part.end, usable_range(disk)[1])
+    new_size = _align_down(_align_down(end) - size - part.start)
+    if new_size <= 0:
+        raise PlanError(f"{part.path} is too small to give room for a boot partition")
+    return entries + [req.PartitionRequest("resize", partuuid=part.partuuid,
+                                           size_mib=new_size // MIB)]
+
+
 def _type_for(mount: str) -> str:
     return {"/": ROOT_TYPE, "/boot": ESP_TYPE, "swap": SWAP_TYPE, "/home": HOME_TYPE}.get(
         mount, LINUX_TYPE)
@@ -320,7 +354,12 @@ class _Builder:
         if part.fstype == "BitLocker":
             raise PlanError(f"{part.path} is encrypted with BitLocker: shrink it from Windows "
                             "(Disk Management), then install into the free space")
-        if part.fstype not in RESIZABLE:
+        allowed = RESIZABLE
+        if (self.plan.request.esp_from_root and part.partuuid in
+                {e.partuuid for e in self.plan.request.partitions if e.mount == "/"}
+                and size < part.size):
+            allowed = (*RESIZABLE, "btrfs")     # only the migration's own shrink
+        if part.fstype not in allowed:
             raise PlanError(f"{part.path} holds {part.fstype or 'no known file system'}: only "
                             "ext4 and NTFS can be resized here")
         if size == _align_down(part.size):
@@ -546,6 +585,10 @@ def build(table: object, inventory: Inventory, context: Context,
         entries = _alongside(request, disk, inventory)
     else:
         entries = list(request.partitions)
+    reused = ""
+    if request.layout == "migrate" and request.esp_from_root:
+        entries = _esp_from_root(request, disk, inventory, entries)
+        reused = next((e.partuuid for e in entries if e.action == "format"), "")
     plan = Plan(request=request, disk=disk, wipe=request.layout == "erase")
     plan.new_table = not plan.wipe and blank(disk)
     if plan.new_table:
@@ -580,13 +623,19 @@ def build(table: object, inventory: Inventory, context: Context,
             raise PlanError("migration keeps a btrfs partition: this root holds "
                             f"{root.filesystem}; reinstall with a migration bundle instead")
         lost = {p.partuuid for p in plan.lost}
-        if lost != set(request.may_destroy):
-            unlisted = sorted(lost - set(request.may_destroy))
+        allowed = set(request.may_destroy) | ({reused} if reused else set())
+        if lost != allowed:
+            unlisted = sorted(lost - allowed)
             raise PlanError("migration refuses to touch partitions the answers do not list: "
                             + (", ".join(p.path for p in plan.lost if p.partuuid in unlisted)
                                or "the listed ones are not changed by this plan"))
-        if any(v.format and not v.new for v in plan.volumes):
+        if any(v.format and not v.new and v.partuuid != reused for v in plan.volumes):
             raise PlanError("migration never formats an existing partition")
+        if plan.shrink:
+            plan.warnings.append(
+                "The old system's partition is made 2 GiB smaller at its end (file system "
+                "first, checked before and after) and a new boot partition is created there; "
+                "the old boot partition is not touched. Back up first, keep the power on.")
         plan.changes.append("SNAPSHOT the old root and every kept subvolume read-only first "
                             "(@migrate-safety*, no extra space on btrfs)")
         plan.changes.append(f"RENAME  the old system's subvolumes to {request.old_prefix}* "

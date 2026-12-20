@@ -108,3 +108,38 @@ def test_no_room_for_both_systems_is_refused_before_anything(tmp_path, capsys):
     err = capsys.readouterr().err
     assert "not enough free space" in err and "nothing was changed" in err
     assert "BACK UP" in mp.check_space(tmp_path, free=mp.SPACE_MARGIN * 3)
+
+
+def test_no_swap_partition_takes_the_room_from_the_btrfs(tmp_path):
+    text = ANSWERS.replace('"replace-swap"', '"shrink-root"')
+    (tmp_path / "a.toml").write_text(text)
+    out = tmp_path / "p.toml"
+    subprocess.run([sys.executable, str(TOOL), "--answers", str(tmp_path / "a.toml"),
+                    "--old-root", str(old_root(tmp_path)), "--table", "0" * 32,
+                    "--default", str(REPO / "installer/profile-default.toml"), "--out", str(out)],
+                   check=True)
+    d = tomllib.loads(out.read_text())["disk"]
+    assert d["esp_from_root"] is True and d["may_destroy"] == [] and d["swap"] == "zram"
+    assert d["partitions"] == [
+        {"action": "keep", "partuuid": P1, "mount": "/"},
+        {"action": "create", "mount": "/boot", "filesystem": "fat32", "size_mib": 4096}]
+    sys.path.insert(0, str(REPO / "installer/disk"))
+    from samurai_disk import request   # noqa: PLC0415
+    assert request.parse(d).esp_from_root
+
+
+def test_only_what_is_installed_again_needs_room(tmp_path):
+    mp = tool()
+    for rel in ("usr/big", "opt/owned/a", "opt/mine/b", "var/lib/containerd/layer", "swap/swapfile"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_bytes(os.urandom(1 << 20))
+    local = tmp_path / "var/lib/pacman/local/pkg-1"
+    local.mkdir(parents=True)
+    (local / "files").write_text("%FILES%\nopt/\nopt/owned/\nopt/owned/a\n")
+    one = mp.used_bytes(tmp_path / "usr")
+    assert mp.package_bytes(tmp_path, "opt") == one, "the unowned /opt file is shared, not copied"
+    # room for /usr and the owned /opt file; containerd and the swap file count for nothing
+    mp.check_space(tmp_path, free=mp.SPACE_MARGIN + 2 * one)
+    import pytest
+    with pytest.raises(SystemExit):
+        mp.check_space(tmp_path, free=mp.SPACE_MARGIN + one)

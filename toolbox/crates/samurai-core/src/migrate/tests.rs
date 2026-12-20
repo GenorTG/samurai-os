@@ -380,13 +380,56 @@ fn place_is_idempotent_and_respects_policy() {
 }
 
 #[test]
-fn fstab_keeps_only_present_data_mounts() {
-    let src = "UUID=r / btrfs subvol=/@ 0 0\nUUID=r /home btrfs subvol=/@home 0 0\nUUID=g /mnt/games ext4 defaults 0 2\nUUID=gone /mnt/old ext4 defaults 0 2\nUUID=s none swap defaults 0 0\ntmpfs /tmp tmpfs defaults 0 0\n";
-    let dst = "UUID=n / btrfs subvol=/@samurai 0 0\nUUID=r /home btrfs subvol=/@home 0 0\n";
-    let add = import::fstab_additions(src, dst, &|s| s != "UUID=gone");
-    assert_eq!(add, vec!["UUID=g /mnt/games ext4 defaults 0 2"]);
-    let again = format!("{dst}{}\n", add[0]);
-    assert!(import::fstab_additions(src, &again, &|s| s != "UUID=gone").is_empty());
+fn fstab_carries_every_data_mount() {
+    // fan-dragon's shape, plus what another machine may have
+    let src = "UUID=E /boot/efi vfat umask=0077 0 2\n\
+UUID=r / btrfs subvol=/@,noatime 0 0\n\
+UUID=r /home btrfs subvol=/@home 0 0\n\
+tmpfs /tmp tmpfs noatime 0 0\n\
+UUID=a7324 /mnt/sata-ssd btrfs nofail 0 0\n\
+UUID=g /mnt/games ext4 defaults,noatime 0 2\n\
+nas:/srv/media /mnt/nas nfs _netdev,soft 0 0\n\
+/mnt/games/lib /srv/lib none bind 0 0\n\
+UUID=gone /mnt/old\\040disk ext4 defaults 0 2\n\
+UUID=d /var/lib/docker ext4 defaults 0 2\n\
+/swap/swapfile none swap defaults,pri=10 0 0\n";
+    let dst = "UUID=r / btrfs subvol=/@,noatime 0 0\nUUID=r /home btrfs subvol=/@home 0 0\n\
+UUID=r /var/lib/docker btrfs subvol=/@docker 0 0\n";
+    let present = |s: &str| s != "UUID=gone";
+    let m = import::fstab_merge(src, dst, &present);
+    assert_eq!(
+        m.add,
+        vec![
+            "UUID=a7324 /mnt/sata-ssd btrfs nofail 0 0",
+            "UUID=g /mnt/games ext4 defaults,noatime 0 2",
+            "nas:/srv/media /mnt/nas nfs _netdev,soft 0 0",
+            "/mnt/games/lib /srv/lib none bind 0 0",
+            "UUID=gone /mnt/old\\040disk ext4 defaults,nofail 0 2",
+            "UUID=d /var/lib/docker ext4 defaults 0 2",
+        ]
+    );
+    assert_eq!(m.replace, vec!["/var/lib/docker"]);
+    let out = import::fstab_apply(dst, &m);
+    assert!(out.contains("# replaced by the old system's drive: UUID=r /var/lib/docker"));
+    assert!(!out.contains("swapfile") && !out.contains("UUID=E"));
+    assert!(
+        import::fstab_merge(src, &out, &present).add.is_empty(),
+        "a second run adds nothing"
+    );
+}
+
+#[test]
+fn crypttab_carries_data_volumes_only() {
+    let fstab = "/dev/mapper/sw none swap defaults 0 0\n";
+    let src = "# c\nsw UUID=1 /dev/urandom swap\ndata UUID=2 /etc/keys/data luks\nusb UUID=gone none luks\nhave UUID=3 none\n";
+    let add = import::crypttab_additions(src, "have UUID=3 none\n", fstab, &|s| s != "UUID=gone");
+    assert_eq!(
+        add,
+        vec![
+            "data UUID=2 /etc/keys/data luks",
+            "usb UUID=gone none luks,nofail"
+        ]
+    );
 }
 
 #[test]
@@ -704,6 +747,38 @@ fn answers_defaults_for_a_btrfs_machine() {
             && t.contains("subvol = \"/@home\"")
             && t.contains("esp = \"replace-swap\"")
     );
+}
+
+#[test]
+fn no_swap_partition_means_the_root_is_shrunk() {
+    use super::answers::{check_partitions, defaults, to_toml, EspPlan};
+    let vol = |path: &str, fstype: &str, esp: bool, size: u64, part: &str| super::model::Volume {
+        path: path.into(),
+        disk: "/dev/nvme0n1".into(),
+        fstype: fstype.into(),
+        esp,
+        size,
+        partuuid: part.into(),
+        uuid: "u".into(),
+        mounts: if fstype == "btrfs" {
+            vec!["/".into()]
+        } else {
+            vec![]
+        },
+        ..Default::default()
+    };
+    let mut inv = Inventory {
+        volumes: vec![
+            vol("/dev/nvme0n1p1", "vfat", true, 300 << 20, "e"),
+            vol("/dev/nvme0n1p2", "btrfs", false, 954 << 30, "r"),
+        ],
+        ..Default::default()
+    };
+    inv.subvolumes = vec![("/@".into(), "/".into())];
+    let a = defaults(&inv);
+    assert_eq!(a.esp, EspPlan::ShrinkRoot("e".into()));
+    assert!(to_toml(&a).contains("esp = \"shrink-root\""));
+    assert!(check_partitions(&a).is_ok());
 }
 
 #[test]

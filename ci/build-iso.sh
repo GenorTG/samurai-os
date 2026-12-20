@@ -75,6 +75,9 @@ done
 # the live medium's pacman downloader (XferCommand in pacman.conf)
 install -D -m 755 "$repo_root/installer/samurai-fetch" \
     "$profile_dir/airootfs/usr/lib/samurai-installer/samurai-fetch"
+# migration: the old system's swap files (kept unless the user chooses otherwise)
+install -D -m 644 "$repo_root/installer/samurai-old-swap" \
+    "$profile_dir/airootfs/usr/lib/samurai-installer/samurai-old-swap"
 # target pacman.conf template (samurai-install installs it on the new system)
 mkdir -p "$profile_dir/airootfs/usr/share/samurai"
 cp -f "$repo_root/installer/pacman.conf.target" "$profile_dir/airootfs/usr/share/samurai/pacman.conf.target"

@@ -10,6 +10,7 @@ or, for a migration (a SAMURAI-MIG stick is present):
 
     {"migrate": "preview"}              summary as JSON, nothing is written
     {"migrate": "run", "host": "<name>"}  the migration, after the typed computer name
+        with "remove_old_swap": true the old swap files go after the first good start
 
 Later lines answer a paused download (``retry`` or ``abort``); they are written to the
 answer file samurai-install watches. A closed stdin counts as ``abort``: with the wizard
@@ -98,7 +99,7 @@ HOST_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
 
 
 def parse_migrate(raw: str) -> tuple[str, str] | None:
-    """("preview"|"run", host) for a migration request, None for an install request."""
+    """("preview"|"run"|"run-remove-swap", host) for a migration request, None for an install request."""
     if len(raw) > MAX_REQUEST:
         raise ValueError("request too large")
     data = json.loads(raw)
@@ -107,12 +108,15 @@ def parse_migrate(raw: str) -> tuple[str, str] | None:
     mode = data["migrate"]
     if mode == "preview" and set(data) == {"migrate"}:
         return "preview", ""
-    if mode == "run" and set(data) == {"migrate", "host"}:
+    if mode == "run" and set(data) - {"remove_old_swap"} == {"migrate", "host"}:
+        remove = data.get("remove_old_swap", False)
+        if not isinstance(remove, bool):
+            raise ValueError("remove_old_swap must be true or false")
         host = data["host"]
         if not isinstance(host, str) or not 0 < len(host) <= 64 or not set(host) <= HOST_CHARS \
                 or host.startswith("-"):
             raise ValueError("the computer's name is not a host name")
-        return "run", host
+        return ("run-remove-swap" if remove else "run"), host
     raise ValueError("a migration request is {migrate: preview} or {migrate: run, host}")
 
 
@@ -120,7 +124,8 @@ def migrate_argv(mode: str, host: str, backend: str = BACKEND) -> list[str]:
     """The fixed engine command for a migration request (answers come from the stick)."""
     if mode == "preview":
         return [backend, "--migrate", "auto", "--preview-json"]
-    return [backend, "--migrate", "auto", "--yes", "--confirm-host", host]
+    argv = [backend, "--migrate", "auto", "--yes", "--confirm-host", host]
+    return [*argv, "--remove-old-swap"] if mode == "run-remove-swap" else argv
 
 
 def write_private(path: pathlib.Path, text: str) -> None:
@@ -227,11 +232,11 @@ def main() -> int:
                 return refuse("an installation is already running")
             out = Output()
             mode, host = migrate
-            if mode == "run":
+            if mode != "preview":
                 threading.Thread(target=relay_answers, args=(stdin,), daemon=True).start()
             # a preview writes nothing: no inhibitor needed, and no log follower noise
             status = run_backend(None, "", out, argv=migrate_argv(mode, host),
-                                 wrapper=INHIBIT if mode == "run" else ())
+                                 wrapper=INHIBIT if mode != "preview" else ())
             out.line(f"samurai-installer-helper: exit {status}")
             return status
     with open(RUNDIR / "lock", "w", encoding="utf-8") as lock:

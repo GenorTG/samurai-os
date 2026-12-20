@@ -137,6 +137,7 @@ def test_safety_snapshots_first(tmp_path):
     assert [pathlib.Path(c[-1]).name for c in snaps] == ["@migrate-safety", "@migrate-safety_home", "@migrate-safety_root"]
     assert ex.runner.calls[0][0] == "mkdir" and ex.runner.calls[-1][0] == "umount"
     (tmp_path / "@migrate-safety").mkdir()
+    (tmp_path / execute.MIGRATE_STATE).unlink()      # not one this migration recorded
     ex.runner = Recorder()
     with pytest.raises(execute.ApplyError, match="earlier attempt"):
         ex.migrate_snapshots()

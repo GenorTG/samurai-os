@@ -26,6 +26,8 @@ RUNDIR=/run/samurai-install           # private scratch dir (0700) on the live t
 ROOTMAP="samurai-root"
 FETCH=/usr/lib/samurai-installer/samurai-fetch   # downloader (live medium only)
 DISKTOOL=/usr/lib/samurai-installer/disk/samurai-disk
+OLDSWAP=/usr/lib/samurai-installer/samurai-old-swap
+REMOVE_OLD_SWAP=0                     # migration: the old swap files are kept unless chosen
 DEVICE_RE='^/dev/[a-z0-9]+$'          # same shape validate-profile.py enforces
 
 # tee-to-stdout deadlocks when stdout is an undrained tty (agent-launched
@@ -96,6 +98,13 @@ cleanup() {
         umount -R /mnt 2>/dev/null || umount -lR /mnt 2>/dev/null || true
     fi
     close_mappings
+    # a migration that stopped half way: give the old system its subvolume names back, or it
+    # would not start (after the unmounts above; nothing is deleted)
+    if [ "$rc" -ne 0 ] && [ -n "${MIG_UNDO:-}" ]; then
+        umount "$MIG_OLD" 2>/dev/null || true
+        "$DISKTOOL" migrate-recover "$MIG_UNDO" >>"$LOG" 2>&1 \
+            || log "WARNING: the old system's subvolumes were not renamed back: start the installer from the stick again"
+    fi
     [ -n "${keyfile:-}" ] && [ -f "$keyfile" ] && shred -u "$keyfile" 2>/dev/null || true
     # second keys of data volumes, left over when the install stopped before finalize
     find "$RUNDIR" -maxdepth 1 -name 'samurai-*.key' -exec shred -u {} + 2>/dev/null || true
@@ -510,6 +519,8 @@ while [ $# -gt 0 ]; do
         --profile) PROFILE="${2:?}"; shift 2 ;;
         --disk) DISK_OVERRIDE="${2:?}"; shift 2 ;;
         --yes) ASSUME_YES=1; shift ;;
+        # migration: delete the old system's swap files after the new one first started well
+        --remove-old-swap) REMOVE_OLD_SWAP=1; shift ;;
         --migrate) MIGRATE_SRC="${2:?}"; shift 2 ;;
         # graphical installer: print the migration summary as JSON and stop before any write
         --preview-json) PREVIEW_ONLY=1; shift ;;
@@ -553,6 +564,16 @@ PY
 ) || die "cannot read the migration answers"
     [[ $MIG_UUID =~ ^[0-9a-f-]{36}$ ]] || die "the answers name no btrfs file system (bundle migrations: samurai migrate import after the install)"
     [[ $MIG_OLDSUB =~ ^@[A-Za-z0-9_.-]*$ ]] || die "bad old root subvolume in the answers: $MIG_OLDSUB"
+    # an earlier attempt that stopped half way left the old system under another name: give it
+    # back before anything is read (a preview only looks at where it is now)
+    MIG_STATE=(migrate-recover "/dev/disk/by-uuid/$MIG_UUID")
+    [ "$PREVIEW_ONLY" -eq 1 ] && MIG_STATE+=(--dry-run)
+    mig_state=$("$DISKTOOL" "${MIG_STATE[@]}" 2>>"$LOG") || die "cannot check the old system for an unfinished migration (see $LOG)"
+    if grep -q '^SAMURAI_MIGRATE_INTERRUPTED=1$' <<<"$mig_state"; then
+        MIG_OLDSUB=$(sed -n 's/^SAMURAI_OLD_ROOT=//p' <<<"$mig_state")
+        [[ $MIG_OLDSUB =~ ^@[A-Za-z0-9_.-]*$ ]] || die "bad old root subvolume: $MIG_OLDSUB"
+        log "migration: an earlier attempt did not finish; old root is $MIG_OLDSUB"
+    fi
     # the old system, read-only: the profile is built from what it holds NOW
     mount -o ro,subvol="$MIG_OLDSUB" UUID="$MIG_UUID" "$MIG_OLD" || die "cannot mount the old system (UUID=$MIG_UUID subvol=$MIG_OLDSUB)"
     mig_table=$(python3 - "$MIG_DEVICE" <<'PY'
@@ -677,10 +698,11 @@ if [ -n "$MIGRATE_SRC" ]; then
     # data safety (Genor's first requirement): show exactly what is kept, renamed and lost,
     # and make the user type the machine's name. Nothing has been written yet.
     "$DISKTOOL" preview "$PROFILE" 2>&1 | TLOG "$LOG" || true
+    MIG_SWAPFILES=$(python3 "$OLDSWAP" list "/dev/disk/by-uuid/$MIG_UUID" "$MIG_OLDSUB" 2>>"$LOG") || MIG_SWAPFILES='[]'
     if [ "$PREVIEW_ONLY" -eq 1 ]; then
         # one line the graphical installer parses; nothing has been written
         printf 'SAMURAI-MIGRATE-PREVIEW '
-        python3 - "$MIG_ANSWERS" <("$DISKTOOL" preview "$PROFILE" --json || true) <<'PY'
+        python3 - "$MIG_ANSWERS" <("$DISKTOOL" preview "$PROFILE" --json || true) "$MIG_SWAPFILES" <<'PY'
 import json, sys, tomllib
 a = tomllib.load(open(sys.argv[1], "rb"))
 try:
@@ -706,6 +728,7 @@ print(json.dumps({
     "chaotic": pk.get("chaotic", False),
     "desktop": a.get("desktop", {}).get("default", "samurai"),
     "disk": disk,
+    "swapfiles": [{**f, "size": f"{f['bytes'] / 1024 ** 3:.0f} GiB"} for f in json.loads(sys.argv[3])],
 }))
 PY
         umount "$MIG_DIR" 2>/dev/null || true
@@ -720,6 +743,12 @@ PY
         echo
         echo "Your files stay where they are. Read-only snapshots of the old system and of every"
         echo "kept subvolume are taken before anything else; only the partitions listed as LOST change."
+        mig_swaps=$(python3 -c 'import json,sys; print(", ".join(f"{f[\"path\"]} ({f[\"bytes\"] / 1024 ** 3:.0f} GiB)" for f in json.loads(sys.argv[1])))' "$MIG_SWAPFILES")
+        if [ -n "$mig_swaps" ] && [ "$REMOVE_OLD_SWAP" -eq 0 ]; then
+            echo "Swap files of the old system: $mig_swaps. Samurai does not use them."
+            read -r -p "Remove them after Samurai has started once, to free that space? [y/N] " answer
+            case "$answer" in y|Y|yes) REMOVE_OLD_SWAP=1 ;; esac
+        fi
         read -r -p "Type the computer's name ($MIG_HOST) to migrate it: " answer
         [ "$answer" = "$MIG_HOST" ] || die "aborted: the name did not match; nothing was changed"
     fi
@@ -750,6 +779,8 @@ if [ "$DEVICE_ENCRYPT" -eq 1 ] && [ "$AUTOKEY" -eq 1 ]; then
     APPLY_ARGS+=(--keyfile "$keyfile")
 fi
 log "partitioning $DISK"
+# from here until the migration is complete, a failure gives the old names back (cleanup)
+[ -n "$MIGRATE_SRC" ] && MIG_UNDO=/dev/disk/by-uuid/$MIG_UUID
 # printf is a builtin: the passphrase never appears in a process list
 ( umask 022; printf '%s\n' "$pass1" | "$DISKTOOL" apply "$PROFILE" "${APPLY_ARGS[@]}" ) 2>&1 | TLOG "$LOG" \
     || die "disk setup failed — see $LOG (the old partition table was saved in $RUNDIR)"
@@ -1133,6 +1164,10 @@ PY2
     /usr/local/bin/samurai migrate old-system --old-root "$MIG_OLD" --new-root /mnt --esp /mnt/boot \
         --conf /mnt/boot/limine/limine.conf --uuid "$MIG_UUID" --renames "$MIG_RENAMES" 2>&1 | TLOG "$LOG"
     OLD_STAT=${PIPESTATUS[0]}
+    if [ "$REMOVE_OLD_SWAP" -eq 1 ]; then
+        python3 "$OLDSWAP" schedule "/dev/disk/by-uuid/$MIG_UUID" "$MIG_RENAMED" /mnt 2>&1 | TLOG "$LOG"
+        [ "${PIPESTATUS[0]}" -eq 0 ] || log "WARNING: the old swap files are kept (could not schedule their removal)"
+    fi
     set -e
     cp "$MIG_ANSWERS" /mnt/var/lib/samurai/migrate/answers.toml 2>/dev/null || true
     # the desktop: the user's KDE (in the kept /home) becomes the "Your KDE" session, beside
@@ -1151,6 +1186,8 @@ PY2
         [ "$DESK_STAT" -eq 0 ] || warn_banner "the Your KDE session was not set up (see $LOG)"
     fi
     umount "$MIG_OLD"
+    "$DISKTOOL" migrate-done "$MIG_UNDO" >>"$LOG" 2>&1 || warn_banner "could not record that the migration finished (see $LOG)"
+    MIG_UNDO=""
     [ "$OLD_STAT" -eq 0 ] || warn_banner "the old system got no boot entry (see $LOG); it is kept as $MIG_RENAMED"
     [ "$MIG_STAT" -eq 0 ] || warn_banner "some migration items failed (see $LOG); run: sudo samurai migrate import --from-root after mounting $MIG_RENAMED"
 fi

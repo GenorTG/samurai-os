@@ -799,7 +799,7 @@ fn services(ctx: &Ctx, inv: &mut Inventory) {
         "{{.Names}} {{.Image}} {{.State}}",
     ]));
     let docker_root = Path::new("/var/lib/docker");
-    if !docker.is_empty() || exists(docker_root) {
+    if !docker.is_empty() || exists(docker_root) || exists(Path::new("/var/lib/containerd")) {
         let mut it = Item::new(
             "services.docker",
             "services",

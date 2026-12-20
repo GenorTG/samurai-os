@@ -3,10 +3,13 @@ where every destructive step names its target and the table is read back before 
 formatted (ADR-0012)."""
 from __future__ import annotations
 
+import contextlib
+import json
 import os
 import pathlib
 import shlex
 from dataclasses import dataclass, field
+from typing import Iterator
 
 from .checks import OWNER_FILE, CheckResult, read_table
 from .plan import New, Plan, Resize, Volume
@@ -27,6 +30,9 @@ SUBVOLUMES = (
 )
 SWAP_SUBVOLUME = ("@swap", "/swap", 0o700)
 KEY_DIR = "etc/cryptsetup-keys.d"
+BTRFS_MARGIN = 16 * 1024 * 1024
+# at the btrfs top level: what a migration has renamed, so a cut-off one can be undone
+MIGRATE_STATE = ".samurai-migrate.json"
 ZRAM_MASK = "etc/systemd/zram-generator.conf.d/50-samurai.conf"
 ZRAM_TUNE = "etc/systemd/zram-generator.conf.d/60-samurai-install.conf"
 SWAPPINESS_CONF = "etc/sysctl.d/99-samurai-install.conf"
@@ -53,6 +59,64 @@ class State:
     zram_size_gib: int = 0
     zram_algorithm: str = ""
     swappiness: int = 0
+
+
+def read_migrate_state(top: pathlib.Path) -> dict:
+    try:
+        state = json.loads((top / MIGRATE_STATE).read_text())
+    except (OSError, ValueError):
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def write_migrate_state(top: pathlib.Path, state: dict) -> None:
+    temp = top / (MIGRATE_STATE + ".tmp")
+    with temp.open("w") as handle:
+        json.dump(state, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temp, top / MIGRATE_STATE)
+
+
+def _unused_name(top: pathlib.Path, name: str) -> str:
+    number, candidate = 1, name
+    while (top / candidate).exists():
+        number += 1
+        candidate = f"{name}-{number}"
+    return candidate
+
+
+def recover_migration(top: pathlib.Path, runner: Runner, dry_run: bool = False) -> dict[str, str]:
+    """Undo the renames of a migration that did not finish (``top``: the btrfs top level).
+    Nothing is deleted: a half-installed subvolume is moved to ``@samurai-failed*``."""
+    state = read_migrate_state(top)
+    renames = [] if state.get("done") else state.get("renames", [])
+    old = next((aside for name, aside in renames if name == "@" and (top / aside).is_dir()), "@")
+    interrupted = not state.get("done") and any((top / aside).is_dir() for _, aside in renames)
+    result = {"SAMURAI_MIGRATE_INTERRUPTED": "1" if interrupted else "0",
+              "SAMURAI_OLD_ROOT": old}
+    if dry_run or state.get("done") or not state:
+        return result
+
+    def aside_new(name: str) -> None:
+        if (top / name).is_dir():
+            failed = _unused_name(top, "@samurai-failed" + ("" if name == "@" else "_" + name[1:]))
+            runner.run(["mv", "-T", str(top / name), str(top / failed)])
+
+    renamed = {name for name, _ in renames}
+    for name in state.get("created", []):
+        if name not in renamed:         # did not exist before the migration
+            aside_new(name)
+    for name, aside in renames:
+        if (top / aside).is_dir():      # else it was never renamed: still the original
+            aside_new(name)
+            runner.run(["mv", "-T", str(top / aside), str(top / name)])
+    original = top / "@" / "etc/fstab.pre-migrate"
+    if interrupted and original.is_file():
+        (top / "@" / "etc/fstab").write_text(original.read_text())
+    write_migrate_state(top, {**state, "renames": [], "created": []})
+    runner.run(["sync"])
+    return {**result, "SAMURAI_OLD_ROOT": "@"}
 
 
 class Executor:
@@ -119,12 +183,37 @@ class Executor:
 
     def _shrink(self, item: Resize) -> None:
         node = item.part.path
+        if item.part.fstype == "btrfs":
+            self._shrink_btrfs(item)
+            return
         if item.part.fstype == "ext4":
             self.runner.run(["e2fsck", "-f", "-p", node], ok=(0, 1))
             self.runner.run(["resize2fs", node, f"{item.size // 1024}K"])
         else:
             self.runner.run(["ntfsresize", "--size", str(item.size), node], stdin=b"y\n")
         self._resize_entry(item)               # the entry only after its file system
+
+    @contextlib.contextmanager
+    def _mounted(self, device: str, options: str = "") -> Iterator[pathlib.Path]:
+        self._mount(device, "/", options)
+        try:
+            yield self.target
+        finally:
+            self.runner.run(["umount", str(self.target)])
+
+    def _shrink_btrfs(self, item: Resize) -> None:
+        """File system first (with a margin), then the partition entry, then grow the file
+        system to fill it. Stopped anywhere, the file system is never larger than its
+        partition, so the old system still starts."""
+        node = item.part.path
+        with self._mounted(node) as top:
+            self.runner.run(["btrfs", "filesystem", "resize",
+                             str(item.size - BTRFS_MARGIN), str(top)])
+            self.runner.run(["sync"])
+        self._resize_entry(item)
+        with self._mounted(node) as top:
+            self.runner.run(["btrfs", "filesystem", "resize", "max", str(top)])
+        self.runner.run(["btrfs", "check", "--readonly", node])
 
     def _grow(self, item: Resize) -> None:
         node = item.part.path
@@ -328,6 +417,11 @@ class Executor:
             for sub in kept:
                 if sub not in present:
                     raise ApplyError(f"the subvolume {sub} to keep is not on this partition")
+            # written before the first rename: a cut-off run can be undone
+            write_migrate_state(top, {**read_migrate_state(top), "done": False,
+                                      "renames": renames,
+                                      "created": [name for name, _, _ in wanted]})
+            self.runner.run(["sync"])
             for name, aside in renames:
                 self.runner.run(["mv", "-T", str(top / name), str(top / aside)])
             self.state.facts["SAMURAI_MIGRATE_OLD_ROOT"] = dict(renames).get("@", "")
@@ -348,13 +442,21 @@ class Executor:
         try:
             present = {p.name for p in top.iterdir()}
             wanted = ["@", *(sub for sub, _ in self.plan.request.keep_subvolumes)]
+            state = read_migrate_state(top)
+            ours = [] if state.get("done") else state.get("snapshots", [])
+            names = ["@migrate-safety" + ("" if sub == "@" else "_" + sub[1:]) for sub in wanted]
+            for name in names:
+                if name in present and name not in ours:
+                    raise ApplyError(f"{name} already exists (an earlier attempt?): check it, "
+                                     "then delete it before migrating again")
+            write_migrate_state(top, {**state, "done": False, "snapshots": names})
             for sub in wanted:
                 if sub not in present:
                     raise ApplyError(f"the subvolume {sub} is not on this partition")
                 name = "@migrate-safety" + ("" if sub == "@" else "_" + sub[1:])
-                if name in present:
-                    raise ApplyError(f"{name} already exists (an earlier attempt?): check it, "
-                                     "then delete it before migrating again")
+                if name in present:     # ours, of a cut-off attempt: kept under another name
+                    self.runner.run(["mv", "-T", str(top / name),
+                                     str(top / _unused_name(top, name))])
                 self.runner.run(["btrfs", "subvolume", "snapshot", "-r", str(top / sub),
                                  str(top / name)])
                 self.state.facts.setdefault("SAMURAI_MIGRATE_SNAPSHOTS", "")

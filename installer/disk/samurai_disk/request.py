@@ -73,6 +73,9 @@ class DiskRequest:
     # migrate: the ONLY partitions whose contents may be lost (data safety: anything else the
     # plan would delete or format is refused)
     may_destroy: tuple[str, ...] = ()
+    # migrate: the boot partition listed as "create" may take its room from the end of the
+    # kept btrfs partition (no swap partition to replace): see plan._esp_from_root
+    esp_from_root: bool = False
 
 
 COMMON_KEYS = {"device", "layout", "encryption", "auto_unlock_keyfile", "swap", "swap_size_gib",
@@ -83,7 +86,8 @@ LAYOUT_KEYS = {
     "alongside": COMMON_KEYS | {"filesystem", "esp", "size_gib", "start_mib", "shrink",
                                 "shrink_to_gib"},
     "manual": COMMON_KEYS | {"partitions"},
-    "migrate": COMMON_KEYS | {"partitions", "old_prefix", "keep_subvolumes", "may_destroy"},
+    "migrate": COMMON_KEYS | {"partitions", "old_prefix", "keep_subvolumes", "may_destroy",
+                              "esp_from_root"},
 }
 KEYS = set().union(*LAYOUT_KEYS.values())
 PARTITION_KEYS = {
@@ -219,6 +223,7 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
         if not isinstance(raw, list) or not all(isinstance(x, str) and PARTUUID_RE.match(x) for x in raw):
             raise RequestError("disk.may_destroy must be a list of partition UUIDs")
         may_destroy = tuple(raw)
+    esp_from_root = _value(table, "esp_from_root", bool, False, "disk")
     if swap == "partition" and layout != "manual" and not swap_size:
         raise RequestError("disk.swap_size_gib is needed for swap = \"partition\"")
     if swap == "file" and not swap_size:
@@ -275,7 +280,8 @@ def parse(table: object, draft: bool = False) -> DiskRequest:
         size_gib=_number(table, "size_gib", "disk", MAX_MIB // 1024),
         start_mib=_number(table, "start_mib", "disk", MAX_MIB), shrink=str(shrink),
         shrink_to_gib=shrink_to, partitions=partitions, old_prefix=old_prefix,
-        keep_subvolumes=keep_subvolumes, may_destroy=may_destroy)
+        keep_subvolumes=keep_subvolumes, may_destroy=may_destroy,
+        esp_from_root=bool(esp_from_root))
     if not draft and incomplete(request):
         raise RequestError(incomplete(request))
     return request

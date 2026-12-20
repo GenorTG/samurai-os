@@ -116,8 +116,8 @@ pub fn inventory(old: &Path, keep_machine_id: bool) -> Inventory {
     inv.items.push(item(
         "config.fstab",
         "system config",
-        "fstab entries of kept drives",
-        &["/etc/fstab"],
+        "fstab/crypttab entries of kept drives",
+        &["/etc/fstab", "/etc/crypttab"],
         old,
         false,
     ));
@@ -267,6 +267,22 @@ pub fn inventory(old: &Path, keep_machine_id: bool) -> Inventory {
         old,
         false,
     ));
+    for (id, label, dirs) in [
+        (
+            "services.docker",
+            "Docker containers, images and volumes",
+            &["var/lib/docker", "var/lib/containerd"][..],
+        ),
+        (
+            "services.podman",
+            "Podman containers",
+            &["var/lib/containers"][..],
+        ),
+    ] {
+        if dirs.iter().any(|d| old.join(d).is_dir()) {
+            inv.items.push(Item::new(id, "services", label, How::Keep));
+        }
+    }
     let mut fp = Item::new(
         "packages.flatpak",
         "packages",

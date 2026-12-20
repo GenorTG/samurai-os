@@ -651,13 +651,17 @@ class Backend(QObject):
         return "" if typed == host else f"Type {host} exactly to continue."
 
     @Slot(str)
-    def startMigration(self, typed: str) -> None:
+    @Slot(str, bool)
+    def startMigration(self, typed: str, remove_old_swap: bool = False) -> None:
         if self._state in ("running", "done") or self._migration_state != "ready":
             return
         if problem := self.migrationNameError(typed):
             self._fail(problem)
             return
-        self._launch(json.dumps({"migrate": "run", "host": typed}).encode())
+        request = {"migrate": "run", "host": typed}
+        if remove_old_swap:
+            request["remove_old_swap"] = True
+        self._launch(json.dumps(request).encode())
 
     @Slot()
     def startInstall(self) -> None:

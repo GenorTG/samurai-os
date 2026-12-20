@@ -35,6 +35,10 @@ pub enum EspPlan {
     Keep(String),
     /// the ESP is too small: this swap partition on the same disk becomes a new 2 GiB ESP
     ReplaceSwap(String),
+    /// the ESP is too small and there is no swap partition: the installer makes the btrfs
+    /// partition smaller and creates a new ESP in the freed room (the value: the old ESP,
+    /// which is left as it is)
+    ShrinkRoot(String),
     /// no way found: the wizard must ask (or the target is another disk)
     Undecided(String),
 }
@@ -101,8 +105,11 @@ pub fn defaults(inv: &Inventory) -> Answers {
             .max_by_key(|v| v.size)
         {
             Some(sw) => EspPlan::ReplaceSwap(sw.partuuid.clone()),
+            None if small.is_some() && !btrfs_uuid.is_empty() => {
+                EspPlan::ShrinkRoot(small.map(|e| e.partuuid.clone()).unwrap_or_default())
+            }
             None => EspPlan::Undecided(match small {
-                Some(e) => format!("the boot partition {} is smaller than 1 GiB and there is no swap partition to turn into a new one", e.path),
+                Some(e) => format!("the boot partition {} is smaller than 1 GiB and there is no btrfs or swap partition to make room for a new one", e.path),
                 None => "no EFI system partition on the old system's disk".into(),
             }),
         },
@@ -368,6 +375,7 @@ pub fn to_toml(a: &Answers) -> String {
     let (esp_action, esp_part) = match &a.esp {
         EspPlan::Keep(p) => ("keep", p.as_str()),
         EspPlan::ReplaceSwap(p) => ("replace-swap", p.as_str()),
+        EspPlan::ShrinkRoot(p) => ("shrink-root", p.as_str()),
         EspPlan::Undecided(why) => ("undecided", why.as_str()),
     };
     o.push_str(&format!(
@@ -454,6 +462,8 @@ pub fn check_partitions(a: &Answers) -> Result<(), String> {
     }
     let esp_empty = match &a.esp {
         EspPlan::Keep(p) | EspPlan::ReplaceSwap(p) => p.is_empty(),
+        // only informative: the old ESP is not touched
+        EspPlan::ShrinkRoot(_) => false,
         EspPlan::Undecided(_) => false,
     };
     if a.root_partuuid.is_empty() || esp_empty {

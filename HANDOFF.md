@@ -1,9 +1,10 @@
 # HANDOFF — samurai-os
 
-## Migrator before fan-dragon (2026-12-20)
-- 7 review findings fixed on beta, unit/cargo tests only. Rules: docs/MIGRATION.md "Safety rules".
-- Untested: ISO + migration VM run (firewall, boot entries, units, stick log). No release published.
-- fan-dragon: its 300M ESP is never reused; needs a swap partition of 2 GiB+ or migration is refused (not checked). Backup first.
+## Migrator on fan-dragon's layout (2026-12-20; on beta, nothing released)
+- No swap partition: btrfs shrunk, new 4 GiB ESP; recovery for a cut run; fstab/crypttab; container stores
+  reflinked; old swap files kept or removed by choice. docs/MIGRATION.md.
+- Proof: unit + cargo tests, `tests/disk/loop_shrink.sh`, VM run (see below when done).
+- Genor's stick must be written by the new samurai-migrate (0.1.0-28 `.run`, built locally).
 
 ## Mission
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,

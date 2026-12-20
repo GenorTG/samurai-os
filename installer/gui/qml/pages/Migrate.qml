@@ -13,6 +13,7 @@ Rectangle {
     readonly property var m: installer.migration
     readonly property var disk: m.disk ?? ({})
     property string typed: ""
+    property bool removeOldSwap: false     // kept unless chosen
     signal cancelled()
     signal started()
 
@@ -97,6 +98,19 @@ Rectangle {
                     kind: "info"
                     title: "Safety snapshots, taken before anything else (read-only, no extra space)"
                     text: page.bullets(page.m.snapshots ?? [])
+                }
+                Notice {
+                    visible: (page.m.swapfiles ?? []).length > 0
+                    title: "Swap files of the old system"
+                    text: page.bullets((page.m.swapfiles ?? []).map(f => f.path + " (" + f.size + ")"))
+                        + "\nSamurai uses compressed memory swap instead. Kept unless ticked below."
+                    CheckBox {
+                        objectName: "migrateRemoveSwap"
+                        text: "Remove them after Samurai has started once (frees "
+                              + (page.m.swapfiles ?? []).map(f => f.size).join(" + ") + ")"
+                        checked: page.removeOldSwap
+                        onToggled: page.removeOldSwap = checked
+                    }
                 }
                 Notice {
                     title: "Your answers"

@@ -414,28 +414,216 @@ fn rooted(root: &Path, abs: &str) -> PathBuf {
 
 const SYSTEM_MOUNTS: &[&str] = &["/", "/boot", "/efi", "/boot/efi", "swap", "none", "/tmp"];
 
-/// fstab lines of the source that the target lacks: data mounts only (by mount point), and
-/// only when `present(spec)` says the device exists here.
-pub fn fstab_additions(source: &str, target: &str, present: &dyn Fn(&str) -> bool) -> Vec<String> {
+/// A spec this machine can look up: only those can be called absent. A network share, a bind
+/// or FUSE source is always taken as it is.
+fn lookup_spec(spec: &str) -> bool {
+    ["UUID=", "PARTUUID=", "LABEL=", "PARTLABEL=", "/dev/"]
+        .iter()
+        .any(|p| spec.starts_with(p))
+}
+
+/// Subvolumes Samurai mounts itself: a drive the old system had there takes their place.
+const OWN_SUBVOLS: &[&str] = &[
+    "@home",
+    "@root",
+    "@srv",
+    "@cache",
+    "@log",
+    "@tmp",
+    "@docker",
+    "@containers",
+    "@vm",
+];
+
+fn entries(text: &str) -> impl Iterator<Item = (&str, Vec<&str>)> {
+    text.lines()
+        .map(|l| (l, l.split_whitespace().collect::<Vec<_>>()))
+        .filter(|(l, w)| !l.trim_start().starts_with('#') && w.len() >= 3)
+}
+
+fn spec_of<'a>(text: &'a str, mount: &str) -> Option<&'a str> {
+    entries(text)
+        .find(|(_, w)| w[1] == mount)
+        .map(|(_, w)| w[0])
+}
+
+/// `line` with `nofail` added to its options (the fourth field, `defaults` when there is none).
+fn with_nofail(line: &str) -> String {
+    let mut w: Vec<&str> = line.split_whitespace().collect();
+    if w.len() < 4 {
+        w.push("defaults");
+    }
+    if w[3].split(',').any(|o| o == "nofail") {
+        return line.to_string();
+    }
+    let opts = format!("{},nofail", w[3]);
+    w[3] = &opts;
+    w.join(" ")
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct FstabMerge {
+    /// the source's data mounts, as they are written there
+    pub add: Vec<String>,
+    /// mount points whose Samurai entry one of `add` replaces
+    pub replace: Vec<String>,
+    /// mount points of `add` whose device is not attached: carried with `nofail`
+    pub absent: Vec<String>,
+}
+
+/// The data mounts of the old fstab for the new one: every entry that is not the system's own
+/// (root and its boot partitions, swap, /tmp), word for word. A device that is not attached
+/// (`present` is false) gets `nofail`, or the boot would stop at it.
+pub fn fstab_merge(source: &str, target: &str, present: &dyn Fn(&str) -> bool) -> FstabMerge {
+    let old_root = spec_of(source, "/");
+    let new_root = spec_of(target, "/");
+    let mut out = FstabMerge::default();
+    for (line, w) in entries(source) {
+        let (spec, mount) = (w[0], w[1]);
+        if SYSTEM_MOUNTS.contains(&mount) || w[2] == "swap" || mount == "/dev/shm" {
+            continue;
+        }
+        if let Some((_, have)) = entries(target).find(|(_, t)| t[1] == mount) {
+            let ours = Some(have[0]) == new_root
+                && have.get(3).is_some_and(|o| {
+                    o.split(',').any(|o| {
+                        o.strip_prefix("subvol=")
+                            .is_some_and(|s| OWN_SUBVOLS.contains(&s.trim_start_matches('/')))
+                    })
+                });
+            // a subvolume of the old root file system is what Samurai's own entry stands for
+            if !ours || Some(spec) == old_root || spec == have[0] {
+                continue;
+            }
+            out.replace.push(mount.to_string());
+        }
+        if lookup_spec(spec) && !present(spec) {
+            out.absent.push(mount.to_string());
+            out.add.push(with_nofail(line));
+        } else {
+            out.add.push(line.to_string());
+        }
+    }
+    out
+}
+
+/// The target's fstab with the merge applied.
+pub fn fstab_apply(target: &str, merge: &FstabMerge) -> String {
+    let mut text = String::new();
+    for line in target.lines() {
+        let mount = line.split_whitespace().nth(1).unwrap_or("");
+        if !line.trim_start().starts_with('#') && merge.replace.iter().any(|m| m == mount) {
+            text.push_str("# replaced by the old system's drive: ");
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    if !merge.add.is_empty() {
+        text.push_str("# data drives of the old system, added by samurai migrate import\n");
+        for l in &merge.add {
+            text.push_str(l);
+            text.push('\n');
+        }
+    }
+    text
+}
+
+/// A mount point as written in fstab (`\040` is a space).
+fn fstab_path(mount: &str) -> String {
+    mount
+        .replace("\\040", " ")
+        .replace("\\011", "\t")
+        .replace("\\134", "\\")
+}
+
+/// crypttab lines of data volumes the target lacks. Swap and scratch volumes, and volumes the
+/// old system's own mounts sit on, belong to the old layout.
+pub fn crypttab_additions(
+    source: &str,
+    target: &str,
+    old_fstab: &str,
+    present: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    let system: BTreeSet<&str> = entries(old_fstab)
+        .filter(|(_, w)| SYSTEM_MOUNTS.contains(&w[1]) || w[2] == "swap")
+        .filter_map(|(_, w)| w[0].strip_prefix("/dev/mapper/"))
+        .collect();
     let have: BTreeSet<&str> = target
         .lines()
         .filter(|l| !l.trim_start().starts_with('#'))
-        .filter_map(|l| l.split_whitespace().nth(1))
+        .filter_map(|l| l.split_whitespace().next())
         .collect();
     source
         .lines()
-        .filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty())
-        .filter(|l| {
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| {
             let w: Vec<&str> = l.split_whitespace().collect();
-            w.len() >= 3
-                && !SYSTEM_MOUNTS.contains(&w[1])
-                && w[2] != "swap"
-                && w[2] != "tmpfs"
-                && !have.contains(w[1])
-                && present(w[0])
+            if w.len() < 2 || system.contains(w[0]) || have.contains(w[0]) {
+                return None;
+            }
+            let opts = w.get(3).copied().unwrap_or("");
+            if opts.split(',').any(|o| o == "swap" || o == "tmp") {
+                return None;
+            }
+            if lookup_spec(w[1]) && !present(w[1]) && !opts.split(',').any(|o| o == "nofail") {
+                let key = w.get(2).copied().unwrap_or("none");
+                let opts = if opts.is_empty() || opts == "-" {
+                    "nofail".to_string()
+                } else {
+                    format!("{opts},nofail")
+                };
+                return Some(format!("{} {} {key} {opts}", w[0], w[1]));
+            }
+            Some(l.to_string())
         })
-        .map(str::to_string)
         .collect()
+}
+
+/// Container layers, images and VM disks (`leftover::STAYS`): too big to copy, and copying
+/// them byte by byte would break them. `cp --reflink=always` shares their blocks with the old
+/// root and keeps links, xattrs and whiteouts; the old root keeps its own.
+pub const STORES: &[(&str, &[&str])] = &[
+    ("services.docker", &["var/lib/docker", "var/lib/containerd"]),
+    ("services.podman", &["var/lib/containers"]),
+    ("services.libvirt", &["var/lib/libvirt/images"]),
+];
+
+fn share_stores(cx: &Ctx, id: &str) -> Result<String, String> {
+    let Some(old) = cx.old.filter(|_| !cx.live()) else {
+        return Ok("data stays in the old root".into());
+    };
+    let mut done = Vec::new();
+    for rel in STORES
+        .iter()
+        .filter(|(i, _)| *i == id)
+        .flat_map(|(_, d)| d.iter())
+    {
+        let from = old.join(rel);
+        if !from.is_dir() {
+            continue;
+        }
+        if !cx.dry {
+            let to = cx.root.join(rel);
+            fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+            let mut cmd = Command::new("cp");
+            cmd.args(["-a", "--reflink=always", "--update=none", "--"])
+                .arg(from.join("."))
+                .arg(&to);
+            run_shown(cmd).map_err(|e| {
+                format!("/{rel} could not be shared ({e}); it is complete in the old root")
+            })?;
+        }
+        done.push(format!("/{rel}"));
+    }
+    Ok(if done.is_empty() {
+        "no data to carry".into()
+    } else {
+        format!(
+            "{} {} (shared with the old root, no extra space)",
+            if cx.dry { "would share" } else { "shared" },
+            done.join(" ")
+        )
+    })
 }
 
 /// A colon file (`passwd`, `group`, `shadow`) as name -> line.
@@ -756,6 +944,8 @@ pub struct Ctx<'a> {
     pub m: &'a Manifest,
     pub dry: bool,
     pub aur: bool,
+    /// the old system's root, when it is mounted (in-place migration)
+    pub old: Option<&'a Path>,
 }
 
 impl Ctx<'_> {
@@ -814,15 +1004,21 @@ pub fn apply_item(cx: &Ctx, id: &str) -> Outcome {
             }
             c.outcome(cx.dry)
         }),
-        "config.locale"
-        | "config.firewall"
-        | "identity.machine-id"
-        | "services.system-custom"
-        | "services.libvirt" => cx.files(&copied, true).map(|c| {
-            if !cx.dry && cx.live() && id == "services.system-custom" {
-                super::scan::run(&["systemctl", "daemon-reload"]);
-            }
-            c.outcome(cx.dry)
+        "config.locale" | "config.firewall" | "identity.machine-id" | "services.system-custom" => {
+            cx.files(&copied, true).map(|c| {
+                if !cx.dry && cx.live() && id == "services.system-custom" {
+                    super::scan::run(&["systemctl", "daemon-reload"]);
+                }
+                c.outcome(cx.dry)
+            })
+        }
+        "services.libvirt" => cx.files(&copied, true).and_then(|c| {
+            let disks = share_stores(cx, id)?;
+            Ok(match c.outcome(cx.dry) {
+                Outcome::Applied(t) => Outcome::Applied(format!("{t}; disks: {disks}")),
+                Outcome::Already(t) => Outcome::Already(format!("{t}; disks: {disks}")),
+                other => other,
+            })
         }),
         "packages.explicit" => {
             let r = packages(cx);
@@ -849,10 +1045,9 @@ pub fn apply_item(cx: &Ctx, id: &str) -> Outcome {
                 .collect();
             cx.files(&take, false).map(|c| c.outcome(cx.dry))
         }
-        "services.docker" | "services.podman" => Ok(Outcome::Already(format!(
-            "images and layers stay in the old root (pull again); volumes are copied by the leftover item; the service is re-enabled with the other units{}",
-            left_out_note(cx, id)
-        ))),
+        "services.docker" | "services.podman" => {
+            share_stores(cx, id).map(|s| Outcome::Applied(format!("{s}{}", left_out_note(cx, id))))
+        }
         // tools in the kept home: nothing moves, the plan names what it keeps and what it leaves out
         _ if id.starts_with("apps.cli-") => {
             let all = cx.m.parts(id).len();
@@ -939,44 +1134,75 @@ fn device_present(spec: &str) -> bool {
 }
 
 fn fstab(cx: &Ctx) -> Result<Outcome, String> {
-    let src = fs::read_to_string(cx.stage.join("etc/fstab")).unwrap_or_default();
-    let dst_path = cx.root.join("etc/fstab");
-    let dst = fs::read_to_string(&dst_path).unwrap_or_default();
-    let add = fstab_additions(&src, &dst, &device_present);
-    let absent = fstab_additions(&src, &dst, &|_| true).len() - add.len();
-    let note = if absent > 0 {
-        format!(" ({absent} entr(ies) for drives not attached here left out)")
-    } else {
+    let read = |base: &Path, f: &str| fs::read_to_string(base.join("etc").join(f));
+    let src = read(cx.stage, "fstab").unwrap_or_default();
+    let dst = read(cx.root, "fstab").unwrap_or_default();
+    let merge = fstab_merge(&src, &dst, &device_present);
+    let crypt_src = read(cx.stage, "crypttab").unwrap_or_default();
+    let crypt_dst = read(cx.root, "crypttab").unwrap_or_default();
+    let crypt = crypttab_additions(&crypt_src, &crypt_dst, &src, &device_present);
+    let note = if merge.absent.is_empty() {
         String::new()
+    } else {
+        format!(
+            " (drive not attached, kept with nofail: {})",
+            merge.absent.join(" ")
+        )
     };
-    if add.is_empty() {
+    if merge.add.is_empty() && crypt.is_empty() {
         return Ok(Outcome::Already(format!("data mounts present{note}")));
     }
     if !cx.dry {
-        let mut text = dst;
-        if !text.ends_with('\n') && !text.is_empty() {
-            text.push('\n');
-        }
-        text.push_str("# kept drives, added by samurai migrate import\n");
-        for l in &add {
-            text.push_str(l);
-            text.push('\n');
-            if let Some(mp) = l.split_whitespace().nth(1) {
-                let _ = fs::create_dir_all(rooted(cx.root, mp));
+        if !merge.add.is_empty() {
+            fs::write(cx.root.join("etc/fstab"), fstab_apply(&dst, &merge))
+                .map_err(|e| e.to_string())?;
+            for l in &merge.add {
+                if let Some(mp) = l.split_whitespace().nth(1) {
+                    if mp.starts_with('/') {
+                        let _ = fs::create_dir_all(rooted(cx.root, &fstab_path(mp)));
+                    }
+                }
             }
         }
-        fs::write(&dst_path, text).map_err(|e| e.to_string())?;
+        if !crypt.is_empty() {
+            let mut text = crypt_dst;
+            if !text.ends_with('\n') && !text.is_empty() {
+                text.push('\n');
+            }
+            for l in &crypt {
+                text.push_str(l);
+                text.push('\n');
+                // its key file, when it has one of its own
+                if let Some(key) = l.split_whitespace().nth(2) {
+                    if key.starts_with('/') && !key.starts_with("/dev/") {
+                        let from = rooted(cx.stage, key);
+                        if from.is_file() {
+                            let mut c = Counts::default();
+                            place(&from, &rooted(cx.root, key), false, false, &mut c)
+                                .map_err(|e| e.to_string())?;
+                        }
+                    }
+                }
+            }
+            fs::write(cx.root.join("etc/crypttab"), text).map_err(|e| e.to_string())?;
+        }
         if cx.live() {
             super::scan::run(&["systemctl", "daemon-reload"]);
             super::scan::run(&["mount", "-a"]);
         }
     }
-    let mps: Vec<&str> = add
+    let mps: Vec<&str> = merge
+        .add
         .iter()
         .filter_map(|l| l.split_whitespace().nth(1))
         .collect();
+    let locked = if crypt.is_empty() {
+        String::new()
+    } else {
+        format!("; {} encrypted volume(s) in crypttab", crypt.len())
+    };
     Ok(Outcome::Applied(format!(
-        "{} {}{note}",
+        "{} {}{locked}{note}",
         if cx.dry { "would mount" } else { "mounts" },
         mps.join(" ")
     )))
@@ -1783,6 +2009,7 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
         m: &m,
         dry: opts.dry_run,
         aur: opts.aur,
+        old: opts.from_root.as_deref(),
     };
     let mut out = Vec::new();
     for id in ids {

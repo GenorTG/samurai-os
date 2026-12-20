@@ -8,6 +8,9 @@
   samurai-disk finalize --rundir DIR        root: fstab, crypttab and keys after pacstrap
   samurai-disk boot-entry --rundir DIR --bootloader NAME
                                             root: the firmware boot entry
+  samurai-disk migrate-recover DEV [--dry-run]
+                                            root: undo the renames of a cut-off migration
+  samurai-disk migrate-done DEV             root: the migration finished
 
 ``probe``, ``preview`` and ``wizard`` change nothing and need no root. The LUKS passphrase is
 read from stdin by ``apply``; it is never an argument, a variable of the environment or a file.
@@ -20,6 +23,7 @@ import os
 import pathlib
 import re
 import sys
+import tempfile
 import tomllib
 from dataclasses import asdict
 
@@ -170,6 +174,24 @@ def cmd_boot_entry(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_migrate_state(args: argparse.Namespace) -> int:
+    """``migrate-recover`` / ``migrate-done`` on the old system's btrfs partition."""
+    runner = Runner(log)
+    top = pathlib.Path(tempfile.mkdtemp(prefix="samurai-disk-"))
+    dry = args.command == "migrate-recover" and args.dry_run
+    runner.run(["mount", "-o", "subvolid=5" + (",ro" if dry else ""), args.device, str(top)])
+    try:
+        if args.command == "migrate-done":
+            execute.write_migrate_state(top, {**execute.read_migrate_state(top), "done": True})
+            runner.run(["sync"])
+        else:
+            print(env_text(execute.recover_migration(top, runner, dry)), end="")
+    finally:
+        runner.run(["umount", str(top)])
+        top.rmdir()
+    return 0
+
+
 def cmd_probe(args: argparse.Namespace) -> int:
     disks = describe_disks(read_inventory(args.inventory))
     if args.json:
@@ -242,6 +264,12 @@ def parser() -> argparse.ArgumentParser:
     entry.add_argument("--rundir", required=True)
     entry.add_argument("--bootloader", required=True)
     entry.set_defaults(run=cmd_boot_entry, root=True)
+    for name in ("migrate-recover", "migrate-done"):
+        command = sub.add_parser(name)
+        command.add_argument("device")
+        if name == "migrate-recover":
+            command.add_argument("--dry-run", action="store_true")
+        command.set_defaults(run=cmd_migrate_state, root=True)
     return top
 
 

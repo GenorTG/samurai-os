@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""The old system's swap files after a migration: keep them (default) or remove them.
+
+  samurai-old-swap list DEVICE OLD_SUBVOL          JSON: the swap files and their size
+  samurai-old-swap schedule DEVICE OLD_SUBVOL ROOT  remove them after ROOT's first good start
+  samurai-old-swap run                             (on the new system, from its timer)
+
+Only swap *files* named in the old system's fstab and lying on the migrated btrfs are ever
+touched, and only when the user chose it. Before a file goes, the old system's fstab entry is
+commented out, so the old system still starts without it (and after a rollback too).
+"""
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+STATE_DIR = "var/lib/samurai/migrate"
+REQUEST = STATE_DIR + "/remove-old-swap.json"
+UNIT = "samurai-migrate-old-swap"
+COMMENT = "# swap file removed by the Samurai OS migration: "
+SIGNATURES = (b"SWAPSPACE2", b"SWAP-SPACE")
+
+
+def read(path: pathlib.Path) -> str:
+    try:
+        return path.read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def entries(fstab: str) -> list[list[str]]:
+    return [f for f in (line.split() for line in fstab.splitlines())
+            if len(f) >= 4 and not f[0].startswith("#")]
+
+
+def old_fstab(top: pathlib.Path, old: str) -> str:
+    return read(top / old / "etc/fstab")
+
+
+def locate(top: pathlib.Path, old: str, fstab: str, path: str) -> pathlib.Path | None:
+    """Where the old system's ``path`` lies below the btrfs top level (None: not on it)."""
+    rows = entries(fstab)
+    root = next((f[0] for f in rows if f[1] == "/"), "")
+    best: tuple[str, str] | None = None
+    for spec, mount, fstype, options in (f[:4] for f in rows):
+        if fstype == "swap" or not mount.startswith("/"):
+            continue
+        prefix = mount.rstrip("/") + "/"
+        if not path.startswith(prefix) or (best and len(prefix) <= len(best[0])):
+            continue
+        subvol = next((o[len("subvol="):].strip("/") for o in options.split(",")
+                       if o.startswith("subvol=")), None)
+        # another file system (a data drive) is not the old system's own swap
+        best = (prefix, subvol if spec == root and subvol else "")
+    if best is None or not best[1]:
+        return None
+    relative = path[len(best[0]):]
+    if ".." in relative.split("/") or ".." in best[1].split("/"):
+        return None
+    return top / best[1] / relative
+
+
+def is_swap_file(path: pathlib.Path) -> bool:
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        page = os.sysconf("SC_PAGE_SIZE")
+        with path.open("rb") as handle:
+            handle.seek(page - 10)
+            return handle.read(10) in SIGNATURES
+    except OSError:
+        return False
+
+
+def find(top: pathlib.Path, old: str) -> list[dict]:
+    fstab = old_fstab(top, old)
+    found = []
+    for fields in entries(fstab):
+        spec = fields[0]
+        if fields[2] != "swap" or not spec.startswith("/") or spec.startswith("/dev/"):
+            continue
+        file = locate(top, old, fstab, spec)
+        if file and is_swap_file(file):
+            found.append({"path": spec, "bytes": file.stat().st_blocks * 512})
+    return found
+
+
+def write_atomic(path: pathlib.Path, text: str) -> None:
+    temp = path.with_name(path.name + ".tmp")
+    with temp.open("w") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    if path.exists():
+        shutil.copymode(path, temp)
+    os.replace(temp, path)
+
+
+def comment_out(fstab: pathlib.Path, spec: str) -> None:
+    text = read(fstab)
+    if not text:
+        return
+    lines = []
+    for line in text.splitlines():
+        f = line.split()
+        lines.append(COMMENT + line if len(f) >= 3 and f[0] == spec and f[2] == "swap" else line)
+    write_atomic(fstab, "\n".join(lines) + "\n")
+
+
+def remove(top: pathlib.Path, old: str, wanted: list[str], active: str = "") -> list[str]:
+    """Remove the ``wanted`` swap files of the old system ``old``; returns what was done."""
+    done = []
+    fstab = old_fstab(top, old)
+    for spec in wanted:
+        file = locate(top, old, fstab, spec)
+        if not file or not is_swap_file(file):
+            done.append(f"{spec}: no swap file there, nothing removed")
+            continue
+        if str(file) in active:
+            done.append(f"{spec}: in use, kept")
+            continue
+        # the entry first: a cut between the two leaves an unused file, never a broken boot.
+        # fstab.pre-migrate is what a rollback restores.
+        for name in ("etc/fstab", "etc/fstab.pre-migrate"):
+            comment_out(top / old / name, spec)
+        size = file.stat().st_blocks * 512
+        file.unlink()
+        done.append(f"{spec}: removed, {size / 1024 ** 3:.1f} GiB")
+        # a swap file inside @ itself is also in the safety snapshot, which would keep its blocks
+        relative = file.relative_to(top / old) if file.is_relative_to(top / old) else None
+        snapshot = top / "@migrate-safety"
+        if relative and is_swap_file(snapshot / relative):
+            subprocess.run(["btrfs", "property", "set", "-ts", str(snapshot), "ro", "false"], check=True)
+            try:
+                (snapshot / relative).unlink()
+            finally:
+                subprocess.run(["btrfs", "property", "set", "-ts", str(snapshot), "ro", "true"],
+                               check=True)
+    return done
+
+
+@contextlib.contextmanager
+def top_level(device: str, options: str):
+    directory = tempfile.mkdtemp(prefix="samurai-old-swap-")
+    subprocess.run(["mount", "-o", "subvolid=5," + options, device, directory], check=True)
+    try:
+        yield pathlib.Path(directory)
+    finally:
+        subprocess.run(["umount", directory], check=False)
+        with contextlib.suppress(OSError):
+            os.rmdir(directory)
+
+
+def schedule(root: pathlib.Path, device: str, old: str, files: list[dict]) -> None:
+    (root / STATE_DIR).mkdir(parents=True, exist_ok=True)
+    (root / REQUEST).write_text(json.dumps(
+        {"device": device, "old": old, "files": [f["path"] for f in files]}))
+    script = root / STATE_DIR / "old-swap"
+    shutil.copyfile(__file__, script)
+    units = root / "etc/systemd/system"
+    units.mkdir(parents=True, exist_ok=True)
+    (units / f"{UNIT}.service").write_text(
+        "[Unit]\nDescription=Remove the old system's swap files (chosen during the migration)\n"
+        f"ConditionPathExists=/{REQUEST}\n\n[Service]\nType=oneshot\n"
+        f"ExecStart=/usr/bin/python3 /{STATE_DIR}/old-swap run\n")
+    (units / f"{UNIT}.timer").write_text(
+        "[Unit]\nDescription=After a good start: remove the old system's swap files\n"
+        f"ConditionPathExists=/{REQUEST}\n\n[Timer]\nOnBootSec=3min\n\n"
+        "[Install]\nWantedBy=timers.target\n")
+    wants = units / "timers.target.wants"
+    wants.mkdir(exist_ok=True)
+    link = wants / f"{UNIT}.timer"
+    link.unlink(missing_ok=True)
+    link.symlink_to(f"../{UNIT}.timer")
+
+
+def active(unit: str) -> bool:
+    return subprocess.run(["systemctl", "is-active", "--quiet", unit], check=False).returncode == 0
+
+
+def booted_well() -> bool:
+    """The new system is up: multi-user reached, and the login screen if one is installed."""
+    login = pathlib.Path("/etc/systemd/system/display-manager.service").exists()
+    return active("multi-user.target") and (not login or active("display-manager.service"))
+
+
+def run(root: pathlib.Path = pathlib.Path("/")) -> int:
+    request = json.loads((root / REQUEST).read_text())
+    if not booted_well():
+        print("the system has not started completely: the old swap files are kept for now")
+        return 0
+    with top_level(request["device"], "rw") as top:
+        for line in remove(top, request["old"], request["files"], read(pathlib.Path("/proc/swaps"))):
+            print(line)
+    (root / REQUEST).unlink()
+    (root / "etc/systemd/system/timers.target.wants" / f"{UNIT}.timer").unlink(missing_ok=True)
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["run"]:
+        return run()
+    if argv[:1] == ["list"] and len(argv) == 3:
+        with top_level(argv[1], "ro") as top:
+            print(json.dumps(find(top, argv[2])))
+        return 0
+    if argv[:1] == ["schedule"] and len(argv) == 4:
+        device, old, root = argv[1:]
+        with top_level(device, "ro") as top:
+            files = find(top, old)
+        if files:
+            schedule(pathlib.Path(root), device, old, files)
+        print(f"old swap files to remove after the first start: {len(files)}")
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
