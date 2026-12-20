@@ -13,6 +13,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-20: Toolbox > Tailscale (tools 64, toolbox-gui 38; on beta, not published or deployed)
+- `samurai tailscale` (samurai-core `tailscale/`) + `TailscalePage.qml`; sidebar entry only when tailscale is installed.
+- Serve add/remove run as the user (operator); never `reset`, Funnel or `cert`. Listening and operator-set use the helper.
+- Verified: Rust tests (fake system), CLI against fake `tailscale`/`ss` in a container (`tests/unit/tailscale/out-*.json`),
+  offscreen render. Not tried: a real tailscaled, clicking the buttons, the polkit dialogs; no VM test yet (spec 11).
+
 ## 2026-12-20: widget focus (desktop-kde 35; on beta, not deployed or published)
 - Unfocused: wheel always scrolls the desktop. Click or 3 s hover focuses (`WidgetFocus.qml`, `FocusRing.qml`);
   click outside, Esc or another window unfocuses. Terminals and embedded apps keep Esc. Appearance: on/off, delay.

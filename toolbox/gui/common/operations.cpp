@@ -393,6 +393,10 @@ const std::vector<Operation> &table()
         {"firewall-close", Arity::One, firewall_target, {"firewall", "close"}, {"--yes"}},
         {"firewall-enable", Arity::None, nullptr, {"firewall", "enable", "--yes"}, {}},
         {"firewall-disable", Arity::None, nullptr, {"firewall", "disable", "--yes"}, {}},
+        // Tailscale: reads that name other users' processes, and the operator right. No values;
+        // serve itself runs as the user, never as root.
+        {"tailscale-listening", Arity::None, nullptr, {"tailscale", "listening", "--json"}, {}},
+        {"tailscale-operator", Arity::None, nullptr, {"tailscale", "operator", "set"}, {}},
         {"fix-keyring", Arity::None, nullptr, {"fix", "keyring"}, {}},
         {"fix-keyring-reset", Arity::None, nullptr, {"fix", "keyring", "--reset", "--yes"}, {}},
         {"fix-dkms", Arity::None, nullptr, {"fix", "dkms"}, {}},

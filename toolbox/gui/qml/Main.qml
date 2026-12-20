@@ -11,6 +11,8 @@ Kirigami.ApplicationWindow {
     property bool closeAnyway: false
     // `currentPage` may be set before the page stack exists
     property bool ready: false
+    // the Tailscale page is listed only when the client is installed
+    property bool hasTailscale: false
 
     readonly property var pages: [
         { id: "overview", title: "Overview", icon: "go-home", file: "OverviewPage.qml" },
@@ -21,6 +23,7 @@ Kirigami.ApplicationWindow {
         { id: "performance", title: "Performance & power", icon: "speedometer", file: "PerformancePage.qml" },
         { id: "services", title: "Services & startup", icon: "system-run", file: "ServicesPage.qml" },
         { id: "network", title: "Network & firewall", icon: "network-wired", file: "NetworkPage.qml" },
+        { id: "tailscale", title: "Tailscale", icon: "network-vpn", file: "TailscalePage.qml" },
         { id: "desktop", title: "Desktop", icon: "preferences-desktop-theme", file: "DesktopPage.qml" },
         { id: "kernels", title: "Kernels & boot", icon: "cpu", file: "KernelsPage.qml" },
         { id: "hardware", title: "Hardware", icon: "computer", file: "HardwarePage.qml" },
@@ -134,6 +137,7 @@ Kirigami.ApplicationWindow {
     Component.onCompleted: {
         ready = true
         showPage()
+        Backend.query(["tailscale", "installed"], code => app.hasTailscale = code === 0)
     }
     onClosing: close => {
         if (Backend.busy && !closeAnyway) {
@@ -248,7 +252,7 @@ Kirigami.ApplicationWindow {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 spacing: 2
-                model: app.pages
+                model: app.pages.filter(p => p.id !== "tailscale" || app.hasTailscale)
 
                 delegate: QQC2.ItemDelegate {
                     id: entry

@@ -1,0 +1,5 @@
+{"TCP":{"443":{"HTTPS":true},"2222":{"TCPForward":"127.0.0.1:22"},"8443":{"HTTPS":true}},
+ "Web":{"genorbox1.tail1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3000"},"/grafana":{"Proxy":"http://127.0.0.1:3001"}}},
+        "genorbox1.tail1234.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8188"}}}},
+ "AllowFunnel":{"genorbox1.tail1234.ts.net:8443":true},
+ "Foreground":{"abc":{"TCP":{"10000":{"HTTPS":true}},"Web":{"genorbox1.tail1234.ts.net:10000":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:5173"}}}}}}}

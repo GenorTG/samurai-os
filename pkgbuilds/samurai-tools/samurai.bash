@@ -15,7 +15,7 @@ _samurai() {
     sub="${COMP_WORDS[2]:-}"
 
     if [ "$COMP_CWORD" -eq 1 ]; then
-        mapfile -t COMPREPLY < <(compgen -W "update channel adopt upstream apps snap rescue status health diag clean fix mirrors boot kernel hw security firewall welcome version help" -- "$cur")
+        mapfile -t COMPREPLY < <(compgen -W "update channel adopt upstream apps snap rescue status health diag clean fix mirrors boot kernel hw security firewall tailscale welcome version help" -- "$cur")
         return 0
     fi
 

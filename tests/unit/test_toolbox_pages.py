@@ -13,7 +13,7 @@ GUI = REPO / "toolbox" / "gui"
 PAGES = GUI / "qml" / "pages"
 CORE = REPO / "toolbox" / "crates" / "samurai-core" / "src"
 
-NEW_PAGES = ["MaintenancePage", "PerformancePage", "ServicesPage", "NetworkPage", "DesktopPage"]
+NEW_PAGES = ["MaintenancePage", "PerformancePage", "ServicesPage", "NetworkPage", "DesktopPage", "TailscalePage"]
 
 
 def helper_verbs() -> set[str]:
@@ -23,7 +23,7 @@ def helper_verbs() -> set[str]:
 
 def verbs_used(text: str) -> set[str]:
     """Verb-looking string literals: the verbs live in a few families, all hyphenated."""
-    family = r"(?:maintain|service|services|perf|firewall|net|fix|clean|pacnew|mirrors|hw|health|apps|kernel|boot|snap|gpu-unlock|channel)"
+    family = r"(?:maintain|tailscale|service|services|perf|firewall|net|fix|clean|pacnew|mirrors|hw|health|apps|kernel|boot|snap|gpu-unlock|channel)"
     return set(re.findall(rf'"({family}-[a-z-]+)"', text))
 
 

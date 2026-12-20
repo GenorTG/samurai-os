@@ -22,6 +22,7 @@ pub mod perf;
 pub mod security;
 pub mod services;
 pub mod status;
+pub mod tailscale;
 pub mod ui;
 pub mod welcome;
 
@@ -60,6 +61,7 @@ commands
   services    list and control systemd units, boot time per unit (samurai services --help)
   perf        CPU governor, zram, swappiness, I/O scheduler, hugepages, startup apps, GPU (samurai perf --help)
   ui          the Samurai desktop's corners and text sizes (samurai ui --help)
+  tailscale   devices, what is reachable over Tailscale, serve entries (samurai tailscale --help)
   browser     the browser that opens links (samurai browser --help)
   pacnew      review and merge .pacnew files (samurai pacnew --help)
   passkeys    sign in to websites with passkeys (samurai passkeys --help)
@@ -119,6 +121,8 @@ pub enum Action {
     Services,
     /// `samurai perf`: performance and power settings.
     Perf,
+    /// `samurai tailscale`: devices and serve entries.
+    Tailscale,
     /// `samurai ui`: the Samurai desktop's look.
     Ui,
     Version,
@@ -190,6 +194,7 @@ pub fn parse(cmd: &str) -> Action {
         "services" => Action::Services,
         "perf" => Action::Perf,
         "ui" => Action::Ui,
+        "tailscale" => Action::Tailscale,
         "version" | "--version" | "-V" => Action::Version,
         "help" | "--help" | "-h" => Action::Help,
         other => Action::Unknown(other.to_string()),
@@ -281,6 +286,7 @@ mod tests {
         assert_eq!(parse("services"), Action::Services);
         assert_eq!(parse("perf"), Action::Perf);
         assert_eq!(parse("ui"), Action::Ui);
+        assert_eq!(parse("tailscale"), Action::Tailscale);
         for v in ["version", "--version", "-V"] {
             assert_eq!(parse(v), Action::Version);
         }

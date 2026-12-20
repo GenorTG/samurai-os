@@ -37,6 +37,15 @@ if a == ["welcome", "--json"]:
           "samurai apps install " + "very-long-application-name-" * 8),
         s("tailscale", "Connect Tailscale", "Tailscale is connected.", done=True),
         s("tpm", "Unlock the disk with the TPM and a PIN", "Optional.", "sudo samurai security tpm enroll")]})
+elif a == ["tailscale", "installed"]:
+    sys.exit(1 if os.environ.get("FAKE_NO_TAILSCALE") else 0)
+elif a[:1] == ["tailscale"]:
+    # recorded from `samurai tailscale` run against a fake tailscale (tests/unit/tailscale/)
+    name = {"status": "status", "listening": "listening", "serve": "serve-list"}.get(a[1], "")
+    if name and "--json" in a:
+        print((REPO / "tests" / "unit" / "tailscale" / f"out-{name}.json").read_text(), end="")
+    else:
+        print("fake samurai:", " ".join(a))
 elif a == ["version"]:
     print("samurai 0.4.0-16 (samurai-tools)")
 elif a[:2] == ["status", "--json"] or a[:2] == ["status", "--check"]:

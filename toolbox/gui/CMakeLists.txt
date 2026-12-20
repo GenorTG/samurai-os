@@ -88,6 +88,7 @@ set(qml_files
     qml/pages/PerformancePage.qml
     qml/pages/ServicesPage.qml
     qml/pages/NetworkPage.qml
+    qml/pages/TailscalePage.qml
     qml/pages/DesktopPage.qml
     qml/pages/KernelsPage.qml
     qml/pages/UpdatesPage.qml

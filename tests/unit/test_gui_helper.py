@@ -122,6 +122,8 @@ def cli_args(stdout: str) -> list[str]:
     (["perf-zram-on"], ["perf", "zram", "on"]),
     (["perf-zram-on-size", "4096"], ["perf", "zram", "on", "--size", "4096"]),
     (["perf-zram-off"], ["perf", "zram", "off"]),
+    (["tailscale-listening"], ["tailscale", "listening", "--json"]),
+    (["tailscale-operator"], ["tailscale", "operator", "set"]),
     (["net-listening"], ["firewall", "listening", "--json"]),
     (["firewall-status"], ["firewall", "status", "--json"]),
     (["firewall-presets"], ["firewall", "presets", "--json"]),
@@ -345,7 +347,7 @@ def test_cli_accepts_the_argument_vectors(apps, catalog, tmp_path):
 READ_ONLY = {"health-read", "kernel-list", "boot-get", "snap-list", "secureboot-status",
              "secureboot-plan", "gpu-unlock-status", "passkeys-status",
              "maintain-status", "maintain-verify", "maintain-scrub-status", "maintain-balance-status",
-             "services-list", "services-blame", "perf-status", "perf-gpu", "net-listening", "firewall-status", "firewall-presets"}   # the plan is `setup --dry-run`: it changes nothing
+             "services-list", "services-blame", "perf-status", "perf-gpu", "net-listening", "tailscale-listening", "firewall-status", "firewall-presets"}   # the plan is `setup --dry-run`: it changes nothing
 
 
 def operation_verbs() -> list[str]:

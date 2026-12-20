@@ -1,7 +1,7 @@
 # fish completion for samurai (shipped by samurai-tools; fish is the default shell)
 
 function __samurai_no_cmd
-    not __fish_seen_subcommand_from update channel adopt upstream apps snap rescue status health diag clean fix mirrors boot kernel hw security firewall welcome version help
+    not __fish_seen_subcommand_from update channel adopt upstream apps snap rescue status health diag clean fix mirrors boot kernel hw security firewall tailscale welcome version help
 end
 
 function __samurai_apps_ids
@@ -38,6 +38,7 @@ complete -c samurai -n __samurai_no_cmd -a kernel  -d 'list, install, remove, ch
 complete -c samurai -n __samurai_no_cmd -a hw      -d 'hardware and driver profiles'
 complete -c samurai -n __samurai_no_cmd -a security -d 'security state of this machine'
 complete -c samurai -n __samurai_no_cmd -a firewall -d 'zones, ports and presets'
+complete -c samurai -n __samurai_no_cmd -a tailscale -d 'devices and serve entries'
 complete -c samurai -n __samurai_no_cmd -a welcome -d 'first steps on a new system'
 complete -c samurai -n __samurai_no_cmd -a version -d 'print the samurai-tools version'
 complete -c samurai -n __samurai_no_cmd -a help    -d 'usage'
