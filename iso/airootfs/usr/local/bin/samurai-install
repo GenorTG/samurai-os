@@ -74,6 +74,19 @@ close_mappings() {
 # so a rerun starts from a clean live system and the keyfile never outlives
 # the install. Runs after the normal unmount too (every step tolerates "already
 # done").
+# the install log, readable from another computer: onto the migration stick, pass or fail
+save_mig_log() {
+    local dir=${MIG_DIR:-}
+    [ -n "$dir" ] && mountpoint -q "$dir" 2>/dev/null || return 0
+    if mount -o remount,rw "$dir" 2>/dev/null; then
+        cp "$LOG" "$dir/samurai-install-${MIG_HOST:-unknown}.log" 2>/dev/null \
+            || log "WARNING: could not copy the install log to the migration stick"
+        sync
+        mount -o remount,ro "$dir" 2>/dev/null || true
+    else
+        log "WARNING: the migration stick is read-only; the log stays in $LOG"
+    fi
+}
 cleanup() {
     local rc=$?
     trap - EXIT
@@ -88,6 +101,7 @@ cleanup() {
     find "$RUNDIR" -maxdepth 1 -name 'samurai-*.key' -exec shred -u {} + 2>/dev/null || true
     [ "$rc" -eq 0 ] || log "install aborted (exit $rc); live system cleaned up"
     # the terminal wizard's answers survive on the live system until a reboot
+    save_mig_log
     [ "$rc" -eq 0 ] || offer_retry
     exit "$rc"
 }

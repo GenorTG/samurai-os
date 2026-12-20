@@ -200,6 +200,22 @@ pub fn inventory(old: &Path, keep_machine_id: bool) -> Inventory {
     mid.default_on = keep_machine_id;
     inv.items.push(mid);
 
+    let users = names_in(&old.join("var/lib/systemd/linger"));
+    if !users.is_empty() {
+        let mut it = Item::new(
+            "identity.linger",
+            "identity",
+            "user lingering (their user services keep running without a login)",
+            How::Copy,
+        );
+        it.paths = users
+            .iter()
+            .map(|u| format!("/var/lib/systemd/linger/{u}"))
+            .collect();
+        it.detail = users;
+        inv.items.push(it);
+    }
+
     let mut custom = Item::new(
         "services.system-custom",
         "services",

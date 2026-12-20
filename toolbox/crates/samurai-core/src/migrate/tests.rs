@@ -847,6 +847,7 @@ fn offline_manifest_from_an_old_root() {
             "etc/os-release",
             "ID=garuda\nPRETTY_NAME=\"Garuda Linux\"\n",
         ),
+        ("var/lib/systemd/linger/g", ""),
         ("etc/hostname", "stealth-dragon\n"),
         ("etc/passwd", "g:x:1000:1000::/home/g:/usr/bin/fish\n"),
         ("etc/ssh/ssh_host_ed25519_key", "k"),
@@ -890,6 +891,9 @@ fn offline_manifest_from_an_old_root() {
         .unwrap()
         .selected()
         .contains(&"identity.machine-id".to_string()));
+    // linger was only scanned on the live system, so a same-disk migration never applied it
+    let linger = super::offline::manifest(&d, &["identity.linger".to_string()], false);
+    assert!(linger.contains("/var/lib/systemd/linger/g"));
     std::fs::remove_dir_all(&d).unwrap();
 }
 

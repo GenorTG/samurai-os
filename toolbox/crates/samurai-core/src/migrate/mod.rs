@@ -5,8 +5,10 @@
 pub mod answers;
 pub mod apps;
 pub mod bundle;
+pub mod checklist;
 pub mod conflicts;
 pub mod fwcarry;
+pub mod homefix;
 pub mod import;
 pub mod leftover;
 pub mod model;

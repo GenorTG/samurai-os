@@ -7,7 +7,9 @@
 //! file: a kept `/home` is newer than the bundle.
 
 use super::bundle::FORMAT;
+use super::checklist;
 use super::fwcarry;
+use super::homefix;
 use super::pkgmap::{self, Disposition};
 use super::pkgsafe;
 use super::unitcheck;
@@ -1810,6 +1812,12 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
         );
         out.push(("services.user-check".to_string(), o));
     }
+    let notes = homefix::clean_homes(&opts.root, opts.dry_run);
+    if !notes.is_empty() {
+        let o = Outcome::Applied(notes.join("; "));
+        println!("  {:<8} {:<30} {}", o.word(), "home.leftovers", o.text());
+        out.push(("home.leftovers".to_string(), o));
+    }
     for id in &opts.exclude {
         let o = exclude(&opts.root, id, opts.dry_run);
         let name = format!("exclude.{id}");
@@ -1823,6 +1831,21 @@ pub fn run(opts: &ImportOpts) -> Result<Vec<(String, Outcome)>, String> {
             .map(|(i, o)| format!("{} {} {}\n", o.word(), i, o.text()))
             .collect();
         let _ = fs::write(log, text);
+        let facts = checklist::Facts {
+            failed: out
+                .iter()
+                .filter(|(_, o)| matches!(o, Outcome::Failed(_)))
+                .map(|(i, o)| (i.clone(), o.text().to_string()))
+                .collect(),
+            ran_sshd: m
+                .item_detail("services.system-enabled")
+                .iter()
+                .any(|u| u.starts_with("sshd.")),
+            linger: m.item_detail("identity.linger"),
+        };
+        let list = checklist::build(&opts.root, &facts);
+        print!("\nAfter the migration:\n{list}");
+        let _ = fs::write(opts.root.join(checklist::FILE), list);
     }
     Ok(out)
 }
