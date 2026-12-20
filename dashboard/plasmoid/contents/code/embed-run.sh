@@ -7,6 +7,7 @@
 #   embed-run.sh start <app>    start it in the widget, or raise its window if it hid to the tray
 #   embed-run.sh autostart <app>  start it in the widget unless it already runs (login)
 #   embed-run.sh move <app>     quit the copy running outside first, then start it
+#   embed-run.sh stop <app>     quit the copy in the widget (switched off under Apps)
 #   embed-run.sh scale          print the screen's real scale (QML rounds 1.25 up to 2)
 # Set SAMURAI_EMBED_SOCKET to target another display server (tests).
 set -eu
@@ -29,13 +30,7 @@ dark() {
 
 action=${1:-}
 app=${2:-}
-case $action in start | autostart | move) ;; *) exit 2 ;; esac
-# This script inherits the desktop's environment. Without the dmabuf path an app's frames leak
-# file descriptors until the desktop crashes (environment/50-samurai-desktop.conf).
-case ${QT_WAYLAND_HARDWARE_INTEGRATION:-} in
-linux-dmabuf*) ;;
-*) echo "Log out and back in once to use apps here" >&2; exit 5 ;;
-esac
+case $action in start | autostart | move | stop) ;; *) exit 2 ;; esac
 # no forced scale: apps take the scale of our output (ui/AppCompositor.qml)
 chromium="--ozone-platform=wayland"
 args=""
@@ -53,30 +48,45 @@ caprine) bin=caprine args=$chromium ;;
 slack) bin=slack args=$chromium ;;
 *) echo "unknown app" >&2; exit 2 ;;
 esac
-if dark; then extra="$extra --setenv=GTK_THEME=Adwaita:dark"; fi
-command -v "$bin" >/dev/null 2>&1 || { echo "$bin is not installed" >&2; exit 4; }
-
 unit=samurai-embed-$app
-pids() { pgrep -i -u "$(id -u)" -f "(^|/)$bin(/| |\$)" 2>/dev/null; }
-running() { pids >/dev/null; }
-# Quit through the main process only: signalling Chromium's zygote, GPU and network helpers
+# Arch starts Element with the system Electron: no process of it carries the app's name
+pattern="(^|/)$bin(/| |\$)"
+[ "$app" = element ] && pattern="$pattern|/element/app\.asar( |\$)"
+# The app's main processes. Chromium's and Firefox's helpers are left out: signalling them
 # along with it makes the browser process trap (SIGTRAP, a crash popup) instead of quitting.
-quit_outside() {
-    for p in $(pids); do
+mains() {
+    for p in $(pgrep -i -u "$(id -u)" -f "$pattern" 2>/dev/null); do
         cmd=$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null) || continue
-        case $cmd in *" --type="* | *" -contentproc"*) continue ;; esac
-        kill "$p" 2>/dev/null || true
+        case $cmd in *" --type="* | *" -contentproc"* | *crashpad*) continue ;; esac
+        printf '%s\n' "$p"
     done
 }
-if [ "$action" = move ]; then
-    systemctl --user stop "$unit" >/dev/null 2>&1 || true
-    quit_outside
+running() { [ -n "$(mains)" ]; }
+# Quit through the main process, then clear what is left of our unit. Never stop the unit first:
+# Caprine and Vesktop move their main process to a scope of their own, so only helpers are in it.
+quit() {
+    for p in $(mains); do kill "$p" 2>/dev/null || true; done
     i=0
     while running && [ "$i" -lt 100 ]; do
         i=$((i + 1))
         sleep 0.1
     done
+    systemctl --user stop "$unit" >/dev/null 2>&1 || true
+}
+if [ "$action" = stop ]; then
+    # these apps run once: with our unit active, the running copy is the one in the widget
+    systemctl --user is-active --quiet "$unit" && quit
+    exit 0
 fi
+# This script inherits the desktop's environment. Without the dmabuf path an app's frames leak
+# file descriptors until the desktop crashes (environment/50-samurai-desktop.conf).
+case ${QT_WAYLAND_HARDWARE_INTEGRATION:-} in
+linux-dmabuf*) ;;
+*) echo "Log out and back in once to use apps here" >&2; exit 5 ;;
+esac
+if dark; then extra="$extra --setenv=GTK_THEME=Adwaita:dark"; fi
+command -v "$bin" >/dev/null 2>&1 || { echo "$bin is not installed" >&2; exit 4; }
+[ "$action" = move ] && quit
 launch() {
     # no DISPLAY: an app that falls back to X11 would open a window outside the widget
     # shellcheck disable=SC2086

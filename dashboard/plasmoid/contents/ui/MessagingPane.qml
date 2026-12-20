@@ -33,7 +33,7 @@ ColumnLayout {
     readonly property var apps: root.installed.filter(a => root.off.indexOf(a.id) < 0)
     function toggle(id) {
         const next = root.off.indexOf(id) < 0 ? root.off.concat([id]) : root.off.filter(x => x !== id)
-        if (next.indexOf(id) >= 0) ctl.connectSource("systemctl --user stop samurai-embed-" + id + " #" + Date.now())
+        if (next.indexOf(id) >= 0) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " stop " + id + " #" + Date.now())
         else if (root.compositor) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " autostart " + id + " #" + Date.now())
         root.offEdited(next)
     }
@@ -280,8 +280,18 @@ ColumnLayout {
                     }
                     onAreaWidthChanged: { corrections = 0; fit() }
                     onAreaHeightChanged: { corrections = 0; fit() }
-                    onVisibleChanged: if (visible) { fit(); takeFocus() }
-                    Component.onCompleted: { fit(); if (visible) takeFocus() }
+                    onVisibleChanged: { repaint.restart(); if (visible) { fit(); takeFocus() } }
+                    Component.onCompleted: { repaint.restart(); fit(); if (visible) takeFocus() }
+                    // Qt keeps a surface's scene graph node scaled for an earlier buffer when the
+                    // size changed while hidden or during the first map: the app showed magnified,
+                    // clicks landing elsewhere, until a tab switch. Drop the node, build it anew.
+                    Timer { id: repaint; interval: 120; onTriggered: { view.paintEnabled = false; repainted.restart() } }
+                    Timer { id: repainted; interval: 50; onTriggered: view.paintEnabled = true }
+                    Connections {
+                        target: view.xdg ? view.xdg.surface : null
+                        function onDestinationSizeChanged() { repaint.restart() }
+                        function onBufferSizeChanged() { repaint.restart() }
+                    }
                 }
             }
         }

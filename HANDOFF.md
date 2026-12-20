@@ -19,6 +19,11 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
 - Verified: Rust tests (fake system), CLI against fake `tailscale`/`ss` in a container (`tests/unit/tailscale/out-*.json`),
   offscreen render. Not tried: a real tailscaled, clicking the buttons, the polkit dialogs; no VM test yet (spec 11).
 
+## 2026-12-20: embedded app stretch + switch-off (desktop-kde 36; on beta, not deployed or published)
+- Stretch = stale Qt scene graph node; fixed in `MessagingPane.qml` (rebuild via `paintEnabled`). Switch-off and
+  "Move it here" quit the main process first; Element (system electron) is now found. See docs/APP-EMBEDDING.md.
+- Proven headless with stand-in Electron apps only; live check on stealth still open.
+
 ## 2026-12-20: widget focus (desktop-kde 35; on beta, not deployed or published)
 - Unfocused: wheel always scrolls the desktop. Click or 3 s hover focuses (`WidgetFocus.qml`, `FocusRing.qml`);
   click outside, Esc or another window unfocuses. Terminals and embedded apps keep Esc. Appearance: on/off, delay.

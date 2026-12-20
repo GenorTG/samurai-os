@@ -120,3 +120,57 @@ def test_click_raises_a_running_app_and_login_leaves_it(desktop, tmp_path, actio
     assert log.exists() is relaunched
     if relaunched:
         assert "--unit" not in log.read_text()
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_switching_off_quits_the_main_process_before_the_unit(desktop, tmp_path, active):
+    """Caprine and Vesktop leave only helpers in our unit: stopping it first crashes them."""
+    env, _, _, bin_ = desktop
+    log = tmp_path / "calls"
+    app = tmp_path / "app.sh"
+    app.write_text("sleep 30\n")
+    procs = [subprocess.Popen(["sh", str(app), *extra]) for extra in ([], ["--type=renderer"])]
+    try:
+        listing = " ".join(str(p.pid) for p in procs)
+        fake(bin_ / "pgrep", f'[ -e {tmp_path}/once ] && exit 1; touch {tmp_path}/once; '
+                             f'printf "%s\\n" {listing}')
+        state = 0 if active else 3
+        fake(bin_ / "systemctl", f'case "$*" in *is-active*) exit {state} ;; '
+                                 f'*) kill -0 {procs[0].pid} 2>/dev/null && echo "$*" >> {log} ;; esac')
+        del env["QT_WAYLAND_HARDWARE_INTEGRATION"]   # quitting needs no display
+        subprocess.run(["sh", str(EMBED), "stop", "caprine"], env=env, check=True, timeout=30)
+        if active:
+            assert procs[0].wait(timeout=5) == -15
+            assert procs[1].poll() is None
+        else:
+            assert procs[0].poll() is None and not log.exists()
+    finally:
+        for p in procs:
+            p.kill()
+
+
+def test_element_is_found_although_the_system_electron_runs_it(desktop, tmp_path):
+    env, _, _, bin_ = desktop
+    fake(bin_ / "element-desktop", "exit 0")
+    log = tmp_path / "pattern"
+    fake(bin_ / "pgrep", f'for a; do :; done; printf "%s" "$a" > {log}; exit 1')
+    fake(bin_ / "systemctl", 'case "$*" in *is-active*) exit 3 ;; esac')
+    fake(bin_ / "systemd-run", "exit 0")
+    fake(bin_ / "busctl", "exit 1")
+    subprocess.run(["sh", str(EMBED), "move", "element"], env=env, check=True, timeout=30)
+    found = subprocess.run(["grep", "-qE", log.read_text()], text=True,
+                           input="/usr/lib/electron43/electron /usr/lib/element/app.asar\n")
+    assert found.returncode == 0
+
+
+def test_widget_never_stops_an_app_unit_directly():
+    qml = (DASH / "plasmoid/contents/ui/MessagingPane.qml").read_text()
+    assert "systemctl --user stop samurai-embed" not in qml and '" stop " + id' in qml
+
+
+def test_app_windows_rebuild_their_picture_after_a_size_change():
+    """Without it a window mapped or resized unseen was drawn magnified (headless harness)."""
+    qml = (DASH / "plasmoid/contents/ui/MessagingPane.qml").read_text()
+    for hook in ("onDestinationSizeChanged", "onBufferSizeChanged", "onVisibleChanged: { repaint.restart()",
+                 "view.paintEnabled = false", "view.paintEnabled = true"):
+        assert hook in qml

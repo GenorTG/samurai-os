@@ -56,6 +56,14 @@ been retested.
 - "Move it here" signals the main process only. Signalling Electron's helpers with it crashes it (SIGTRAP).
 - A window smaller or larger than the area is scaled uniformly, never stretched (Caprine refuses < 400 px).
 
+## Stale picture and quitting (2026-12-20)
+- Qt 6.12 can keep a surface's scene graph node scaled for an earlier buffer (size changed while the
+  view was hidden, or during the first map): item, buffer and geometry numbers all look right, the app is
+  drawn magnified until a tab switch. Fix: drop and rebuild the node (`paintEnabled`) after a size or
+  visibility change. Keeping views visible with `opacity: 0` did not help. Check pixels, not sizes.
+- Caprine and Vesktop move their main process to `app-<name>-<pid>.scope`: never `systemctl stop` the
+  embed unit first (it holds only helpers); `embed-run.sh stop` signals the main process.
+
 ## Not solved or not tested yet
 - A single-instance app already running outside must be quit first, tray included.
 - Whatsie ignored the requested size on first map (2200x1520 for 1375x890).
