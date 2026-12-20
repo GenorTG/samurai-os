@@ -61,12 +61,21 @@ function leaderIndex(members) {
     return first ? first.index : -1
 }
 
+// The one widget reported as open full-size: the most recently opened over all screens, "" if none.
+function openType(members) {
+    var best = null
+    members.forEach(function (m) {
+        if (m.index >= 0 && m.open && (!best || m.openedAt > best.openedAt)) best = m
+    })
+    return best ? best.open : ""
+}
+
 // ---- shared store ----------------------------------------------------------
 var _members = []      // {owner, index, key, mode, types, notify}
 var _config = null     // null until the first instance has read the file
 var _claimed = false
 
-function join(owner, notify) { _members.push({ owner: owner, index: -1, key: "", mode: "", types: [], notify: notify }) }
+function join(owner, notify) { _members.push({ owner: owner, index: -1, key: "", mode: "", types: [], open: "", openedAt: 0, notify: notify }) }
 function leave(owner) {
     _members = _members.filter(function (m) { return m.owner !== owner })
     broadcast(owner, "members", null)
@@ -81,7 +90,7 @@ function update(owner, info) {
     if (changed) broadcast(owner, "members", null)
 }
 function members() {
-    return _members.map(function (m) { return { index: m.index, key: m.key, mode: m.mode, types: m.types } })
+    return _members.map(function (m) { return { index: m.index, key: m.key, mode: m.mode, types: m.types, open: m.open, openedAt: m.openedAt } })
 }
 function claimLoad() { if (_claimed) return false; _claimed = true; return true }
 function config() { return _config }

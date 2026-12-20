@@ -84,6 +84,9 @@ Item {
             lastExpanded = expanded
             lastEnlargedType = root.panes[expanded] ? root.panes[expanded].type : ""
         }
+        // the taskbar highlights what is shown: every screen reports its open widget to the leader
+        Screens.update(root, { open: expanded >= 0 && root.panes[expanded] ? root.panes[expanded].type : "",
+                               openedAt: Date.now() })
         titleTimer.restart()
     }
     // What Alt+Tab shows for the desktop: its name (the widget open full-size, "Desktop" otherwise)
@@ -98,7 +101,12 @@ Item {
     Timer {
         id: titleTimer
         interval: 350
-        onTriggered: if (root.leader) root.writeState("/tmp/samurai-desktop-title.json", { title: root.snapTitle(), file: root.snapFile, seq: Date.now() })
+        onTriggered: if (root.leader) root.publishTitle(root.snapTitle())
+    }
+    // "open" is the widget type shown full-size on any screen (the taskbar's highlight)
+    function publishTitle(title) {
+        root.writeState("/tmp/samurai-desktop-title.json",
+                        { title: title, open: Screens.openType(Screens.members()), file: root.snapFile, seq: Date.now() })
     }
     function snapshot() {
         if (!root.leader || root.width < 10 || root.height < 10) return
@@ -109,7 +117,7 @@ Item {
         root.grabToImage(function (result) {
             result.saveToFile(file)
             root.snapFile = file
-            root.writeState("/tmp/samurai-desktop-title.json", { title: title, file: file, seq: Date.now() })
+            root.publishTitle(title)
         }, Qt.size(640, Math.round(640 * root.height / root.width)))
     }
     Connections {
@@ -427,6 +435,7 @@ Item {
     function elect() {
         root.screenList = Screens.members().filter(m => m.index >= 0).sort((a, b) => a.index - b.index)
         root.leader = Screens.leaderIndex(root.screenList) === root.screenIndex
+        titleTimer.restart()   // also replaces a title file left by the previous shell
     }
     function refreshScreen() {
         const cfg = Screens.config()

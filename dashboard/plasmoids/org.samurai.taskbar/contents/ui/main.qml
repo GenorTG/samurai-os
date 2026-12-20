@@ -21,6 +21,9 @@ import org.kde.kirigami as Kirigami
 import org.kde.taskmanager as TaskManager
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.kwindowsystem
+
+import "shown.js" as Shown
 
 PlasmoidItem {
     id: root
@@ -97,6 +100,60 @@ PlasmoidItem {
         filterNotMinimized: false
     }
 
+    // ---- what is on screen: exactly one of the Desktop button / a widget tab is lit, or none
+    TaskManager.VirtualDesktopInfo { id: desktops }
+    TaskManager.TasksModel {
+        id: here   // windows on the current virtual desktop
+        virtualDesktop: desktops.currentDesktop
+        filterByVirtualDesktop: true
+        filterByScreen: false
+        filterByActivity: false
+        groupMode: TaskManager.TasksModel.GroupDisabled
+        onDataChanged: Qt.callLater(root.checkWindows)
+        onRowsInserted: Qt.callLater(root.checkWindows)
+        onRowsRemoved: Qt.callLater(root.checkWindows)
+        onModelReset: Qt.callLater(root.checkWindows)
+        onLayoutChanged: Qt.callLater(root.checkWindows)
+    }
+    property bool windowsUp: false
+    function checkWindows() {
+        const list = []
+        for (let i = 0; i < here.count; ++i) {
+            const idx = here.index(i, 0)
+            list.push({ title: here.data(idx, Qt.DisplayRole),
+                        min: here.data(idx, TaskManager.AbstractTasksModel.IsMinimized) === true })
+        }
+        root.windowsUp = Shown.anyUp(list)
+    }
+    property string openType: ""   // widget shown full-size, from the desktop's title file
+    readonly property string shown: Shown.shown(root.windowsUp, KWindowSystem.showingDesktop, root.openType)
+    function readOpen() {
+        const xhr = new XMLHttpRequest()
+        try {
+            xhr.open("GET", "file:///tmp/samurai-desktop-title.json", false)
+            xhr.send()
+            root.openType = JSON.parse(xhr.responseText).open || ""
+        } catch (e) { }
+    }
+    // event-driven like reqWatch below; the one late read covers a write made while it was arming
+    P5Support.DataSource {
+        id: openWatch
+        engine: "executable"
+        function arm() {
+            connectSource("sh -c 'touch -a /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + Date.now())
+            openSettle.restart()
+        }
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if (data["exit code"] !== undefined && data["exit code"] !== 0) { openRetry.start(); return }
+            arm()
+            root.readOpen()
+        }
+        Component.onCompleted: { arm(); root.readOpen() }
+    }
+    Timer { id: openSettle; interval: 500; onTriggered: root.readOpen() }
+    Timer { id: openRetry; interval: 3000; onTriggered: openWatch.arm() }
+
     // ---- order setting, kept in ~/.config/samurai/taskbar.json
     property string order: "manual"
     readonly property string stateSh: "sh " + JSON.stringify(decodeURIComponent(
@@ -115,7 +172,7 @@ PlasmoidItem {
             }
         }
     }
-    Component.onCompleted: { orderStore.connectSource(root.stateSh + " read " + root.confPath); root.syncProxies() }
+    Component.onCompleted: { orderStore.connectSource(root.stateSh + " read " + root.confPath); root.syncProxies(); root.checkWindows() }
     function setOrder(value) {
         root.order = value
         orderStore.connectSource(root.stateSh + " write " + root.confPath + " "
@@ -227,13 +284,8 @@ PlasmoidItem {
     // already there does it bring the windows back.
     function goHome() {
         const windowsUp = windowRows().some(r => !r.min)
-        let enlarged = false
-        const xhr = new XMLHttpRequest()
-        try {
-            xhr.open("GET", "file:///tmp/samurai-desktop-title.json", false)
-            xhr.send()
-            enlarged = JSON.parse(xhr.responseText).title !== "Desktop"
-        } catch (e) { }
+        root.readOpen()
+        const enlarged = root.openType !== ""
         if (windowsUp || !enlarged) root.toggleDesktop()
         if (enlarged)
             orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
@@ -265,6 +317,7 @@ PlasmoidItem {
         const rows = []
         for (let i = 0; i < recency.count; ++i) {
             const idx = recency.index(i, 0)
+            if (Shown.isProxy(recency.data(idx, Qt.DisplayRole))) continue
             rows.push({ i: i, id: recency.data(idx, TaskManager.AbstractTasksModel.WinIdList),
                         min: recency.data(idx, TaskManager.AbstractTasksModel.IsMinimized) === true })
         }
@@ -357,7 +410,9 @@ PlasmoidItem {
                     id: button
 
                     readonly property bool hot: hover.containsMouse
-                    readonly property bool activeWindow: model.IsActive === true
+                    // one highlight on the whole bar: an app entry only while app windows are what is in front
+                    readonly property bool activeWindow: Shown.windowLit(model.IsActive === true,
+                                                                         model.IsMinimized === true, root.shown)
                     readonly property bool minimized: model.IsMinimized === true
 
                     readonly property bool proxyWin: String(model.display).indexOf("\u2063") >= 0
@@ -491,13 +546,15 @@ PlasmoidItem {
                 delegate: Rectangle {
                     id: wtab
                     required property var modelData
+                    readonly property bool lit: root.shown === wtab.modelData.type
                     Layout.preferredWidth: pal.gb(150)
                     Layout.preferredHeight: pal.gb(34)
                     Layout.alignment: Qt.AlignVCenter
                     radius: pal.r(8)
-                    color: wm.containsMouse ? root.cSurfaceHi : pal.surface
+                    color: wtab.lit ? pal.alpha(pal.accent, wm.containsMouse ? 0.28 : 0.20)
+                         : wm.containsMouse ? root.cSurfaceHi : pal.surface
                     border.width: 1
-                    border.color: wm.containsMouse ? root.cAccent : pal.line
+                    border.color: wtab.lit || wm.containsMouse ? root.cAccent : pal.line
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 8
@@ -509,6 +566,7 @@ PlasmoidItem {
                             text: wtab.modelData.title
                             color: root.cText
                             font.pixelSize: pal.fb(11)
+                            font.bold: wtab.lit
                             elide: Text.ElideRight
                         }
                         Rectangle {     // the chip has a fixed width: the badge never resizes it
@@ -538,14 +596,17 @@ PlasmoidItem {
 
             // ---- back to the desktop: same toggle as Meta+D, labelled and with an icon
             Rectangle {
+                readonly property bool lit: root.shown === "desktop"
+                id: homeButton
                 Layout.preferredWidth: sdRow.implicitWidth + pal.gb(22)
                 Layout.preferredHeight: pal.gb(34)
                 Layout.alignment: Qt.AlignVCenter
                 radius: pal.r(8)
                 color: showDesktopMouse.pressed ? pal.alpha(pal.accent, 0.40)
-                     : showDesktopMouse.containsMouse ? pal.alpha(pal.accent, 0.28) : pal.alpha(pal.accent, 0.14)
+                     : homeButton.lit ? pal.alpha(pal.accent, showDesktopMouse.containsMouse ? 0.28 : 0.20)
+                     : showDesktopMouse.containsMouse ? root.cSurfaceHi : pal.surface
                 border.width: 1
-                border.color: root.cAccent
+                border.color: homeButton.lit || showDesktopMouse.containsMouse ? root.cAccent : pal.line
                 RowLayout {
                     id: sdRow
                     anchors.centerIn: parent

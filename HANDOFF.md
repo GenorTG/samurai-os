@@ -13,6 +13,12 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-20: one taskbar highlight (desktop-kde 36; on beta, not deployed or published)
+- App entry, widget button or Desktop, else none (`ui/shown.js`). The desktop writes `open` into
+  `/tmp/samurai-desktop-title.json` (all screens); Meta+D comes from `KWindowSystem.showingDesktop`.
+- `sh tests/gui/taskbar_highlight.sh`: real taskbar + desktop offscreen; window list and Meta+D are stubs.
+  Not tried on a live KWin session (real windows, virtual desktops, Meta+D, multi-screen).
+
 ## 2026-12-20: Toolbox > Tailscale (tools 64, toolbox-gui 38; on beta, not published or deployed)
 - `samurai tailscale` (samurai-core `tailscale/`) + `TailscalePage.qml`; sidebar entry only when tailscale is installed.
 - Serve add/remove run as the user (operator); never `reset`, Funnel or `cert`. Listening and operator-set use the helper.
