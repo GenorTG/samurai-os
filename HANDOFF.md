@@ -13,6 +13,10 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-20: update offer after login (tools 66, toolbox-gui 39; on beta, not deployed or published)
+- `samurai-notifier`: 1 min after login, offline retry, notification button to Toolbox, once a day, snooze; on/off and days in Toolbox > Updates.
+- Verified: unit tests (fake tools), GUI offscreen. Not tried: live Plasma (button click, offer unit, timer), real offline boot, VM.
+
 ## 2026-12-20: grab crash at startup (desktop-kde 41, finding 151; on beta, not deployed or published)
 - No `grabToImage` in the console; scale comes from `Window.devicePixelRatio`. Alt+Tab snapshot is guarded.
 - `tests/gui/terminal_scale.sh`: offscreen 1.25, 1500 create/destroy. Crash never reproduced; live Wayland 1.25 unchecked.

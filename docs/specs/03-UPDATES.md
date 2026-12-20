@@ -57,14 +57,24 @@ machines get the fix before the transaction that needs it.
   "after" state (spec 11).
 
 ## Update checker (`samurai-notifier`, user session)
-- systemd **user** timer: 5 minutes after login, then every 6 hours.
+- systemd **user** timer: 1 minute after login, then every 6 hours. A failed sync (network not up
+  yet) is retried after 15, 30, 60 and 120 s; offline is recorded (`error=1`), never a failed unit.
 - Uses `checkupdates` (temporary db copy, so it never touches the real sync db and cannot create a
   partial upgrade). Separate counts for Arch and `[samurai]`. With `arch-audit`, it flags packages
   that have known CVEs (security updates).
 - Tray icon states: up to date / updates available (n) / security updates / reboot pending / health
   warning / snapshot problem. Clicking it opens the toolbox on the right page.
-- Notices: not updated for 14 days (Garuda uses the same threshold); `.pacnew` files pending; new
-  distro release notes installed.
+- Offer: a notification with a button when there are security fixes, updates pending and no update
+  for `stale-days` (default 14, Garuda's threshold), health issues, `.pacnew` files or a pending
+  reboot. The button is "Update now" (Toolbox > Updates) when updates are pending, else "Open Health"
+  or "Open Updates". Fresh updates alone are announced without a button. The wait runs in a transient
+  user unit (`samurai-update-offer`, at most 8 h), so the timer unit finishes at once.
+- No nagging: the same state notifies at most once a day; "Remind me in 3 days" (or
+  `samurai status --snooze N`) silences it.
+- Settings, per user (`~/.config/samurai/notifier.conf`), in Toolbox > Updates and
+  `samurai status --settings` / `--set auto-check=on|off` / `--set stale-days=N`. `auto-check` is on
+  by default; off stops the timer run only, not a check asked for by hand.
+- Also: new distro release notes installed.
 - Optional pre-download (`notifier.predownload = true`): `checkupdates -d` fetches packages into the
   cache using the temp db. Nothing is installed. (Check during M3 that `-d` behaves this way without root.)
 - Never installs anything on its own. Unattended updates are a non-goal for a rolling desktop.

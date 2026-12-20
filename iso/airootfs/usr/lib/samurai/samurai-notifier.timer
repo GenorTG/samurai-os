@@ -1,9 +1,10 @@
 [Unit]
-Description=Run the Samurai OS update checker 5 min after login, then every 6 h
+Description=Run the Samurai OS update checker 1 min after login, then every 6 h
 
 [Timer]
-OnBootSec=5min
+OnStartupSec=1min
 OnUnitActiveSec=6h
+AccuracySec=15s
 Persistent=true
 
 [Install]

@@ -10,6 +10,7 @@ Kirigami.ScrollablePage {
     property var updates: null
     property var report: null
     property var mirrors: null
+    property var settings: null
     property string channel: ""
     property bool checking: false
     property int pending: 0
@@ -29,6 +30,19 @@ Kirigami.ScrollablePage {
         read(["channel", "status", "--json"], data => channel = data && data.channel ? data.channel : "")
         read(["status", "--report"], data => report = data && data.stage !== undefined ? data : null)
         read(["mirrors", "status", "--json"], data => mirrors = data)
+        read(["status", "--settings", "--json"],
+             data => settings = data && data.auto_check !== undefined ? data : null)
+    }
+    function set(value) {
+        Backend.query(["status", "--set", value, "--json"], (code, out, err) => {
+            const saved = win.parse(out)
+            if (code === 0 && saved) {
+                settings = saved
+                return
+            }
+            win.inform("Setting not saved", "The setting could not be saved.", err)
+            read(["status", "--settings", "--json"], data => settings = data)
+        })
     }
     function checkNow() {
         checking = true
@@ -142,6 +156,36 @@ Kirigami.ScrollablePage {
                     enabled: !Backend.busy
                     onClicked: page.update(false)
                 }
+            }
+        }
+
+        Card {
+            heading: "Automatic check"
+            visible: page.settings !== null
+
+            WCheck {
+                text: "Check for updates after login and offer to update"
+                checked: page.settings !== null && page.settings.auto_check
+                onClicked: page.set("auto-check=" + (checked ? "on" : "off"))
+            }
+            RowLayout {
+                enabled: page.settings !== null && page.settings.auto_check
+
+                Plain {
+                    text: "Offer pending updates when the last update is this many days old:"
+                    Layout.fillWidth: true
+                }
+                QQC2.SpinBox {
+                    from: 1
+                    to: 365
+                    editable: true
+                    value: page.settings ? page.settings.stale_days : 14
+                    onValueModified: page.set("stale-days=" + value)
+                }
+            }
+            Plain {
+                opacity: 0.7
+                text: "Security fixes and maintenance are offered at once. Nothing is installed by itself."
             }
         }
 

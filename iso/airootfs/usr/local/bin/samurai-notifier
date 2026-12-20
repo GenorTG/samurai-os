@@ -2,39 +2,60 @@
 # samurai-notifier — user-session update checker (spec 03).
 # Never installs anything and never touches the real pacman databases:
 # checkupdates (pacman-contrib) syncs a private copy under $CHECKUPDATES_DB.
-# Runs from a systemd USER timer (5 min after login, then every 6 h), or by
-# hand: `samurai status`.
+# Runs from a systemd USER timer (1 min after login, then every 6 h), or by
+# hand: `samurai status`. When something needs doing it OFFERS to open the
+# toolbox (a notification button); settings and snooze are per user.
 set -euo pipefail
 export LC_ALL=C
 
 usage() {
     cat <<'EOF'
-usage: samurai-notifier [--check | --status] [--json] [--help]
+usage: samurai-notifier [--check | --status | --settings] [--json] [--help]
+       samurai-notifier --set auto-check=on|off | --set stale-days=N
+       samurai-notifier --snooze [DAYS]
 
 Checks for pending updates as the logged-in user and writes the result to
 $XDG_STATE_HOME/samurai/update-check (key=value) and update-check.json.
 
-  (no option)   check, write the state files, send a desktop notification
-                when something needs attention
+  (no option)   check, write the state files, notify when something needs
+                attention (the same state at most once a day); does nothing
+                when the automatic check is off
   --check       check and print the state; no notification
   --status      print the last check and the last `samurai update` report
                 without checking anything (`samurai status`)
-  --json        print the state as JSON
+  --settings    print the settings (also: samurai status --settings)
+  --set K=V     auto-check=on|off (default on); stale-days=1..365 (default 14):
+                how old the last update must be before pending updates are
+                offered
+  --snooze [N]  no notifications for N days (default 3; 0 ends the snooze)
+  --json        print the state or settings as JSON
   --help        this text
 
-Exit codes: 0 state written (also when updates are pending), 1 the check
-itself failed (network, pacman-contrib missing), 2 usage. Refuses to run as
+Exit codes: 0 state written (also when updates are pending, and when the
+timer run finds no network), 1 the check itself failed, 2 usage. Refuses to run as
 root: the notifier belongs to the user session.
 EOF
 }
 
 MODE=notify
 JSON=0
+SET=""
+SNOOZE_DAYS=3
+OFFER_PAGE="" OFFER_LABEL="" OFFER_BODY=""
+usage_error() { printf 'samurai-notifier: %s\n' "$1" >&2; usage >&2; exit 2; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --check) MODE=check ;;
         --status) MODE=status ;;
         --json) JSON=1 ;;
+        --settings) MODE=settings ;;
+        --set) [ $# -ge 2 ] || usage_error "--set needs key=value"; MODE=set; SET=$2; shift ;;
+        --snooze)
+            MODE=snooze
+            if [[ "${2:-}" =~ ^[0-9]{1,3}$ ]]; then SNOOZE_DAYS=$((10#$2)); shift; fi ;;
+        --offer)   # internal: the waiting notification, started by a check
+            [ $# -ge 4 ] || usage_error "--offer needs page, label, text"
+            MODE=offer; OFFER_PAGE=$2; OFFER_LABEL=$3; OFFER_BODY=$4; shift 3 ;;
         -h|--help) usage; exit 0 ;;
         *) printf 'samurai-notifier: unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
     esac
@@ -51,11 +72,84 @@ CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/samurai"
 mkdir -p "$STATE_DIR" "$CACHE_DIR" && chmod 0700 "$STATE_DIR" "$CACHE_DIR"
 export CHECKUPDATES_DB="$CACHE_DIR/checkupdates-db"
 STATE="$STATE_DIR/update-check"
-REPORT=/var/lib/samurai/update-report.json
-LAST_UPDATE=/var/lib/samurai/last-update
-HEALTH_REPORT=/var/lib/samurai/health.json   # written by samurai-health.timer (root); world-readable
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/samurai/notifier.conf"
+SNOOZE="$STATE_DIR/snooze-until"
+NOTIFIED="$STATE_DIR/notified"
+VARLIB="${SAMURAI_VARLIB:-/var/lib/samurai}"   # overridden by tests only
+REPORT="$VARLIB/update-report.json"
+LAST_UPDATE="$VARLIB/last-update"
+HEALTH_REPORT="$VARLIB/health.json"   # written by samurai-health.timer (root); world-readable
+HW_NOTICE="$VARLIB/hw-changed.json"  # written by samurai-hw-fingerprint.service (spec 07)
+
+# the config is read as data, never sourced
+AUTO=on
 STALE_DAYS=14
-HW_NOTICE=/var/lib/samurai/hw-changed.json  # written by samurai-hw-fingerprint.service (spec 07)
+if [ -r "$CONFIG" ]; then
+    while IFS='=' read -r key value || [ -n "$key" ]; do
+        case "$key" in
+            auto_check) case "$value" in on|off) AUTO=$value ;; esac ;;
+            stale_days)
+                if [[ "$value" =~ ^[0-9]{1,3}$ ]] && ((10#$value >= 1 && 10#$value <= 365)); then
+                    STALE_DAYS=$((10#$value))
+                fi ;;
+        esac
+    done < "$CONFIG"
+fi
+
+print_settings() {
+    if [ "$JSON" -eq 1 ]; then
+        local auto=true
+        [ "$AUTO" = on ] || auto=false
+        printf '{"schema": 1, "auto_check": %s, "stale_days": %s}\n' "$auto" "$STALE_DAYS"
+    else
+        printf 'auto_check=%s\nstale_days=%s\n' "$AUTO" "$STALE_DAYS"
+    fi
+}
+
+snooze() {   # DAYS
+    if [ "$1" -eq 0 ]; then
+        rm -f "$SNOOZE"
+    else
+        printf '%s\n' "$(($(date +%s) + $1 * 86400))" > "$SNOOZE"
+    fi
+}
+
+case "$MODE" in
+    settings) print_settings; exit 0 ;;
+    set)
+        value=${SET#*=}
+        case "$SET" in
+            auto-check=on|auto-check=off) AUTO=$value ;;
+            stale-days=*)
+                [[ "$value" =~ ^[0-9]{1,3}$ ]] && ((10#$value >= 1 && 10#$value <= 365)) \
+                    || usage_error "stale-days is 1..365"
+                STALE_DAYS=$((10#$value)) ;;
+            *) usage_error "unknown setting: $SET" ;;
+        esac
+        mkdir -p "${CONFIG%/*}"
+        printf 'auto_check=%s\nstale_days=%s\n' "$AUTO" "$STALE_DAYS" > "$CONFIG.tmp"
+        mv -f "$CONFIG.tmp" "$CONFIG"
+        print_settings
+        exit 0 ;;
+    snooze) snooze "$SNOOZE_DAYS"; exit 0 ;;
+    offer)
+        case "$OFFER_PAGE" in updates|health) ;; *) usage_error "unknown page" ;; esac
+        # waits for a button or for the notification to be closed, never longer than 8 h
+        choice=$(timeout 8h notify-send -a "Samurai OS" -i system-software-update --wait \
+            -A "open=$OFFER_LABEL" -A "snooze=Remind me in 3 days" "Samurai OS" "$OFFER_BODY") || true
+        case "$choice" in
+            # its own unit: the window must outlive this one
+            open) systemd-run --user --collect --quiet --no-block -p ExitType=cgroup \
+                      -- samurai-toolbox --page "$OFFER_PAGE" ;;
+            snooze) snooze 3 ;;
+        esac
+        exit 0 ;;
+esac
+
+# the timer run honours the switch; a check asked for by hand always runs
+if [ "$MODE" = notify ] && [ "$AUTO" = off ]; then
+    exit 0
+fi
 
 write_state() {   # ARCH SAMURAI SECURITY REBOOT STALE PACNEW HEALTH ERROR CHECKED
     {
@@ -109,10 +203,17 @@ if ! command -v checkupdates >/dev/null 2>&1; then
 fi
 
 # checkupdates: 0 updates listed, 2 nothing to do, 1 error (network, lock)
-set +e
-UPDATES=$(timeout 600 checkupdates 2>"$CACHE_DIR/checkupdates.err")
-RC=$?
-set -e
+# Right after login the network is often not up yet: the timer run retries a failed sync.
+RETRY_DELAYS=""
+[ "$MODE" != notify ] || RETRY_DELAYS="${SAMURAI_NOTIFIER_RETRY-15 30 60 120}"
+for delay in $RETRY_DELAYS end; do
+    set +e
+    UPDATES=$(timeout 600 checkupdates 2>"$CACHE_DIR/checkupdates.err")
+    RC=$?
+    set -e
+    [ "$RC" -eq 1 ] && [ "$delay" != end ] || break
+    sleep "$delay"
+done
 case "$RC" in
     0)
         while read -r pkg _; do
@@ -131,7 +232,7 @@ fi
 
 # reboot pending: the running kernel's modules were replaced, or the last
 # update finished after boot and asked for a reboot
-if [ ! -d "/usr/lib/modules/$(uname -r)" ]; then
+if [ ! -d "${SAMURAI_MODULES:-/usr/lib/modules}/$(uname -r)" ]; then
     REBOOT=1
 elif [ -r "$REPORT" ] && [ -r "$LAST_UPDATE" ]; then
     BOOT_EPOCH=$(( $(date +%s) - $(cut -d. -f1 /proc/uptime) ))
@@ -160,20 +261,14 @@ write_state
 if [ "$MODE" = check ] || [ "$JSON" -eq 1 ]; then
     print_state
 fi
-[ "$ERROR" -eq 0 ] || { printf 'samurai-notifier: checkupdates failed (rc=%s): %s\n' "$RC" \
-    "$(tail -1 "$CACHE_DIR/checkupdates.err" 2>/dev/null)" >&2; exit 1; }
+if [ "$ERROR" -ne 0 ]; then
+    printf 'samurai-notifier: checkupdates failed (rc=%s): %s\n' "$RC" \
+        "$(tail -1 "$CACHE_DIR/checkupdates.err" 2>/dev/null)" >&2
+    # no network is not a broken unit; what is known locally is still reported
+    [ "$MODE" = notify ] && grep -q 'Cannot fetch updates' "$CACHE_DIR/checkupdates.err" || exit 1
+fi
 [ "$MODE" = notify ] || exit 0
 
-MSG=""
-if [ $((ARCH + SAMURAI)) -gt 0 ]; then
-    MSG="$((ARCH + SAMURAI)) update(s) available"
-    [ "$SAMURAI" -gt 0 ] && MSG="$MSG ($SAMURAI from Samurai OS)"
-    [ "$SECURITY" -gt 0 ] && MSG="$MSG — $SECURITY SECURITY fix(es)"
-fi
-[ "$REBOOT" -eq 1 ] && MSG="${MSG:+$MSG; }reboot pending"
-[ "$STALE" -ge "$STALE_DAYS" ] && MSG="${MSG:+$MSG; }not updated for $STALE days"
-[ "$PACNEW" -gt 0 ] && MSG="${MSG:+$MSG; }$PACNEW .pacnew file(s) to merge"
-[ "$HEALTH" -gt 0 ] && MSG="${MSG:+$MSG; }$HEALTH health issue(s) (samurai health)"
 # new or removed hardware is its own notification: the advice is not "samurai update"
 if [ -r "$HW_NOTICE" ]; then
     HW_MSG=$(sed -n 's/.*"message":"\(\([^"\\]\|\\.\)*\)".*/\1/p' "$HW_NOTICE" | sed 's/\\\(.\)/\1/g')
@@ -182,10 +277,49 @@ if [ -r "$HW_NOTICE" ]; then
         notify "Samurai OS: hardware changed" "$HW_MSG"
     fi
 fi
-if [ -n "$MSG" ]; then
-    printf '%s\n' "$MSG"
-    if command -v notify-send >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-        notify-send -a "Samurai OS" -i system-software-update "Samurai OS" "$MSG — run: samurai update" || true
-    fi
+
+PENDING=$((ARCH + SAMURAI))
+OLD=0
+[ "$PENDING" -gt 0 ] && [ "$STALE" -ge "$STALE_DAYS" ] && OLD=1
+MSG=""
+if [ "$PENDING" -gt 0 ]; then
+    MSG="$PENDING update(s) available"
+    [ "$SAMURAI" -gt 0 ] && MSG="$MSG ($SAMURAI from Samurai OS)"
+    [ "$SECURITY" -gt 0 ] && MSG="$MSG — $SECURITY SECURITY fix(es)"
 fi
+[ "$REBOOT" -eq 1 ] && MSG="${MSG:+$MSG; }reboot pending"
+[ "$OLD" -eq 1 ] && MSG="${MSG:+$MSG; }not updated for $STALE days"
+[ "$PACNEW" -gt 0 ] && MSG="${MSG:+$MSG; }$PACNEW .pacnew file(s) to merge"
+[ "$HEALTH" -gt 0 ] && MSG="${MSG:+$MSG; }$HEALTH health issue(s) (samurai health)"
+[ -n "$MSG" ] || exit 0
+printf '%s\n' "$MSG"
+
+command -v notify-send >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || exit 0
+UNTIL=""
+[ -r "$SNOOZE" ] && read -r UNTIL < "$SNOOZE"
+[[ "$UNTIL" =~ ^[0-9]+$ ]] && [ "$UNTIL" -gt "$(date +%s)" ] && exit 0
+# once a day for the same state (update counts grow all day: they are not part of it)
+KEY="$(date +%F) pending=$((PENDING > 0)) security=$SECURITY reboot=$REBOOT old=$OLD pacnew=$PACNEW health=$HEALTH"
+[ -r "$NOTIFIED" ] && [ "$(cat "$NOTIFIED")" = "$KEY" ] && exit 0
+
+# an offer (with a button) when there is something to do; fresh updates are only announced
+if [ $((SECURITY + REBOOT + OLD + PACNEW + HEALTH)) -gt 0 ]; then
+    PAGE=updates
+    LABEL="Open Updates"
+    if [ "$PENDING" -gt 0 ]; then
+        LABEL="Update now"
+    elif [ "$HEALTH" -gt 0 ]; then
+        PAGE=health
+        LABEL="Open Health"
+    fi
+    # the wait runs in its own transient unit, so this one finishes; one offer at a time
+    systemctl --user stop samurai-update-offer.service >/dev/null 2>&1 || true
+    if ! systemd-run --user --collect --quiet --no-block --unit=samurai-update-offer \
+        -- "$(readlink -f "$0")" --offer "$PAGE" "$LABEL" "$MSG"; then
+        notify "Samurai OS" "$MSG — open Toolbox > ${PAGE^}"
+    fi
+else
+    notify "Samurai OS" "$MSG — open Toolbox > Updates"
+fi
+printf '%s\n' "$KEY" > "$NOTIFIED"
 exit 0

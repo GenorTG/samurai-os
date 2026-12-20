@@ -48,6 +48,8 @@ elif a[:1] == ["tailscale"]:
         print("fake samurai:", " ".join(a))
 elif a == ["version"]:
     print("samurai 0.4.0-16 (samurai-tools)")
+elif a[:2] == ["status", "--settings"] or a[:2] == ["status", "--set"]:
+    out({"schema": 1, "auto_check": True, "stale_days": 14})
 elif a[:2] == ["status", "--json"] or a[:2] == ["status", "--check"]:
     out({"schema": 1, "checked": "2026-11-26T09:14:02+01:00", "arch": 14, "samurai": 1,
          "security": 2, "reboot": 1, "stale_days": 3, "pacnew": 1, "health": 2, "error": 0})

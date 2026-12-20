@@ -242,7 +242,8 @@ def test_default_kde_system(mirror):
               f"pgrep -u {USER} -x plasma-welcome || echo NO-PLASMA-WELCOME", ["false", "NO-PLASMA-WELCOME"])
         # the sandboxed user unit sees the running kernel's modules: no false reboot notice
         # behind the dead mirror the check itself fails, but the unit must get as far as running it
-        c.run("notifier", f"rm -rf /home/{USER}/.cache/samurai; " + env + " systemctl --user start samurai-notifier.service; "
+        c.run("notifier", f"rm -rf /home/{USER}/.cache/samurai; "
+              + env + " systemctl --user set-environment SAMURAI_NOTIFIER_RETRY=; " + env + " systemctl --user start samurai-notifier.service; "
               + env + " systemctl --user show -p ExecMainStatus samurai-notifier.service; "
               f"cat /home/{USER}/.local/state/samurai/update-check; ls -d /home/{USER}/.cache/samurai; "
               f"journalctl _SYSTEMD_USER_UNIT=samurai-notifier.service --no-pager | tail -5",
