@@ -29,6 +29,35 @@ VERSION = "4"
 USER = "g"
 SAMPLE = f"/home/{USER}/sample"
 
+# fan-dragon's shape on top of the same machine: no swap partition (a swap file in a nested
+# subvolume), a second data disk in fstab, ufw, and a container store that must not be copied
+FD_OUTSIDE = r"""
+mkfs.btrfs -f -L AI /dev/vdc
+mkdir -p /mnt/mnt/sata-ssd
+mount /dev/vdc /mnt/mnt/sata-ssd
+head -c 33554432 /dev/urandom > /mnt/mnt/sata-ssd/model.bin
+(cd /mnt/mnt/sata-ssd && sha256sum model.bin > model.sha256)
+echo "UUID=$(blkid -s UUID -o value /dev/vdc) /mnt/sata-ssd btrfs nofail 0 0" >> /mnt/etc/fstab
+btrfs subvolume create /mnt/swap
+btrfs filesystem mkswapfile --size 1g /mnt/swap/swapfile
+echo '/swap/swapfile none swap defaults,pri=10 0 0' >> /mnt/etc/fstab
+"""
+
+FD_INSIDE = r"""
+pacman -S --noconfirm --needed ufw attr
+printf '\n### tuple ### allow tcp 2222 0.0.0.0/0 any 0.0.0.0/0 in\n-A ufw-user-input -p tcp --dport 2222 -j ACCEPT\n' > /tmp/rule
+sed -i '/^### RULES ###/r /tmp/rule' /etc/ufw/user.rules
+sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
+systemctl enable ufw docker
+S=/var/lib/containerd/fixture
+mkdir -p $S /var/lib/docker/volumes/v1/_data
+head -c 67108864 /dev/urandom > $S/layer.bin
+ln $S/layer.bin $S/layer.link
+mknod $S/whiteout c 0 0
+mkdir $S/opaque; setfattr -n trusted.overlay.opaque -v y $S/opaque
+echo volume-data > /var/lib/docker/volumes/v1/_data/db
+"""
+
 PROVISION = r"""#!/bin/bash
 set -ex
 exec > >(tee /var/log/garuda-fixture.log /dev/ttyS0) 2>&1
@@ -144,8 +173,13 @@ chown USER:USER "$P/places.sqlite"
 """
 
 
-def build(base: pathlib.Path = WORK) -> pathlib.Path:
-    disk = base / f"migrate-garuda-v{VERSION}.qcow2"
+def data_disk(base: pathlib.Path = WORK) -> pathlib.Path:
+    """The fan-dragon variant's second drive (made by ``build(fandragon=True)``)."""
+    return base / f"migrate-garuda-fd-data-v{VERSION}.qcow2"
+
+
+def build(base: pathlib.Path = WORK, fandragon: bool = False) -> pathlib.Path:
+    disk = base / f"migrate-garuda-{'fd-' if fandragon else ''}v{VERSION}.qcow2"
     if disk.exists():
         return disk
     image = base / "Arch-Linux-x86_64-cloudimg.qcow2"
@@ -158,15 +192,23 @@ def build(base: pathlib.Path = WORK) -> pathlib.Path:
     # skips the cleanup below) once left a half-installed disk that every later run reused
     final, disk = disk, base / f"migrate-garuda-v{VERSION}.qcow2.part"
     disk.unlink(missing_ok=True)
-    subprocess.run(["qemu-img", "create", "-f", "qcow2", str(disk), "24G"], check=True)
+    # 48G: the shrink wants 14 GiB of btrfs minimum-free beyond the old system
+    subprocess.run(["qemu-img", "create", "-f", "qcow2", str(disk), "48G" if fandragon else "24G"], check=True)
     seed = base / "garuda-seed"
     seed.mkdir(exist_ok=True)
     inside = INSIDE.replace("USER", USER).replace("SAMPLE", SAMPLE)
+    provision = PROVISION
+    if fandragon:
+        subprocess.run(["qemu-img", "create", "-f", "qcow2", str(data_disk(base)), "4G"], check=True)
+        inside = inside + FD_INSIDE
+        provision = (provision.replace("-n2:0:-3G", "-n2:0:0").replace(" -n3:0:0 -t3:8200", "")
+                     .replace("; mkswap ${D}3", "")
+                     .replace('echo "UUID=$(blkid -s UUID -o value ${D}3) none swap defaults 0 0" >> /mnt/etc/fstab', FD_OUTSIDE))
     ind = lambda t: "\n".join("      " + l for l in t.splitlines())  # noqa: E731
     (seed / "meta-data").write_text("instance-id: garuda-builder-1\nlocal-hostname: builder\n")
     (seed / "user-data").write_text(
         "#cloud-config\nusers: []\nwrite_files:\n"
-        f"  - path: /root/provision.sh\n    permissions: '0755'\n    content: |\n{ind(PROVISION)}\n"
+        f"  - path: /root/provision.sh\n    permissions: '0755'\n    content: |\n{ind(provision)}\n"
         f"  - path: /root/inside.sh\n    permissions: '0755'\n    content: |\n{ind(inside)}\n"
         "runcmd:\n  - [bash, /root/provision.sh]\n")
     iso = base / "garuda-seed.iso"
@@ -174,6 +216,8 @@ def build(base: pathlib.Path = WORK) -> pathlib.Path:
                     str(seed / "user-data"), str(seed / "meta-data")], check=True)
     vm = VM("migrate-garuda-build", iso=str(iso), disk=str(builder), ram="6144", smp="4")
     vm.extra_args += ["-drive", f"file={disk},if=virtio,format=qcow2"]
+    if fandragon:
+        vm.extra_args += ["-drive", f"file={data_disk(base)},if=virtio,format=qcow2"]
     vm.start()
     try:
         vm.serial_connect()

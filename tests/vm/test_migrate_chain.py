@@ -59,11 +59,17 @@ def drain(vm: VM) -> None:
     threading.Thread(target=loop, daemon=True).start()
 
 
+# further drives of the computer (the fan-dragon variant's data disk)
+DRIVES: list[pathlib.Path] = []
+
+
 def machine(name: str, disk: pathlib.Path, stick: pathlib.Path | None, *, serial_login: bool = False) -> VM:
     """The computer: its one disk, the USB stick when plugged (boots first), UEFI vars kept."""
     vm = VM("migrate-chain", disk=str(disk), ram="6144", smp="4")
     vm.keep_vars = True
     vm.disk_bootindex = 1     # with the stick's bootindex, an unlisted disk is never connected
+    for extra in DRIVES:
+        vm.extra_args += ["-drive", f"file={extra},if=virtio,format=qcow2"]
     if stick is not None:
         vm.extra_args += ["-device", "qemu-xhci,id=xhci", "-drive",
                           f"if=none,id=stick,format=raw,file={stick}",
@@ -182,7 +188,8 @@ def chain_inputs(mirror) -> tuple[pathlib.Path, pathlib.Path, pathlib.Path]:
     return iso, disk, stick
 
 
-def prep_stick(iso: pathlib.Path, disk: pathlib.Path, stick: pathlib.Path) -> str:
+def prep_stick(iso: pathlib.Path, disk: pathlib.Path, stick: pathlib.Path, esp: str = "replace-swap",
+               before_off=None) -> str:
     """The old system: the wizard's CLI calls write the stick. Returns the identity fingerprints."""
     vm = machine("old", disk, stick)
     try:
@@ -197,7 +204,7 @@ def prep_stick(iso: pathlib.Path, disk: pathlib.Path, stick: pathlib.Path) -> st
         # the wizard's calls: scan, answers with the user's choices (no hand-edited TOML)
         out = sh(ga, "SUDO_USER=g samurai migrate scan --out /root/inv.json && SUDO_USER=g samurai migrate answers --out /root/answers.toml "
                      "--desktop your-kde --exclude openclaw-node && cat /root/answers.toml")
-        assert 'esp = "replace-swap"' in out and 'exclude = ["openclaw-node"]' in out, out
+        assert f'esp = "{esp}"' in out and 'exclude = ["openclaw-node"]' in out, out
         assert '[desktop]\ndefault = "your-kde"' in out, out
         assert 'old_prefix = "@old-garuda"' in out
         # nothing left behind: what only the old root holds is selected by the scan's defaults
@@ -212,6 +219,8 @@ def prep_stick(iso: pathlib.Path, disk: pathlib.Path, stick: pathlib.Path) -> st
         assert "/dev/vda" not in disks, "a fixed disk was offered as a stick"
         out = sh(ga, f"samurai migrate prep usb --iso /root/s.iso --target {dev} --answers /root/answers.toml --yes 2>&1 | tail -3", 1800)
         assert "SAMURAI-MIG partition" in out, out
+        if before_off:
+            before_off(ga)
         try:
             ga.exec("systemctl poweroff", check=False, timeout=20)
         except (OSError, TimeoutError, KeyError, RuntimeError):
@@ -262,7 +271,7 @@ def migrate_cli(disk: pathlib.Path, stick: pathlib.Path) -> None:
         vm.stop()
 
 
-def verify_migrated(disk: pathlib.Path, before: str) -> None:
+def verify_migrated(disk: pathlib.Path, before: str, on_new=None, on_old=None) -> None:
     """Samurai boots with everything carried over; the old system boots; rollback works."""
     late: list[str] = []
     # ------------------------------------------------ 3. Samurai: everything checked
@@ -318,6 +327,9 @@ def verify_migrated(disk: pathlib.Path, before: str) -> None:
                     "python3 -c \"import sqlite3,sys;print('CANARY',sqlite3.connect(sys.argv[1]).execute(\\\"select count(*) from moz_places where url like '%history-canary'\\\").fetchone()[0])\" \"$P/places.sqlite\"")
         assert "CANARY 1" in ff
 
+        if on_new:
+            on_new(ga)
+
         # ------------------------------------------------ 3b. "Your KDE" beside Samurai
         # (failures are reported at the end: the way back below must be proven regardless)
         if KDE_PKG:
@@ -335,6 +347,8 @@ def verify_migrated(disk: pathlib.Path, before: str) -> None:
                      "systemctl is-system-running; systemctl --failed --no-legend")
         assert "ID=garuda" in old and "subvol=/@old-garuda" in old and "OLD-DATA-OK" in old, old
         assert_clean_boot(ga, "old system")
+        if on_old:
+            on_old(ga)
         # back to Samurai (its ESP is not mounted by the old system)
         sh(ga, "mkdir -p /run/e && mount $(blkid -t PARTLABEL=EFI -o device | head -1 || true) /run/e 2>/dev/null; "
                "mountpoint -q /run/e || mount $(lsblk -lnpo NAME,PARTTYPE | awk '$2==\"c12a7328-f81f-11d2-ba4b-00a0c93ec93b\"{print $1}' | tail -1) /run/e; "
