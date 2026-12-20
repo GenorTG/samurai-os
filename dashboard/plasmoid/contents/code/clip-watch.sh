@@ -6,7 +6,13 @@
 dir=$(dirname "$0")
 t=tmux
 sess=${1:-samurai-keeper}
-sleep 2147483647 | "$t" -L samurai-desktop -C attach-session -t "$sess" -f read-only,ignore-size 2>/dev/null |
+# tmux control mode needs a stdin that never ends: a fifo we hold open ourselves. (A long `sleep`
+# piped in stayed behind for ever after tmux was gone.)
+fifo=$(mktemp -u "${XDG_RUNTIME_DIR:-/tmp}/samurai-clip.XXXXXX")
+mkfifo -m 600 "$fifo" || exit 1
+exec 3<>"$fifo"
+rm -f "$fifo"
+"$t" -L samurai-desktop -C attach-session -t "$sess" -f read-only,ignore-size <&3 2>/dev/null |
 while IFS= read -r line; do
     case $line in
     "%paste-buffer-changed "*)
