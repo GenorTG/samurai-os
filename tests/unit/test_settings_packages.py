@@ -119,7 +119,9 @@ def test_layout_script_matches_spec(layout):
 def test_samurai_login_screen_and_wallpaper_are_wired(defaults, layout, tmp_path):
     pkgbuild = (KDE / "PKGBUILD").read_text()
     conf = (KDE / "zz-samurai.conf").read_text()
-    assert "Current=samurai" in conf and "DisplayServer" not in conf
+    assert "Current=samurai" in conf
+    # an X11 greeter dies on Xorg 26.1 with legacy NVIDIA drivers (2026-12-20)
+    assert "DisplayServer=wayland" in conf and "CompositorCommand=kwin_wayland" in conf
     # sddm reads this directory alphabetically; its default.conf empties Current= (2026-12-03)
     assert "zz-samurai.conf" > "default.conf" and "sddm.conf.d/zz-samurai.conf" in pkgbuild
     for name in ("sddm-Main.qml", "sddm-metadata.desktop", "background.png", "logo.png", "wallpaper.jpg"):
