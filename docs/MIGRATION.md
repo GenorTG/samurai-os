@@ -286,6 +286,20 @@ subvolumes (the original stays as `fstab.pre-migrate`); entries of devices that 
 aside as `@samurai-rolled-back*`, gives the old ones their names back, restores the old
 fstab and makes the old entry the default with `rootflags=subvol=@`.
 
+## Safety rules of the import (fan-dragon review, 2026-12-20)
+
+- Packages: `-git`/`-bin` twins and declared conflicts are dropped first; a failed transaction
+  is split down to single packages. Skipped names are listed with the reason.
+- Space: the profile is refused when free space is below the old `/usr` + `/opt` + `/var/lib`
+  plus 20 GiB. A backup on another drive is still needed. An ESP under 1 GiB is never reused
+  (it needs a swap partition of 2 GiB or more to replace, otherwise the migration is refused).
+- Firewall: ufw / firewalld allow rules go to firewalld with the same scope
+  (`/var/lib/samurai/migrate/firewall.txt` lists what was not carried).
+- Units: enabled only when the command and interpreter exist; five restarts, then stop.
+- Firmware entries of the old loader are switched off (not deleted); Limine keeps "Old system".
+- After the import: a pass/fail list (`checklist.txt`); the install log is copied to the
+  SAMURAI-MIG partition as `samurai-install-<host>.log`.
+
 ## Excluded installs
 
 `[items] exclude` in the answers names installs on kept drives the new system must not take

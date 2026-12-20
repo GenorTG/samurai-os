@@ -1,5 +1,10 @@
 # HANDOFF — samurai-os
 
+## Migrator before fan-dragon (2026-12-20)
+- 7 review findings fixed on beta, unit/cargo tests only. Rules: docs/MIGRATION.md "Safety rules".
+- Untested: ISO + migration VM run (firewall, boot entries, units, stick log). No release published.
+- fan-dragon: its 300M ESP is never reused; needs a swap partition of 2 GiB+ or migration is refused (not checked). Backup first.
+
 ## Mission
 Personal Arch-based distro: upstream Arch repos unchanged, CachyOS below Arch, signed Samurai repo,
 guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <https://genortg.github.io/samurai-os/>.
