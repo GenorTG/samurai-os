@@ -72,7 +72,7 @@ Window {
         property double armedAt: 0
         function arm() {
             armedAt = Date.now()
-            connectSource("sh -c 'touch /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + armedAt)
+            connectSource("sh -c '[ -e /tmp/samurai-desktop-title.json ] || touch /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + armedAt)
         }
         onNewData: (source, data) => {
             disconnectSource(source)

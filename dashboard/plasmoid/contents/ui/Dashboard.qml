@@ -342,7 +342,7 @@ Item {
         property double armedAt: 0
         function arm() {
             armedAt = Date.now()
-            connectSource("sh -c 'touch /tmp/samurai-desktop-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-request.json' #" + armedAt)
+            connectSource("sh -c '[ -e /tmp/samurai-desktop-request.json ] || touch /tmp/samurai-desktop-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-request.json' #" + armedAt)
         }
         onNewData: (source, data) => {
             disconnectSource(source)
@@ -629,7 +629,7 @@ Item {
         id: dockWatch
         engine: "executable"
         function arm() {
-            connectSource("sh -c 'touch /tmp/samurai-dock.json; inotifywait -qq -e close_write -e moved_to -e delete_self -e move_self /tmp/samurai-dock.json' #" + Date.now())
+            connectSource("sh -c '[ -e /tmp/samurai-dock.json ] || touch /tmp/samurai-dock.json; inotifywait -qq -e close_write -e moved_to -e delete_self -e move_self /tmp/samurai-dock.json' #" + Date.now())
         }
         onNewData: (source, data) => {
             disconnectSource(source)

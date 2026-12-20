@@ -140,7 +140,7 @@ PlasmoidItem {
         id: openWatch
         engine: "executable"
         function arm() {
-            connectSource("sh -c 'touch -a /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + Date.now())
+            connectSource("sh -c '[ -e /tmp/samurai-desktop-title.json ] || touch /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + Date.now())
             openSettle.restart()
         }
         onNewData: (source, data) => {
@@ -261,7 +261,7 @@ PlasmoidItem {
         property double armedAt: 0
         function arm() {
             armedAt = Date.now()
-            connectSource("sh -c 'touch /tmp/samurai-taskbar-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-taskbar-request.json' #" + armedAt)
+            connectSource("sh -c '[ -e /tmp/samurai-taskbar-request.json ] || touch /tmp/samurai-taskbar-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-taskbar-request.json' #" + armedAt)
         }
         onNewData: (source, data) => {
             disconnectSource(source)
