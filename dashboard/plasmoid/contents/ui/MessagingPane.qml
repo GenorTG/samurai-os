@@ -278,19 +278,39 @@ ColumnLayout {
                             view.fit()
                         }
                     }
-                    onAreaWidthChanged: { corrections = 0; fit() }
-                    onAreaHeightChanged: { corrections = 0; fit() }
-                    onVisibleChanged: { repaint.restart(); if (visible) { fit(); takeFocus() } }
-                    Component.onCompleted: { repaint.restart(); fit(); if (visible) takeFocus() }
+                    // the protocol wants an answer to these: a main window stays at the area's size
+                    function answer(full) {
+                        if (dialog) toplevel.sendUnmaximized()
+                        else if (full && areaWidth > 0 && areaHeight > 0) toplevel.sendFullscreen(Qt.size(areaWidth, areaHeight))
+                        else fit()
+                    }
+                    Connections {
+                        target: view.toplevel
+                        function onSetMaximized() { view.answer(false) }
+                        function onUnsetMaximized() { view.answer(false) }
+                        function onSetFullscreen() { view.answer(true) }
+                        function onUnsetFullscreen() { view.answer(false) }
+                    }
+                    onAreaWidthChanged: { corrections = 0; if (!visible) stale = true; fit() }
+                    onAreaHeightChanged: { corrections = 0; if (!visible) stale = true; fit() }
+                    onVisibleChanged: {
+                        if (visible) { if (stale) drop(); fit(); takeFocus() }
+                        else if (repaint.running || repainted.running) { repaint.stop(); repainted.stop(); paintEnabled = true; stale = true }
+                    }
+                    Component.onCompleted: { fit(); if (visible) { drop(); takeFocus() } }
                     // Qt keeps a surface's scene graph node scaled for an earlier buffer when the
                     // size changed while hidden or during the first map: the app showed magnified,
-                    // clicks landing elsewhere, until a tab switch. Drop the node, build it anew.
-                    Timer { id: repaint; interval: 120; onTriggered: { view.paintEnabled = false; repainted.restart() } }
+                    // clicks landing elsewhere. Drop the node, build it anew. Only after such a
+                    // change: on every tab switch it showed the app, blanked it and showed it again.
+                    property bool stale: true
+                    function drop() { stale = false; view.paintEnabled = false; repainted.restart() }
+                    function sizeChanged() { if (visible) repaint.restart(); else stale = true }
+                    Timer { id: repaint; interval: 120; onTriggered: view.drop() }
                     Timer { id: repainted; interval: 50; onTriggered: view.paintEnabled = true }
                     Connections {
                         target: view.xdg ? view.xdg.surface : null
-                        function onDestinationSizeChanged() { repaint.restart() }
-                        function onBufferSizeChanged() { repaint.restart() }
+                        function onDestinationSizeChanged() { view.sizeChanged() }
+                        function onBufferSizeChanged() { view.sizeChanged() }
                     }
                 }
             }

@@ -49,6 +49,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - **CI must be green (Genor 2026-12-20).** `ci/checks.sh` is the CI job; the pre-push hook (`scripts/install-hooks.sh`) and `ci/release-beta.sh` run it. Never push with `--no-verify`; after a push check `gh run list -b beta -L 1`.
 
 - Embedded messengers: signal the main process only (helpers too = SIGTRAP); gate autostart units per name (`app-.service.d` also hits menu launches); test compositor work with `--gpus` containers + `kwin_wayland --virtual`, not on the laptop (2026-12-20).
+- Never `ShellSurfaceItem` for embedded apps: its maximize/fullscreen handling dereferences a null output and crashes plasmashell (2026-12-20).
 - Hidden embedded views must leave the `WaylandOutput` (`AppSurface.follow`): Qt calls back unseen surfaces at 60 fps.
 - Embedded apps are verified by pixels (headless KWin, NVIDIA dmabuf, animating and static clients, scale 1 and 1.25): correct item/buffer sizes hid a magnified picture (2026-12-20). Software GL does not reproduce the real buffer path.
 - SDDM greeter must stay on Wayland (2026-12-20): Xorg 26.1 rejects the NVIDIA 580xx driver ABI and the X11 greeter left a black screen after LUKS. Recovery: tty2, drop-in in `/etc/sddm.conf.d/`, restart sddm.

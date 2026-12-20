@@ -44,11 +44,8 @@ AppSurface {
     x: spot && popup ? (popup.parentXdgSurface.windowGeometry.x + spot.x - xdg.windowGeometry.x) * perUnit : 0
     y: spot && popup ? (popup.parentXdgSurface.windowGeometry.y + spot.y - xdg.windowGeometry.y) * perUnit : 0
 
-    // Qt's own integration moves "moveItem" to the unconstrained spot: give it something harmless
-    Item { id: unused }
     Component.onCompleted: {
         spot = place()
-        moveItem = unused
         shellSurface = xdg
         if (spot) popup.sendConfigure(Qt.rect(spot.x, spot.y, spot.width, spot.height))
     }

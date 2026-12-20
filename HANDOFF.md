@@ -13,6 +13,11 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-20: "Move it here" crash + double redraw (desktop-kde 42; on beta, not deployed or published)
+- Crash: Qt's shell integration + a view with no output. `AppSurface` is now a `WaylandQuickItem`; tab switch
+  rebuilds the picture only after a size change. See docs/APP-EMBEDDING.md.
+- Verified in a GPU container. Open: live check on stealth, menus/submenus by click, Electron apps.
+
 ## 2026-12-20: update offer after login (tools 66, toolbox-gui 39; on beta, not deployed or published)
 - `samurai-notifier`: 1 min after login, offline retry, notification button to Toolbox, once a day, snooze; on/off and days in Toolbox > Updates.
 - Verified: unit tests (fake tools), GUI offscreen. Not tried: live Plasma (button click, offer unit, timer), real offline boot, VM.

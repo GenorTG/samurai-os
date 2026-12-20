@@ -11,7 +11,7 @@ its own login, no KWin window, no taskbar entry, impossible to drag away. Protot
 Use it for: messengers as tabs, and possibly any tool or dashboard app we want inside a widget.
 
 ## What made it work
-- `XdgShell` + one `ui/AppSurface.qml` per toplevel; menus are our own `ui/AppPopup.qml`.
+- `XdgShell` + one `ui/AppSurface.qml` (a `WaylandQuickItem`, see "No Qt shell integration") per toplevel; menus are our own `ui/AppPopup.qml`.
 - `XdgDecorationManagerV1` with `ServerSideDecoration`: apps drop their own title bars.
 - Fractional screen scale: the output advertises the next whole scale (`appScale`), apps are told
   nothing else, and the item stays at the widget's size. Do not force a fractional scale in the app
@@ -60,7 +60,9 @@ been retested.
 - Qt 6.12 can keep a surface's scene graph node scaled for an earlier buffer (size changed while the
   view was hidden, or during the first map): item, buffer and geometry numbers all look right, the app is
   drawn magnified until a tab switch. Fix: drop and rebuild the node (`paintEnabled`) after a size or
-  visibility change. Keeping views visible with `opacity: 0` did not help. Check pixels, not sizes.
+  change. Keeping views visible with `opacity: 0` did not help, nor did `update()`. Check pixels, not sizes.
+  Rebuild only after a size change (at once on show if it happened while hidden): rebuilding on every
+  show drew the app, blanked it for 50 ms and drew it again on each tab switch.
 - Caprine and Vesktop move their main process to `app-<name>-<pid>.scope`: never `systemctl stop` the
   embed unit first (it holds only helpers); `embed-run.sh stop` signals the main process.
 
@@ -71,6 +73,14 @@ been retested.
 - Measured in a container (headless KWin, RTX 3090, scale 1 and 1.25), app on a hidden tab, before -> after:
   Electron 60 -> 0 fps, desktop process 5-7 % -> 0 %, app 7-10 % -> 0 % of a core; Qt on Mesa software
   60 -> 0 fps, app 66 % -> 0 %.
+
+## No Qt shell integration (2026-12-20)
+- Never use `ShellSurfaceItem`. On `xdg_toplevel.set_maximized` / `set_fullscreen` its integration reads
+  `view->output()` unchecked (qtwayland 6.12.1, `qwaylandxdgshellintegration.cpp:151-185`). Hidden views
+  have no output, so any app that asks while hidden (Thunderbird remembering a maximized window, at
+  "Move it here") took plasmashell down. `AppSurface` is a `WaylandQuickItem`; the pane answers the requests.
+- Proven in a GPU container (headless KWin, real Thunderbird 162 with a throwaway profile): old code
+  segfaults, new code keeps running; Qt clients asking maximized, fullscreen and both in a row too.
 
 ## Not solved or not tested yet
 - A single-instance app already running outside must be quit first, tray included.

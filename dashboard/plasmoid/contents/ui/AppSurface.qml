@@ -9,13 +9,18 @@ does not fit, so submenus landed outside the widget.
 import QtQuick
 import QtWayland.Compositor
 
-ShellSurfaceItem {
+// A plain WaylandQuickItem, never a ShellSurfaceItem: Qt's shell integration answers an app's
+// set_maximized / set_fullscreen with the view's output and crashes the whole desktop when the
+// view has none, as every hidden one does (Thunderbird, "Move it here", 2026-12-20). The pane
+// answers those requests itself (MessagingPane.qml).
+WaylandQuickItem {
     id: view
+    property var shellSurface: null
+    surface: shellSurface && shellSurface.surface ? shellSurface.surface : null
     property bool wheelRaw: true    // the app scrolls itself (WheelGate.qml)
     property bool escOwn: true      // Esc is for the app (WidgetFocus.qml)
     property var popups: null       // AppCompositor.popups
     property Item bounds: null      // menus stay inside this item
-    autoCreatePopupItems: false
 
     // Qt sends frame callbacks to every surface with a view on the screen's output, shown or not:
     // an animating app on a hidden tab drew at 60 fps and had the desktop repaint for it. A hidden

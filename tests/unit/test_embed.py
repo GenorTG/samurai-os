@@ -63,3 +63,26 @@ def test_refuses_to_embed_without_the_dmabuf_path(tmp_path):
     assert run.returncode == 5 and "Log out" in run.stderr
     conf = CODE.parents[2] / "environment/50-samurai-desktop.conf"
     assert "\nQT_WAYLAND_HARDWARE_INTEGRATION=linux-dmabuf-unstable-v1\n" in conf.read_text()
+
+
+UI = Path(__file__).resolve().parents[2] / "dashboard" / "plasmoid" / "contents" / "ui"
+
+
+def test_no_qt_shell_integration_in_the_desktop():
+    """Qt's integration dereferences the view's output on set_maximized/set_fullscreen; a hidden
+    view has none, so any app could crash plasmashell (Thunderbird, 2026-12-20)."""
+    for qml in UI.glob("*.qml"):
+        code = "\n".join(line.split("//")[0] for line in qml.read_text().splitlines())
+        assert "ShellSurfaceItem" not in code, qml.name
+
+
+def test_the_pane_answers_window_state_requests():
+    pane = (UI / "MessagingPane.qml").read_text()
+    for signal in ("onSetMaximized", "onUnsetMaximized", "onSetFullscreen", "onUnsetFullscreen"):
+        assert signal in pane
+
+
+def test_a_plain_tab_switch_does_not_rebuild_the_picture():
+    pane = (UI / "MessagingPane.qml").read_text()
+    assert "if (visible) { if (stale) drop();" in pane
+    assert "repaint.restart(); if (visible)" not in pane

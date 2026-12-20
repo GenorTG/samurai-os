@@ -171,7 +171,7 @@ def test_widget_never_stops_an_app_unit_directly():
 def test_app_windows_rebuild_their_picture_after_a_size_change():
     """Without it a window mapped or resized unseen was drawn magnified (headless harness)."""
     qml = (DASH / "plasmoid/contents/ui/MessagingPane.qml").read_text()
-    for hook in ("onDestinationSizeChanged", "onBufferSizeChanged", "onVisibleChanged: { repaint.restart()",
+    for hook in ("onDestinationSizeChanged", "onBufferSizeChanged", "if (visible) { if (stale) drop();",
                  "view.paintEnabled = false", "view.paintEnabled = true"):
         assert hook in qml
 
