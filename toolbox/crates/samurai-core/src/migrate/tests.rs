@@ -707,6 +707,24 @@ fn answers_defaults_for_a_btrfs_machine() {
 }
 
 #[test]
+fn sockets_and_pipes_are_not_copied() {
+    let d = tdir("special");
+    std::fs::create_dir_all(d.join("src")).unwrap();
+    std::fs::write(d.join("src/data"), "x").unwrap();
+    let _sock = std::os::unix::net::UnixListener::bind(d.join("src/msg.sock")).unwrap();
+    assert!(std::process::Command::new("mkfifo")
+        .arg(d.join("src/pipe"))
+        .status()
+        .unwrap()
+        .success());
+    let mut c = Default::default();
+    import::place(&d.join("src"), &d.join("dst"), false, false, &mut c).unwrap();
+    assert!(d.join("dst/data").is_file());
+    assert!(!d.join("dst/msg.sock").exists() && !d.join("dst/pipe").exists());
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
 fn units_and_libraries() {
     for u in [
         "systemd-homed.service",

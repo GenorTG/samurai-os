@@ -369,6 +369,11 @@ pub fn place(
         }
         return Ok(());
     }
+    // sockets, pipes and device nodes are not data: opening a socket fails (ENXIO, qemu and
+    // samba under /var/lib) and reading a pipe never returns
+    if !m.is_file() && !m.file_type().is_symlink() {
+        return Ok(());
+    }
     if fs::symlink_metadata(dst).is_err() {
         c.new += 1;
         if !dry {
