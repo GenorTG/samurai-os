@@ -58,7 +58,7 @@ Rectangle {
     readonly property bool arming: root.hoverFocusMs > 0 && hoverArea.hovered && !root.focused && !root.spent
     onArmingChanged: {
         if (arming) fill.restart()
-        else { fill.stop(); ring.progress = 0 }
+        else { fill.stop(); ring.progress = root.focused ? 1 : 0 }
     }
 
     // palette, shared with the rest of the desktop and taken from the colour scheme

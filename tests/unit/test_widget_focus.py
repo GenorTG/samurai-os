@@ -30,3 +30,9 @@ def test_hover_settings_reach_the_desktop():
 
 def test_ring_is_not_a_repainted_canvas():
     assert "Canvas" not in read("ui/FocusRing.qml")
+
+
+def test_a_focused_widget_keeps_its_full_orange_ring():
+    qml = read("ui/DashboardPane.qml")
+    assert "ring.progress = root.focused ? 1 : 0" in qml
+    assert "ring.progress = 0 }" not in qml
