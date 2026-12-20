@@ -13,7 +13,7 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
-## 2026-12-20: one taskbar highlight (desktop-kde 36; on beta, not deployed or published)
+## 2026-12-20: one taskbar highlight (desktop-kde 37; on beta, not deployed or published)
 - App entry, widget button or Desktop, else none (`ui/shown.js`). The desktop writes `open` into
   `/tmp/samurai-desktop-title.json` (all screens); Meta+D comes from `KWindowSystem.showingDesktop`.
 - `sh tests/gui/taskbar_highlight.sh`: real taskbar + desktop offscreen; window list and Meta+D are stubs.
