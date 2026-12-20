@@ -23,6 +23,7 @@ Item {
     property bool shown: false
     property string title: ""
     property string subtitle: ""
+    property real cardHeight: pal.gw(440)
     default property alias cardContent: body.data
 
     signal closed()
@@ -61,7 +62,7 @@ Item {
         id: card
         anchors.centerIn: parent
         width: Math.min(pal.gw(460), root.width - 40)
-        height: Math.min(pal.gw(440), root.height - 60)
+        height: Math.min(root.cardHeight, root.height - 60)
         radius: pal.r(12)
         color: pal.surface
         border.width: pal.borderWidth

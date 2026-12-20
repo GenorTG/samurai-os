@@ -38,6 +38,7 @@ Item {
         anchors.fill: parent
         desktop: desk
         content: cells
+        focusItem: cells            // the focused widget; unfocused cases null it
     }
 
     TestCase {
@@ -45,6 +46,7 @@ Item {
         when: windowShown
 
         function init() {
+            gate.focusItem = cells
             gate.owner = null
             gate.last = 0
             desk.contentY = 0
@@ -63,6 +65,17 @@ Item {
             compare(list.contentY, 0)
             desk.contentY = 0
             turn(300, -1)               // now over the terminal
+            tryCompare(desk, "contentY", 200)
+            compare(raw.turns, 0)
+        }
+        function test_unfocused_wheel_always_scrolls_desktop() {
+            gate.focusItem = null
+            turn(150, -1)               // over the list
+            tryCompare(desk, "contentY", 200)
+            compare(list.contentY, 0)
+            desk.contentY = 0
+            idle()
+            turn(300, -1)               // over the terminal
             tryCompare(desk, "contentY", 200)
             compare(raw.turns, 0)
         }

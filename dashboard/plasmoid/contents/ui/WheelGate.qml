@@ -3,13 +3,16 @@ SPDX-FileCopyrightText: 2026 Samurai OS contributors
 SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 The one place that decides who a scroll gesture belongs to. It lies over the widget grid and
-sees every wheel event first. A gesture belongs to whatever it started on and stays there until
-the wheel is quiet for idleMs, whatever passes under the pointer meanwhile:
- - the desktop, or an inner list that could still move: scrolled here;
+sees every wheel event first.
+
+With no widget focused (WidgetFocus.qml) the wheel always scrolls the desktop, whatever is under
+the pointer. With one focused, the wheel over it goes to that widget's insides:
+ - an inner list that could still move is scrolled here;
  - a "wheelRaw: true" item (terminal, embedded app, calendar): the event is declined, so it
-   falls through to that item.
-A list at its end when the gesture starts gives it to the next one out; one that reaches its end
-during the gesture keeps it. "wheelStop: true" marks an overlay nothing below may be reached through.
+   falls through to that item;
+ - nothing there wants it: the desktop.
+A gesture stays where it started until the wheel is quiet for idleMs; leaving the focused widget
+hands it to the desktop. "wheelStop: true" marks an overlay nothing below may be reached through.
 */
 import QtQuick
 
@@ -20,6 +23,11 @@ MouseArea {
     property int idleMs: 350            // longer than the gap between notches of a steady wheel
     property real notch: 200            // pixels per wheel notch
     property real touchGain: 2.5        // touchpad pixels to page pixels
+
+    property Item focusItem: null       // the focused widget's cell, null = none
+    readonly property bool busy: quiet.running   // the desktop is being scrolled
+
+    onFocusItemChanged: gate.owner = null
 
     property var owner: null            // Flickable or wheelRaw item the gesture started on
     property double last: 0
@@ -34,12 +42,18 @@ MouseArea {
         // do not mean touchpad. A touchpad's angle is 12 x its pixels (qwaylandinputdevice.cpp).
         const stepped = pixelY === 0 || Math.abs(angleY - 12 * pixelY) > 14
         const d = stepped ? angleY / 120 * gate.notch : pixelY * gate.touchGain
+        const inside = !!gate.focusItem && gate.focusItem.contains(gate.focusItem.mapFromItem(gate, x, y))
         if (now - gate.last > gate.idleMs || !gate.owner)
-            gate.owner = gate.consumerAt(gate.content, x, y, d) || gate.desktop
+            gate.owner = (inside && gate.consumerAt(gate.focusItem, x, y, d)) || gate.desktop
+        else if (!inside)
+            gate.owner = gate.desktop
         gate.last = now
         const t = gate.owner
-        if (t.wheelRaw === true)    // only while still over it: a neighbour never inherits the gesture
-            return !t.contains(t.mapFromItem(gate, x, y))
+        if (t.wheelRaw === true) {
+            if (t.contains(t.mapFromItem(gate, x, y))) return false
+            return true             // still in the widget, beside it: nothing moves
+        }
+        if (t === gate.desktop) quiet.restart()
         if (d !== 0)
             gate.scroll(t, d, stepped)
         return true
@@ -92,6 +106,8 @@ MouseArea {
         glide.to = to
         glide.start()
     }
+
+    Timer { id: quiet; interval: gate.idleMs }
 
     NumberAnimation {
         id: glide

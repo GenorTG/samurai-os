@@ -576,12 +576,26 @@ Item {
 
     // who a scroll gesture belongs to: see WheelGate.qml
     WheelGate {
+        id: wheelGate
         anchors.fill: parent
         z: 10
         enabled: root.expanded < 0 && !root.zooming
         desktop: gridFlick
         content: gridArea
+        focusItem: widgetFocus.item
     }
+
+    // which widget is focused (click, hover, Esc): see WidgetFocus.qml
+    WidgetFocus {
+        id: widgetFocus
+        anchors.fill: parent
+        z: 11
+        content: gridArea
+        viewport: gridFlick
+        panes: root.panes
+        blocked: root.editMode || root.expanded >= 0 || root.zooming || root.dialogOpen
+    }
+    readonly property bool dialogOpen: lookDialog.shown || screensDialog.shown || settingsDialog.shown || chooser.shown
 
     // ---------------------------------------------------------------- Konsole drag events
     // /usr/lib/samurai/dock-watch keeps the latest event of the KWin script in a file; read it a few
@@ -1179,6 +1193,10 @@ Item {
                             editMode: root.editMode
                             dock: root.dock
                             expanded: false
+                            focused: widgetFocus.index === cell.index
+                            hoverFocusMs: pal.hoverFocus && !widgetFocus.blocked && !wheelGate.busy
+                                          && root.dragIndex < 0 ? Math.round(pal.hoverDelay * 1000) : 0
+                            onFocusRequested: widgetFocus.give(cell.index)
                             settings: (root.panes[cell.index] && root.panes[cell.index].settings) || ({})
                             minBody: root.minBodyOf(root.panes[cell.index] ? root.panes[cell.index].type : "")
                             sessions: root.sessions
@@ -1501,11 +1519,22 @@ Item {
         pal.rounded = (corners === "rounded")
         pal.barScale = bar
         pal.widgetScale = widget
-        root.writeState("~/.config/samurai/ui.json", { corners: corners, barScale: bar, widgetScale: widget })
+        root.writeLook()
+    }
+    function saveHoverFocus(on, seconds) {
+        pal.hoverFocus = on
+        pal.hoverDelay = seconds
+        root.writeLook()
+    }
+    function writeLook() {
+        root.writeState("~/.config/samurai/ui.json", { corners: pal.rounded ? "rounded" : "sharp",
+            barScale: pal.barScale, widgetScale: pal.widgetScale,
+            hoverFocus: pal.hoverFocus, hoverDelay: pal.hoverDelay })
     }
     OverlayCard {
         id: lookDialog
         title: "Appearance"
+        cardHeight: pal.gw(560)
         subtitle: "Applies to the desktop, the top bar, the bottom bar and the start menu"
         function accept() { lookDialog.close() }
         ColumnLayout {
@@ -1563,9 +1592,37 @@ Item {
                 value: pal.widgetScale
                 onMoved: root.saveLook(pal.rounded ? "rounded" : "sharp", pal.barScale, Math.round(value * 100) / 100)
             }
+            Controls.Label { text: "Focus a widget by hovering over it (the wheel then scrolls inside it)"; color: root.cDim; font.pixelSize: pal.fw(11); Layout.fillWidth: true; wrapMode: Text.Wrap }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Repeater {
+                    model: [ { on: true, label: "On (default)" }, { on: false, label: "Off (click only)" } ]
+                    delegate: Controls.Button {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        checkable: true
+                        readonly property bool current: modelData.on === pal.hoverFocus
+                        checked: current
+                        onClicked: {
+                            checked = Qt.binding(() => current)
+                            root.saveHoverFocus(modelData.on, pal.hoverDelay)
+                        }
+                    }
+                }
+            }
+            Controls.Label { text: "Hover time before focus: " + pal.hoverDelay.toFixed(1) + " s"; enabled: pal.hoverFocus; color: root.cDim; font.pixelSize: pal.fw(11) }
+            Controls.Slider {
+                Layout.fillWidth: true
+                enabled: pal.hoverFocus
+                from: 0.5; to: 10; stepSize: 0.5
+                value: pal.hoverDelay
+                onMoved: root.saveHoverFocus(pal.hoverFocus, Math.round(value * 2) / 2)
+            }
             Controls.Button {
                 text: "Back to the defaults"
-                onClicked: root.saveLook("sharp", 1.0, 1.0)
+                onClicked: { pal.hoverFocus = true; pal.hoverDelay = 3; root.saveLook("sharp", 1.0, 1.0) }
             }
             Item { Layout.fillHeight: true }
         }

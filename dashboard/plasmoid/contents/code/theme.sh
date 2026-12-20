@@ -74,6 +74,10 @@ if [ -r "$ui" ]; then
     [ -n "$corners" ] && printf 'corners=%s\n' "$corners"
     [ -n "$bar" ] && printf 'barScale=%s\n' "$bar"
     [ -n "$wid" ] && printf 'widgetScale=%s\n' "$wid"
+    hover=$(sed -n 's/.*"hoverFocus" *: *\([a-z]*\).*/\1/p' "$ui" | head -n1)
+    delay=$(sed -n 's/.*"hoverDelay" *: *\([0-9.]*\).*/\1/p' "$ui" | head -n1)
+    [ -n "$hover" ] && printf 'hoverFocus=%s\n' "$hover"
+    [ -n "$delay" ] && printf 'hoverDelay=%s\n' "$delay"
 fi
 # Electron and GTK apps (Messenger, ...) read GNOME's colour preference, which Plasma leaves at
 # "default" = light even on a dark scheme (Genor 2026-12-19). Keep it in step, writing only on change.

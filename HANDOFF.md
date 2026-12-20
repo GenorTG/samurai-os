@@ -13,6 +13,13 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-20: widget focus (desktop-kde 35; on beta, not deployed or published)
+- Unfocused: wheel always scrolls the desktop. Click or 3 s hover focuses (`WidgetFocus.qml`, `FocusRing.qml`);
+  click outside, Esc or another window unfocuses. Terminals and embedded apps keep Esc. Appearance: on/off, delay.
+- Scroll was broken by design: any inner list or terminal where a gesture started took it (ebba293).
+- Verified headless (offscreen, real Dashboard): `tests/gui/tst_widget_focus.qml`. Not tried live: touchpad,
+  real terminal/embedded app (Esc, hover), GPU rendering, CPU. Toolbox `ui` CLI has no hover keys (it keeps them).
+
 ## 2026-12-20: messengers start inside the widget (desktop-kde 34; not published or deployed)
 - Login start, the ExecCondition gate, clean "Move it here", no-stretch sizing: `docs/APP-EMBEDDING.md`.
 - Verified: unit tests; the widget's view code with real Caprine in a GPU container (headless kwin); systemd skip.

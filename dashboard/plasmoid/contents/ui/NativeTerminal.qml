@@ -29,6 +29,7 @@ Item {
     id: root
 
     property bool wheelRaw: true    // the wheel is the terminal's own (WheelGate.qml)
+    property bool escOwn: true      // Esc is for the program in it (WidgetFocus.qml)
     property string session: ""
     property string command: "fish"
     property bool active: false

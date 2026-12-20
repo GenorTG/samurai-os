@@ -45,6 +45,22 @@ Rectangle {
     signal expandRequested()
     signal closeRequested()
 
+    // ---- focus (WidgetFocus.qml): hovering fills the ring, a full ring asks for the focus
+    property bool focused: false
+    property int hoverFocusMs: 0        // 0 = hovering does not focus (now)
+    signal focusRequested()
+    property bool spent: false          // unfocused under the pointer: leave before it fills again
+    onFocusedChanged: {
+        ring.progress = focused ? 1 : 0
+        if (focused) fill.stop()
+        else if (hoverArea.hovered) root.spent = true
+    }
+    readonly property bool arming: root.hoverFocusMs > 0 && hoverArea.hovered && !root.focused && !root.spent
+    onArmingChanged: {
+        if (arming) fill.restart()
+        else { fill.stop(); ring.progress = 0 }
+    }
+
     // palette, shared with the rest of the desktop and taken from the colour scheme
     DesktopPalette { id: pal }
 
@@ -73,7 +89,7 @@ Rectangle {
     radius: pal.r(14)
     color: root.cSurface
     border.width: pal.borderWidth
-    border.color: root.expanded ? root.cAccent : (root.active ? root.cAccent : pal.edge)
+    border.color: root.expanded || root.editMode ? root.cAccent : pal.edge
 
     Behavior on border.color { ColorAnimation { duration: 120 } }
 
@@ -100,7 +116,30 @@ Rectangle {
         color: Qt.rgba(1, 1, 1, 0.05)
     }
 
-    HoverHandler { id: hoverArea }
+    HoverHandler {
+        id: hoverArea
+        onHoveredChanged: if (!hovered) root.spent = false
+    }
+
+    // above the content, takes no input
+    FocusRing {
+        id: ring
+        anchors.fill: parent
+        z: 5
+        visible: !root.expanded && !root.editMode && (hoverArea.hovered || root.focused)
+        radius: root.radius
+        thickness: pal.borderWidth + 2
+        base: pal.text
+        accent: root.cAccent
+    }
+    NumberAnimation {
+        id: fill
+        target: ring
+        property: "progress"
+        from: 0; to: 1
+        duration: root.hoverFocusMs > 0 ? root.hoverFocusMs : 1
+        onFinished: root.focusRequested()
+    }
 
     // right-click on a widget's title strip opens the desktop menu (edit mode, add a widget)
     signal contextRequested()

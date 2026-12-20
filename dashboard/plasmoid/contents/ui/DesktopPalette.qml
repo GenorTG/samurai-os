@@ -42,6 +42,8 @@ Item {
     property real barScale: 1.0       // text size of the top and bottom bars and the start menu
     property real widgetScale: 1.0    // text size inside the desktop widgets
     function r(n) { return pal.rounded ? n : 0 }
+    property bool hoverFocus: true    // hovering a widget focuses it (WidgetFocus.qml) ...
+    property real hoverDelay: 3       // ... after this many seconds
     // Sizes in the QML are written for a 96 dpi screen; the target is a 16" 2560x1440 laptop (~184 ppi)
     // at 100% display scale, so every text and control size goes through this base factor. The two
     // sliders multiply on top of it: their 100% is this size.
@@ -83,6 +85,11 @@ Item {
         if (v.neutral) pal.neutral = v.neutral
         if (v.view) pal.view = v.view
         if (v.corners !== undefined) pal.rounded = (v.corners === "rounded")
+        // a key missing from ui.json (or the file removed by a reset) means the default
+        if (v.bg) {
+            pal.hoverFocus = v.hoverFocus !== "false"
+            pal.hoverDelay = Math.max(0.5, Math.min(10, parseFloat(v.hoverDelay) || 3))
+        }
         if (v.barScale !== undefined) pal.barScale = Math.max(0.7, Math.min(2.0, parseFloat(v.barScale) || 1.0))
         if (v.widgetScale !== undefined) pal.widgetScale = Math.max(0.7, Math.min(2.0, parseFloat(v.widgetScale) || 1.0))
     }
