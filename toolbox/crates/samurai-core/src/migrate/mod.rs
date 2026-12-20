@@ -14,6 +14,7 @@ pub mod oldsys;
 pub mod parse;
 pub mod parts;
 pub mod pkgmap;
+pub mod pkgsafe;
 pub mod prep;
 pub mod scan;
 #[cfg(test)]

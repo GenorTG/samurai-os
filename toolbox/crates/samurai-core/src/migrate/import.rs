@@ -8,6 +8,7 @@
 
 use super::bundle::FORMAT;
 use super::pkgmap::{self, Disposition};
+use super::pkgsafe;
 use crate::security::json::{self, Json};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
@@ -1100,53 +1101,84 @@ fn packages(cx: &Ctx) -> Result<Outcome, String> {
             notes.join("; ")
         )));
     }
-    // one transaction (ADR-0002); --needed keeps it a no-op for anything already there
-    let mut args = vec!["-S", "--needed", "--noconfirm"];
-    args.extend(avail.iter().map(|s| s.as_str()));
-    let mut cmd = vec!["pacman".to_string()];
-    if !cx.live() {
-        cmd.push(format!("--sysroot={}", cx.root.display()));
-    }
-    cmd.extend(args.iter().map(|s| s.to_string()));
-    let st = Command::new(&cmd[0])
-        .args(&cmd[1..])
-        .status()
-        .map_err(|e| e.to_string())?;
-    if !st.success() {
-        return Err(format!(
-            "pacman failed ({st}); nothing else in this item was changed"
-        ));
-    }
+    let names: Vec<String> = avail.iter().map(|s| s.to_string()).collect();
+    let si = {
+        let mut a = vec!["-Si"];
+        a.extend(names.iter().map(String::as_str));
+        pacman(cx, &a).unwrap_or_default()
+    };
+    let (names, mut skipped) = pkgsafe::plan(&names, &installed, &pkgsafe::parse_conflicts(&si));
+    // one transaction (ADR-0002) when it works; --needed keeps it a no-op for what is there
+    let (ok, failed) = pkgsafe::install_resilient(&names, &mut |batch| {
+        let mut cmd = Command::new("pacman");
+        if !cx.live() {
+            cmd.arg(format!("--sysroot={}", cx.root.display()));
+        }
+        cmd.args(["-S", "--needed", "--noconfirm", "--"])
+            .args(batch);
+        run_shown(cmd)
+    });
+    skipped.extend(failed);
     if cx.aur && cx.live() && !aur_todo.is_empty() {
         if let Some(user) = std::env::var("SUDO_USER").ok().filter(|u| !u.is_empty()) {
-            let mut a = vec![
-                "-u".to_string(),
-                user,
-                "yay".into(),
-                "-S".into(),
-                "--needed".into(),
-                "--noconfirm".into(),
-            ];
-            a.extend(aur_todo.iter().map(|s| s.to_string()));
-            let st = Command::new("sudo")
-                .args(&a)
-                .status()
-                .map_err(|e| e.to_string())?;
-            notes.push(format!(
-                "yay {}",
-                if st.success() {
-                    "built the AUR packages"
-                } else {
-                    "failed: run it again by hand"
-                }
-            ));
+            let aur_names: Vec<String> = aur_todo.iter().map(|s| s.to_string()).collect();
+            let (built, failed) = pkgsafe::install_resilient(&aur_names, &mut |batch| {
+                let mut cmd = Command::new("sudo");
+                cmd.args(["-u", &user, "yay", "-S", "--needed", "--noconfirm", "--"])
+                    .args(batch);
+                run_shown(cmd)
+            });
+            notes.push(format!("yay built {} AUR package(s)", built.len()));
+            skipped.extend(failed);
         }
+    }
+    save_skipped(cx, &skipped);
+    if !skipped.is_empty() {
+        notes.insert(
+            0,
+            format!(
+                "SKIPPED {}: {}",
+                skipped.len(),
+                skipped
+                    .iter()
+                    .map(|(n, why)| format!("{n} ({why})"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        );
+    }
+    if ok.is_empty() && !names.is_empty() {
+        return Err(format!(
+            "no package could be installed; {}",
+            notes.join("; ")
+        ));
     }
     Ok(Outcome::Applied(format!(
         "installed {}; {}",
-        avail.len(),
+        ok.len(),
         notes.join("; ")
     )))
+}
+
+/// Run a package command, show its output, and give back the line that says why it failed.
+fn run_shown(mut cmd: Command) -> Result<(), String> {
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    print!("{text}");
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(pkgsafe::reason(&text))
+    }
+}
+
+/// The names the checklist shows as missing.
+pub const SKIPPED_PACKAGES: &str = "var/lib/samurai/migrate/skipped-packages";
+
+fn save_skipped(cx: &Ctx, skipped: &[(String, String)]) {
+    let text: String = skipped.iter().map(|(n, w)| format!("{n}: {w}\n")).collect();
+    let _ = fs::write(cx.root.join(SKIPPED_PACKAGES), text);
 }
 
 fn flatpak(cx: &Ctx) -> Result<Outcome, String> {
