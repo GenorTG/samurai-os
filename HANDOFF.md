@@ -3,7 +3,9 @@
 ## Migrator on fan-dragon's layout (2026-12-20; on beta, nothing released)
 - No swap partition: btrfs shrunk, new 4 GiB ESP; recovery for a cut run; fstab/crypttab; container stores
   reflinked; old swap files kept or removed by choice. docs/MIGRATION.md.
-- Proof: unit + cargo tests, `tests/disk/loop_shrink.sh`, VM run (see below when done).
+- Proof: unit + cargo tests, `tests/disk/loop_shrink.sh`; VM `test_migrate_fandragon.py` (power cut while
+  installing, second run, old swap removed, old system boots) and `test_migrate_chain.py` (swap partition) pass.
+- Untested: GUI swap checkbox (no screenshot or GUI VM run), power cut inside the btrfs resize, real hardware.
 - Genor's stick must be written by the new samurai-migrate (0.1.0-28 `.run`, built locally).
 
 ## Mission

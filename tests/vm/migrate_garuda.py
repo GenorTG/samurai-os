@@ -192,8 +192,8 @@ def build(base: pathlib.Path = WORK, fandragon: bool = False) -> pathlib.Path:
     # skips the cleanup below) once left a half-installed disk that every later run reused
     final, disk = disk, base / f"migrate-garuda-v{VERSION}.qcow2.part"
     disk.unlink(missing_ok=True)
-    # 48G: the shrink wants 14 GiB of btrfs minimum-free beyond the old system
-    subprocess.run(["qemu-img", "create", "-f", "qcow2", str(disk), "48G" if fandragon else "24G"], check=True)
+    # 48G: the migrator wants about 25 GiB free beside the old system, the shrink 14 GiB more
+    subprocess.run(["qemu-img", "create", "-f", "qcow2", str(disk), "48G"], check=True)
     seed = base / "garuda-seed"
     seed.mkdir(exist_ok=True)
     inside = INSIDE.replace("USER", USER).replace("SAMPLE", SAMPLE)

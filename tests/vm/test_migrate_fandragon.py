@@ -84,11 +84,11 @@ def test_migrate_fandragon(mirror):
         store = chain.sh(ga, "S=/var/lib/containerd/fixture; stat -c '%h %F %n' $S/layer.bin $S/whiteout; "
                              "getfattr -m - -d $S/opaque; btrfs filesystem du -s --raw $S/layer.bin | tail -1; "
                              "cat /var/lib/docker/volumes/v1/_data/db; systemctl is-enabled docker; "
-                             "firewall-cmd --list-ports; grep -E 'docker|fstab|firewall' /var/lib/samurai/migrate/last-import.txt")
+                             "firewall-cmd --list-rich-rules; grep -E 'docker|fstab|firewall' /var/lib/samurai/migrate/last-import.txt")
         for want in ("2 regular file", "character special file", "trusted.overlay.opaque", "volume-data",
-                     "enabled", "2222/tcp"):
+                     "enabled", 'port port="2222" protocol="tcp" accept'):
             assert want in store, f"{want} missing: {store}"
-        du = next(l for l in store.splitlines() if l.rstrip().endswith("layer.bin") and l.split()[0].isdigit())
+        du = next(l for l in store.splitlines() if l.rstrip().endswith("layer.bin") and all(w.isdigit() for w in l.split()[:2]))
         assert int(du.split()[1]) < (1 << 20), f"the container layer was copied, not shared: {du}"
         out = chain.sh(ga, "for i in $(seq 80); do [ -e /var/lib/samurai/migrate/remove-old-swap.json ] || break; sleep 5; done; "
                            "ls /var/lib/samurai/migrate; journalctl -b -u samurai-migrate-old-swap --no-pager | tail; "
