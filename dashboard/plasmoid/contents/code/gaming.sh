@@ -68,14 +68,14 @@ libraries() {
 }
 
 steam_cover() {
-    # Steam caches the library art per appid; newer clients add a hash directory.
-    for root in $(steam_roots); do
-        c=$(find "$root/appcache/librarycache/$1" "$root/appcache/librarycache" -maxdepth 2 \
-                \( -name "library_600x900.jpg" -o -name "${1}_library_600x900.jpg" \) 2>/dev/null \
-                | grep -E "/$1/|/${1}_" | head -1)
-        [ -n "$c" ] && { echo "$c"; return; }
-        c=$(find "$root/appcache/librarycache/$1" -maxdepth 2 -name 'header.jpg' 2>/dev/null | head -1)
-        [ -n "$c" ] && { echo "$c"; return; }
+    # Steam caches the library art per appid. Newer clients keep each file in a hash directory
+    # and call the poster library_capsule.jpg. Posters first, then the wide header.
+    for name in library_600x900.jpg library_capsule.jpg header.jpg library_header.jpg; do
+        for root in $(steam_roots); do
+            c=$(find "$root/appcache/librarycache/$1" -maxdepth 2 -name "$name" 2>/dev/null | head -1)
+            [ -n "$c" ] || c=$(find "$root/appcache/librarycache" -maxdepth 1 -name "${1}_$name" 2>/dev/null | head -1)
+            [ -n "$c" ] && { echo "$c"; return; }
+        done
     done
 }
 
@@ -92,7 +92,7 @@ steam_games() {
                 END {
                     if (id == "" || name == "") exit
                     if (id == "228980") exit                         # Steamworks redistributables
-                    if (name ~ /^Proton |^Steam Linux Runtime/) exit # tools, not games
+                    if (name ~ /^Proton |^Steam Linux Runtime|^Legacy Steam Runtime/) exit # tools, not games
                     gsub(/\|/, " ", name)
                     printf "steam|%s|%s|%.1f|%s\n", id, name, size / 1073741824, (played == "" ? 0 : played)
                 }' "$manifest"
@@ -113,17 +113,26 @@ def load(p):
     try:
         with open(p) as f: return json.load(f)
     except Exception: return None
+# titles and posters (web addresses) are in Heroic's own library cache
+meta = {}
+for file, key in (("legendary_library.json", "library"), ("gog_library.json", "games")):
+    for g in (load(os.path.join(home, ".config/heroic/store_cache", file)) or {}).get(key, []):
+        meta[g.get("app_name")] = g
+def row(source, app, title, size):
+    g = meta.get(app, {})
+    name = str(g.get("title") or title or app).replace("|", " ")
+    art = str(g.get("art_square") or g.get("art_cover") or "")
+    if not art.startswith("https://") or "|" in art or "\n" in art:
+        art = ""
+    print(f"{source}|{app}|{name}|{size:.1f}|0|{art}")
 legendary = load(os.path.join(home, ".config/heroic/legendaryConfig/legendary/installed.json")) \
          or load(os.path.join(home, ".config/legendary/installed.json")) or {}
 for app, g in legendary.items():
-    name = str(g.get("title", app)).replace("|", " ")
-    size = (g.get("install_size") or 0) / 1073741824
-    print(f"legendary|{app}|{name}|{size:.1f}|0|")
+    row("legendary", app, g.get("title"), (g.get("install_size") or 0) / 1073741824)
 gog = load(os.path.join(home, ".config/heroic/gog_store/installed.json")) or {}
 for g in gog.get("installed", []):
-    app = g.get("appName", "")
-    if app:
-        print(f"gog|{app}|{app}|0|0|")
+    if g.get("appName"):
+        row("gog", g["appName"], None, 0)
 PY
 }
 

@@ -267,7 +267,7 @@ Item {
             id: art
             anchors.fill: parent
             anchors.margins: 1
-            source: cv.game && cv.game.cover ? "file://" + cv.game.cover : ""
+            source: !cv.game || !cv.game.cover ? "" : cv.game.cover.startsWith("https://") ? cv.game.cover : "file://" + cv.game.cover
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             visible: status === Image.Ready
