@@ -19,6 +19,8 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 
 ## Rules
 
+- **One place per feature** (Genor 2026-12-20): each thing has one UI home (updates = Toolbox > Updates)
+  and every menu, button, notification or shortcut routes there. Never build a second version.
 - **Performance is a top priority, always** (Genor 2026-12-19): our apps and widgets must be fast,
   responsive and light. Keep work off the UI thread, use multiple cores where it helps, no idle
   polling or animation, stop work in hidden panes. Measure CPU on real hardware before calling
