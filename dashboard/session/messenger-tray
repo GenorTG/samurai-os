@@ -5,6 +5,9 @@
 #   messenger-tray whatsie | caprine
 # Turn it off per app in System Settings > Autostart.
 set -eu
+# on a Samurai desktop with a Messaging widget, the widget starts the messengers inside itself
+gate=/usr/lib/samurai/messenger-gate
+if [ -x "$gate" ] && ! "$gate" outside "${1:-}"; then exit 0; fi
 case ${1:-} in
 whatsie)
     pgrep -x whatsie >/dev/null && exit 0

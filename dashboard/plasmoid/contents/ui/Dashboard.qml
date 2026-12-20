@@ -46,6 +46,32 @@ Item {
         if (c.status !== Component.Ready) { console.warn(c.errorString()); return }
         root.appCompositor = c.createObject(root, { hostWindow: root.Window.window })
     }
+    // Messengers start at login inside the Messaging widget, unseen until it is enlarged
+    // (their autostart entries stand down: /usr/lib/samurai/messenger-gate). Once per desktop
+    // start, by the first screen that has the widget: there is one display server.
+    readonly property string embedRun: Qt.resolvedUrl("../code/embed-run.sh").toString().replace(/^file:\/\//, "")
+    Timer {
+        interval: 4000
+        running: true
+        onTriggered: {
+            const have = Screens.members().filter(m => m.index >= 0 && m.types.indexOf("messaging") >= 0)
+            const first = have.length === 0 || Math.min(...have.map(m => m.index)) === root.screenIndex
+            if (!first || !root.panes.some(p => p.type === "messaging")) return
+            root.ensureCompositor()
+            if (root.appCompositor) embedStart.connectSource("sh " + JSON.stringify(root.embedRun) + " scale")
+        }
+    }
+    P5Support.DataSource {
+        id: embedStart
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if (!source.endsWith(" scale")) return
+            // the scale must be set before the first app connects
+            root.appCompositor.appScale = Math.ceil(Number((data["stdout"] || "").trim()) || 1)
+            connectSource("/usr/lib/samurai/messenger-gate autostart " + JSON.stringify(root.embedRun))
+        }
+    }
     property var panes: []
     property int expanded: -1
     property int lastExpanded: -1

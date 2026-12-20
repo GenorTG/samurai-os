@@ -13,6 +13,13 @@ guided installers and CLI/GUI toolbox. VM validation runs on genorbox1. Site: <h
   the password (not stored anywhere): root steps wait for Genor. Repeated failed logins get the IP cut briefly.
 - Hand-deployed plasmoids need `pacman -Su --overwrite '/usr/share/plasma/plasmoids/org.samurai.*'`.
 
+## 2026-12-20: messengers start inside the widget (desktop-kde 34; not published or deployed)
+- Login start, the ExecCondition gate, clean "Move it here", no-stretch sizing: `docs/APP-EMBEDDING.md`.
+- Verified: unit tests; the widget's view code with real Caprine in a GPU container (headless kwin); systemd skip.
+- Unverified: a real login/plasmashell run, notifications and tray from a never-shown app, Caprine quitting on
+  move. The squeeze on stealth-dragon was not reproduced: only a window refusing the area's size was.
+- Removing the widget leaves its apps running unseen until logout. No VM test yet (spec 11).
+
 ## 2026-12-19: dashboard scrolling (`WheelGate.qml`; not deployed or published)
 - Cause of the slowness (from Qt 6.12 source, not measured live): Wayland wheel events carry `pixelDelta` ~15/notch.
 - One gate owns every gesture (350 ms idle). Inner lists scroll only if the gesture starts on them (no click needed);

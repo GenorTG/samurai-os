@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=33
+pkgrel=34
 backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
@@ -60,6 +60,16 @@ package() {
     # hidden in the tray (each can be turned off in System Settings > Autostart)
     install -Dm644 "$repo_root/dashboard/session/ksmserverrc" "$pkgdir/etc/xdg/ksmserverrc"
     install -Dm755 "$repo_root/dashboard/session/messenger-tray" "$pkgdir/usr/lib/samurai/messenger-tray"
+    install -Dm755 "$repo_root/dashboard/session/messenger-gate" "$pkgdir/usr/lib/samurai/messenger-gate"
+    # the autostart units of the messengers, ours or the apps' own, ask it before starting one
+    # (names as systemd-xdg-autostart-generator escapes them)
+    local unit
+    for unit in caprine com.sindresorhus.Caprine com.ktechpit.whatsie whatsie vesktop dev.vencord.Vesktop \
+            discord 'signal\x2ddesktop' signal org.signal.Signal org.telegram.desktop 'telegram\x2ddesktop' \
+            telegramdesktop 'element\x2ddesktop' io.element.Element slack thunderbird org.mozilla.Thunderbird; do
+        install -Dm644 "$repo_root/dashboard/session/messenger-gate.conf" \
+            "$pkgdir/usr/lib/systemd/user/app-$unit@autostart.service.d/50-samurai-messenger.conf"
+    done
     install -Dm644 "$repo_root/dashboard/session/caprine.desktop" "$pkgdir/etc/xdg/autostart/caprine.desktop"
     install -Dm644 "$repo_root/dashboard/session/com.ktechpit.whatsie.desktop" \
         "$pkgdir/etc/xdg/autostart/com.ktechpit.whatsie.desktop"

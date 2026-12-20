@@ -4,7 +4,8 @@
 #
 # Starts a messenger inside the desktop's own display server (ui/AppCompositor.qml), as a user
 # unit so it is not a child of this short command.
-#   embed-run.sh start <app>    start it in the widget
+#   embed-run.sh start <app>    start it in the widget, or raise its window if it hid to the tray
+#   embed-run.sh autostart <app>  start it in the widget unless it already runs (login)
 #   embed-run.sh move <app>     quit the copy running outside first, then start it
 #   embed-run.sh scale          print the screen's real scale (QML rounds 1.25 up to 2)
 # Set SAMURAI_EMBED_SOCKET to target another display server (tests).
@@ -28,7 +29,7 @@ dark() {
 
 action=${1:-}
 app=${2:-}
-case $action in start | move) ;; *) exit 2 ;; esac
+case $action in start | autostart | move) ;; *) exit 2 ;; esac
 # This script inherits the desktop's environment. Without the dmabuf path an app's frames leak
 # file descriptors until the desktop crashes (environment/50-samurai-desktop.conf).
 case ${QT_WAYLAND_HARDWARE_INTEGRATION:-} in
@@ -56,23 +57,40 @@ if dark; then extra="$extra --setenv=GTK_THEME=Adwaita:dark"; fi
 command -v "$bin" >/dev/null 2>&1 || { echo "$bin is not installed" >&2; exit 4; }
 
 unit=samurai-embed-$app
-running() { pgrep -u "$(id -u)" -f "(^|/)$bin(/| |\$)" >/dev/null 2>&1; }
+pids() { pgrep -i -u "$(id -u)" -f "(^|/)$bin(/| |\$)" 2>/dev/null; }
+running() { pids >/dev/null; }
+# Quit through the main process only: signalling Chromium's zygote, GPU and network helpers
+# along with it makes the browser process trap (SIGTRAP, a crash popup) instead of quitting.
+quit_outside() {
+    for p in $(pids); do
+        cmd=$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null) || continue
+        case $cmd in *" --type="* | *" -contentproc"*) continue ;; esac
+        kill "$p" 2>/dev/null || true
+    done
+}
 if [ "$action" = move ]; then
     systemctl --user stop "$unit" >/dev/null 2>&1 || true
-    pkill -u "$(id -u)" -f "(^|/)$bin(/| |\$)" || true
+    quit_outside
     i=0
-    while running && [ "$i" -lt 50 ]; do
+    while running && [ "$i" -lt 100 ]; do
         i=$((i + 1))
         sleep 0.1
     done
 fi
-systemctl --user is-active --quiet "$unit" && exit 0
+launch() {
+    # no DISPLAY: an app that falls back to X11 would open a window outside the widget
+    # shellcheck disable=SC2086
+    exec systemd-run --user --quiet --collect "$@" \
+        --setenv=WAYLAND_DISPLAY="$socket" --setenv=DISPLAY= --setenv=XDG_SESSION_TYPE=wayland \
+        --setenv=QT_QPA_PLATFORM=wayland --setenv=GDK_BACKEND=wayland \
+        --setenv=MOZ_ENABLE_WAYLAND=1 $extra -- "$bin" $args
+}
+if systemctl --user is-active --quiet "$unit"; then
+    # the widget asks only when it shows no window: a second launch makes the app raise it
+    [ "$action" = start ] && launch
+    exit 0
+fi
 # single-instance apps would only raise the window that is already outside
 running && { echo "already running outside" >&2; exit 3; }
 systemctl --user reset-failed "$unit" >/dev/null 2>&1 || true
-# no DISPLAY: an app that falls back to X11 would open a window outside the widget
-# shellcheck disable=SC2086
-exec systemd-run --user --quiet --collect --unit="$unit" \
-    --setenv=WAYLAND_DISPLAY="$socket" --setenv=DISPLAY= --setenv=XDG_SESSION_TYPE=wayland \
-    --setenv=QT_QPA_PLATFORM=wayland --setenv=GDK_BACKEND=wayland \
-    --setenv=MOZ_ENABLE_WAYLAND=1 $extra -- "$bin" $args
+launch --unit="$unit"

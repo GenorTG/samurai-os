@@ -47,6 +47,15 @@ been retested.
 - Test clicks with `qmltestrunner` (`mouseClick`) in `kwin_wayland --virtual`; a throwaway
   `--user-data-dir` for Electron, never the user's running apps.
 
+## Login start and moving in (2026-12-20)
+- With a Messaging widget on a Samurai desktop, enabled messengers start inside it at login
+  (`Dashboard.qml` -> `messenger-gate autostart`). Their autostart units, ours or the apps' own, ask
+  `messenger-gate outside` through an `ExecCondition` drop-in and are skipped; no user file is edited.
+  Without the widget, the desktop or the dmabuf variable they start in the tray as before.
+- A prefix drop-in cannot do this: `app-.service.d` also matches apps started from the menu.
+- "Move it here" signals the main process only. Signalling Electron's helpers with it crashes it (SIGTRAP).
+- A window smaller or larger than the area is scaled uniformly, never stretched (Caprine refuses < 400 px).
+
 ## Not solved or not tested yet
 - A single-instance app already running outside must be quit first, tray included.
 - Whatsie ignored the requested size on first map (2200x1520 for 1375x890).

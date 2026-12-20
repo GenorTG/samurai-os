@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""Who starts a messenger at login: its own autostart entry, or the desktop's Messaging widget.
+
+  messenger-gate outside <app | autostart unit prefix>
+      exit 0: start it as usual (ordinary window or tray); exit 1: the widget has it
+  messenger-gate autostart <embed-run.sh>
+      start every enabled messenger inside the widget's display server
+
+Called by the ExecCondition of the messengers' autostart units, so every doubt means exit 0.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+# id: (binary embed-run.sh starts, autostart file names)
+APPS = {
+    "whatsie": ("whatsie", ("com.ktechpit.whatsie", "whatsie")),
+    "signal": ("signal-desktop", ("signal-desktop", "org.signal.Signal", "signal")),
+    "telegram": ("Telegram", ("org.telegram.desktop", "telegram-desktop", "telegramdesktop")),
+    "discord": ("discord", ("discord", "com.discordapp.Discord")),
+    "vesktop": ("vesktop", ("vesktop", "dev.vencord.Vesktop")),
+    "element": ("element-desktop", ("element-desktop", "io.element.Element", "im.riot.Riot")),
+    "caprine": ("caprine", ("caprine", "com.sindresorhus.Caprine")),
+    "slack": ("slack", ("slack", "com.slack.Slack")),
+    "thunderbird": ("thunderbird", ("thunderbird", "org.mozilla.Thunderbird")),
+}
+DEFAULT_OFF = ["telegram"]   # as ui/MessagingPane.qml
+
+
+def config_home():
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+
+def app_id(name):
+    name = name.replace("\\x2d", "-")
+    if name.startswith("app-"):
+        name = name[4:]
+    name = name.split("@")[0].lower()
+    for ident, (_, names) in APPS.items():
+        if name == ident or name in (n.lower() for n in names):
+            return ident
+    return None
+
+
+def find_pane(data):
+    if isinstance(data, dict):
+        if data.get("type") == "messaging":
+            return data
+        data = list(data.values())
+    if isinstance(data, list):
+        for item in data:
+            found = find_pane(item)
+            if found:
+                return found
+    return None
+
+
+def messaging_pane():
+    """The Messaging widget of a Samurai desktop that is in use, or None."""
+    env = os.environ
+    if "KDE" not in env.get("XDG_CURRENT_DESKTOP", ""):
+        return None
+    # embed-run.sh refuses to start anything without it
+    if not env.get("QT_WAYLAND_HARDWARE_INTEGRATION", "").startswith("linux-dmabuf"):
+        return None
+    try:
+        applets = (config_home() / "plasma-org.kde.plasma.desktop-appletsrc").read_text()
+    except OSError:
+        return None
+    if "plugin=org.samurai.desktop" not in applets.splitlines():
+        return None
+    for name in ("dashboard.json", "displays.json"):
+        try:
+            found = find_pane(json.loads((config_home() / "samurai" / name).read_text()))
+        except (OSError, ValueError):
+            continue
+        if found:
+            return found
+    return None
+
+
+def chosen_off(pane):
+    """(apps switched off, whether the user chose that list)"""
+    off = (pane.get("settings") or {}).get("off")
+    return (off, True) if isinstance(off, list) else (DEFAULT_OFF, False)
+
+
+def autostart_disabled(ident):
+    """The user turned this app's autostart off (System Settings writes Hidden=true)."""
+    for name in APPS[ident][1]:
+        try:
+            lines = (config_home() / "autostart" / f"{name}.desktop").read_text().splitlines()
+        except OSError:
+            continue
+        if any(line.replace(" ", "").lower() == "hidden=true" for line in lines):
+            return True
+    return False
+
+
+def runs_outside(name):
+    ident = app_id(name)
+    pane = messaging_pane()
+    if ident is None or pane is None or not shutil.which(APPS[ident][0]):
+        return True
+    off, chosen = chosen_off(pane)
+    # off by default only (nobody chose it): the widget does not take that app over
+    return ident in off and not chosen
+
+
+def widget_apps():
+    pane = messaging_pane()
+    if pane is None:
+        return []
+    off = chosen_off(pane)[0]
+    return [i for i, (binary, _) in APPS.items()
+            if i not in off and shutil.which(binary) and not autostart_disabled(i)]
+
+
+def main(argv):
+    if len(argv) == 3 and argv[1] == "outside":
+        try:
+            return 0 if runs_outside(argv[2]) else 1
+        except Exception as error:  # never keep an app from starting because of a bad file
+            print(f"messenger-gate: {error}", file=sys.stderr)
+            return 0
+    if len(argv) == 3 and argv[1] == "autostart":
+        for ident in widget_apps():
+            # one failure (already running outside, say) must not stop the others
+            subprocess.run(["sh", argv[2], "autostart", ident], check=False)
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

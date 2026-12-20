@@ -47,6 +47,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 
 ## Gotchas
 
+- Embedded messengers: signal the main process only (helpers too = SIGTRAP); gate autostart units per name (`app-.service.d` also hits menu launches); test compositor work with `--gpus` containers + `kwin_wayland --virtual`, not on the laptop (2026-12-20).
 - SDDM greeter must stay on Wayland (2026-12-20): Xorg 26.1 rejects the NVIDIA 580xx driver ABI and the X11 greeter left a black screen after LUKS. Recovery: tty2, drop-in in `/etc/sddm.conf.d/`, restart sddm.
 - Dashboard wheel goes through `ui/WheelGate.qml` only. A new item that handles the wheel itself (not a Flickable) needs `property bool wheelRaw: true`, or the gate scrolls the desktop over it.
 - **Visual review (Genor 2026-12-19):** UI work is not done until every state it touches was screenshotted in the VM and judged critically: each widget small and enlarged, every menu, submenu, popup, tooltip and info box, and each state (empty, loading, error, filled, hover, pressed, on/off). Check: one button style, sharp corners, visible gaps between clickables, no clipped borders, text never on an edge, nothing under the pointer or resizing on hover, readable in every colour scheme. Say which states were not captured.

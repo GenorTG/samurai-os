@@ -4,4 +4,4 @@
 # in the tray; those files carry the apps' own desktop ids, which the Wayland restore also
 # skips ("already started by autostart") for sessions saved before this file existed.
 [General]
-excludeApps=caprine,whatsie,caprine.desktop,com.ktechpit.whatsie.desktop
+excludeApps=caprine,whatsie,caprine.desktop,com.ktechpit.whatsie.desktop,vesktop,discord,vesktop.desktop,discord.desktop

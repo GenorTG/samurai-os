@@ -34,6 +34,7 @@ ColumnLayout {
     function toggle(id) {
         const next = root.off.indexOf(id) < 0 ? root.off.concat([id]) : root.off.filter(x => x !== id)
         if (next.indexOf(id) >= 0) ctl.connectSource("systemctl --user stop samurai-embed-" + id + " #" + Date.now())
+        else if (root.compositor) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " autostart " + id + " #" + Date.now())
         root.offEdited(next)
     }
     // the notification server's own state, not the daemon's sample (which lagged a click by seconds)
@@ -241,8 +242,16 @@ ColumnLayout {
                     id: view
                     required property var toplevel
                     required property var xdg
-                    width: dialog ? xdg.windowGeometry.width : Math.round(stage.width)
-                    height: dialog ? xdg.windowGeometry.height : Math.round(stage.height)
+                    // a window that refuses the area's size (or has not redrawn yet) keeps its
+                    // proportions: stretching it into the area squeezed it sideways
+                    readonly property int areaWidth: Math.round(stage.width)
+                    readonly property int areaHeight: Math.round(stage.height)
+                    readonly property size natural: xdg && xdg.surface ? xdg.surface.destinationSize : Qt.size(0, 0)
+                    readonly property bool fits: natural.width <= 0 || natural.height <= 0
+                        || (Math.abs(natural.width - areaWidth) < 2 && Math.abs(natural.height - areaHeight) < 2)
+                    readonly property real shrink: fits ? 1 : Math.min(1, areaWidth / natural.width, areaHeight / natural.height)
+                    width: dialog ? xdg.windowGeometry.width : fits ? areaWidth : Math.round(natural.width * shrink)
+                    height: dialog ? xdg.windowGeometry.height : fits ? areaHeight : Math.round(natural.height * shrink)
                     shellSurface: xdg
                     popups: root.compositor.popups
                     bounds: stage
@@ -250,12 +259,12 @@ ColumnLayout {
                     visible: root.shows(toplevel, root.current) && root.off.indexOf(root.current) < 0
                     // dialogs keep their own size, centred by the app; main windows fill the area
                     readonly property bool dialog: !!toplevel && toplevel.parentToplevel !== null
-                    x: dialog ? Math.max(0, Math.round((stage.width - xdg.windowGeometry.width) / 2)) : 0
-                    y: dialog ? Math.max(0, Math.round((stage.height - xdg.windowGeometry.height) / 2)) : 0
+                    x: Math.max(0, Math.round((stage.width - width) / 2))
+                    y: Math.max(0, Math.round((stage.height - height) / 2))
                     z: dialog ? 1 : 0
                     property int corrections: 0
                     function fit() {
-                        if (toplevel && !dialog && width > 0 && height > 0) toplevel.sendMaximized(Qt.size(width, height))
+                        if (toplevel && !dialog && areaWidth > 0 && areaHeight > 0) toplevel.sendMaximized(Qt.size(areaWidth, areaHeight))
                     }
                     // some apps map at their remembered size and ignore the first request: ask again
                     Timer {
@@ -264,13 +273,13 @@ ColumnLayout {
                         running: view.visible && !view.dialog && view.corrections < 5
                         onTriggered: {
                             const g = view.xdg.windowGeometry
-                            if (Math.abs(g.width - view.width) < 2 && Math.abs(g.height - view.height) < 2) return
+                            if (Math.abs(g.width - view.areaWidth) < 2 && Math.abs(g.height - view.areaHeight) < 2) return
                             view.corrections++
                             view.fit()
                         }
                     }
-                    onWidthChanged: { corrections = 0; fit() }
-                    onHeightChanged: { corrections = 0; fit() }
+                    onAreaWidthChanged: { corrections = 0; fit() }
+                    onAreaHeightChanged: { corrections = 0; fit() }
                     onVisibleChanged: if (visible) { fit(); takeFocus() }
                     Component.onCompleted: { fit(); if (visible) takeFocus() }
                 }
