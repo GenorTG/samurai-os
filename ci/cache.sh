@@ -11,7 +11,9 @@ samurai_builder_image() {
     elif docker image inspect samurai-builder:latest >/dev/null 2>&1; then echo samurai-builder:latest
     else echo archlinux:base-devel; fi
 }
+# shellcheck disable=SC2034  # read by the scripts that source this file
 samurai_pacman_cache=(-v samurai-pacman-cache:/var/cache/pacman/pkg)
+# shellcheck disable=SC2034
 samurai_pkg_cache=(-v samurai-pacman-cache:/var/cache/pacman/pkg -v samurai-pkg-build:/build)
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

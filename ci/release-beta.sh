@@ -11,6 +11,7 @@ base=https://github.com/$repo/releases/download
 [ -z "$(git status --porcelain)" ] || { echo "error: uncommitted changes" >&2; exit 1; }
 git fetch -q origin beta
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/beta)" ] || { echo "error: push beta first" >&2; exit 1; }
+ci/checks.sh
 python3 -m pytest -q tests/unit
 
 # a clean tree of exactly this commit: editing the checkout cannot change the build

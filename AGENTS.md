@@ -46,6 +46,7 @@ installer files) · `updates/` (the `samurai` shell executors) · `toolbox/` (Ru
 - Retention (Genor 2026-11-25): keep only the newest ISO per flavor in `build/`; delete superseded builds, their work/profile/offline-pkgs dirs, VM disks and old test logs as new ones roll out. No need to ask.
 
 ## Gotchas
+- **CI must be green (Genor 2026-12-20).** `ci/checks.sh` is the CI job; the pre-push hook (`scripts/install-hooks.sh`) and `ci/release-beta.sh` run it. Never push with `--no-verify`; after a push check `gh run list -b beta -L 1`.
 
 - Embedded messengers: signal the main process only (helpers too = SIGTRAP); gate autostart units per name (`app-.service.d` also hits menu launches); test compositor work with `--gpus` containers + `kwin_wayland --virtual`, not on the laptop (2026-12-20).
 - Hidden embedded views must leave the `WaylandOutput` (`AppSurface.follow`): Qt calls back unseen surfaces at 60 fps.
