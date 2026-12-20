@@ -242,7 +242,7 @@ def test_the_live_hook_reports_the_copy_to_memory(tmp_path):
     copy = tmp_path / "run" / "copytoram"
     copy.mkdir()
     run_live_hook(tmp_path, f"""run_hook
-for size in 25000 75000 100000; do head -c $size /dev/zero >{copy}/airootfs.sfs; sleep 2; done
+for size in 25000 75000 100000; do head -c $size /dev/zero >{copy}.part; mv {copy}.part {copy}/airootfs.sfs; sleep 2; done
 run_latehook
 [ -z "$_samurai_progress_pid" ]""")
     said = (tmp_path / "said").read_text()
