@@ -295,18 +295,28 @@ ColumnLayout {
                     onAreaHeightChanged: { corrections = 0; if (!visible) stale = true; fit() }
                     onVisibleChanged: {
                         if (visible) { if (stale) drop(); fit(); takeFocus() }
-                        else if (repaint.running || repainted.running) { repaint.stop(); repainted.stop(); paintEnabled = true; stale = true }
+                        else if (repaint.running || reveal.running) { repaint.stop(); reveal.stop(); paintEnabled = true; stale = true }
                     }
                     Component.onCompleted: { fit(); if (visible) { drop(); takeFocus() } }
                     // Qt keeps a surface's scene graph node scaled for an earlier buffer when the
                     // size changed while hidden or during the first map: the app showed magnified,
                     // clicks landing elsewhere. Drop the node, build it anew. Only after such a
                     // change: on every tab switch it showed the app, blanked it and showed it again.
+                    // A hidden app resizes only once it is shown, so it stays blank until it has the
+                    // area's size (600 ms at most): drawn earlier, it appeared twice.
                     property bool stale: true
-                    function drop() { stale = false; view.paintEnabled = false; repainted.restart() }
-                    function sizeChanged() { if (visible) repaint.restart(); else stale = true }
+                    function drop() {
+                        view.paintEnabled = false
+                        reveal.interval = dialog || fits ? 50 : 600
+                        reveal.restart()
+                    }
+                    function sizeChanged() {
+                        if (!visible) stale = true
+                        else if (view.paintEnabled) repaint.restart()
+                        else if (dialog || fits) { reveal.interval = 120; reveal.restart() }
+                    }
                     Timer { id: repaint; interval: 120; onTriggered: view.drop() }
-                    Timer { id: repainted; interval: 50; onTriggered: view.paintEnabled = true }
+                    Timer { id: reveal; onTriggered: { view.stale = false; view.paintEnabled = true } }
                     Connections {
                         target: view.xdg ? view.xdg.surface : null
                         function onDestinationSizeChanged() { view.sizeChanged() }
