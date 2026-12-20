@@ -633,7 +633,7 @@ def build(table: object, inventory: Inventory, context: Context,
             raise PlanError("migration never formats an existing partition")
         if plan.shrink:
             plan.warnings.append(
-                "The old system's partition is made 2 GiB smaller at its end (file system "
+                "The old system's partition is made smaller at its end, by the size of the new boot partition (file system "
                 "first, checked before and after) and a new boot partition is created there; "
                 "the old boot partition is not touched. Back up first, keep the power on.")
         plan.changes.append("SNAPSHOT the old root and every kept subvolume read-only first "
