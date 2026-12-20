@@ -229,9 +229,7 @@ pub fn install_entry(o: &EntryOpts) -> Result<String, String> {
         copied.push(k.initramfs.clone());
     }
     copied.extend(micro.iter().cloned());
-    for f in &copied {
-        fs::copy(boot.join(f), target.join(f)).map_err(|e| format!("{f}: {e}"))?;
-    }
+    copy_or_remove(&boot, &target, &copied)?;
     let cmdline =
         old_cmdline(&fs::read_to_string(o.old_root.join("etc/default/grub")).unwrap_or_default());
     let blocks: Vec<String> = kernels
@@ -266,6 +264,18 @@ pub fn install_entry(o: &EntryOpts) -> Result<String, String> {
         copied.len(),
         target.display()
     ))
+}
+
+/// A boot partition filled by half an old kernel would break the new system's next kernel
+/// update: all the files or none.
+fn copy_or_remove(from: &Path, to: &Path, files: &[String]) -> Result<(), String> {
+    for f in files {
+        if let Err(e) = fs::copy(from.join(f), to.join(f)) {
+            let _ = fs::remove_dir_all(to);
+            return Err(format!("{f}: {e}"));
+        }
+    }
+    Ok(())
 }
 
 fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
@@ -408,4 +418,25 @@ pub fn rollback(yes: bool) -> Result<String, String> {
     })();
     let _ = run(&["umount", &top.display().to_string()]);
     result
+}
+
+#[cfg(test)]
+mod copy_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_copy_leaves_nothing_on_the_esp() {
+        let d = std::env::temp_dir().join(format!("mig-espcopy-{}", std::process::id()));
+        let (from, to) = (d.join("boot"), d.join("esp/old-x"));
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        fs::write(from.join("vmlinuz-linux"), "k").unwrap();
+        let files = vec![
+            "vmlinuz-linux".to_string(),
+            "initramfs-linux.img".to_string(),
+        ];
+        assert!(copy_or_remove(&from, &to, &files).is_err());
+        assert!(!to.exists());
+        fs::remove_dir_all(&d).unwrap();
+    }
 }

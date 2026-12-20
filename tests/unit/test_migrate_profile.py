@@ -96,3 +96,15 @@ def test_dumper_round_trips_the_default():
     m = tool()
     default = tomllib.loads((REPO / "installer/profile-default.toml").read_text())
     assert tomllib.loads(m.dump(default)) == default
+
+
+def test_no_room_for_both_systems_is_refused_before_anything(tmp_path, capsys):
+    import pytest
+    (tmp_path / "usr").mkdir()
+    (tmp_path / "usr" / "big").write_bytes(b"x" * 8192)
+    mp = tool()
+    with pytest.raises(SystemExit):
+        mp.check_space(tmp_path, free=mp.SPACE_MARGIN)
+    err = capsys.readouterr().err
+    assert "not enough free space" in err and "nothing was changed" in err
+    assert "BACK UP" in mp.check_space(tmp_path, free=mp.SPACE_MARGIN * 3)

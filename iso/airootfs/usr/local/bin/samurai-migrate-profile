@@ -22,6 +22,10 @@ import tomllib
 HASH_RE = re.compile(r"^\$(6|y)\$[!-~]+$")
 SHELLS = {"bash", "fish", "zsh"}
 NEW_ESP_MIB = 2048
+# room beyond a copy of the old system's programs and service data: the new system, the
+# package downloads and btrfs' own slack
+SPACE_MARGIN = 20 * 1024 ** 3
+SPACE_TREES = ("usr", "opt", "var/lib")
 
 
 def fail(msg: str) -> None:
@@ -43,6 +47,44 @@ def kv(text: str) -> dict[str, str]:
             k, v = line.split("=", 1)
             out[k.strip()] = v.strip().strip('"')
     return out
+
+
+def used_bytes(top: pathlib.Path) -> int:
+    """Disk blocks below ``top`` on its own file system (subvolumes and mounts left out)."""
+    try:
+        dev = os.lstat(top).st_dev
+    except OSError:
+        return 0
+    total, todo = 0, [str(top)]
+    while todo:
+        try:
+            with os.scandir(todo.pop()) as entries:
+                for e in entries:
+                    st = e.stat(follow_symlinks=False)
+                    if st.st_dev != dev:
+                        continue
+                    total += st.st_blocks * 512
+                    if e.is_dir(follow_symlinks=False):
+                        todo.append(e.path)
+        except OSError:
+            continue
+    return total
+
+
+def check_space(old: pathlib.Path, free: int | None = None) -> str:
+    """Refuse before anything is written when the file system cannot hold both systems."""
+    if free is None:
+        st = os.statvfs(old)
+        free = st.f_bavail * st.f_frsize
+    need = sum(used_bytes(old / t) for t in SPACE_TREES) + SPACE_MARGIN
+    gib = 1024 ** 3
+    if free < need:
+        fail(f"not enough free space: the old system stays on the disk and the new one needs about "
+             f"{need // gib + 1} GiB, only {free // gib} GiB is free. Free up space and try again; "
+             "nothing was changed")
+    return (f"disk space: {free // gib} GiB free, about {need // gib + 1} GiB needed. BACK UP your "
+            "files to another drive first: the old system and /home stay on this same disk, and "
+            "its snapshots are not a backup")
 
 
 def system_of(old: pathlib.Path) -> dict:
@@ -151,6 +193,8 @@ def main() -> None:
     answers = tomllib.loads(a.answers.read_text())
     if answers.get("format") != "samurai-migrate-answers/1":
         fail("not a migration answers file")
+    if answers.get("disk", {}).get("source") == "old-root":
+        print(check_space(a.old_root), file=sys.stderr)
     profile = tomllib.loads(a.default.read_text())
     profile["system"] = system_of(a.old_root)
     profile["user"] = user_of(a.old_root)
