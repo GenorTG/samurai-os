@@ -1,5 +1,10 @@
 # HANDOFF — samurai-os
 
+## 2026-12-28: messengers break on stealth (on beta, not published or installed)
+- Seen: apps autostarted 8 s after login got ERR_NETWORK_CHANGED; Vesktop stayed on "Discord failed to mount".
+- Changed: login start waits 20 s; "Restart app" button; a hung app is killed. Trigger of the network change unknown;
+  the "mangled picture" is not reproduced. Needs a live check.
+
 ## Migrator on fan-dragon's layout (2026-12-20; on beta, nothing released)
 - No swap partition: btrfs shrunk, new 4 GiB ESP; recovery for a cut run; fstab/crypttab; container stores
   reflinked; old swap files kept or removed by choice. docs/MIGRATION.md.

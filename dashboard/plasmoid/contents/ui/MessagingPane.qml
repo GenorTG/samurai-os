@@ -226,6 +226,14 @@ ColumnLayout {
                 onClicked: root.open(modelData)
             }
         }
+        // an app stuck on its own error screen never recovers by itself: quit it and start again
+        HeaderButton {
+            visible: root.current !== "" && root.shown > 0
+            text: "\u21bb Restart app"
+            pixelSize: pal.fw(11)
+            textColor: pal.dim
+            onClicked: root.launch("move")
+        }
     }
     Item {
         id: host

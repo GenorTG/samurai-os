@@ -71,6 +71,8 @@ quit() {
         i=$((i + 1))
         sleep 0.1
     done
+    # a hung app ignores the request: a restart must still end it
+    for p in $(mains); do kill -9 "$p" 2>/dev/null || true; done
     systemctl --user stop "$unit" >/dev/null 2>&1 || true
 }
 if [ "$action" = stop ]; then

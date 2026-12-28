@@ -50,8 +50,9 @@ Item {
     // (their autostart entries stand down: /usr/lib/samurai/messenger-gate). Once per desktop
     // start, by the first screen that has the widget: there is one display server.
     readonly property string embedRun: Qt.resolvedUrl("../code/embed-run.sh").toString().replace(/^file:\/\//, "")
+    // not at once: on stealth, apps started 8 s after login failed to load (network changing)
     Timer {
-        interval: 4000
+        interval: 20000
         running: true
         onTriggered: {
             const have = Screens.members().filter(m => m.index >= 0 && m.types.indexOf("messaging") >= 0)

@@ -86,3 +86,22 @@ def test_a_plain_tab_switch_does_not_rebuild_the_picture():
     pane = (UI / "MessagingPane.qml").read_text()
     assert "if (visible) { if (stale) drop();" in pane
     assert "repaint.restart(); if (visible)" not in pane
+
+
+def test_a_hung_app_is_killed_so_it_can_be_restarted(tmp_path):
+    app = subprocess.Popen(["sh", "-c", "trap '' TERM; while :; do sleep 0.1; done"])
+    fakes = {
+        "systemctl": "exit 0",
+        "pgrep": f"kill -0 {app.pid} 2>/dev/null && grep -qv '^State:.Z' /proc/{app.pid}/status && "
+                 f"grep -q '^State:.[^Z]' /proc/{app.pid}/status && echo {app.pid}",
+    }
+    for name, body in fakes.items():
+        path = tmp_path / name
+        path.write_text(f"#!/bin/sh\n{body}\n")
+        path.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    try:
+        subprocess.run(["sh", str(CODE / "embed-run.sh"), "stop", "caprine"], env=env, check=True, timeout=60)
+        assert app.wait(timeout=5) == -9
+    finally:
+        app.kill()
