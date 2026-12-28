@@ -534,7 +534,7 @@ Item {
                 Layout.fillWidth: true
                 Controls.Label { text: "LIBRARY"; color: pal.faint; font.pixelSize: pal.fw(8); font.letterSpacing: 1 }
                 Controls.Label {
-                    text: root.games.length > 0 ? root.games.length + (root.games.length === 12 ? "+ games" : " games") : ""
+                    text: root.games.length > 0 ? root.games.length + (root.games.length === 60 ? "+ games" : " games") : ""
                     color: pal.faint; font.pixelSize: pal.fw(8)
                 }
                 Item { Layout.fillWidth: true }

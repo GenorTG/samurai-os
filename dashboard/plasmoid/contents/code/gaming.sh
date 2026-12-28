@@ -5,9 +5,9 @@
 # Gaming backend for the Gaming widget.
 #
 #   gaming.sh status             key|value lines: tools, game mode, overlay, power, steam
-#   gaming.sh games              source|id|name|sizeGiB|lastPlayed|cover   (recent first)
+#   gaming.sh games              source|id|name|sizeGiB|lastPlayed|cover   (recently played or added first)
 #   gaming.sh stats              key|value lines: gpu name/util/temp/vram, cpu temp
-#   gaming.sh play <source> <id> start a game (steam appid, or heroic legendary/gog id)
+#   gaming.sh play <source> <id> start a game (steam appid, or heroic legendary/gog/sideload id)
 #   gaming.sh mode on|off        game mode: performance profile + GameMode + no sleep/lock
 #   gaming.sh overlay on|off     MangoHud FPS overlay for games started through Steam
 #   gaming.sh steam | bigpicture | restart-steam | heroic | protonup | store
@@ -95,19 +95,21 @@ steam_games() {
                     if (name ~ /^Proton |^Steam Linux Runtime|^Legacy Steam Runtime/) exit # tools, not games
                     gsub(/\|/, " ", name)
                     printf "steam|%s|%s|%.1f|%s\n", id, name, size / 1073741824, (played == "" ? 0 : played)
-                }' "$manifest"
+                }' "$manifest" | while IFS='|' read -r src id name size played; do
+                recent=$played
+                [ "$recent" != 0 ] || recent=$(stat -c %Y "$manifest")
+                printf '%s|%s|%s|%s|%s|%s|%s\n' "$recent" "$src" "$id" "$name" "$size" "$played" "$(steam_cover "$id")"
+            done
         done
-    done | while IFS='|' read -r src id name size played; do
-        printf '%s|%s|%s|%s|%s|%s\n' "$src" "$id" "$name" "$size" "$played" "$(steam_cover "$id")"
     done
 }
 
 heroic_games() {
-    # Heroic keeps the Epic list in legendary's installed.json and GOG in its own store
-    # file. Both are JSON; python is part of the base system.
+    # Heroic keeps the Epic list in legendary's installed.json, GOG in its own store file
+    # and the games added by hand in sideload_apps. All are JSON; python is part of the base system.
     have python3 || return 0
     python3 - "$HOME" <<'PY' 2>/dev/null
-import json, os, sys
+import datetime, json, os, sys
 home = sys.argv[1]
 def load(p):
     try:
@@ -118,13 +120,26 @@ meta = {}
 for file, key in (("legendary_library.json", "library"), ("gog_library.json", "games")):
     for g in (load(os.path.join(home, ".config/heroic/store_cache", file)) or {}).get(key, []):
         meta[g.get("app_name")] = g
-def row(source, app, title, size):
-    g = meta.get(app, {})
+times = load(os.path.join(home, ".config/heroic/store/timestamp.json")) or {}
+def stamp(app):
+    try:
+        text = times[app]["lastPlayed"].replace("Z", "+00:00")
+        return int(datetime.datetime.fromisoformat(text).timestamp())
+    except Exception: return 0
+def added(app):
+    try: return int(os.path.getmtime(os.path.join(home, f".config/heroic/GamesConfig/{app}.json")))
+    except OSError: return 0
+def row(source, app, title, size, g=None):
+    g = g or meta.get(app, {})
     name = str(g.get("title") or title or app).replace("|", " ")
-    art = str(g.get("art_square") or g.get("art_cover") or "")
-    if not art.startswith("https://") or "|" in art or "\n" in art:
+    art = str(g.get("art_square") or g.get("art_cover") or "").removeprefix("file://")
+    if not (art.startswith("https://") or os.path.isfile(art)) or "|" in art or "\n" in art:
         art = ""
-    print(f"{source}|{app}|{name}|{size:.1f}|0|{art}")
+    played = stamp(app)
+    print(f"{played or added(app)}|{source}|{app}|{name}|{size:.1f}|{played}|{art}")
+for g in (load(os.path.join(home, ".config/heroic/sideload_apps/library.json")) or {}).get("games", []):
+    if g.get("app_name") and g.get("is_installed", True):
+        row("sideload", g["app_name"], None, 0, g)
 legendary = load(os.path.join(home, ".config/heroic/legendaryConfig/legendary/installed.json")) \
          or load(os.path.join(home, ".config/legendary/installed.json")) or {}
 for app, g in legendary.items():
@@ -137,7 +152,7 @@ PY
 }
 
 games() {
-    { steam_games; heroic_games; } | sort -t'|' -k5,5nr | head -12
+    { steam_games; heroic_games; } | sort -t'|' -k1,1nr | cut -d'|' -f2- | head -60
 }
 
 # Power profiles go through PowerDevil first: it runs in the session and is authorised
@@ -219,7 +234,7 @@ play() {
             start_steam "steam://rungameid/$id"
         fi
         ;;
-    legendary | gog)
+    legendary | gog | sideload)
         case "$id" in "" | *[!A-Za-z0-9_-]*) echo "gaming: bad game id" >&2; exit 2 ;; esac
         have heroic || { echo "gaming: heroic is not installed" >&2; exit 3; }
         app_bg heroic xdg-open "heroic://launch?appName=$id&runner=$src"
