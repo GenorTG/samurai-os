@@ -1,6 +1,6 @@
 # HANDOFF — samurai-os
 
-## 2026-12-28: messengers break on stealth (on beta, not published or installed)
+## 2026-12-28: messengers break on stealth (desktop-kde 45; works on stealth per Genor)
 - Seen: apps autostarted 8 s after login got ERR_NETWORK_CHANGED; Vesktop stayed on "Discord failed to mount".
 - Changed: login start waits 20 s; "Restart app" button; a hung app is killed. Trigger of the network change unknown;
   the "mangled picture" is not reproduced. Needs a live check.
