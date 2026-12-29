@@ -168,7 +168,7 @@ Item {
     P5Support.DataSource {
         id: beat
         engine: "executable"
-        onNewData: (source, data) => { disconnectSource(source)  // one-shot
+        onNewData: (source, data) => disconnectSource(source)  // one-shot
     }
 
     // ---------------------------------------------------------------- mailbox
