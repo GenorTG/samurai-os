@@ -582,7 +582,11 @@ PlasmoidItem {
                     id: wtab
                     required property var modelData
                     readonly property bool lit: root.shown === wtab.modelData.type
-                    Layout.preferredWidth: pal.gb(150)
+                    // sized to its label: padding + marker + gap + text + padding. Only Messaging
+                    // reserves the badge slot at its right end (empty at zero: no width jump).
+                    readonly property bool hasBadge: wtab.modelData.type === "messaging"
+                    readonly property real badgeSlot: wtab.hasBadge ? pal.gb(30) : 0
+                    Layout.preferredWidth: pal.gb(10) + pal.gb(6) + 6 + wtabLabel.implicitWidth + pal.gb(10) + wtab.badgeSlot
                     Layout.preferredHeight: pal.gb(34)
                     Layout.alignment: Qt.AlignVCenter
                     radius: pal.r(8)
@@ -591,33 +595,38 @@ PlasmoidItem {
                     border.width: 1
                     border.color: wtab.lit || wm.containsMouse ? root.cAccent : pal.line
                     RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 8
-                        anchors.rightMargin: 8
+                        anchors.left: parent.left
+                        anchors.leftMargin: pal.gb(10)
+                        anchors.verticalCenter: parent.verticalCenter
                         spacing: 6
                         Rectangle { width: pal.gb(6); height: pal.gb(6); radius: pal.r(3); color: root.cAccent }
                         Controls.Label {
-                            Layout.fillWidth: true
+                            id: wtabLabel
                             text: wtab.modelData.title
                             color: root.cText
                             font.pixelSize: pal.fb(11)
                             font.bold: wtab.lit
-                            elide: Text.ElideRight
                         }
-                        Rectangle {     // the chip has a fixed width: the badge never resizes it
-                            visible: wtab.modelData.type === "messaging" && (root.unread > 0 || root.wantsAttention)
-                            implicitHeight: pal.gb(18)
-                            implicitWidth: Math.max(pal.gb(18), unreadText.implicitWidth + pal.gb(10))
-                            radius: pal.r(9)
-                            color: root.cAccent
-                            Controls.Label {
-                                id: unreadText
-                                anchors.centerIn: parent
-                                text: root.unread > 99 ? "99+" : root.unread > 0 ? String(root.unread) : "\u2022"
-                                color: pal.textOnAccent
-                                font.pixelSize: pal.fb(10)
-                                font.bold: true
-                            }
+                    }
+                    // unread badge: a filled cutout at the right end, button height less a small
+                    // inset; square corners in square mode, rounded in rounded mode
+                    Rectangle {
+                        id: unreadBadge
+                        visible: wtab.hasBadge && (root.unread > 0 || root.wantsAttention)
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.margins: pal.gb(3)
+                        width: wtab.badgeSlot - pal.gb(3)
+                        radius: pal.r(5)
+                        color: root.cAccent
+                        Controls.Label {
+                            id: unreadText
+                            anchors.centerIn: parent
+                            text: root.unread > 99 ? "99+" : root.unread > 0 ? String(root.unread) : "\u2022"
+                            color: pal.textOnAccent
+                            font.pixelSize: pal.fb(11)
+                            font.bold: true
                         }
                     }
                     MouseArea {

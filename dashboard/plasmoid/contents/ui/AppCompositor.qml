@@ -9,6 +9,7 @@ on first use, and outlives the widget's views, so closing the widget does not cl
 import QtQuick
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
+import "../code/tag.js" as Tag
 
 WaylandCompositor {
     id: comp
@@ -33,6 +34,42 @@ WaylandCompositor {
     function track(xdgSurface) {
         xdgSurface.surface.surfaceDestroyed.connect(() => Qt.callLater(comp.prune))
     }
+
+    // Unread counts from the windows' titles ("(3) ..."), for every embedded messenger that puts
+    // one there (Discord/Vesktop, Slack, Element, Caprine...). Only the leading number is taken;
+    // the title itself is never stored, logged or sent. samurai-desktopd reads the file the
+    // staging call writes (desktopd/src/messaging.rs title_counts) and the taskbar shows the sum.
+    readonly property var messengerIds: ["whatsie", "signal", "telegram", "vesktop", "discord", "element", "caprine", "slack", "thunderbird"]
+    property string published: ""
+    property int quiet: 0
+    function leadingCount(title) {
+        const m = /^\s*[\(\[](\d{1,4})\+?[\)\]]/.exec(String(title || ""))
+        return m ? parseInt(m[1]) : 0
+    }
+    function titleCounts() {
+        const out = {}
+        for (let i = 0; i < surfaces.count; i++) {
+            const t = surfaces.get(i).toplevel
+            if (!t) continue
+            const id = String(t.appId).toLowerCase()
+            for (let k = 0; k < messengerIds.length; k++) {
+                if (id.indexOf(messengerIds[k]) < 0) continue
+                const n = leadingCount(t.title)
+                if (n > (out[messengerIds[k]] || 0)) out[messengerIds[k]] = n
+                break
+            }
+        }
+        return out
+    }
+    function publishCounts() {
+        const text = JSON.stringify({ counts: titleCounts() })
+        // unchanged: rewrite only as a heartbeat (desktopd drops a file older than 90 s)
+        if (text === published && ++quiet < 15) return
+        quiet = 0
+        published = text
+        Tag.stage("embedcounts", text)
+    }
+    Timer { interval: 2000; running: true; repeat: true; onTriggered: comp.publishCounts() }
 
     WaylandOutput {
         sizeFollowsWindow: true

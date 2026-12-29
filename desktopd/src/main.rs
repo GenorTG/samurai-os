@@ -394,7 +394,9 @@ fn run() -> zbus::Result<()> {
                 installed_at = Instant::now();
             }
             let tray = messaging::tray_items(&conn);
-            Some(Messaging { apps: messaging::merge(installed.clone(), &tray), dnd: messaging::dnd_state(&conn) })
+            let mut apps = messaging::merge(installed.clone(), &tray);
+            messaging::apply_title_counts(&mut apps, &messaging::title_counts(&state_dir()));
+            Some(Messaging { apps, dnd: messaging::dnd_state(&conn) })
         } else {
             None
         };

@@ -111,4 +111,13 @@ fi
 # single-instance apps would only raise the window that is already outside
 running && { echo "already running outside" >&2; exit 3; }
 systemctl --user reset-failed "$unit" >/dev/null 2>&1 || true
+# Vencord shows its own in-window toast while it thinks its window has focus, and in the widget
+# nobody sees it: always use the system notification (Plasma's server shows it). Only the
+# "not-focused" default is changed, only the one key, and only while the app is not running.
+if [ "$app" = vesktop ] && command -v jq >/dev/null 2>&1; then
+    vs=${XDG_CONFIG_HOME:-$HOME/.config}/vesktop/settings/settings.json
+    if [ -f "$vs" ] && [ "$(jq -r '.notifications.useNative // empty' "$vs" 2>/dev/null)" = not-focused ]; then
+        jq '.notifications.useNative = "always"' "$vs" >"$vs.tmp.$$" && mv -f "$vs.tmp.$$" "$vs" || rm -f "$vs.tmp.$$"
+    fi
+fi
 launch --unit="$unit"

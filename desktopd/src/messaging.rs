@@ -223,6 +223,37 @@ pub fn merge(mut apps: Vec<Messenger>, tray: &[TrayItem]) -> Vec<Messenger> {
     apps
 }
 
+/// Unread counts the desktop read off the embedded windows' titles ("(3) ..."): the widget
+/// writes `{"counts":{"vesktop":3}}` to `$XDG_RUNTIME_DIR/samurai-desktop/stage-embedcounts.json`
+/// (ui/AppCompositor.qml). Only numbers cross: never a title. A file older than 90 s is
+/// ignored (the desktop that wrote it is gone).
+pub fn title_counts(dir: &Path) -> std::collections::HashMap<String, u32> {
+    let f = dir.join("stage-embedcounts.json");
+    let fresh = std::fs::metadata(&f)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .map(|e| e.as_secs() < 90)
+        .unwrap_or(false);
+    if !fresh {
+        return Default::default();
+    }
+    let v: serde_json::Value = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    v["counts"]
+        .as_object()
+        .map(|o| o.iter().filter_map(|(k, n)| n.as_u64().map(|n| (k.clone(), n.min(9999) as u32))).collect())
+        .unwrap_or_default()
+}
+
+/// A running app whose tray item publishes no count takes the one from its window title.
+pub fn apply_title_counts(apps: &mut [Messenger], counts: &std::collections::HashMap<String, u32>) {
+    for a in apps.iter_mut().filter(|a| a.running) {
+        if let Some(n) = counts.get(&a.id) {
+            a.unread = Some(a.unread.map_or(*n, |u| u.max(*n)));
+        }
+    }
+}
+
 /// Plasma's notification server: Inhibited property.
 pub fn dnd_state(conn: &Connection) -> bool {
     proxy(conn, "org.freedesktop.Notifications".into(), "/org/freedesktop/Notifications".into(), "org.freedesktop.Notifications")
@@ -232,7 +263,28 @@ pub fn dnd_state(conn: &Connection) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_count;
+    use super::{apply_title_counts, parse_count, title_counts, Messenger};
+    use std::collections::HashMap;
+
+    fn app(id: &str, running: bool, unread: Option<u32>) -> Messenger {
+        Messenger { id: id.into(), name: id.into(), desktop: String::new(), icon: String::new(), running, unread, attention: false, sni: None }
+    }
+    #[test]
+    fn title_counts_fill_a_silent_tray() {
+        let mut apps = vec![app("vesktop", true, None), app("whatsie", true, Some(0)), app("caprine", false, None)];
+        let c: HashMap<String, u32> = [("vesktop".into(), 3), ("whatsie".into(), 2), ("caprine".into(), 5)].into();
+        apply_title_counts(&mut apps, &c);
+        assert_eq!([apps[0].unread, apps[1].unread, apps[2].unread], [Some(3), Some(2), None]);
+    }
+    #[test]
+    fn stale_or_missing_file_is_ignored() {
+        let d = std::env::temp_dir().join(format!("sqcount{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(title_counts(&d).is_empty());
+        std::fs::write(d.join("stage-embedcounts.json"), r#"{"counts":{"vesktop":4,"x":"no"}}"#).unwrap();
+        assert_eq!(title_counts(&d).get("vesktop"), Some(&4));
+        std::fs::remove_dir_all(&d).ok();
+    }
     #[test]
     fn counts() {
         assert_eq!(parse_count("Whatsie — 3 unread"), Some(3));
