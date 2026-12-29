@@ -105,3 +105,30 @@ def test_a_hung_app_is_killed_so_it_can_be_restarted(tmp_path):
         assert app.wait(timeout=5) == -9
     finally:
         app.kill()
+
+
+def test_a_second_launch_of_the_same_app_leaves_while_the_first_runs(tmp_path):
+    log = tmp_path / "run.log"
+    fakes = {"busctl": "echo 'v u 2'", "systemd-run": f'echo run >> {log}',
+             "systemctl": 'case "$*" in *is-active*) exit 3 ;; esac',
+             "pgrep": "exit 1", "kscreen-doctor": "exit 1", "caprine": "exit 0"}
+    for name, body in fakes.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp_path / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "XDG_RUNTIME_DIR": str(tmp_path),
+           "QT_WAYLAND_HARDWARE_INTEGRATION": "linux-dmabuf-unstable-v1"}
+    import fcntl
+    with open(tmp_path / "samurai-embed-caprine.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        subprocess.run(["sh", str(CODE / "embed-run.sh"), "start", "caprine"], env=env, check=True, timeout=20)
+        assert not log.exists(), "launched while another launch of the app held the lock"
+    subprocess.run(["sh", str(CODE / "embed-run.sh"), "start", "caprine"], env=env, check=True, timeout=20)
+    assert log.read_text() == "run\n"
+
+
+def test_messaging_launch_state_and_replies_are_per_app():
+    pane = (UI / "MessagingPane.qml").read_text()
+    assert 'property string launching: ""' in pane
+    assert 'root.launching === root.current) return' in pane      # no duplicate start in one tick
+    assert "const app = words[words.length - 1]" in pane and "if (!mine) return" in pane
+    assert "root.starting = " not in pane

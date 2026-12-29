@@ -49,6 +49,12 @@ slack) bin=slack args=$chromium ;;
 *) echo "unknown app" >&2; exit 2 ;;
 esac
 unit=samurai-embed-$app
+# One command per app at a time: two launches in one tick would both see "not running" and
+# start the app twice (or one would kill what the other just started). The second one leaves.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/$unit.lock"
+    flock -n 9 || exit 0
+fi
 # Arch starts Element with the system Electron: no process of it carries the app's name
 pattern="(^|/)$bin(/| |\$)"
 [ "$app" = element ] && pattern="$pattern|/element/app\.asar( |\$)"

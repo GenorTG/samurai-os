@@ -53,7 +53,10 @@ ColumnLayout {
     readonly property string embedRun: Qt.resolvedUrl("../code/embed-run.sh").toString().replace(/^file:\/\//, "")
     property real dpr: 0            // the screen's real scale, asked once
     property bool outside: false    // the app runs as an ordinary window: offer to move it in
-    property bool starting: false
+    // explicit launch state: the app id whose launch command is out (empty: none). A second
+    // "start" for the same app while it is out is dropped; replies are matched by app id.
+    property string launching: ""
+    readonly property bool starting: root.launching !== "" && root.launching === root.current
 
     // Wayland app ids carry vendor prefixes (org.telegram.desktop, com.ktechpit.whatsie)
     function shows(toplevel, id) { return !!toplevel && id !== "" && String(toplevel.appId).toLowerCase().indexOf(id) >= 0 }
@@ -68,13 +71,14 @@ ColumnLayout {
     function launch(action) {
         if (!root.embed || root.current === "" || root.off.indexOf(root.current) >= 0 || !root.compositor || root.dpr === 0) return
         if (action === "start" && root.shown > 0) return
+        if (action === "start" && root.launching === root.current) return
         root.outside = false
-        root.starting = true
+        root.launching = root.current
         root.note = ""
         ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " " + action + " " + root.current + " #" + Tag.next())
         startWait.restart()
     }
-    Timer { id: startWait; interval: 12000; onTriggered: root.starting = false }
+    Timer { id: startWait; interval: 12000; onTriggered: root.launching = "" }
     function open_embedded() {
         if (!root.embed) return
         root.compositorWanted()
@@ -105,11 +109,16 @@ ColumnLayout {
                 root.open_embedded()
                 return
             }
-            if (code === 3) { root.outside = true; root.starting = false; return }
+            // "sh <script> <action> <app> #<tag>": the reply belongs to that app, not to the current tab
+            const words = source.replace(/ #[0-9]+$/, "").split(" ")
+            const app = words[words.length - 1]
+            const mine = app === root.current
+            if (app === root.launching) { root.launching = ""; startWait.stop() }
+            if (!mine) return
+            if (code === 3) { root.outside = true; return }
             const err = (data["stderr"] || "").trim()
             root.note = err === "" ? "" : err.split("\n")[0]
             if (code !== 0) console.warn("messaging:", source, "exit", code, root.note)
-            if (code !== 0) root.starting = false
             root.busy = ""
         }
     }
