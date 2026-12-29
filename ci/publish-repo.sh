@@ -116,7 +116,18 @@ fi
 
 # 1. packages + sigs (clobber: a re-run of the same build is harmless)
 keep=("${pkgs[@]}" "${pkgs[@]/%/.sig}")
-gh release upload "$channel" --repo "$gh_repo" --clobber "${keep[@]}"
+# skip files the release already holds byte for byte (GitHub reports a sha256 per asset):
+# most packages are reused unchanged, and re-sending them was over 1 GB per publish
+declare -A published=()
+while read -r name digest; do
+    published["$name"]="$digest"
+done < <(gh release view "$channel" --repo "$gh_repo" --json assets -q '.assets[] | "\(.name) \(.digest)"')
+changed=()
+for f in "${keep[@]}"; do
+    [ "${published[$f]:-}" = "sha256:$(sha256sum < "$f" | cut -d' ' -f1)" ] || changed+=("$f")
+done
+echo "==> uploading ${#changed[@]} of ${#keep[@]} package files"
+[ "${#changed[@]}" -eq 0 ] || gh release upload "$channel" --repo "$gh_repo" --clobber "${changed[@]}"
 # 2. the db LAST: this is the atomic switch-over
 gh release upload "$channel" --repo "$gh_repo" --clobber "${db_assets[@]}"
 # 3. stale assets: nothing published now references them
