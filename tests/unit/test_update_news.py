@@ -52,3 +52,14 @@ def test_failed_intervention_is_not_done(tmp_path):
     assert not is_done("0001-a")
     assert is_done("0002-b") and is_done("0003-c") and is_done("0004-d")
     assert not is_done("0009-z")
+
+
+def test_old_update_logs_are_pruned(tmp_path):
+    fn = re.search(r"(?ms)^prune_logs\(\) \{.*?^\}", SCRIPT).group(0)
+    for i in range(40):
+        (tmp_path / f"update-20260101-{i:06d}.log").write_text("x")
+    (tmp_path / "other.log").write_text("x")
+    subprocess.run(["bash", "-c", f"LOG_DIR={tmp_path}\n{fn}\nprune_logs"], check=True)
+    left = sorted(p.name for p in tmp_path.glob("update-*.log"))
+    assert len(left) == 30 and left[0] == "update-20260101-000010.log"
+    assert (tmp_path / "other.log").exists()

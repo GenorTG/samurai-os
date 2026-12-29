@@ -154,6 +154,15 @@ N_PACNEW=0; N_PACSAVE=0
 SNAPSHOT_PRE=""
 
 mkdir -p "$LOG_DIR" "$STATE_DIR" "$NEWS_DIR"
+# keep the newest 30 update logs (names sort by timestamp)
+prune_logs() {
+    local keep=${SAMURAI_KEEP_LOGS:-30} f n=0
+    while IFS= read -r f; do
+        n=$((n + 1))
+        [ "$n" -le "$keep" ] || rm -f -- "$f"
+    done < <(ls -1r -- "$LOG_DIR"/update-*.log 2>/dev/null)
+}
+prune_logs
 LOG="$LOG_DIR/update-$(date +%Y%m%d-%H%M%S).log"
 : > "$LOG"
 # the help text and `samurai status` advertise this path to the user, and the log
