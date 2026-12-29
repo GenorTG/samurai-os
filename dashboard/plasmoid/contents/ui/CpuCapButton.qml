@@ -33,14 +33,22 @@ Rectangle {
     property double lastChange: 0
     property bool autoOn: false
     property int stepDelay: 30
-    property string stepList: "3.0, 3.2, 3.4, 3.6, 3.8"
+    property string stepList: Logic.DEFAULT_STEPS
+    property bool customTemp: false   // step down at stepTemp instead of the sensor's limit
+    property int stepTemp: 90
+    property bool upOn: false         // step back up after upMinutes without a hit
+    property int upMinutes: 5
+    property string userCap: "uncap"  // the cap picked by hand: stepping up stops there
+    property bool choosing: false
+    property double lastHit: Date.now()
 
     readonly property var steps: Logic.usableSteps(Logic.parseSteps(stepList).steps, reading)
-    readonly property var limit: Logic.throttleLimit(reading, false, 90)
+    readonly property string stepKey: steps.join(",")   // changes only when the speeds do, not on every reading
+    readonly property var limit: Logic.throttleLimit(reading, customTemp, stepTemp)
     readonly property string badge: current === "uncap" ? "MAX" : (current === "" ? "?" : current)
     readonly property bool capped: current !== "uncap" && current !== ""
     readonly property string tempText: reading.temp === null ? "no CPU temperature sensor"
-        : "CPU " + Math.round(reading.temp) + "\u00b0C, limit " + limit.limit + "\u00b0C"
+        : "CPU " + Math.round(reading.temp) + "\u00b0C, " + (customTemp ? "steps down at " : "limit ") + limit.limit + "\u00b0C"
 
     readonly property string codeDir: decodeURIComponent(Qt.resolvedUrl("../code/").toString().replace(/^file:\/\//, ""))
     readonly property string readCommand: "sh " + JSON.stringify(codeDir + "cpucap-read.sh")
@@ -63,11 +71,12 @@ Rectangle {
     function apply(key) {
         error = ""
         applying = true
+        choosing = false
         lastChange = Date.now()
         pendingCap = key
         runner.connectSource("pkexec /usr/lib/samurai/cpucap-set " + key)
     }
-    function choose(key) { lastAction = ""; enforceTries = 0; apply(key) }
+    function choose(key) { lastAction = ""; enforceTries = 0; apply(key); choosing = true }
     // The cap is a setting, not a snapshot: when anything raises the CPU's limit above what the user
     // chose (a reboot, a power-profile or AC change, another tool) the app puts the chosen cap back.
     // Three tries, 10 s apart, then it stops and shows what is really in force.
@@ -88,14 +97,19 @@ Rectangle {
     }
     function saveConf() {
         runner.connectSource(stateSh + " write " + confPath + " "
-            + JSON.stringify(JSON.stringify({ auto: autoOn, delay: stepDelay, steps: stepList, cap: storedCap })))
+            + JSON.stringify(JSON.stringify({ auto: autoOn, delay: stepDelay, steps: stepList, cap: storedCap, custom: customTemp, temp: stepTemp,
+                up: upOn, upMinutes: upMinutes, top: userCap })))
     }
     function autoStep() {
         if (!autoOn || applying || !reading.cpus.length)
             return
         const now = Date.now()
-        if (!Logic.isHit(reading, limit.trigger, now, lastChange, stepDelay))
+        if (reading.temp !== null && reading.temp >= limit.trigger)
+            lastHit = now
+        if (!Logic.isHit(reading, limit.trigger, now, lastChange, stepDelay)) {
+            stepUp(now)
             return
+        }
         const next = Logic.nextStepDown(reading, steps, storedCap)
         const seen = Qt.formatTime(new Date(now), "HH:mm") + ": " + Math.round(reading.temp) + "\u00b0C, "
         if (next === null) {
@@ -104,6 +118,18 @@ Rectangle {
             lastAction = seen + "stepped down to " + next + " GHz"
             apply(next)
         }
+    }
+
+    // the quiet time counts from the last hit and from the last change, so it climbs one step per period
+    function stepUp(now) {
+        if (!upOn || reading.temp === null || now - Math.max(lastHit, lastChange) < upMinutes * 60000)
+            return
+        const next = Logic.nextStepUp(reading, steps, storedCap, userCap)
+        if (next === null)
+            return
+        lastAction = Qt.formatTime(new Date(now), "HH:mm") + ": cool for " + upMinutes + " min, stepped up to "
+            + (next === "uncap" ? "uncapped" : next + " GHz")
+        apply(next)
     }
 
     P5Support.DataSource {
@@ -127,6 +153,11 @@ Rectangle {
                     if (c.delay > 0) cap.stepDelay = c.delay
                     if (c.steps) cap.stepList = c.steps
                     if (c.cap) cap.storedCap = c.cap
+                    cap.customTemp = c.custom === true
+                    if (c.temp > 0) cap.stepTemp = c.temp
+                    cap.upOn = c.up === true
+                    if (c.upMinutes > 0) cap.upMinutes = c.upMinutes
+                    cap.userCap = c.top || c.cap || "uncap"
                 } catch (e) { /* no saved settings yet */ }
             } else if (source.indexOf("cpucap-set") > 0) {
                 cap.applying = false
@@ -134,6 +165,7 @@ Rectangle {
                     cap.error = (data.stderr || "").trim() || "Could not set the limit"
                 } else if (cap.pendingCap !== "") {
                     cap.storedCap = cap.pendingCap      // remembered, so the badge shows the choice, not the clock
+                    if (cap.choosing) cap.userCap = cap.pendingCap
                     cap.saveConf()
                 }
                 cap.pendingCap = ""
@@ -176,7 +208,11 @@ Rectangle {
         hoverEnabled: true
         // right-click is ours too: left unaccepted it falls through to Plasma's "Configure Samurai strip"
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: { menu.visualParent = cap; menu.openRelative() }
+        onClicked: (event) => {
+            const m = event.button === Qt.RightButton ? contextMenu : menu
+            m.visualParent = cap
+            m.openRelative()
+        }
     }
 
     // A panel is a 46 px window: a QtQuick popup would be clipped or flicker there. The native
@@ -193,17 +229,55 @@ Rectangle {
         PlasmaExtras.MenuItem { text: cap.tempText; enabled: false }
         PlasmaExtras.MenuItem { separator: true }
         PlasmaExtras.MenuItem { text: "Uncapped"; checkable: true; checked: cap.current === "uncap"; onClicked: { cap.choose("uncap"); checked = Qt.binding(() => cap.current === "uncap") } }
-        PlasmaExtras.MenuItem { text: "Cap at 3.8 GHz"; visible: cap.steps.indexOf("3.8") >= 0; checkable: true; checked: cap.current === "3.8"; onClicked: { cap.choose("3.8"); checked = Qt.binding(() => cap.current === "3.8") } }
-        PlasmaExtras.MenuItem { text: "Cap at 3.6 GHz"; visible: cap.steps.indexOf("3.6") >= 0; checkable: true; checked: cap.current === "3.6"; onClicked: { cap.choose("3.6"); checked = Qt.binding(() => cap.current === "3.6") } }
-        PlasmaExtras.MenuItem { text: "Cap at 3.4 GHz"; visible: cap.steps.indexOf("3.4") >= 0; checkable: true; checked: cap.current === "3.4"; onClicked: { cap.choose("3.4"); checked = Qt.binding(() => cap.current === "3.4") } }
-        PlasmaExtras.MenuItem { text: "Cap at 3.2 GHz"; visible: cap.steps.indexOf("3.2") >= 0; checkable: true; checked: cap.current === "3.2"; onClicked: { cap.choose("3.2"); checked = Qt.binding(() => cap.current === "3.2") } }
-        PlasmaExtras.MenuItem { text: "Cap at 3.0 GHz"; visible: cap.steps.indexOf("3.0") >= 0; checkable: true; checked: cap.current === "3.0"; onClicked: { cap.choose("3.0"); checked = Qt.binding(() => cap.current === "3.0") } }
-        PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { id: speedEnd; separator: true; visible: false }
+    }
+
+    // the speeds chosen in the settings, fastest first
+    Instantiator {
+        model: cap.stepKey ? cap.stepKey.split(",").reverse() : []
+        delegate: PlasmaExtras.MenuItem {
+            required property string modelData
+            text: "Cap at " + modelData + " GHz"
+            checkable: true
+            checked: cap.current === modelData
+            onClicked: { cap.choose(modelData); checked = Qt.binding(() => cap.current === modelData) }
+        }
+        onObjectAdded: (index, object) => menu.addMenuItem(object, speedEnd)
+        onObjectRemoved: (index, object) => menu.removeMenuItem(object)
+    }
+
+    PlasmaExtras.Menu {
+        id: contextMenu
+        placement: PlasmaExtras.Menu.BottomPosedRightAlignedPopup
         PlasmaExtras.MenuItem {
             text: "Auto step down when hot"
             checkable: true
             checked: cap.autoOn
             onClicked: { checked = Qt.binding(() => cap.autoOn); cap.autoOn = !cap.autoOn; cap.lastChange = 0; cap.lastAction = ""; cap.saveConf() }
+        }
+        PlasmaExtras.MenuItem {
+            text: "Settings\u2026"
+            icon: "configure"
+            onClicked: settings.open({ autoOn: cap.autoOn, custom: cap.customTemp, temp: cap.stepTemp, delay: cap.stepDelay, steps: cap.stepList,
+                up: cap.upOn, upMinutes: cap.upMinutes })
+        }
+    }
+
+    CpuCapSettings {
+        id: settings
+        reading: cap.reading
+        onSaved: (autoOn, custom, temp, delay, steps, up, upMinutes) => {
+            cap.upOn = up
+            cap.upMinutes = upMinutes
+            cap.lastHit = Date.now()
+            cap.autoOn = autoOn
+            cap.customTemp = custom
+            cap.stepTemp = temp
+            cap.stepDelay = delay
+            cap.stepList = steps
+            cap.lastChange = 0
+            cap.lastAction = ""
+            cap.saveConf()
         }
     }
 }

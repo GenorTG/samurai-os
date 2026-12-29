@@ -1,6 +1,6 @@
 import fs from 'fs'
 const src=fs.readFileSync(process.argv[2],'utf8').replace('.pragma library','')
-const L=new Function(src+';return {parseReading,shownCap,nextStepDown}')()
+const L=new Function(src+';return {parseReading,shownCap,nextStepDown,nextStepUp}')()
 const mk=(cur,top=4600000)=>L.parseReading(Array(16).fill(`freq ${cur} ${top} 800000`).join('\n'))
 const t=(n,a,b)=>console.log(a===b?'ok  ':'FAIL',n,a,b)
 t('uncap',L.shownCap(mk(4600000),'uncap'),'uncap')
@@ -12,3 +12,9 @@ t('raised externally, app gave up',L.shownCap(mk(3800000),'3.4',false),'3.8')
 t('raised externally, app re-applying',L.shownCap(mk(4600000),'3.4',true),'3.4')
 t('no read',L.shownCap(L.parseReading(''),'3.4'),'')
 t('step down from stored cap',L.nextStepDown(mk(2930000),['3.0','3.2','3.4'],'3.4'),'3.2')
+const S=['3.0','3.2','3.4']
+t('step up one',L.nextStepUp(mk(3000000),S,'3.0','uncap'),'3.2')
+t('step up from the highest to uncapped',L.nextStepUp(mk(3400000),S,'3.4','uncap'),'uncap')
+t('step up stops at the picked cap',L.nextStepUp(mk(3200000),S,'3.2','3.2'),null)
+t('step up reaches a picked cap between steps',L.nextStepUp(mk(3200000),S,'3.2','3.3'),'3.3')
+t('nothing above uncapped',L.nextStepUp(mk(4600000),S,'uncap','uncap'),null)

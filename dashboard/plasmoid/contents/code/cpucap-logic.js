@@ -3,6 +3,7 @@
 // CPU Speed Cap logic (from the standalone cpucap widget, GenorTG/cpucap).
 // Frequencies are kHz as in sysfs; speed steps are GHz strings such as "3.4".
 var FALLBACK_LIMIT = 95
+var DEFAULT_STEPS = "3.0, 3.2, 3.4, 3.6, 3.8"
 
 function formatGhz(khz) {
     var s = (khz / 1000000).toFixed(2)
@@ -108,6 +109,18 @@ function nextStepDown(r, steps, capGhz) {
         cap = toKhz(capGhz)      // step down from the chosen cap, not from a heat-clamped reading
     var lower = usableSteps(steps, r).filter(function (s) { return toKhz(s) < cap })
     return lower.length ? lower[lower.length - 1] : null
+}
+
+// One step back up towards the cap the user picked (top, "uncap" or GHz), or null when there
+function nextStepUp(r, steps, capGhz, top) {
+    if (!capGhz || capGhz === "uncap")
+        return null
+    var cur = toKhz(capGhz)
+    var limit = top === "uncap" ? Infinity : toKhz(top)
+    if (cur >= limit)
+        return null
+    var higher = usableSteps(steps, r).filter(function (s) { return toKhz(s) > cur && toKhz(s) < limit })
+    return higher.length ? higher[0] : top
 }
 
 function isHit(r, trigger, now, lastChange, delaySeconds) {
