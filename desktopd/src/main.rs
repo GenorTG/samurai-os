@@ -75,7 +75,7 @@ impl History {
             q.push_back(v.min(100) as u8);
         }
         add(&mut self.cpu, m.cpu as u64);
-        add(&mut self.mem, if m.mem_total_mib > 0 { 100 * m.mem_used_mib / m.mem_total_mib } else { 0 });
+        add(&mut self.mem, (100 * m.mem_used_mib).checked_div(m.mem_total_mib).unwrap_or(0));
         if let Some(u) = m.gpu.util {
             add(&mut self.gpu, u as u64);
         }
@@ -528,7 +528,7 @@ fn main() {
             let Ok(cmd) = std::fs::read(format!("/proc/{pid}/cmdline")) else { continue };
             let argv: Vec<String> = cmd.split(|b| *b == 0).map(|a| String::from_utf8_lossy(a).to_string()).collect();
             let is_konsole = argv.first().is_some_and(|a| a.ends_with("/konsole") || a == "konsole");
-            let ours = argv.iter().any(|a| a.ends_with("/console.sh")) && argv.iter().any(|a| *a == id);
+            let ours = argv.iter().any(|a| a.ends_with("/console.sh")) && argv.contains(&id);
             if is_konsole && ours {
                 let _ = Command::new("kill").arg(pid.to_string()).status();
                 n += 1;

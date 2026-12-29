@@ -253,10 +253,13 @@ pub fn stamp(home: &str) -> u128 {
 
 /// Per-file parse cache keyed by path, valid while (mtime, size) are unchanged: a growing
 /// transcript is re-parsed, the other hundreds are not.
+/// (mtime in ms, size)
+type Sig = (u128, u64);
+
 #[derive(Default)]
 pub struct Cache {
-    files: std::collections::HashMap<PathBuf, ((u128, u64), Option<AiSession>)>,
-    db: Option<(Vec<(u128, u64)>, Vec<AiSession>)>,
+    files: std::collections::HashMap<PathBuf, (Sig, Option<AiSession>)>,
+    db: Option<(Vec<Sig>, Vec<AiSession>)>,
     /// parse counter (tests)
     pub parses: usize,
 }
@@ -283,10 +286,6 @@ impl Cache {
         self.files.insert(f.to_path_buf(), (s, v.clone()));
         v
     }
-}
-
-pub fn scan(home: &str) -> Vec<AiSession> {
-    scan_cached(home, &mut Cache::default())
 }
 
 pub fn scan_cached(home: &str, cache: &mut Cache) -> Vec<AiSession> {
@@ -317,7 +316,7 @@ pub fn scan_cached(home: &str, cache: &mut Cache) -> Vec<AiSession> {
             }
         }
     }
-    out.sort_by(|a, b| b.updated.cmp(&a.updated));
+    out.sort_by_key(|s| std::cmp::Reverse(s.updated));
     out
 }
 
@@ -365,7 +364,7 @@ mod tests {
         let pd = d.join(".claude/projects/p");
         std::fs::create_dir_all(&pd).unwrap();
         for n in ["a", "b"] {
-            std::fs::write(pd.join(format!("{n}.jsonl")), format!("{{\"type\":\"ai-title\",\"aiTitle\":\"{n}\",\"cwd\":\"/x\"}}\n")).unwrap();
+            std::fs::write(pd.join(format!("{n}.jsonl")), format!("{{\"type\":\"user\",\"cwd\":\"/x\",\"message\":{{\"content\":\"{n}\"}}}}\n")).unwrap();
         }
         let mut c = Cache::default();
         let h = d.to_str().unwrap();
@@ -373,7 +372,7 @@ mod tests {
         assert_eq!(c.parses, 2);
         scan_cached(h, &mut c);
         assert_eq!(c.parses, 2, "nothing changed");
-        std::fs::write(pd.join("a.jsonl"), "{\"type\":\"ai-title\",\"aiTitle\":\"a2\",\"cwd\":\"/x\"}\n{}\n").unwrap();
+        std::fs::write(pd.join("a.jsonl"), "{\"type\":\"user\",\"cwd\":\"/x\",\"message\":{\"content\":\"a2\"}}\n{}\n").unwrap();
         scan_cached(h, &mut c);
         assert_eq!(c.parses, 3, "only the changed file");
         std::fs::remove_dir_all(&d).ok();

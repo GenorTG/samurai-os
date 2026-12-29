@@ -92,7 +92,7 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<App> {
         }
     }
     let mut v: Vec<App> = by_id.into_values().flatten().collect();
-    v.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    v.sort_by_key(|a| a.name.to_lowercase());
     v
 }
 
