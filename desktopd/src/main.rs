@@ -333,6 +333,7 @@ fn run() -> zbus::Result<()> {
     let mut apps_rev: u64 = 0;
     let home = std::env::var("HOME").unwrap_or_default();
     let (mut ai_stamp, mut ai_rev) = (u128::MAX, 0u64);
+    let mut ai_cache = aisessions::Cache::default();
     let mut tick: u64 = 0;
     // measurement aid: SAMURAI_DESKTOPD_SKIP=media,gaming,messaging
     let skip = std::env::var("SAMURAI_DESKTOPD_SKIP").unwrap_or_default();
@@ -370,7 +371,7 @@ fn run() -> zbus::Result<()> {
         if tick % 5 == 2 {
             let st = aisessions::stamp(&home);
             if st != ai_stamp {
-                let list = aisessions::scan(&home);
+                let list = aisessions::scan_cached(&home, &mut ai_cache);
                 if let Ok(json) = serde_json::to_vec(&list) {
                     let tmp = dir.join(".ai_sessions.json.tmp");
                     if std::fs::write(&tmp, json).is_ok() && std::fs::rename(&tmp, dir.join("ai_sessions.json")).is_ok() {

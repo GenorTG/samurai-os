@@ -251,17 +251,71 @@ pub fn stamp(home: &str) -> u128 {
     newest ^ files.len() as u128
 }
 
+/// Per-file parse cache keyed by path, valid while (mtime, size) are unchanged: a growing
+/// transcript is re-parsed, the other hundreds are not.
+#[derive(Default)]
+pub struct Cache {
+    files: std::collections::HashMap<PathBuf, ((u128, u64), Option<AiSession>)>,
+    db: Option<(Vec<(u128, u64)>, Vec<AiSession>)>,
+    /// parse counter (tests)
+    pub parses: usize,
+}
+
+fn sig(p: &Path) -> (u128, u64) {
+    std::fs::metadata(p)
+        .map(|m| {
+            let ms = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
+            (ms, m.len())
+        })
+        .unwrap_or((0, 0))
+}
+
+impl Cache {
+    fn file(&mut self, f: &Path, parse: fn(&Path) -> Option<AiSession>) -> Option<AiSession> {
+        let s = sig(f);
+        if let Some((old, v)) = self.files.get(f) {
+            if *old == s {
+                return v.clone();
+            }
+        }
+        self.parses += 1;
+        let v = parse(f);
+        self.files.insert(f.to_path_buf(), (s, v.clone()));
+        v
+    }
+}
+
 pub fn scan(home: &str) -> Vec<AiSession> {
+    scan_cached(home, &mut Cache::default())
+}
+
+pub fn scan_cached(home: &str, cache: &mut Cache) -> Vec<AiSession> {
     let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut files = Vec::new();
     walk_jsonl(&Path::new(home).join(".claude/projects"), 1, &mut files);
-    out.extend(files.iter().filter_map(|f| claude_file(f)));
+    for f in &files {
+        seen.insert(f.clone());
+        out.extend(cache.file(f, claude_file));
+    }
     let mut files = Vec::new();
     walk_jsonl(&Path::new(home).join(".codex/sessions"), 3, &mut files);
-    out.extend(files.iter().filter_map(|f| codex_file(f)));
+    for f in &files {
+        seen.insert(f.clone());
+        out.extend(cache.file(f, codex_file));
+    }
+    cache.files.retain(|k, _| seen.contains(k));
     let db = Path::new(home).join(".local/share/opencode/opencode.db");
     if db.exists() {
-        out.extend(opencode_db(&db));
+        let sigs = vec![sig(&db), sig(&db.with_extension("db-wal"))];
+        match &cache.db {
+            Some((s, v)) if *s == sigs => out.extend(v.iter().cloned()),
+            _ => {
+                let v = opencode_db(&db);
+                out.extend(v.iter().cloned());
+                cache.db = Some((sigs, v));
+            }
+        }
     }
     out.sort_by(|a, b| b.updated.cmp(&a.updated));
     out
@@ -302,6 +356,26 @@ mod tests {
         )).unwrap();
         let s = codex_file(&f).unwrap();
         assert_eq!((s.id.as_str(), s.title.as_str(), s.dir.as_str(), s.model.as_str()), ("u-1", "add tests", "/w", "gpt-6-codex"));
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn unchanged_files_are_not_reparsed() {
+        let d = std::env::temp_dir().join(format!("aicache-{}", std::process::id()));
+        let pd = d.join(".claude/projects/p");
+        std::fs::create_dir_all(&pd).unwrap();
+        for n in ["a", "b"] {
+            std::fs::write(pd.join(format!("{n}.jsonl")), format!("{{\"type\":\"ai-title\",\"aiTitle\":\"{n}\",\"cwd\":\"/x\"}}\n")).unwrap();
+        }
+        let mut c = Cache::default();
+        let h = d.to_str().unwrap();
+        assert_eq!(scan_cached(h, &mut c).len(), 2);
+        assert_eq!(c.parses, 2);
+        scan_cached(h, &mut c);
+        assert_eq!(c.parses, 2, "nothing changed");
+        std::fs::write(pd.join("a.jsonl"), "{\"type\":\"ai-title\",\"aiTitle\":\"a2\",\"cwd\":\"/x\"}\n{}\n").unwrap();
+        scan_cached(h, &mut c);
+        assert_eq!(c.parses, 3, "only the changed file");
         std::fs::remove_dir_all(&d).ok();
     }
 
