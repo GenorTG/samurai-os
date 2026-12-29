@@ -33,6 +33,15 @@ def test_url_from_path(path, url):
     assert js(f"urlFromPath({json.dumps(path)})") == url
 
 
+@pytest.mark.parametrize("url,app,want", [
+    ("file:///home/u/Downloads", "org.kde.dolphin", "applications:org.kde.dolphin.desktop"),
+    ("", "code.desktop", "applications:code.desktop"),
+    ("applications:a.desktop?iconData=x", "b", "applications:a.desktop"),
+    ("file:///opt/x/app", "", "file:///opt/x/app"),
+])
+def test_a_window_pins_its_app_not_what_it_has_open(url, app, want):
+    assert js(f"appUrl({json.dumps(url)}, {json.dumps(app)})") == want
+
 def test_normalize_drops_duplicates_icon_query_and_junk():
     assert js('normalize(["applications:a.desktop","applications:a.desktop?iconData=x","","applications:b.desktop"])') \
         == ["applications:a.desktop", "applications:b.desktop"]

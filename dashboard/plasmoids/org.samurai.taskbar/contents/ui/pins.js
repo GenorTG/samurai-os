@@ -14,6 +14,16 @@ function urlFromPath(path) {
     return m ? "applications:" + m[1] : "file://" + path
 }
 
+// What to pin for a window: the application itself, never what it has open. A window can report a
+// file:// (a folder in Dolphin) or other URL as its launcher; its app id still names the program.
+function appUrl(launcherUrl, appId) {
+    var url = clean(launcherUrl)
+    if (/^applications:/.test(url)) return url
+    var id = String(appId || "").replace(/^.*\//, "")
+    if (id === "") return url
+    return "applications:" + (/\.desktop$/.test(id) ? id : id + ".desktop")
+}
+
 // the same app can reach us as ?iconData=... or with a different scheme spelling
 function clean(url) {
     url = String(url || "")

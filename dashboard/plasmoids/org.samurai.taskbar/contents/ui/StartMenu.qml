@@ -26,6 +26,8 @@ PlasmaCore.Dialog {
     signal launchRequested(string path)
     signal pinToggled(string path)        // right click: pin the app to / unpin it from the taskbar
     property var pinnedUrls: []
+    property bool pinNames: false         // owned and saved by the taskbar (taskbar.json)
+    signal pinNamesToggled(bool on)
     property var apps: []                 // [{path, name, icon, comment, group, keywords}]
     property string query: ""
     property string group: "All"
@@ -424,12 +426,17 @@ PlasmaCore.Dialog {
                 checked: dlg.showDescriptions
                 onToggled: { dlg.showDescriptions = checked; dlg.saveState() }
             }
+            Controls.CheckBox {
+                text: "Show names on closed pinned apps"
+                checked: dlg.pinNames
+                onToggled: dlg.pinNamesToggled(checked)
+            }
             Controls.Button {
                 background: Rectangle { radius: 0; color: parent.hovered ? pal.surfaceHi : pal.sunken; border.width: 1; border.color: pal.line }
                 text: "Back to the defaults"
                 onClicked: {
                     dlg.transparency = 0; dlg.accentName = "samurai"
-                    dlg.size = "normal"; dlg.showDescriptions = true; dlg.saveState()
+                    dlg.size = "normal"; dlg.showDescriptions = true; dlg.saveState(); dlg.pinNamesToggled(false)
                 }
             }
             Item { Layout.fillHeight: true }

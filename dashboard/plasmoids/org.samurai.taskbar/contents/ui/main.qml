@@ -66,6 +66,8 @@ PlasmoidItem {
         onLaunchRequested: (path) => root.actDetached("launch " + JSON.stringify(path))
         pinnedUrls: tasks.launcherList
         onPinToggled: (path) => root.togglePin(Pins.urlFromPath(path))
+        pinNames: root.pinNames
+        onPinNamesToggled: (on) => { root.pinNames = on; if (root.pinsLoaded) root.saveConfig() }
     }
 
     // The Super key: Plasma calls activated() on the applet that provides the launcher menu
@@ -173,6 +175,7 @@ PlasmoidItem {
                 try {
                     const c = JSON.parse(data.stdout)
                     if (c.order === "activity" || c.order === "manual") root.order = c.order
+                    root.pinNames = c.pinNames === true
                     tasks.launcherList = Pins.normalize(c.pins)
                 } catch (e) { /* default: custom order */ }
                 root.pinsLoaded = true   // saving before this would wipe the saved pins
@@ -182,9 +185,10 @@ PlasmoidItem {
     // pinned programs: TasksModel keeps a launcher row for each, so a pin stays when its window
     // closes and the app's windows group onto it; the list is saved next to the order
     property bool pinsLoaded: false
+    property bool pinNames: false   // closed pins: icon only (default) or icon and app name
     function saveConfig() {
         orderStore.connectSource(root.stateSh + " write " + root.confPath + " "
-            + JSON.stringify(Pins.body("{}", { order: root.order, pins: tasks.launcherList })))
+            + JSON.stringify(Pins.body("{}", { order: root.order, pins: tasks.launcherList, pinNames: root.pinNames })))
     }
     function isPinned(url) { return Pins.has(tasks.launcherList, url) }
     function pin(url) { url = Pins.clean(url); if (url !== "") tasks.requestAddLauncher(url) }
@@ -440,12 +444,14 @@ PlasmoidItem {
                     readonly property bool minimized: model.IsMinimized === true
                     // a pinned program with no window open: a launcher row (click starts it)
                     readonly property bool running: model.IsWindow === true
-                    readonly property string launcherUrl: String(model.LauncherUrlWithoutIcon || "")
+                    readonly property string launcherUrl: Pins.appUrl(model.LauncherUrlWithoutIcon, model.AppId)
+                    readonly property bool named: button.running || root.pinNames
                     readonly property bool pinned: root.isPinned(button.launcherUrl)
 
                     readonly property bool proxyWin: String(model.display).indexOf("\u2063") >= 0
                     visible: !proxyWin
-                    width: proxyWin ? 0 : (button.running ? 180 : pal.gb(44))   // fixed: a title that changes (a chat flashing a new message) must not resize the row
+                    width: proxyWin ? 0 : button.running ? 180
+                           : root.pinNames ? Math.min(180, pal.gb(16) + 22 + label.implicitWidth) : pal.gb(44)   // fixed: a title that changes (a chat flashing a new message) must not resize the row
                     height: pal.gb(34)
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     radius: pal.r(8)
@@ -474,14 +480,15 @@ PlasmoidItem {
                             implicitWidth: pal.gb(16)
                             implicitHeight: pal.gb(16)
                             source: model.decoration || "application-x-executable"
-                            Layout.alignment: button.running ? 0 : Qt.AlignHCenter
+                            Layout.alignment: button.named ? 0 : Qt.AlignHCenter
                             opacity: button.minimized && !button.activeWindow ? 0.55 : 1
                         }
                         Controls.Label {
                             id: label
-                            visible: button.running
+                            visible: button.named
                             Layout.fillWidth: true
-                            text: model.display
+                            // closed: the program's name, not the last window's title
+                            text: button.running ? model.display : (model.AppName || model.display)
                             color: button.activeWindow ? root.cText : root.cDim
                             font.pixelSize: pal.fb(11)
                             font.bold: button.activeWindow
