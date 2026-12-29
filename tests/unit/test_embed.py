@@ -109,7 +109,7 @@ def test_a_hung_app_is_killed_so_it_can_be_restarted(tmp_path):
 
 def test_a_second_launch_of_the_same_app_leaves_while_the_first_runs(tmp_path):
     log = tmp_path / "run.log"
-    fakes = {"busctl": "echo 'v u 2'", "systemd-run": f'echo run >> {log}',
+    fakes = {"busctl": "echo 'v u 2'", "systemd-run": f'case "$*" in *scroll-relay*) exit 1 ;; esac; echo run >> {log}',
              "systemctl": 'case "$*" in *is-active*) exit 3 ;; esac',
              "pgrep": "exit 1", "kscreen-doctor": "exit 1", "caprine": "exit 0"}
     for name, body in fakes.items():

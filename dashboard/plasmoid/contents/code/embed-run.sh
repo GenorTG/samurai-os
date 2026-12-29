@@ -95,11 +95,31 @@ esac
 if dark; then extra="$extra --setenv=GTK_THEME=Adwaita:dark"; fi
 command -v "$bin" >/dev/null 2>&1 || { echo "$bin is not installed" >&2; exit 4; }
 [ "$action" = move ] && quit
+# Chromium apps scroll only when a pointer frame follows the scroll, which Qt's display server
+# never sends: they connect through a relay that adds it (frame-proxy.py). Without it, directly.
+frames() {
+    display=$socket
+    [ "$args" = "$chromium" ] || return 0
+    path=${XDG_RUNTIME_DIR:-/tmp}/$socket-frames
+    if ! systemctl --user is-active --quiet samurai-scroll-relay; then
+        systemctl --user reset-failed samurai-scroll-relay >/dev/null 2>&1 || true
+        rm -f "$path"
+        systemd-run --user --quiet --collect --unit=samurai-scroll-relay -- python3 -I \
+            "$(cd "$(dirname "$0")" && pwd)/frame-proxy.py" "$path" "${XDG_RUNTIME_DIR:-/tmp}/$socket" \
+            >/dev/null 2>&1 9>&- || return 0
+        for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+            [ -S "$path" ] && break
+            sleep 0.1
+        done
+    fi
+    [ ! -S "$path" ] || display=$socket-frames
+}
 launch() {
+    frames
     # no DISPLAY: an app that falls back to X11 would open a window outside the widget
     # shellcheck disable=SC2086
     exec systemd-run --user --quiet --collect "$@" \
-        --setenv=WAYLAND_DISPLAY="$socket" --setenv=DISPLAY= --setenv=XDG_SESSION_TYPE=wayland \
+        --setenv=WAYLAND_DISPLAY="$display" --setenv=DISPLAY= --setenv=XDG_SESSION_TYPE=wayland \
         --setenv=QT_QPA_PLATFORM=wayland --setenv=GDK_BACKEND=wayland \
         --setenv=MOZ_ENABLE_WAYLAND=1 $extra -- "$bin" $args
 }
