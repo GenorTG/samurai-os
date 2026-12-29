@@ -278,7 +278,7 @@ PlasmoidItem {
     // Open a widget expanded: show the desktop first (windows out of the way), then ask the desktop.
     function openWidget(type) {
         if (windowRows().some(r => !r.min)) root.toggleDesktop()
-        orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
+        orderStore.connectSource(root.stateSh + " append /tmp/samurai-desktop-request.json "
             + JSON.stringify(JSON.stringify({ action: "show", pane: type, at: "@now@" })))
     }
     // the Desktop button: every window minimised and no widget left full-size. Only when you are
@@ -289,7 +289,7 @@ PlasmoidItem {
         const enlarged = root.openType !== ""
         if (windowsUp || !enlarged) root.toggleDesktop()
         if (enlarged)
-            orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
+            orderStore.connectSource(root.stateSh + " append /tmp/samurai-desktop-request.json "
                 + JSON.stringify(JSON.stringify({ action: "home", at: "@now@" })))
     }
     property int menuRow: -1

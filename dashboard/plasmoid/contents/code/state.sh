@@ -8,6 +8,7 @@
 # argument: no nested quotes, no redirection in the caller.
 #
 #   state.sh write <path> <json>    create the parent directory and replace the file
+#   state.sh append <path> <json>   add the JSON as one line (a queue several writers share)
 #   state.sh read  <path>           print the file (empty when missing)
 #   state.sh path  <name>           print the default path for a named state file
 #
@@ -31,6 +32,16 @@ write)
     # Plasma a new source name on every write (code/tag.js)
     printf '%s' "$3" | sed -e "s/\"@now@\"/$(date +%s%3N)/g" -e "s/@iso@/$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)/g" > "$tmp" || { rm -f "$tmp"; exit 1; }
     mv "$tmp" "$target"
+    ;;
+append)
+    # one line per call, O_APPEND: concurrent writers never overwrite each other (request queue)
+    [ $# -ge 3 ] || exit 2
+    target=$(expand "$2")
+    mkdir -p "$(dirname "$target")" || exit 1
+    printf '%s\n' "$3" | tr -d '\n' | sed -e "s/\"@now@\"/$(date +%s%3N)/g" -e "s/@iso@/$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)/g" > "$target.line.$$" || { rm -f "$target.line.$$"; exit 1; }
+    printf '\n' >> "$target.line.$$"
+    cat "$target.line.$$" >> "$target"
+    rm -f "$target.line.$$"
     ;;
 read)
     [ $# -ge 2 ] || exit 2

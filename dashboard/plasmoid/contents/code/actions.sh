@@ -122,19 +122,19 @@ pane)
     # a widget type or "*" (the chooser); anything else is a caller bug, e.g. an unquoted *
     case $2 in '*' | [a-z]*) ;; *) exit 2 ;; esac
     case $2 in *[!a-z*-]*) exit 2 ;; esac
-    printf '{"action":"add","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
+    printf '{"action":"add","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" >> /tmp/samurai-desktop-request.json
     ;;
 show)
     # open a widget full-size (the strip's clock opens the Clock widget)
     case ${2:-} in [a-z]*) ;; *) exit 2 ;; esac
     case $2 in *[!a-z-]*) exit 2 ;; esac
-    printf '{"action":"show","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
+    printf '{"action":"show","pane":"%s","at":%s}\n' "$2" "$(date +%s%N)" >> /tmp/samurai-desktop-request.json
     ;;
 settings)
-    printf '{"action":"settings","index":%s,"at":%s}\n' "${2:-0}" "$(date +%s%N)" > /tmp/samurai-desktop-request.json
+    printf '{"action":"settings","index":%s,"at":%s}\n' "${2:-0}" "$(date +%s%N)" >> /tmp/samurai-desktop-request.json
     ;;
 arrange)
-    printf '{"action":"arrange","at":%s}\n' "$(date +%s%N)" > /tmp/samurai-desktop-request.json
+    printf '{"action":"arrange","at":%s}\n' "$(date +%s%N)" >> /tmp/samurai-desktop-request.json
     ;;
 kcm)
     [ -n "${2:-}" ] || exit 2

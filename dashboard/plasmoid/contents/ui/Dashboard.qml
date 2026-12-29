@@ -266,7 +266,6 @@ Item {
         settingsDialog.close()
     }
 
-    property string lastRequest: ""
     readonly property string consoleSh: Qt.resolvedUrl("../code/console.sh").toString().replace(/^file:\/\//, "")
     readonly property string requestFile: "/tmp/samurai-desktop-request.json"
 
@@ -282,26 +281,36 @@ Item {
             root.zoomToIndex(at, false)
         root.focusSeq++
     }
-    function pollRequests() {
-        if (root.priming || !root.leader)
+    // The request file is a queue: writers append one JSON line each (actions.sh, state.sh append),
+    // and the leader takes the whole file at once with a rename, so a request written meanwhile
+    // lands in a fresh file instead of being overwritten or deleted unread.
+    function takeRequests() {
+        if (!root.leader)
+            return false
+        reqTake.connectSource("sh -c 'f=" + root.requestFile + "; t=$f.take.$$; [ -s \"$f\" ] || exit 0; mv -f \"$f\" \"$t\" && { cat \"$t\"; rm -f \"$t\"; }' #" + Tag.next())
+        return true
+    }
+    function handleRequests(text) {
+        if (root.priming)       // a file left by the previous session is history, not a command
             return
-        const xhr = new XMLHttpRequest()
-        try {
-            xhr.open("GET", "file://" + root.requestFile, false)
-            xhr.send()
-        } catch (e) {
-            return
+        const lines = String(text || "").split("\n")
+        for (let i = 0; i < lines.length; i++) {
+            if (lines[i].trim() === "")
+                continue
+            try { root.handleRequest(JSON.parse(lines[i])) } catch (e) { console.warn("request:", e) }
         }
-        const body = (xhr.responseText || "").trim()
-        if (body === "" || body === root.lastRequest)
-            return
-        root.lastRequest = body
-        let request = null
-        try {
-            request = JSON.parse(body)
-        } catch (e) {
-            return
+    }
+    P5Support.DataSource {
+        id: reqTake
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            root.handleRequests(data["stdout"])
+            if (data["exit code"] !== undefined && data["exit code"] !== 0) reqRetry.start()
+            else reqWatch.arm()
         }
+    }
+    function handleRequest(request) {
         if (request.action === "add" && request.pane === "*") {
             chooser.open()
         } else if (request.action === "add" && request.pane) {
@@ -340,8 +349,6 @@ Item {
             root.openSession(request.label || "Terminal", request.command || "fish",
                              request.kind || "ssh")
         }
-        // consume it: a stale request would otherwise replay the next time the shell starts
-        root.writeState("/tmp/samurai-desktop-request.json", { at: 0 })
     }
 
     // Event-driven: one inotifywait sleeps in the kernel until the file is written, so nothing
@@ -352,15 +359,16 @@ Item {
         property double armedAt: 0
         function arm() {
             armedAt = Date.now()
-            connectSource("sh -c '[ -e /tmp/samurai-desktop-request.json ] || touch /tmp/samurai-desktop-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-request.json' #" + Tag.next())
+            // the leader returns at once when requests are already waiting (written between its take and this arm)
+            const f = "/tmp/samurai-desktop-request.json"
+            connectSource("sh -c '[ -e " + f + " ] || : > " + f + "; " + (root.leader ? "[ -s " + f + " ] || " : "") + "inotifywait -qq -e close_write -e delete_self -e move_self " + f + "' #" + Tag.next())
         }
         onNewData: (source, data) => {
             disconnectSource(source)
-            root.pollRequests()
             // inotifywait exits 0 on an event; anything else means it could not run: retry slowly
             if (data["exit code"] !== undefined && data["exit code"] !== 0) { reqRetry.start(); return }
-            arm()
-            root.pollRequests()
+            // the leader re-arms after its take has finished (reqTake), anyone else at once
+            if (!root.takeRequests()) arm()
         }
         Component.onCompleted: arm()
     }
@@ -1115,9 +1123,8 @@ Item {
     }
 
     Component.onCompleted: {
-        // A request file left over from the previous session must not replay: it used to
-        // switch the desktop into arrange mode the moment plasmashell started.
-        root.writeState("/tmp/samurai-desktop-request.json", { at: 0 })
+        // A request file left over from the previous session must not replay (it used to switch
+        // the desktop into arrange mode at login): handleRequests drops what is taken while priming.
         root.mainPanes = root.defaultPanes()
         root.panes = root.mainPanes
         Screens.join(root, root.onStore)
