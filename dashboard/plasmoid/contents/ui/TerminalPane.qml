@@ -14,6 +14,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
+import "../code/tag.js" as Tag
 
 ColumnLayout {
     id: root
@@ -233,7 +234,7 @@ ColumnLayout {
 
         SmartMenu {
             id: newMenu
-            onAboutToShow: konsoleProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " konsole-list #" + Date.now())
+            onAboutToShow: konsoleProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " konsole-list #" + Tag.next())
             Controls.MenuItem {
                 text: "Local console"
                 icon.name: "utilities-terminal"
@@ -348,7 +349,7 @@ ColumnLayout {
     function remoteHook(action) {
         if (!root.activeTab) return
         hookIo.connectSource("sh " + JSON.stringify(root.consoleSh) + " remote-hook " + action + " "
-                             + JSON.stringify(root.activeTab.command) + " 2>&1 #" + Date.now())
+                             + JSON.stringify(root.activeTab.command) + " 2>&1 #" + Tag.next())
     }
     P5Support.DataSource {
         id: hookIo
@@ -498,7 +499,7 @@ ColumnLayout {
     property string closeBusy: ""
     function askClose(id) {
         closeId = id
-        closeProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " busy " + id + " #" + Date.now())
+        closeProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " busy " + id + " #" + Tag.next())
     }
     function tabLabel(id) {
         for (let i = 0; i < root.sessions.length; ++i)
@@ -606,7 +607,7 @@ ColumnLayout {
             const hit = root.pointerInside(e.x, e.y)
             root.dockHot = false
             dockExpire.stop()
-            if (hit) windowInfo.connectSource("sh " + JSON.stringify(root.consoleSh) + " window-info " + e.pid + " #" + e.seq)
+            if (hit) windowInfo.connectSource("sh " + JSON.stringify(root.consoleSh) + " window-info " + e.pid + " #" + Tag.next())
         }
     }
     P5Support.DataSource {

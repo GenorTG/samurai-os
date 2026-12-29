@@ -24,6 +24,7 @@ import org.kde.plasma.plasma5support as P5Support
 import org.kde.kwindowsystem
 
 import "shown.js" as Shown
+import "../code/tag.js" as Tag
 
 PlasmoidItem {
     id: root
@@ -140,7 +141,7 @@ PlasmoidItem {
         id: openWatch
         engine: "executable"
         function arm() {
-            connectSource("sh -c '[ -e /tmp/samurai-desktop-title.json ] || touch /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + Date.now())
+            connectSource("sh -c '[ -e /tmp/samurai-desktop-title.json ] || touch /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + Tag.next())
             openSettle.restart()
         }
         onNewData: (source, data) => {
@@ -203,12 +204,12 @@ PlasmoidItem {
     }
     // dashboard.json (which widgets want a taskbar entry): read on start and whenever it is rewritten
     // (inotifywait sleeps in the kernel); it was re-read every 2.5 s.
-    function readWidgets() { widgetStore.connectSource(root.stateSh + " read ~/.config/samurai/dashboard.json #" + Date.now()) }
+    function readWidgets() { widgetStore.connectSource(root.stateSh + " read ~/.config/samurai/dashboard.json #" + Tag.next()) }
     P5Support.DataSource {
         id: dashWatch
         engine: "executable"
         function arm() {
-            connectSource("sh -c 'c=${XDG_CONFIG_HOME:-$HOME/.config}; mkdir -p \"$c/samurai\"; inotifywait -qq -e close_write -e moved_to --include \".*/dashboard\\.json$\" \"$c/samurai\"' #" + Date.now())
+            connectSource("sh -c 'c=${XDG_CONFIG_HOME:-$HOME/.config}; mkdir -p \"$c/samurai\"; inotifywait -qq -e close_write -e moved_to --include \".*/dashboard\\.json$\" \"$c/samurai\"' #" + Tag.next())
         }
         onNewData: (source, data) => {
             disconnectSource(source)
@@ -231,10 +232,10 @@ PlasmoidItem {
             const title = t === "desktop" ? "Samurai Desktop" : root.widgetTabs.find(w => w.type === t).title
             // pgrep first: a proxy that is already running (shell restart) is kept
             runner.connectSource("sh -c " + JSON.stringify("pgrep -f '^qml6 .*widget-proxy.qml.*--pane " + t + "' >/dev/null || QML_XHR_ALLOW_FILE_READ=1 setsid qml6 "
-                + JSON.stringify(root.proxyQml) + " -- --pane " + t + " --title " + JSON.stringify(title) + " >/dev/null 2>&1 &") + " #p" + Date.now())
+                + JSON.stringify(root.proxyQml) + " -- --pane " + t + " --title " + JSON.stringify(title) + " >/dev/null 2>&1 &") + " #p" + Tag.next())
         })
         root.proxyTypes.filter(t => want.indexOf(t) < 0).forEach(t =>
-            runner.connectSource("sh -c " + JSON.stringify("pkill -f 'widget-proxy.qml.*--pane " + t + "'") + " #k" + Date.now()))
+            runner.connectSource("sh -c " + JSON.stringify("pkill -f 'widget-proxy.qml.*--pane " + t + "'") + " #k" + Tag.next()))
         root.proxyTypes = want
     }
     onWidgetTabsChanged: root.syncProxies()
@@ -261,7 +262,7 @@ PlasmoidItem {
         property double armedAt: 0
         function arm() {
             armedAt = Date.now()
-            connectSource("sh -c '[ -e /tmp/samurai-taskbar-request.json ] || touch /tmp/samurai-taskbar-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-taskbar-request.json' #" + armedAt)
+            connectSource("sh -c '[ -e /tmp/samurai-taskbar-request.json ] || touch /tmp/samurai-taskbar-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-taskbar-request.json' #" + Tag.next())
         }
         onNewData: (source, data) => {
             disconnectSource(source)
@@ -278,7 +279,7 @@ PlasmoidItem {
     function openWidget(type) {
         if (windowRows().some(r => !r.min)) root.toggleDesktop()
         orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
-            + JSON.stringify(JSON.stringify({ action: "show", pane: type, at: Date.now() })))
+            + JSON.stringify(JSON.stringify({ action: "show", pane: type, at: "@now@" })))
     }
     // the Desktop button: every window minimised and no widget left full-size. Only when you are
     // already there does it bring the windows back.
@@ -289,7 +290,7 @@ PlasmoidItem {
         if (windowsUp || !enlarged) root.toggleDesktop()
         if (enlarged)
             orderStore.connectSource(root.stateSh + " write /tmp/samurai-desktop-request.json "
-                + JSON.stringify(JSON.stringify({ action: "home", at: Date.now() })))
+                + JSON.stringify(JSON.stringify({ action: "home", at: "@now@" })))
     }
     property int menuRow: -1
     PlasmaExtras.Menu {

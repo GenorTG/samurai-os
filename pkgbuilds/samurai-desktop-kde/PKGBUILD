@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=46
+pkgrel=47
 backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
@@ -121,6 +121,9 @@ package() {
     install -m755 "$repo_root/dashboard/plasmoid/contents/code/state.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/state.sh"
 
+    install -m644 "$repo_root/dashboard/plasmoid/contents/code/tag.js" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/code/tag.js"
+
     install -d "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar"
     cp -r "$repo_root/dashboard/plasmoids/org.samurai.taskbar/." \
           "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/"
@@ -136,6 +139,8 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/theme.sh"
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/state.sh" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/state.sh"
+    install -Dm644 "$repo_root/dashboard/plasmoid/contents/code/tag.js" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/tag.js"
     # the start menu's application list
     install -Dm755 "$repo_root/dashboard/plasmoid/contents/code/apps-list.py" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.taskbar/contents/code/apps-list.py"

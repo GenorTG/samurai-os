@@ -18,6 +18,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
+import "../code/tag.js" as Tag
 
 Item {
     id: root
@@ -107,7 +108,7 @@ Item {
     // "open" is the widget type shown full-size on any screen (the taskbar's highlight)
     function publishTitle(title) {
         root.writeState("/tmp/samurai-desktop-title.json",
-                        { title: title, open: Screens.openType(Screens.members()), file: root.snapFile, seq: Date.now() })
+                        { title: title, open: Screens.openType(Screens.members()), file: root.snapFile, seq: "@now@" })
     }
     // A grab renders on the render thread and has crashed the shell (finding 151): only a settled,
     // shown window is grabbed, one grab at a time.
@@ -164,12 +165,10 @@ Item {
     // Heartbeat: the desktop writes what it thinks it is to the runtime directory, so
     // `samurai desktop status` (and a human over ssh) can tell whether the containment
     // is alive, sized and connected without needing a screenshot.
-    property int engineTicks: 0
-
     P5Support.DataSource {
         id: beat
         engine: "executable"
-        onNewData: (source, data) => { disconnectSource(source); root.engineTicks++ }  // one-shot
+        onNewData: (source, data) => { disconnectSource(source)  // one-shot
     }
 
     // ---------------------------------------------------------------- mailbox
@@ -353,7 +352,7 @@ Item {
         property double armedAt: 0
         function arm() {
             armedAt = Date.now()
-            connectSource("sh -c '[ -e /tmp/samurai-desktop-request.json ] || touch /tmp/samurai-desktop-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-request.json' #" + armedAt)
+            connectSource("sh -c '[ -e /tmp/samurai-desktop-request.json ] || touch /tmp/samurai-desktop-request.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-request.json' #" + Tag.next())
         }
         onNewData: (source, data) => {
             disconnectSource(source)
@@ -380,7 +379,7 @@ Item {
     function heartbeat() {
         if (!root.leader) return
         const state = {
-            at: new Date().toISOString(),
+            at: "@iso@",
             width: Math.round(root.width),
             height: Math.round(root.height),
             panes: root.panes.length,
@@ -388,12 +387,11 @@ Item {
             expanded: root.expanded,
             sessions: root.sessions.length,
             activeSession: root.activeSessionId,
-            engineTicks: root.engineTicks,
             editMode: root.editMode
         }
         // written only when something changed (and once a minute as a liveness mark):
         // every write is a process, and this ran every two seconds for nothing
-        const key = JSON.stringify(Object.assign({}, state, { at: 0, engineTicks: 0 }))
+        const key = JSON.stringify(Object.assign({}, state, { at: 0 }))
         const now = Date.now()
         if (key === root.lastBeat && now - root.lastBeatAt < 60000)
             return
@@ -640,7 +638,7 @@ Item {
         id: dockWatch
         engine: "executable"
         function arm() {
-            connectSource("sh -c '[ -e /tmp/samurai-dock.json ] || touch /tmp/samurai-dock.json; inotifywait -qq -e close_write -e moved_to -e delete_self -e move_self /tmp/samurai-dock.json' #" + Date.now())
+            connectSource("sh -c '[ -e /tmp/samurai-dock.json ] || touch /tmp/samurai-dock.json; inotifywait -qq -e close_write -e moved_to -e delete_self -e move_self /tmp/samurai-dock.json' #" + Tag.next())
         }
         onNewData: (source, data) => {
             disconnectSource(source)

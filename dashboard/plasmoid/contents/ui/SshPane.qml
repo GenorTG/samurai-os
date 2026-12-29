@@ -18,6 +18,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
+import "../code/tag.js" as Tag
 
 ColumnLayout {
     id: root
@@ -260,7 +261,7 @@ ColumnLayout {
             .map(c => c.host + "|" + (c.port || "22"))
         if (lines.length === 0) return
         io.connectSource("sh -c " + JSON.stringify("printf '%s\\n' " + lines.map(l => "'" + l + "'").join(" ")
-            + " | sh " + JSON.stringify(root.scriptPath) + " probe-many #" + Date.now()))
+            + " | sh " + JSON.stringify(root.scriptPath) + " probe-many #" + Tag.next()))
     }
     Timer {
         interval: 30000

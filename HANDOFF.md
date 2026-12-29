@@ -1,5 +1,10 @@
 # HANDOFF — samurai-os
 
+## 2026-12-29: desktop froze on every switch (desktop-kde 47; live check on stealth open)
+- perf: Plasma5Support keeps a property per executable source name ever seen; unique names (times in
+  commands, state JSON) grew it for hours. Names now come from `code/tag.js`; `state.sh` fills `@now@`/`@iso@`.
+- Still unique, user driven only: search text, saved layouts/tabs. Rule: never put a time or counter in a command.
+
 ## 2026-12-28: messengers break on stealth (desktop-kde 45; works on stealth per Genor)
 - Seen: apps autostarted 8 s after login got ERR_NETWORK_CHANGED; Vesktop stayed on "Discord failed to mount".
 - Changed: login start waits 20 s; "Restart app" button; a hung app is killed. Trigger of the network change unknown;

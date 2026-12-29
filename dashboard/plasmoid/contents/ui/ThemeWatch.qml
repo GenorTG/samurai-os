@@ -9,6 +9,7 @@ palette (theme-cache.js). Nothing runs while nothing changes.
 import QtQuick
 import org.kde.plasma.plasma5support as P5Support
 import "theme-cache.js" as Cache
+import "../code/tag.js" as Tag
 
 Item {
     id: tw
@@ -19,7 +20,7 @@ Item {
     function arm() {
         armedAt = Date.now()
         watch.connectSource("sh -c 'c=${XDG_CONFIG_HOME:-$HOME/.config}; mkdir -p \"$c/samurai\"; "
-            + "inotifywait -qq -e close_write -e moved_to --include \".*/(kdeglobals|ui\\.json)$\" \"$c\" \"$c/samurai\"' #" + armedAt)
+            + "inotifywait -qq -e close_write -e moved_to --include \".*/(kdeglobals|ui\\.json)$\" \"$c\" \"$c/samurai\"' #" + Tag.next())
     }
     P5Support.DataSource {
         id: watch
@@ -32,7 +33,7 @@ Item {
         }
     }
     // a scheme change writes several times in a row: read once, after it settles
-    Timer { id: reread; interval: 250; onTriggered: read.connectSource("sh " + JSON.stringify(tw.themeSh) + " colors #" + Date.now()) }
+    Timer { id: reread; interval: 250; onTriggered: read.connectSource("sh " + JSON.stringify(tw.themeSh) + " colors #" + Tag.next()) }
     P5Support.DataSource {
         id: read
         engine: "executable"

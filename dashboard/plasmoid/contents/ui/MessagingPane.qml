@@ -17,6 +17,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
 import QtWayland.Compositor
+import "../code/tag.js" as Tag
 
 ColumnLayout {
     id: root
@@ -33,8 +34,8 @@ ColumnLayout {
     readonly property var apps: root.installed.filter(a => root.off.indexOf(a.id) < 0)
     function toggle(id) {
         const next = root.off.indexOf(id) < 0 ? root.off.concat([id]) : root.off.filter(x => x !== id)
-        if (next.indexOf(id) >= 0) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " stop " + id + " #" + Date.now())
-        else if (root.compositor) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " autostart " + id + " #" + Date.now())
+        if (next.indexOf(id) >= 0) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " stop " + id + " #" + Tag.next())
+        else if (root.compositor) ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " autostart " + id + " #" + Tag.next())
         root.offEdited(next)
     }
     // the notification server's own state, not the daemon's sample (which lagged a click by seconds)
@@ -70,7 +71,7 @@ ColumnLayout {
         root.outside = false
         root.starting = true
         root.note = ""
-        ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " " + action + " " + root.current + " #" + Date.now())
+        ctl.connectSource("sh " + JSON.stringify(root.embedRun) + " " + action + " " + root.current + " #" + Tag.next())
         startWait.restart()
     }
     Timer { id: startWait; interval: 12000; onTriggered: root.starting = false }

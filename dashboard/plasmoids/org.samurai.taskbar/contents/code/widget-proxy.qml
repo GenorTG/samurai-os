@@ -11,6 +11,7 @@
 import QtQuick
 import QtQuick.Window
 import org.kde.plasma.plasma5support as P5Support
+import "tag.js" as Tag
 
 Window {
     id: win
@@ -72,7 +73,7 @@ Window {
         property double armedAt: 0
         function arm() {
             armedAt = Date.now()
-            connectSource("sh -c '[ -e /tmp/samurai-desktop-title.json ] || touch /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + armedAt)
+            connectSource("sh -c '[ -e /tmp/samurai-desktop-title.json ] || touch /tmp/samurai-desktop-title.json; inotifywait -qq -e close_write -e delete_self -e move_self /tmp/samurai-desktop-title.json' #" + Tag.next())
         }
         onNewData: (source, data) => {
             disconnectSource(source)
@@ -94,11 +95,11 @@ Window {
     Timer {
         id: handoff
         interval: 450
-        onTriggered: runner.connectSource("sh -c 'busctl --user call org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component invokeShortcut s SamuraiFocusDesktop' #h" + Date.now())
+        onTriggered: runner.connectSource("sh -c 'busctl --user call org.kde.kglobalaccel /component/kwin org.kde.kglobalaccel.Component invokeShortcut s SamuraiFocusDesktop' #h" + Tag.next())
     }
     onActiveChanged: {
         if (!active || !armed) return
         handoff.restart()
-        runner.connectSource("sh -c 'printf \"{\\\"pane\\\":\\\"" + win.pane + "\\\",\\\"at\\\":%s}\" \"$(date +%s%3N)\" > /tmp/samurai-taskbar-request.json' #" + Date.now())
+        runner.connectSource("sh -c 'printf \"{\\\"pane\\\":\\\"" + win.pane + "\\\",\\\"at\\\":%s}\" \"$(date +%s%3N)\" > /tmp/samurai-taskbar-request.json' #" + Tag.next())
     }
 }

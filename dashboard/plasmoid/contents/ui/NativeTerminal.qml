@@ -24,6 +24,7 @@ import QtQuick
 import QtQuick.Window
 import QMLTermWidget 2.0
 import org.kde.plasma.plasma5support as P5Support
+import "../code/tag.js" as Tag
 
 Item {
     id: root
@@ -123,7 +124,7 @@ Item {
                     root.started = false
                     // a program that dies at once is a failure, not a Ctrl+D: keep the tab
                     if (Date.now() - root.startedAt < 2000) root.retry()
-                    else endProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " ended " + root.session + " #" + Date.now())
+                    else endProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " ended " + root.session + " #" + Tag.next())
                 }
             }
     

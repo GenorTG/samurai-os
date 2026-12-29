@@ -27,7 +27,9 @@ write)
     mkdir -p "$(dirname "$target")" || exit 1
     # write beside the target and rename, so a reader never sees half a file
     tmp="$target.tmp.$$"
-    printf '%s' "$3" > "$tmp" || { rm -f "$tmp"; exit 1; }
+    # "@now@" (ms) and @iso@ are filled in here: a time in the caller's command would give
+    # Plasma a new source name on every write (code/tag.js)
+    printf '%s' "$3" | sed -e "s/\"@now@\"/$(date +%s%3N)/g" -e "s/@iso@/$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)/g" > "$tmp" || { rm -f "$tmp"; exit 1; }
     mv "$tmp" "$target"
     ;;
 read)

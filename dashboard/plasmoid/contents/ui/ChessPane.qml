@@ -19,6 +19,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import QtWebSockets
 import org.kde.plasma.plasma5support as P5Support
+import "../code/tag.js" as Tag
 
 Item {
     id: root
@@ -123,7 +124,7 @@ Item {
 
     function startServer() {
         if (root.startTries > 12) { root.notice = "samurai-chess does not start"; return }
-        sh.connectSource("systemctl --user start samurai-chess.service #" + Date.now())
+        sh.connectSource("systemctl --user start samurai-chess.service #" + Tag.next())
         reconnect.start()
     }
 
