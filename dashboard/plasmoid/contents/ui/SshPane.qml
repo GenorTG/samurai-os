@@ -87,6 +87,12 @@ ColumnLayout {
     }
 
     function save() {
+        const text = JSON.stringify({ connections: root.connections })
+        if (Tag.stage("~/" + root.store, text)) {
+            io.connectSource("sh " + JSON.stringify(root.statePath) + " commit " + JSON.stringify("~/" + root.store)
+                             + " " + Tag.slotOf("~/" + root.store) + " #" + Tag.next())
+            return
+        }
         io.connectSource("sh " + JSON.stringify(root.statePath) + " write " +
                          JSON.stringify("~/" + root.store) + " " +
                          JSON.stringify(JSON.stringify({ connections: root.connections })))

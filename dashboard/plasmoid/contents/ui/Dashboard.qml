@@ -156,6 +156,12 @@ Item {
     readonly property string statePath: Qt.resolvedUrl("../code/state.sh").toString().replace(/^file:\/\//, "")
 
     function writeState(where, data) {
+        const text = JSON.stringify(data)
+        if (Tag.stage(where, text)) {
+            beat.connectSource("sh " + JSON.stringify(root.statePath) + " commit " + JSON.stringify(where) + " "
+                               + Tag.slotOf(where) + " #" + Tag.next())
+            return
+        }
         beat.connectSource("sh " + JSON.stringify(root.statePath) + " write " +
                            JSON.stringify(where) + " " + JSON.stringify(JSON.stringify(data)))
     }
@@ -1119,6 +1125,17 @@ Item {
                 Screens.setConfig(root, Screens.parse((data["stdout"] || "").trim()))
             else if (source.indexOf(root.tabsStore) >= 0)
                 root.loadTabs((data["stdout"] || "").trim())
+        }
+    }
+
+    P5Support.DataSource {
+        id: runtimeDir
+        engine: "executable"
+        connectedSources: ["sh -c 'printf %s \"$XDG_RUNTIME_DIR\"'"]
+        onNewData: (source, data) => {
+            const d = (data["stdout"] || "").trim()
+            if (d !== "") Tag.dir = d + "/samurai-desktop"
+            disconnectSource(source)
         }
     }
 

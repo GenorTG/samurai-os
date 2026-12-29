@@ -8,6 +8,7 @@
 # argument: no nested quotes, no redirection in the caller.
 #
 #   state.sh write <path> <json>    create the parent directory and replace the file
+#   state.sh commit <path> <slot>   write <path> from a staged file (fixed command name)
 #   state.sh append <path> <json>   add the JSON as one line (a queue several writers share)
 #   state.sh read  <path>           print the file (empty when missing)
 #   state.sh path  <name>           print the default path for a named state file
@@ -32,6 +33,16 @@ write)
     # Plasma a new source name on every write (code/tag.js)
     printf '%s' "$3" | sed -e "s/\"@now@\"/$(date +%s%3N)/g" -e "s/@iso@/$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)/g" > "$tmp" || { rm -f "$tmp"; exit 1; }
     mv "$tmp" "$target"
+    ;;
+commit)
+    # <path> <slot>: the QML staged the JSON in $XDG_RUNTIME_DIR/samurai-desktop/stage-<slot>.json
+    # (code/tag.js stage()); this turns it into the real file, so the command name stays fixed
+    [ $# -ge 3 ] || exit 2
+    case $3 in *[!A-Za-z0-9_]* | "") exit 2 ;; esac
+    stage="${XDG_RUNTIME_DIR:-/nonexistent}/samurai-desktop/stage-$3.json"
+    [ -f "$stage" ] && [ ! -L "$stage" ] || exit 1
+    json=$(cat "$stage") || exit 1
+    exec sh "$0" write "$2" "$json"
     ;;
 append)
     # one line per call, O_APPEND: concurrent writers never overwrite each other (request queue)

@@ -10,6 +10,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.plasma.plasma5support as P5Support
 import "../code/launch.js" as Launch
+import "../code/tag.js" as Tag
 
 Rectangle {
     id: root
@@ -67,6 +68,12 @@ Rectangle {
 
     function save(list) {
         root.launches = list
+        const text = JSON.stringify({ launches: list })
+        if (Tag.stage("~/" + root.store, text)) {
+            io.connectSource("sh " + JSON.stringify(root.statePath) + " commit " + JSON.stringify("~/" + root.store)
+                             + " " + Tag.slotOf("~/" + root.store) + " #" + Tag.next())
+            return
+        }
         io.connectSource("sh " + JSON.stringify(root.statePath) + " write " + JSON.stringify("~/" + root.store)
                          + " " + shq(JSON.stringify({ launches: list })))
     }
