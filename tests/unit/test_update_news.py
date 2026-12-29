@@ -38,3 +38,17 @@ def test_news_gate(noconfirm, interactive, ack, answer, rc):
 
 def test_iso_copy_matches():
     assert (REPO / "iso/airootfs/usr/local/bin/samurai-update").read_text() == SCRIPT
+
+
+def test_failed_intervention_is_not_done(tmp_path):
+    fn = re.search(r"(?m)^is_done\(\) \{.*\}$", SCRIPT).group(0)
+    done = tmp_path / "done"
+    done.write_text("0001-a 2026-01-01T00:00:00+01:00 failed\n0002-b 2026-01-01T00:00:00+01:00 ok\n"
+                    "0003-c 2026-01-01T00:00:00+01:00 not-applicable\n0004-d 2026-01-01 failed\n0004-d 2026-01-02 ok\n")
+
+    def is_done(i):
+        code = f'DONE_FILE={done}\n{fn}\nis_done {i}'
+        return subprocess.run(["bash", "-c", code], capture_output=True).returncode == 0
+    assert not is_done("0001-a")
+    assert is_done("0002-b") and is_done("0003-c") and is_done("0004-d")
+    assert not is_done("0009-z")

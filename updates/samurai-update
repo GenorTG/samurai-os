@@ -350,7 +350,8 @@ check_trusted_file() {   # regular, root-owned, not group/other-writable, owned 
         || die "$EXIT_FAIL" "$f is not owned by any package — only interventions shipped in a signed package run"
 }
 
-is_done() { grep -q -- "^$1 " "$DONE_FILE" 2>/dev/null; }
+# only ok / not-applicable count as done: a "failed" record must run again
+is_done() { grep -Eq -- "^$1 [^ ]+ (ok|not-applicable)\$" "$DONE_FILE" 2>/dev/null; }
 mark_done() { printf '%s %s %s\n' "$1" "$(date -Is)" "$2" >> "$DONE_FILE"; }
 
 # Reads one validated intervention into IT_ID IT_PHASE IT_TITLE IT_URL IT_SCRIPT IT_ARGS.
