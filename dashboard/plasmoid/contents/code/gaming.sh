@@ -243,30 +243,50 @@ play() {
     esac
 }
 
+# Puts the saved power profile back (balanced when none). Safe to run twice: the unit's
+# ExecStopPost runs it when the unit ends for any reason, `mode off` runs it too.
+restore_power() {
+    prev=$(conf_get previous_power)
+    prev=${prev:-balanced}
+    i=0
+    while [ $i -lt 5 ]; do
+        set_profile "$prev"
+        [ "$(get_profile)" = "$prev" ] && break
+        sleep 0.5
+        i=$((i + 1))
+    done
+    conf_set previous_power ""
+}
+
 mode() {
     case "${1:-}" in
     on)
         mode_active && { echo on; return; }
-        conf_set previous_power "$(get_profile)"
-        set_profile performance
+        # a leftover "performance" is not the user's profile: keep the one saved earlier
+        cur=$(get_profile)
+        saved=$(conf_get previous_power)
+        if [ -z "$saved" ] || [ "$cur" != performance ]; then
+            conf_set previous_power "$cur"
+        fi
         # One held process: blocks sleep and idle lock, and is a GameMode client.
         set -- systemd-inhibit --what=idle:sleep --who="Samurai game mode" --why="Playing" sleep infinity
         have gamemoderun && set -- gamemoderun "$@"
-        systemd-run --user --quiet --collect --unit="$unit" "$@" || exit 1
+        self=$(readlink -f "$0")
+        # the unit puts the profile back whenever it ends (stop, crash, logout)
+        if ! systemd-run --user --quiet --collect --unit="$unit" \
+                -p "ExecStopPost=/bin/sh $self mode restore-power" "$@"; then
+            restore_power
+            exit 1
+        fi
+        set_profile performance
         echo on
         ;;
     off)
         systemctl --user stop "$unit" 2>/dev/null
-        prev=$(conf_get previous_power)
-        i=0
-        while [ $i -lt 5 ]; do
-            set_profile "${prev:-balanced}"
-            sleep 0.5
-            [ "$(get_profile)" = "${prev:-balanced}" ] && break
-            i=$((i + 1))
-        done
+        restore_power
         echo off
         ;;
+    restore-power) restore_power ;;
     *) echo "usage: gaming.sh mode on|off" >&2; exit 2 ;;
     esac
 }

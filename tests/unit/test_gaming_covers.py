@@ -50,3 +50,38 @@ def test_hand_added_heroic_games_show_and_new_ones_come_first(tmp_path):
     rows = out.splitlines()
     assert rows[0] == "sideload|abc|Just Added|0.0|0|"
     assert len(rows) == 15 and rows[1].split("|")[2] == "Old 13"
+
+
+def _mode_env(tmp_path, run_ok):
+    """Stubs: qdbus6 keeps the profile in a file, systemd-run records its args (or fails)."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    prof = tmp_path / "profile"
+    prof.write_text("power-saver")
+    (bindir / "qdbus6").write_text(
+        f'#!/bin/sh\ncase "$3" in currentProfile) cat {prof};; setProfile) printf %s "$4" > {prof};; esac\n')
+    (bindir / "systemd-run").write_text(
+        f'#!/bin/sh\necho "$@" > {tmp_path}/run.args\n' + ("" if run_ok else "exit 1\n"))
+    (bindir / "systemctl").write_text("#!/bin/sh\nexit 3\n")
+    for f in bindir.iterdir():
+        f.chmod(0o755)
+    env = {"HOME": str(tmp_path), "PATH": f"{bindir}:{os.environ['PATH']}"}
+    return env, prof
+
+
+def test_mode_on_rolls_back_when_the_unit_cannot_start(tmp_path):
+    env, prof = _mode_env(tmp_path, run_ok=False)
+    r = subprocess.run(["sh", str(SCRIPT), "mode", "on"], env=env, capture_output=True, text=True)
+    assert r.returncode == 1
+    assert prof.read_text() == "power-saver"
+
+
+def test_mode_unit_restores_the_profile_itself(tmp_path):
+    env, prof = _mode_env(tmp_path, run_ok=True)
+    assert subprocess.run(["sh", str(SCRIPT), "mode", "on"], env=env, capture_output=True, text=True).returncode == 0
+    assert prof.read_text() == "performance"
+    args = (tmp_path / "run.args").read_text()
+    assert "ExecStopPost=" in args and "mode restore-power" in args
+    # the unit dies on its own: its ExecStopPost is all that runs
+    subprocess.run(["sh", str(SCRIPT), "mode", "restore-power"], env=env, check=True)
+    assert prof.read_text() == "power-saver"
