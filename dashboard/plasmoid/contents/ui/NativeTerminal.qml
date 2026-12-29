@@ -54,6 +54,8 @@ Item {
         if (root.started || root.session === "")
             return
         root.started = true
+        root.failed = false
+        root.generation++
         root.startedAt = Date.now()
         const args = [root.session]
         // A plain local console runs the user's shell inside tmux; an ssh tab runs its
@@ -66,16 +68,31 @@ Item {
         { if (term.Window.window) term.Window.window.requestActivate(); term.forceActiveFocus() }
     }
 
+    // Set when the retries are used up: the pane says so and offers a restart, instead of
+    // sitting there dead.
+    property bool failed: false
+    // counts the sessions this pane started: an answer about an older one is not about the live one
+    property int generation: 0
+    property int probeGeneration: -1
     function retry() {
         root.restarts = (Date.now() - root.lastRestart < 10000) ? root.restarts + 1 : 0
-        if (root.active && root.restarts < 3)
-            reattach.restart()
+        if (root.restarts >= 3) root.failed = true
+        else if (root.active) reattach.restart()
+    }
+    function restartNow() {
+        root.failed = false
+        root.restarts = 0
+        root.lastRestart = Date.now()
+        termSession.clearScreen()
+        root.start()
     }
     P5Support.DataSource {
         id: endProbe
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source)
+            // a session was started since this was asked: the answer is about a dead one
+            if (root.started || root.probeGeneration !== root.generation) return
             if ((data["stdout"] || "").trim() === "exited") root.exited()
             else root.retry()
         }
@@ -124,11 +141,34 @@ Item {
                     root.started = false
                     // a program that dies at once is a failure, not a Ctrl+D: keep the tab
                     if (Date.now() - root.startedAt < 2000) root.retry()
-                    else endProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " ended " + root.session + " #" + Tag.next())
+                    else {
+                        root.probeGeneration = root.generation
+                        endProbe.connectSource("sh " + JSON.stringify(root.consoleSh) + " ended " + root.session + " #" + Tag.next())
+                    }
                 }
             }
     
         }
+    }
+
+    Rectangle {
+        id: deadNote
+        visible: root.failed
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 24, 360)
+        height: deadText.implicitHeight + 24
+        color: "#e6202020"
+        border.color: "#80ffffff"
+        Text {
+            id: deadText
+            anchors.fill: parent
+            anchors.margins: 12
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            color: "white"
+            text: "The terminal stopped and could not be restarted. Click here to try again."
+        }
+        MouseArea { anchors.fill: parent; onClicked: root.restartNow() }
     }
 
     // The terminal takes the keyboard by itself when the desktop is brought forward (Alt+Tab, the
