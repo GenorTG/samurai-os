@@ -254,6 +254,49 @@ pub fn apply_title_counts(apps: &mut [Messenger], counts: &std::collections::Has
     }
 }
 
+/// Counts apps announce as a taskbar badge (`com.canonical.Unity.LauncherEntry`): Vesktop and
+/// other Electron apps put them nowhere else. Keyed by our app id, so it cannot grow.
+pub type Badges = std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, u32>>>;
+
+/// The app an `application://vesktop.desktop` badge belongs to.
+fn badge_app(uri: &str) -> Option<&'static str> {
+    let file = uri.strip_prefix("application://").unwrap_or(uri);
+    KNOWN.iter().find(|k| k.desktop.contains(&file)).map(|k| k.id)
+}
+
+fn note_badge(badges: &mut std::collections::HashMap<String, u32>, uri: &str, props: &std::collections::HashMap<String, zbus::zvariant::OwnedValue>) {
+    let Some(id) = badge_app(uri) else { return };
+    let visible = props.get("count-visible").and_then(|v| bool::try_from(v).ok());
+    let count = props.get("count").and_then(|v| i64::try_from(v).ok());
+    match (visible, count) {
+        (Some(false), _) => badges.insert(id.into(), 0),
+        (_, Some(n)) => badges.insert(id.into(), n.clamp(0, 9999) as u32),
+        _ => None, // a progress-only update leaves the count alone
+    };
+}
+
+/// Listen for badges for as long as the daemon lives. A badge is only sent when it changes.
+pub fn watch_badges(conn: Connection) -> Badges {
+    let badges = Badges::default();
+    let seen = badges.clone();
+    std::thread::spawn(move || {
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .interface("com.canonical.Unity.LauncherEntry")
+            .and_then(|b| b.member("Update"))
+            .map(|b| b.build());
+        let Ok(rule) = rule else { return };
+        let Ok(signals) = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, None) else { return };
+        for msg in signals.flatten() {
+            let body = msg.body();
+            if let Ok((uri, props)) = body.deserialize::<(String, std::collections::HashMap<String, zbus::zvariant::OwnedValue>)>() {
+                note_badge(&mut seen.lock().unwrap(), &uri, &props);
+            }
+        }
+    });
+    badges
+}
+
 /// Plasma's notification server: Inhibited property.
 pub fn dnd_state(conn: &Connection) -> bool {
     proxy(conn, "org.freedesktop.Notifications".into(), "/org/freedesktop/Notifications".into(), "org.freedesktop.Notifications")
@@ -263,7 +306,7 @@ pub fn dnd_state(conn: &Connection) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_title_counts, parse_count, title_counts, Messenger};
+    use super::{apply_title_counts, note_badge, parse_count, title_counts, Messenger};
     use std::collections::HashMap;
 
     fn app(id: &str, running: bool, unread: Option<u32>) -> Messenger {
@@ -284,6 +327,20 @@ mod tests {
         std::fs::write(d.join("stage-embedcounts.json"), r#"{"counts":{"vesktop":4,"x":"no"}}"#).unwrap();
         assert_eq!(title_counts(&d).get("vesktop"), Some(&4));
         std::fs::remove_dir_all(&d).ok();
+    }
+    #[test]
+    fn launcher_badges() {
+        use zbus::zvariant::{OwnedValue, Value};
+        let v = |x: Value| OwnedValue::try_from(x).unwrap();
+        let mut b = HashMap::new();
+        let props = HashMap::from([("count".to_string(), v(Value::I64(18))), ("count-visible".to_string(), v(Value::Bool(true)))]);
+        note_badge(&mut b, "application://vesktop.desktop", &props);
+        note_badge(&mut b, "application://unrelated.desktop", &props);
+        assert_eq!(b, HashMap::from([("vesktop".to_string(), 18)]));
+        note_badge(&mut b, "application://vesktop.desktop", &HashMap::from([("progress".to_string(), v(Value::F64(0.5)))]));
+        assert_eq!(b["vesktop"], 18);
+        note_badge(&mut b, "application://vesktop.desktop", &HashMap::from([("count-visible".to_string(), v(Value::Bool(false)))]));
+        assert_eq!(b["vesktop"], 0);
     }
     #[test]
     fn counts() {

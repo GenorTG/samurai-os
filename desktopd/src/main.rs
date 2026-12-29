@@ -324,6 +324,7 @@ fn run() -> zbus::Result<()> {
     let iface = conn.object_server().interface::<_, Desktop>(PATH)?;
     let mut sampler = metrics::Sampler::new();
     let mut installed = messaging::installed();
+    let badges = messaging::watch_badges(conn.clone());
     let mut installed_at = Instant::now();
     let mut last_msg: Option<Messaging> = None;
     let system_bus = Connection::system().ok();
@@ -396,6 +397,7 @@ fn run() -> zbus::Result<()> {
             let tray = messaging::tray_items(&conn);
             let mut apps = messaging::merge(installed.clone(), &tray);
             messaging::apply_title_counts(&mut apps, &messaging::title_counts(&state_dir()));
+            messaging::apply_title_counts(&mut apps, &badges.lock().unwrap());
             Some(Messaging { apps, dnd: messaging::dnd_state(&conn) })
         } else {
             None
