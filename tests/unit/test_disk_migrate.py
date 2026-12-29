@@ -141,3 +141,20 @@ def test_safety_snapshots_first(tmp_path):
     ex.runner = Recorder()
     with pytest.raises(execute.ApplyError, match="earlier attempt"):
         ex.migrate_snapshots()
+
+
+def test_second_migration_does_not_inherit_the_first_ones_renames(tmp_path):
+    found = garuda()
+    plan = planning.build(table(found), found, CTX, new_uuid=lambda: uid(9))
+    ex = execute.Executor.__new__(execute.Executor)
+    ex.plan, ex.runner, ex.target, ex.state = plan, Recorder(), tmp_path, execute.State()
+    for name in ("@", "@home", "@root"):
+        (tmp_path / name).mkdir()
+    stale = {"done": True, "renames": [["@", "@old-first"]], "created": ["@"], "snapshots": []}
+    execute.write_migrate_state(tmp_path, stale)
+    ex.migrate_snapshots()
+    state = execute.read_migrate_state(tmp_path)
+    assert state["done"] is False and not state.get("renames") and not state.get("created")
+    # and migrate-done clears the lists of the run it finishes
+    done = execute.finished_migrate_state({"done": False, "renames": [["@", "@o"]], "created": ["@"]})
+    assert done == {"done": True, "renames": [], "created": []}

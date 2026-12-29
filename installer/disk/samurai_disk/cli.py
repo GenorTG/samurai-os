@@ -182,7 +182,7 @@ def cmd_migrate_state(args: argparse.Namespace) -> int:
     runner.run(["mount", "-o", "subvolid=5" + (",ro" if dry else ""), args.device, str(top)])
     try:
         if args.command == "migrate-done":
-            execute.write_migrate_state(top, {**execute.read_migrate_state(top), "done": True})
+            execute.write_migrate_state(top, execute.finished_migrate_state(execute.read_migrate_state(top)))
             runner.run(["sync"])
         else:
             print(env_text(execute.recover_migration(top, runner, dry)), end="")

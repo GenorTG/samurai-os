@@ -69,6 +69,11 @@ def read_migrate_state(top: pathlib.Path) -> dict:
     return state if isinstance(state, dict) else {}
 
 
+def finished_migrate_state(state: dict) -> dict:
+    """The state after ``migrate-done``: the renames/created lists belong to that run only."""
+    return {**state, "done": True, "renames": [], "created": []}
+
+
 def write_migrate_state(top: pathlib.Path, state: dict) -> None:
     temp = top / (MIGRATE_STATE + ".tmp")
     with temp.open("w") as handle:
@@ -449,7 +454,9 @@ class Executor:
                 if name in present and name not in ours:
                     raise ApplyError(f"{name} already exists (an earlier attempt?): check it, "
                                      "then delete it before migrating again")
-            write_migrate_state(top, {**state, "done": False, "snapshots": names})
+            # a finished earlier migration leaves nothing behind that this run could inherit
+            base = {} if state.get("done") else state
+            write_migrate_state(top, {**base, "done": False, "snapshots": names})
             for sub in wanted:
                 if sub not in present:
                     raise ApplyError(f"the subvolume {sub} is not on this partition")
