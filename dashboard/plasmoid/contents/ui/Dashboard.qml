@@ -492,8 +492,10 @@ Item {
     function moveToScreen(paneIndex, target) {
         const pane = root.panes[paneIndex]
         if (!pane) return
-        root.removePane(paneIndex)
+        // send first, then remove by identity: the list may have changed since the index was taken
         Screens.sendTo(target, "add", pane)
+        const at = root.panes.indexOf(pane)
+        if (at >= 0) root.removePane(at)
     }
 
     // --------------------------------------------------------------- persistence
@@ -570,12 +572,20 @@ Item {
         root.save()
     }
 
+    // an index that pointed past the removed widget moves down one; the removed one's own goes
+    function shiftedAfterRemoval(i, removed) {
+        return i === removed ? -1 : (i > removed ? i - 1 : i)
+    }
+
     function removePane(index) {
+        if (index < 0 || index >= root.panes.length)
+            return
         const next = root.panes.slice()
         next.splice(index, 1)
         root.panes = next
-        if (root.expanded >= next.length)
-            root.expanded = -1
+        root.expanded = root.shiftedAfterRemoval(root.expanded, index)
+        root.lastExpanded = root.shiftedAfterRemoval(root.lastExpanded, index)
+        root.settingsIndex = root.shiftedAfterRemoval(root.settingsIndex, index)
         root.save()
     }
 
@@ -587,6 +597,7 @@ Item {
         next.splice(to, 0, item)
         root.panes = next
         root.expanded = -1
+        root.lastExpanded = -1
         root.save()
     }
 
@@ -1448,7 +1459,7 @@ Item {
                                     onSettingChanged: (key, value) => { const p = {}; p[key] = value; root.patchPane(root.expanded, p) }
                                     onContextRequested: desktopMenu.popup()
                 onExpandRequested: root.zoomOut()
-                onCloseRequested: { root.expanded = -1; root.removePane(root.zoomIndexSafe()) }
+                onCloseRequested: { const i = root.expanded; root.expanded = -1; root.removePane(i) }
             }
 
             // ---- empty state, only when every pane was removed
