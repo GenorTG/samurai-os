@@ -15,6 +15,8 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
 
+import "pins.js" as Pins
+
 PlasmaCore.Dialog {
     id: dlg
 
@@ -22,6 +24,8 @@ PlasmaCore.Dialog {
     property string look: "text"          // "text" | "icons"
     signal triggered(string action)
     signal launchRequested(string path)
+    signal pinToggled(string path)        // right click: pin the app to / unpin it from the taskbar
+    property var pinnedUrls: []
     property var apps: []                 // [{path, name, icon, comment, group, keywords}]
     property string query: ""
     property string group: "All"
@@ -340,6 +344,18 @@ PlasmaCore.Dialog {
                         }
                     }
                     onClicked: dlg.launch(modelData)
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: pinMenu.popup()
+                    }
+                    Controls.Menu {
+                        id: pinMenu
+                        readonly property bool isPinned: dlg.pinnedUrls.indexOf(Pins.urlFromPath(modelData.path)) >= 0
+                        Controls.MenuItem {
+                            text: pinMenu.isPinned ? "Unpin from taskbar" : "Pin to taskbar"
+                            onTriggered: dlg.pinToggled(modelData.path)
+                        }
+                    }
                 }
                 Controls.Label {
                     anchors.centerIn: parent

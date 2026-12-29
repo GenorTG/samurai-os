@@ -24,6 +24,7 @@ import org.kde.plasma.plasma5support as P5Support
 import org.kde.kwindowsystem
 
 import "shown.js" as Shown
+import "pins.js" as Pins
 import "../code/tag.js" as Tag
 
 PlasmoidItem {
@@ -63,6 +64,8 @@ PlasmoidItem {
         id: startMenu
         onTriggered: (action) => root.actDetached(action)
         onLaunchRequested: (path) => root.actDetached("launch " + JSON.stringify(path))
+        pinnedUrls: tasks.launcherList
+        onPinToggled: (path) => root.togglePin(Pins.urlFromPath(path))
     }
 
     // The Super key: Plasma calls activated() on the applet that provides the launcher menu
@@ -88,6 +91,7 @@ PlasmoidItem {
         sortMode: root.order === "activity" ? TaskManager.TasksModel.SortLastActivated
                                             : TaskManager.TasksModel.SortManual
         filterNotMinimized: false
+        onLauncherListChanged: if (root.pinsLoaded) root.saveConfig()
     }
 
     // the same windows by recent activity (newest first): what Show Desktop remembers
@@ -169,15 +173,27 @@ PlasmoidItem {
                 try {
                     const c = JSON.parse(data.stdout)
                     if (c.order === "activity" || c.order === "manual") root.order = c.order
+                    tasks.launcherList = Pins.normalize(c.pins)
                 } catch (e) { /* default: custom order */ }
+                root.pinsLoaded = true   // saving before this would wipe the saved pins
             }
         }
     }
+    // pinned programs: TasksModel keeps a launcher row for each, so a pin stays when its window
+    // closes and the app's windows group onto it; the list is saved next to the order
+    property bool pinsLoaded: false
+    function saveConfig() {
+        orderStore.connectSource(root.stateSh + " write " + root.confPath + " "
+            + JSON.stringify(Pins.body("{}", { order: root.order, pins: tasks.launcherList })))
+    }
+    function isPinned(url) { return Pins.has(tasks.launcherList, url) }
+    function pin(url) { url = Pins.clean(url); if (url !== "") tasks.requestAddLauncher(url) }
+    function unpin(url) { tasks.requestRemoveLauncher(Pins.clean(url)) }
+    function togglePin(url) { if (root.isPinned(url)) root.unpin(url); else root.pin(url) }
     Component.onCompleted: { orderStore.connectSource(root.stateSh + " read " + root.confPath); root.syncProxies(); root.checkWindows() }
     function setOrder(value) {
         root.order = value
-        orderStore.connectSource(root.stateSh + " write " + root.confPath + " "
-            + JSON.stringify(JSON.stringify({ order: value })))
+        root.saveConfig()
     }
     // ---- desktop widgets that asked for a taskbar entry (widget settings: "Show in the taskbar")
     property var widgetTabs: []
@@ -293,6 +309,8 @@ PlasmoidItem {
                 + JSON.stringify(JSON.stringify({ action: "home", at: "@now@" })))
     }
     property int menuRow: -1
+    property string menuUrl: ""        // launcher URL of the button the menu is open on
+    property bool menuRunning: false
     PlasmaExtras.Menu {
         id: taskMenu
         PlasmaExtras.MenuItem { text: "Move left";  icon: "go-previous"; enabled: root.order === "manual" && root.menuRow > 0
@@ -300,12 +318,17 @@ PlasmoidItem {
         PlasmaExtras.MenuItem { text: "Move right"; icon: "go-next";     enabled: root.order === "manual" && root.menuRow >= 0 && root.menuRow < tasks.count - 1
                                 onClicked: tasks.move(root.menuRow, root.menuRow + 1) }
         PlasmaExtras.MenuItem { separator: true }
+        PlasmaExtras.MenuItem { text: root.isPinned(root.menuUrl) ? "Unpin from taskbar" : "Pin to taskbar"
+                                icon: root.isPinned(root.menuUrl) ? "window-unpin" : "window-pin"
+                                visible: root.menuUrl !== ""
+                                onClicked: root.togglePin(root.menuUrl) }
+        PlasmaExtras.MenuItem { separator: true; visible: root.menuUrl !== "" }
         PlasmaExtras.MenuItem { text: (root.order === "manual" ? "\u2713 " : "   ") + "Keep my order (new windows on the right)"
                                 onClicked: root.setOrder("manual") }
         PlasmaExtras.MenuItem { text: (root.order === "activity" ? "\u2713 " : "   ") + "Order by recent activity"
                                 onClicked: root.setOrder("activity") }
         PlasmaExtras.MenuItem { separator: true }
-        PlasmaExtras.MenuItem { text: "Close"; icon: "window-close"
+        PlasmaExtras.MenuItem { text: "Close"; icon: "window-close"; visible: root.menuRunning
                                 onClicked: if (root.menuRow >= 0) tasks.requestClose(tasks.index(root.menuRow, 0)) }
     }
 
@@ -415,10 +438,14 @@ PlasmoidItem {
                     readonly property bool activeWindow: Shown.windowLit(model.IsActive === true,
                                                                          model.IsMinimized === true, root.shown)
                     readonly property bool minimized: model.IsMinimized === true
+                    // a pinned program with no window open: a launcher row (click starts it)
+                    readonly property bool running: model.IsWindow === true
+                    readonly property string launcherUrl: String(model.LauncherUrlWithoutIcon || "")
+                    readonly property bool pinned: root.isPinned(button.launcherUrl)
 
                     readonly property bool proxyWin: String(model.display).indexOf("\u2063") >= 0
                     visible: !proxyWin
-                    width: proxyWin ? 0 : 180   // fixed: a title that changes (a chat flashing a new message) must not resize the row
+                    width: proxyWin ? 0 : (button.running ? 180 : pal.gb(44))   // fixed: a title that changes (a chat flashing a new message) must not resize the row
                     height: pal.gb(34)
                     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
                     radius: pal.r(8)
@@ -426,7 +453,8 @@ PlasmoidItem {
                          : button.hot ? root.cSurfaceHi : pal.surface
                     border.width: 1
                     border.color: button.activeWindow ? root.cAccent : (button.hot ? root.cLine : pal.line)
-                    opacity: hover.dragging ? 0.9 : 1
+                    // a pin with nothing open is drawn dashed-dim: icon only, no title, faded
+                    opacity: hover.dragging ? 0.9 : (button.running ? 1 : 0.75)
                     z: hover.dragging ? 10 : 0
                     // The held button is glued to the pointer: its shift is whatever is left between where
                     // the pointer says it is and where the list laid it out, so reordering underneath it
@@ -446,10 +474,12 @@ PlasmoidItem {
                             implicitWidth: pal.gb(16)
                             implicitHeight: pal.gb(16)
                             source: model.decoration || "application-x-executable"
+                            Layout.alignment: button.running ? 0 : Qt.AlignHCenter
                             opacity: button.minimized && !button.activeWindow ? 0.55 : 1
                         }
                         Controls.Label {
                             id: label
+                            visible: button.running
                             Layout.fillWidth: true
                             text: model.display
                             color: button.activeWindow ? root.cText : root.cDim
@@ -458,7 +488,7 @@ PlasmoidItem {
                             elide: Text.ElideRight
                         }
                         Controls.Label {
-                            visible: button.hot
+                            visible: button.hot && button.running
                             text: "\u2715"
                             color: root.cDim
                             font.pixelSize: pal.fb(9)
@@ -518,8 +548,12 @@ PlasmoidItem {
                             if (dragging) return
                             if (mouse.button === Qt.RightButton) {
                                 root.menuRow = index
+                                root.menuUrl = button.launcherUrl
+                                root.menuRunning = button.running
                                 taskMenu.visualParent = button
                                 taskMenu.openRelative()
+                            } else if (!button.running) {
+                                tasks.requestNewInstance(tasks.index(index, 0))   // pinned, not open: start it
                             } else if (mouse.button === Qt.MiddleButton) {
                                 tasks.requestClose(tasks.index(index, 0))
                             } else if (button.activeWindow && !button.minimized) {
