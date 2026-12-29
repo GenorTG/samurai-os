@@ -104,7 +104,7 @@ frames() {
     if ! systemctl --user is-active --quiet samurai-scroll-relay; then
         systemctl --user reset-failed samurai-scroll-relay >/dev/null 2>&1 || true
         rm -f "$path"
-        systemd-run --user --quiet --collect --unit=samurai-scroll-relay -- python3 -I \
+        systemd-run --user --quiet --collect --unit=samurai-scroll-relay -- /usr/bin/python3 -I \
             "$(cd "$(dirname "$0")" && pwd)/frame-proxy.py" "$path" "${XDG_RUNTIME_DIR:-/tmp}/$socket" \
             >/dev/null 2>&1 9>&- || return 0
         for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
