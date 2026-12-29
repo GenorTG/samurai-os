@@ -223,6 +223,80 @@ pub fn merge(mut apps: Vec<Messenger>, tray: &[TrayItem]) -> Vec<Messenger> {
     apps
 }
 
+/// Unread counts the desktop read off the embedded windows' titles ("(3) ..."): the widget
+/// writes `{"counts":{"vesktop":3}}` to `$XDG_RUNTIME_DIR/samurai-desktop/stage-embedcounts.json`
+/// (ui/AppCompositor.qml). Only numbers cross: never a title. A file older than 90 s is
+/// ignored (the desktop that wrote it is gone).
+pub fn title_counts(dir: &Path) -> std::collections::HashMap<String, u32> {
+    let f = dir.join("stage-embedcounts.json");
+    let fresh = std::fs::metadata(&f)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .map(|e| e.as_secs() < 90)
+        .unwrap_or(false);
+    if !fresh {
+        return Default::default();
+    }
+    let v: serde_json::Value = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    v["counts"]
+        .as_object()
+        .map(|o| o.iter().filter_map(|(k, n)| n.as_u64().map(|n| (k.clone(), n.min(9999) as u32))).collect())
+        .unwrap_or_default()
+}
+
+/// A running app whose tray item publishes no count takes the one from its window title.
+pub fn apply_title_counts(apps: &mut [Messenger], counts: &std::collections::HashMap<String, u32>) {
+    for a in apps.iter_mut().filter(|a| a.running) {
+        if let Some(n) = counts.get(&a.id) {
+            a.unread = Some(a.unread.map_or(*n, |u| u.max(*n)));
+        }
+    }
+}
+
+/// Counts apps announce as a taskbar badge (`com.canonical.Unity.LauncherEntry`): Vesktop and
+/// other Electron apps put them nowhere else. Keyed by our app id, so it cannot grow.
+pub type Badges = std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, u32>>>;
+
+/// The app an `application://vesktop.desktop` badge belongs to.
+fn badge_app(uri: &str) -> Option<&'static str> {
+    let file = uri.strip_prefix("application://").unwrap_or(uri);
+    KNOWN.iter().find(|k| k.desktop.contains(&file)).map(|k| k.id)
+}
+
+fn note_badge(badges: &mut std::collections::HashMap<String, u32>, uri: &str, props: &std::collections::HashMap<String, zbus::zvariant::OwnedValue>) {
+    let Some(id) = badge_app(uri) else { return };
+    let visible = props.get("count-visible").and_then(|v| bool::try_from(v).ok());
+    let count = props.get("count").and_then(|v| i64::try_from(v).ok());
+    match (visible, count) {
+        (Some(false), _) => badges.insert(id.into(), 0),
+        (_, Some(n)) => badges.insert(id.into(), n.clamp(0, 9999) as u32),
+        _ => None, // a progress-only update leaves the count alone
+    };
+}
+
+/// Listen for badges for as long as the daemon lives. A badge is only sent when it changes.
+pub fn watch_badges(conn: Connection) -> Badges {
+    let badges = Badges::default();
+    let seen = badges.clone();
+    std::thread::spawn(move || {
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .interface("com.canonical.Unity.LauncherEntry")
+            .and_then(|b| b.member("Update"))
+            .map(|b| b.build());
+        let Ok(rule) = rule else { return };
+        let Ok(signals) = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, None) else { return };
+        for msg in signals.flatten() {
+            let body = msg.body();
+            if let Ok((uri, props)) = body.deserialize::<(String, std::collections::HashMap<String, zbus::zvariant::OwnedValue>)>() {
+                note_badge(&mut seen.lock().unwrap(), &uri, &props);
+            }
+        }
+    });
+    badges
+}
+
 /// Plasma's notification server: Inhibited property.
 pub fn dnd_state(conn: &Connection) -> bool {
     proxy(conn, "org.freedesktop.Notifications".into(), "/org/freedesktop/Notifications".into(), "org.freedesktop.Notifications")
@@ -232,7 +306,42 @@ pub fn dnd_state(conn: &Connection) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_count;
+    use super::{apply_title_counts, note_badge, parse_count, title_counts, Messenger};
+    use std::collections::HashMap;
+
+    fn app(id: &str, running: bool, unread: Option<u32>) -> Messenger {
+        Messenger { id: id.into(), name: id.into(), desktop: String::new(), icon: String::new(), running, unread, attention: false, sni: None }
+    }
+    #[test]
+    fn title_counts_fill_a_silent_tray() {
+        let mut apps = vec![app("vesktop", true, None), app("whatsie", true, Some(0)), app("caprine", false, None)];
+        let c: HashMap<String, u32> = [("vesktop".into(), 3), ("whatsie".into(), 2), ("caprine".into(), 5)].into();
+        apply_title_counts(&mut apps, &c);
+        assert_eq!([apps[0].unread, apps[1].unread, apps[2].unread], [Some(3), Some(2), None]);
+    }
+    #[test]
+    fn stale_or_missing_file_is_ignored() {
+        let d = std::env::temp_dir().join(format!("sqcount{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(title_counts(&d).is_empty());
+        std::fs::write(d.join("stage-embedcounts.json"), r#"{"counts":{"vesktop":4,"x":"no"}}"#).unwrap();
+        assert_eq!(title_counts(&d).get("vesktop"), Some(&4));
+        std::fs::remove_dir_all(&d).ok();
+    }
+    #[test]
+    fn launcher_badges() {
+        use zbus::zvariant::{OwnedValue, Value};
+        let v = |x: Value| OwnedValue::try_from(x).unwrap();
+        let mut b = HashMap::new();
+        let props = HashMap::from([("count".to_string(), v(Value::I64(18))), ("count-visible".to_string(), v(Value::Bool(true)))]);
+        note_badge(&mut b, "application://vesktop.desktop", &props);
+        note_badge(&mut b, "application://unrelated.desktop", &props);
+        assert_eq!(b, HashMap::from([("vesktop".to_string(), 18)]));
+        note_badge(&mut b, "application://vesktop.desktop", &HashMap::from([("progress".to_string(), v(Value::F64(0.5)))]));
+        assert_eq!(b["vesktop"], 18);
+        note_badge(&mut b, "application://vesktop.desktop", &HashMap::from([("count-visible".to_string(), v(Value::Bool(false)))]));
+        assert_eq!(b["vesktop"], 0);
+    }
     #[test]
     fn counts() {
         assert_eq!(parse_count("Whatsie — 3 unread"), Some(3));
