@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Clipboard Saver
+Comment=Save every copied image to Pictures/clipboard
+Exec=/usr/bin/clipsaver-tray
+Icon=camera-photo
+Categories=Utility;

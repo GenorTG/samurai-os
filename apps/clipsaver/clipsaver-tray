@@ -1,0 +1,72 @@
+#!/usr/bin/python3
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""Tray icon of the clipboard image saver: click toggles it."""
+import os
+import subprocess
+import sys
+
+from PyQt6.QtCore import QLockFile, QStandardPaths, QTimer
+from PyQt6.QtGui import QAction, QIcon
+from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+
+DIR = os.environ.get("CLIPSAVER_DIR", os.path.expanduser("~/Pictures/clipboard"))
+
+
+def active() -> bool:
+    return subprocess.run(["systemctl", "--user", "is-active", "-q", "clipsaver"]).returncode == 0
+
+
+def switch(on: bool) -> None:
+    subprocess.run(["clipsaver", "on" if on else "off"])
+
+
+def open_folder() -> None:
+    os.makedirs(DIR, exist_ok=True)
+    subprocess.Popen(["xdg-open", DIR])
+
+
+app = QApplication(sys.argv)
+app.setQuitOnLastWindowClosed(False)
+runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
+lock = QLockFile(os.path.join(runtime, "clipsaver-tray.lock"))
+if not lock.tryLock():
+    sys.exit(0)
+tray = QSystemTrayIcon()
+menu = QMenu()
+toggle = QAction("Enabled")
+toggle.setCheckable(True)
+menu.addAction(toggle)
+menu.addAction("Open folder", open_folder)
+menu.addSeparator()
+menu.addAction("Quit tray", app.quit)
+tray.setContextMenu(menu)
+
+
+def refresh() -> None:
+    on = active()
+    toggle.blockSignals(True)
+    toggle.setChecked(on)
+    toggle.blockSignals(False)
+    tray.setIcon(QIcon.fromTheme("camera-photo" if on else "process-stop"))
+    tray.setToolTip("Clipboard saver: " + ("ON" if on else "OFF"))
+
+
+def flip(on: bool) -> None:
+    switch(on)
+    refresh()
+
+
+def clicked(reason: QSystemTrayIcon.ActivationReason) -> None:
+    if reason == QSystemTrayIcon.ActivationReason.Trigger:
+        flip(not active())
+
+
+toggle.toggled.connect(flip)
+tray.activated.connect(clicked)
+timer = QTimer()
+timer.timeout.connect(refresh)
+timer.start(2000)
+refresh()
+tray.show()
+sys.exit(app.exec())

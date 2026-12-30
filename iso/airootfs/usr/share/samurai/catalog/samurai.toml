@@ -215,6 +215,14 @@ note = "CPU speed cap button in the top bar; turn it off here or remove the app 
 
 [[app]]
 category = "utilities"
+id = "clipsaver"
+name = "Clipboard Saver (tray)"
+packages = ["samurai-clipsaver"]
+source = "samurai"
+description = "Save every copied image to Pictures/clipboard. A tray icon switches it on and off; it is off until you turn it on."
+
+[[app]]
+category = "utilities"
 id = "cpucap"
 name = "CPU speed cap (top bar button)"
 packages = ["samurai-cpucap"]

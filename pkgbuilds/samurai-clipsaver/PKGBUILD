@@ -1,0 +1,24 @@
+# Maintainer: Samurai OS <build@smart-samurai.pl>
+# Saves copied images to ~/Pictures/clipboard, with a tray switch. Opt in: installing does not
+# start it, because it writes whatever image is copied to disk.
+pkgname=samurai-clipsaver
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Saves every copied image to Pictures/clipboard, with a tray switch"
+arch=(any)
+url="https://github.com/GenorTG/samurai-os"
+license=('PolyForm-Noncommercial-1.0.0')
+depends=(bash file libnotify python-pyqt6 wl-clipboard xdg-utils)
+source=(LICENSE)
+sha256sums=('1be06492345bb03a60d13d23d744d979cc7cf1ce154da5227651f8dd78f25017')
+
+package() {
+    install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    local repo_root="$startdir/../.."
+    [ -d "$repo_root/apps" ] || repo_root="/src"
+    install -Dm755 "$repo_root/apps/clipsaver/clipsaver" "$pkgdir/usr/bin/clipsaver"
+    install -Dm755 "$repo_root/apps/clipsaver/clipsaver-tray" "$pkgdir/usr/bin/clipsaver-tray"
+    install -Dm644 "$repo_root/apps/clipsaver/clipsaver.service" "$pkgdir/usr/lib/systemd/user/clipsaver.service"
+    install -Dm644 "$repo_root/apps/clipsaver/clipsaver.desktop" "$pkgdir/usr/share/applications/clipsaver.desktop"
+    install -Dm644 "$repo_root/apps/clipsaver/clipsaver.desktop" "$pkgdir/etc/xdg/autostart/clipsaver.desktop"
+}

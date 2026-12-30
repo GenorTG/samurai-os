@@ -36,11 +36,7 @@ PlasmoidItem {
         // The strip can ask for a pane or for the stock desktop; both belong to the
         // desktop face, so they are run as commands rather than through a second model.
         onAddRequested: (type) => runner.connectSource(
-            "sh " + JSON.stringify(root.scriptPath) + " pane " + JSON.stringify(type))   // quoted: "*" would glob
-        // the clock had no handler: clicking it did nothing (laptop QA 2026-12-08)
-        onClockRequested: runner.connectSource(
-            "sh " + JSON.stringify(root.scriptPath) + " show clock")
-        onEditToggled: runner.connectSource(
+            "sh " + JSON.stringify(root.scriptPath) + " pane " + JSON.stringify(type))   // quoted: "*" would glob        onEditToggled: runner.connectSource(
             "sh " + JSON.stringify(root.scriptPath) + " arrange")
         onDisableRequested: runner.connectSource("sh -c " + JSON.stringify(
             "setsid sh " + root.scriptPath + " desktop disable </dev/null >/dev/null 2>&1 &"))

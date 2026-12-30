@@ -25,6 +25,18 @@ Rectangle {
 
     DesktopPalette { id: pal }
 
+    PlasmaCore.Dialog {
+        id: calendar
+        visualParent: clockBox
+        location: PlasmaCore.Types.TopEdge
+        type: PlasmaCore.Dialog.PopupMenu
+        hideOnWindowDeactivate: true
+        mainItem: ClockPane {
+            width: pal.gw(300)
+            height: pal.gw(340)
+        }
+    }
+
     property string hostName: "samurai"
     property int vol: -1
     property int cpuPct: -1
@@ -42,7 +54,6 @@ Rectangle {
     signal editToggled()
     signal addRequested(string paneType)
     signal disableRequested()
-    signal clockRequested()
 
     readonly property color cSurfaceHi: pal.surfaceHi
     readonly property color cLine: pal.line
@@ -317,8 +328,9 @@ Rectangle {
             }
         }
 
-        // clock: opens the calendar widget
+        // clock: a calendar popup, so it shows over whatever window is in front
         Rectangle {
+            id: clockBox
             implicitWidth: clockCol.implicitWidth + pal.gb(20)
             implicitHeight: pal.gb(34)
             radius: pal.r(9)
@@ -346,7 +358,7 @@ Rectangle {
                 id: clockMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.clockRequested()
+                onClicked: calendar.visible = !calendar.visible
             }
             Timer {
                 id: clockTimer

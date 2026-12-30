@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Samurai OS contributors
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Saves every image copied to the clipboard into $CLIPSAVER_DIR.
+# Usage: clipsaver {on|off|toggle|status}   (internal: run, save)
+DIR="${CLIPSAVER_DIR:-$HOME/Pictures/clipboard}"
+case "$1" in
+  run) mkdir -p "$DIR"; exec wl-paste --type image --watch "$0" save ;;
+  save)
+    tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
+    cat > "$tmp"
+    [ -s "$tmp" ] || exit 0
+    case "$(file -b --mime-type "$tmp")" in
+      image/png) ext=png ;; image/jpeg) ext=jpg ;; image/webp) ext=webp ;;
+      image/gif) ext=gif ;; image/bmp) ext=bmp ;; *) exit 0 ;;
+    esac
+    hash=$(sha1sum "$tmp" | cut -c1-10)
+    compgen -G "$DIR/*_$hash.*" >/dev/null && exit 0
+    out="$DIR/$(date +%Y%m%d_%H%M%S)_$hash.$ext"
+    cp "$tmp" "$out" && chmod 644 "$out" && notify-send -t 1500 -i "$out" "Clipboard image saved" "$(basename "$out")" ;;
+  on) systemctl --user enable --now clipsaver && notify-send -t 1500 "Clipboard saver ON" "$DIR" ;;
+  off) systemctl --user disable --now clipsaver && notify-send -t 1500 "Clipboard saver OFF" ;;
+  toggle) if systemctl --user is-active -q clipsaver; then "$0" off; else "$0" on; fi ;;
+  status) systemctl --user is-active clipsaver ;;
+  *) echo "usage: clipsaver {on|off|toggle|status}"; exit 1 ;;
+esac

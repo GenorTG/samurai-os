@@ -4,7 +4,7 @@
 # Browsers are install-profile choices, not dependencies.
 pkgname=samurai-desktop-kde
 pkgver=0.1.0
-pkgrel=53
+pkgrel=54
 backup=(etc/xdg/ksmserverrc)
 pkgdesc="Samurai OS KDE Plasma desktop and applications"
 arch=(any)
@@ -114,6 +114,8 @@ package() {
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/CpuCapButton.qml"
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/CpuCapSettings.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/CpuCapSettings.qml"
+    install -m644 "$repo_root/dashboard/plasmoid/contents/ui/ClockPane.qml" \
+        "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/ClockPane.qml"
     install -m644 "$repo_root/dashboard/plasmoid/contents/ui/Tip.qml" \
         "$pkgdir/usr/share/plasma/plasmoids/org.samurai.strip/contents/ui/Tip.qml"
     install -m644 "$repo_root/dashboard/plasmoid/contents/code/cpucap-logic.js" \
